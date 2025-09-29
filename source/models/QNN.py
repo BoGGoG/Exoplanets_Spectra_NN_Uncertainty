@@ -1010,6 +1010,29 @@ class QNN_04(nn.Module):
 
 
 class InputAttention(nn.Module):
+    """
+    Attention is applied over the input sequence of shape (B, L, input_dim).
+    Output is:
+    - attended: (B, L, hidden_dim) (this is what you usually want).
+    - attn_weights: (B, L, L) attention weights for each position in the sequence (probably not needed)
+
+    1. Compute queries, keys, values via linear layers.
+    2. Compute attention scores as QK^T / sqrt(d_k)
+    3. Softmax over the last dimension to get attention weights.
+    4. Compute attended values as weighted sum of V.
+
+    How to use:
+    - have some series of shape (B, L, input_dim) as input
+    - creates a new series of shape (B, L, hidden_dim) as output
+    - use this new series as input to a RNN/GRU/LSTM/Transformer/etc.
+    - hidden_dim can be different from input_dim, allowing to change the feature dimension.
+
+
+    Note:
+    - This is a simple attention mechanism, not multi-head attention.
+    - This is self-attention
+    """
+
     def __init__(self, input_dim, hidden_dim):
         super().__init__()
         self.query = nn.Linear(input_dim, hidden_dim)
@@ -1051,18 +1074,29 @@ class QNN_05(nn.Module):
         self.input_length = hparams["in_length"]
         self.dropout_val = hparams["dropout"]
         self.n_qubits = hparams["n_qubits"]
+        self.attention_dim = hparams["attention_dim"]
 
-        self.attention = InputAttention(input_dim=1, hidden_dim=self.n_qubits)
+        self.attention = InputAttention(input_dim=1, hidden_dim=self.attention_dim)
         self.qgru = QGRU(
             input_size=self.n_qubits,
             hidden_size=(qgru_hidden_size := hparams["qgru_hidden_size"]),
             n_qubits=self.n_qubits,
-            n_qlayers=4,
+            n_qlayers=2,
             batch_first=True,
-            return_sequences=False,
+            return_sequences=True,
             return_state=False,
             backend="default.qubit",
         )
+        # self.qgru2 = QGRU(
+        #     input_size=qgru_hidden_size,
+        #     hidden_size=qgru_hidden_size,
+        #     n_qubits=self.n_qubits,
+        #     n_qlayers=2,
+        #     batch_first=True,
+        #     return_sequences=True,
+        #     return_state=False,
+        #     backend="default.qubit",
+        # )
 
         # linear block that mixes the outputs of the quantum layer a bit
         self.linear = nn.Sequential()
@@ -1110,10 +1144,11 @@ class QNN_05(nn.Module):
         """
         x = self.normalizer(x)
         x = x.unsqueeze(-1)  # (B, L, 1)
-        att, attn_weights = self.attention(x)
-        # att: (B, L, n_qubits)
-
-        qgru_out = self.qgru(att)  # (B, qgru_hidden_size)
+        att, _ = self.attention(x)  # att: (B, L, n_qubits)
+        qgru_out_seq = self.qgru(att)  # (B, L, qgru_hidden_size)
+        # another qgru layer
+        # qgru_out_seq = self.qgru2(qgru_out_seq)  # (B, L, qgru_hidden_size)
+        qgru_out = qgru_out_seq[:, -1, :]  # take last output (B, qgru_hidden_size)
 
         feature_outputs = []
         for feature_head in self.feature_heads:
@@ -1479,7 +1514,7 @@ def test_QNN_04():
 
 if __name__ == "__main__":
     data_dir = Path("data") / "cleaned_up_version"
-    n_load = 5_000
+    n_load = 1_000
 
     hparams = {
         "model_class": QNN_05,
@@ -1489,11 +1524,11 @@ if __name__ == "__main__":
         "val_batch_size": 128,
         "in_length": 51,
         "n_out_features": 6,
-        "qgru_hidden_size": 64,
+        "qgru_hidden_size": 32,
         "encoding_dim": 64,
         "linear_dims": [300, 300],
         "feature_heads_dims": [300, 300],
-        "use_linear_encoder": True,
+        "attention_dim": 8,
         # "n_q_out": 32,
         "alpha": 1.0,
         "dropout": 0.1,

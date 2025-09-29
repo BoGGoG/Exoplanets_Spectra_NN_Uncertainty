@@ -4,6 +4,11 @@ import pennylane as qml
 
 
 class QGRU(nn.Module):
+    """
+    From paper: https://www.mdpi.com/1999-4893/17/4/163
+    https://github.com/YuanChenmt/QRNN-Examples/blob/main/Example_of_QGRU_Class.ipynb
+    """
+
     def custom_encoding(self, inputs, wires):
         # Apply Hadamard to each qubit to create an unbiased initial state
         for wire in range(self.n_qubits):
@@ -12,18 +17,51 @@ class QGRU(nn.Module):
         qml.templates.AngleEmbedding(torch.sin(inputs), rotation="Y", wires=wires)
         qml.templates.AngleEmbedding(torch.cos(inputs**2), rotation="Z", wires=wires)
 
-    def custom_entangler_layer(self, weights, wires):
-        for l in range(self.n_qlayers):
-            qml.CNOT(wires=[0, 1])
-            qml.CNOT(wires=[1, 2])
-            qml.CNOT(wires=[2, 3])
-            qml.CNOT(wires=[3, 0])
-            qml.CNOT(wires=[0, 2])
-            qml.CNOT(wires=[1, 3])
-            qml.CNOT(wires=[2, 0])
-            qml.CNOT(wires=[3, 1])
+    # def custom_entangler_layer(self, weights, wires):
+    #     for l in range(self.n_qlayers):
+    #         qml.CNOT(wires=[0, 1])
+    #         qml.CNOT(wires=[1, 2])
+    #         qml.CNOT(wires=[2, 3])
+    #         qml.CNOT(wires=[3, 0])
+    #         qml.CNOT(wires=[0, 2])
+    #         qml.CNOT(wires=[1, 3])
+    #         qml.CNOT(wires=[2, 0])
+    #         qml.CNOT(wires=[3, 1])
+    #
+    #         # Apply general rotation for each qubit
+    #         for i, wire in enumerate(wires):
+    #             qml.Rot(*weights[l, i, :], wires=wire)
 
-            # Apply general rotation for each qubit
+    def custom_entangler_layer(self, weights, ent_weights, wires, inputs=None):
+        """
+        Variational layers with data re-uploading and ring entanglement.
+
+        weights: shape (n_qlayers, n_qubits, 3)
+        wires: iterable of wire indices
+        ent_weights: shape (n_qlayers, n_qubits) for entangling gates
+        inputs: the classical input (length == n_qubits) to re-upload at each layer
+        """
+        # For each variational layer:
+        for l in range(self.n_qlayers):
+            # --- Data re-uploading: re-embed classical data at each layer (if provided), starting from layer 2
+            if inputs is not None and l > 0:
+                # re-upload in the same style as initial encoding (Y and Z)
+                qml.templates.AngleEmbedding(
+                    torch.sin(inputs), rotation="Y", wires=wires
+                )
+                qml.templates.AngleEmbedding(
+                    torch.cos(inputs**2), rotation="Z", wires=wires
+                )
+
+            # --- Ring entanglemen
+            for i in range(self.n_qubits):
+                # qml.CNOT(wires=[wires[i], wires[(i + 1) % self.n_qubits]])
+                qml.IsingZZ(
+                    wires=[wires[i], wires[(i + 1) % self.n_qubits]],
+                    phi=ent_weights[l, i],
+                )
+
+            # --- Parameterized single-qubit rotations ---
             for i, wire in enumerate(wires):
                 qml.Rot(*weights[l, i, :], wires=wire)
 
@@ -54,33 +92,39 @@ class QGRU(nn.Module):
         self.dev_update = qml.device("default.qubit", wires=range(self.n_qubits))
         self.dev_new = qml.device("default.qubit", wires=range(self.n_qubits))
 
-        # Reset gate
-        def _circuit_reset(inputs, weights):
+        def _circuit_reset(inputs, weights, ent_weights):
             self.custom_encoding(inputs, wires=range(self.n_qubits))
-            self.custom_entangler_layer(weights, wires=range(self.n_qubits))
+            self.custom_entangler_layer(
+                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
+            )
             return [qml.expval(qml.PauliZ(wires=w)) for w in range(self.n_qubits)]
 
         self.qlayer_reset = qml.QNode(_circuit_reset, self.dev_reset, interface="torch")
 
-        # Update gate
-        def _circuit_update(inputs, weights):
+        def _circuit_update(inputs, weights, ent_weights):
             self.custom_encoding(inputs, wires=range(self.n_qubits))
-            self.custom_entangler_layer(weights, wires=range(self.n_qubits))
+            self.custom_entangler_layer(
+                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
+            )
             return [qml.expval(qml.PauliZ(wires=w)) for w in range(self.n_qubits)]
 
         self.qlayer_update = qml.QNode(
             _circuit_update, self.dev_update, interface="torch"
         )
 
-        # New gate
-        def _circuit_new(inputs, weights):
+        def _circuit_new(inputs, weights, ent_weights):
             self.custom_encoding(inputs, wires=range(self.n_qubits))
-            self.custom_entangler_layer(weights, wires=range(self.n_qubits))
+            self.custom_entangler_layer(
+                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
+            )
             return [qml.expval(qml.PauliZ(wires=w)) for w in range(self.n_qubits)]
 
         self.qlayer_new = qml.QNode(_circuit_new, self.dev_new, interface="torch")
 
-        weight_shapes = {"weights": (self.n_qlayers, self.n_qubits, 3)}
+        weight_shapes = {
+            "weights": (self.n_qlayers, self.n_qubits, 3),
+            "ent_weights": (self.n_qlayers, self.n_qubits),
+        }
 
         self.clayer_in = torch.nn.Linear(
             self.hidden_size + self.n_inputs, self.n_qubits
@@ -91,7 +135,11 @@ class QGRU(nn.Module):
             "update": qml.qnn.TorchLayer(self.qlayer_update, weight_shapes),
             "new": qml.qnn.TorchLayer(self.qlayer_new, weight_shapes),
         }
-        self.clayer_out = torch.nn.Linear(self.n_qubits, self.hidden_size)
+        self.clayer_reset = torch.nn.Linear(self.n_qubits, self.hidden_size)
+        self.clayer_update = torch.nn.Linear(self.n_qubits, self.hidden_size)
+        self.clayer_new = torch.nn.Linear(self.n_qubits, self.hidden_size)
+
+        # initialize IsingZZ phi parameters to small values
 
     def forward(self, x, init_states=None):
         """
@@ -119,15 +167,17 @@ class QGRU(nn.Module):
 
             v_t = self.clayer_in(v_t)
 
-            r_t = torch.sigmoid(self.clayer_out(self.VQC["reset"](v_t)))  # reset gate
+            r_t = torch.sigmoid(self.clayer_reset(self.VQC["reset"](v_t)))  # reset gate
 
-            z_t = torch.sigmoid(self.clayer_out(self.VQC["update"](v_t)))  # update gate
+            z_t = torch.sigmoid(
+                self.clayer_update(self.VQC["update"](v_t))
+            )  # update gate
 
             combined_r = r_t * h_t
             v_t_new = torch.cat((combined_r, x_t), dim=1)
             y_t_new = self.clayer_in(v_t_new)
 
-            h_tilde = torch.tanh(self.clayer_out(self.VQC["new"](y_t_new)))  # new gate
+            h_tilde = torch.tanh(self.clayer_new(self.VQC["new"](y_t_new)))  # new gate
 
             # Compute the new hidden state
             h_t = z_t * h_t + (1 - z_t) * h_tilde
