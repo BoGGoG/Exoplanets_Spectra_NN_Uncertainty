@@ -1078,7 +1078,7 @@ class QNN_05(nn.Module):
 
         self.attention = InputAttention(input_dim=1, hidden_dim=self.attention_dim)
         self.qgru = QGRU(
-            input_size=self.n_qubits,
+            input_size=self.attention_dim,
             hidden_size=(qgru_hidden_size := hparams["qgru_hidden_size"]),
             n_qubits=self.n_qubits,
             n_qlayers=2,
@@ -1087,23 +1087,21 @@ class QNN_05(nn.Module):
             return_state=False,
             backend="default.qubit",
         )
-        # self.qgru2 = QGRU(
-        #     input_size=qgru_hidden_size,
-        #     hidden_size=qgru_hidden_size,
-        #     n_qubits=self.n_qubits,
-        #     n_qlayers=2,
-        #     batch_first=True,
-        #     return_sequences=True,
-        #     return_state=False,
-        #     backend="default.qubit",
-        # )
+        self.qgru2 = QGRU(
+            input_size=qgru_hidden_size,
+            hidden_size=qgru_hidden_size,
+            n_qubits=self.n_qubits,
+            n_qlayers=2,
+            batch_first=True,
+            return_sequences=True,
+            return_state=False,
+            backend="default.qubit",
+        )
 
         # linear block that mixes the outputs of the quantum layer a bit
         self.linear = nn.Sequential()
         self.enc_dim = hparams["encoding_dim"]
-        current_dim = (
-            self.n_qubits * 3 + (self.n_qubits * (self.n_qubits - 1)) // 2
-        )  # X, Y, Z and ZZ correlators from QNN_04
+        current_dim = qgru_hidden_size
         for i in range(len(hparams["linear_dims"])):
             self.linear.add_module(
                 f"linear_fc_{i}", nn.Linear(current_dim, hparams["linear_dims"][i])
@@ -1122,7 +1120,7 @@ class QNN_05(nn.Module):
         feature_heads_dims = hparams["feature_heads_dims"]
         for i in range(self.out_features):
             feature_head = nn.Sequential()
-            current_dim = qgru_hidden_size
+            current_dim = self.enc_dim
             for j, hidden_dim in enumerate(feature_heads_dims):
                 feature_head.add_module(
                     f"feature_head_{i}_fc_{j}", nn.Linear(current_dim, hidden_dim)
@@ -1138,6 +1136,11 @@ class QNN_05(nn.Module):
             self.feature_heads.append(feature_head)
         self.softplus = nn.Softplus(beta=1.0, threshold=20.0)
 
+        # initialize IsingZZ phi parameters to small values
+        for name, param in self.qgru.named_parameters():
+            if "ent_weights" in name:
+                torch.nn.init.normal_(param, mean=0.0, std=0.1)
+
     def forward(self, x):
         """
         x: (batch, seq_len)
@@ -1145,15 +1148,19 @@ class QNN_05(nn.Module):
         x = self.normalizer(x)
         x = x.unsqueeze(-1)  # (B, L, 1)
         att, _ = self.attention(x)  # att: (B, L, n_qubits)
-        qgru_out_seq = self.qgru(att)  # (B, L, qgru_hidden_size)
+        # normalize each feature across the sequence dimension to [-pi, pi]
+        angles = torch.tanh(att) * np.pi  # map to [-pi, pi]
+        qgru_out_seq = self.qgru(angles)  # (B, L, qgru_hidden_size)
         # another qgru layer
-        # qgru_out_seq = self.qgru2(qgru_out_seq)  # (B, L, qgru_hidden_size)
+        angles = torch.tanh(qgru_out_seq) * np.pi
+        qgru_out_seq = self.qgru2(angles)  # (B, L, qgru_hidden_size)
         qgru_out = qgru_out_seq[:, -1, :]  # take last output (B, qgru_hidden_size)
+
+        enc = self.linear(qgru_out)
 
         feature_outputs = []
         for feature_head in self.feature_heads:
-            feature_output = feature_head(qgru_out)
-            # apply softplus to the second output (sigma^2)
+            feature_output = feature_head(enc)
             feature_outputs.append(feature_output)
 
         mus = torch.stack(
@@ -1514,7 +1521,7 @@ def test_QNN_04():
 
 if __name__ == "__main__":
     data_dir = Path("data") / "cleaned_up_version"
-    n_load = 1_000
+    n_load = 5_000
 
     hparams = {
         "model_class": QNN_05,
@@ -1525,7 +1532,7 @@ if __name__ == "__main__":
         "in_length": 51,
         "n_out_features": 6,
         "qgru_hidden_size": 32,
-        "encoding_dim": 64,
+        "encoding_dim": 32,
         "linear_dims": [300, 300],
         "feature_heads_dims": [300, 300],
         "attention_dim": 8,

@@ -14,8 +14,11 @@ class QGRU(nn.Module):
         for wire in range(self.n_qubits):
             qml.Hadamard(wires=wire)
 
-        qml.templates.AngleEmbedding(torch.sin(inputs), rotation="Y", wires=wires)
-        qml.templates.AngleEmbedding(torch.cos(inputs**2), rotation="Z", wires=wires)
+        scaled_sin = torch.sin(inputs) * torch.pi
+        scaled_cos = torch.cos(inputs**2) * torch.pi
+        qml.templates.AngleEmbedding(scaled_sin, rotation="Y", wires=wires)
+        qml.templates.AngleEmbedding(scaled_cos, rotation="Z", wires=wires)
+        # qml.templates.AngleEmbedding(torch.tanh(inputs), rotation="X", wires=wires)
 
     # def custom_entangler_layer(self, weights, wires):
     #     for l in range(self.n_qlayers):
@@ -97,7 +100,12 @@ class QGRU(nn.Module):
             self.custom_entangler_layer(
                 weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
             )
-            return [qml.expval(qml.PauliZ(wires=w)) for w in range(self.n_qubits)]
+            outputs = []
+            for i_q in range(self.n_qubits):
+                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            return outputs
 
         self.qlayer_reset = qml.QNode(_circuit_reset, self.dev_reset, interface="torch")
 
@@ -106,7 +114,12 @@ class QGRU(nn.Module):
             self.custom_entangler_layer(
                 weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
             )
-            return [qml.expval(qml.PauliZ(wires=w)) for w in range(self.n_qubits)]
+            outputs = []
+            for i_q in range(self.n_qubits):
+                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            return outputs
 
         self.qlayer_update = qml.QNode(
             _circuit_update, self.dev_update, interface="torch"
@@ -117,7 +130,12 @@ class QGRU(nn.Module):
             self.custom_entangler_layer(
                 weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
             )
-            return [qml.expval(qml.PauliZ(wires=w)) for w in range(self.n_qubits)]
+            outputs = []
+            for i_q in range(self.n_qubits):
+                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            return outputs
 
         self.qlayer_new = qml.QNode(_circuit_new, self.dev_new, interface="torch")
 
@@ -135,11 +153,9 @@ class QGRU(nn.Module):
             "update": qml.qnn.TorchLayer(self.qlayer_update, weight_shapes),
             "new": qml.qnn.TorchLayer(self.qlayer_new, weight_shapes),
         }
-        self.clayer_reset = torch.nn.Linear(self.n_qubits, self.hidden_size)
-        self.clayer_update = torch.nn.Linear(self.n_qubits, self.hidden_size)
-        self.clayer_new = torch.nn.Linear(self.n_qubits, self.hidden_size)
-
-        # initialize IsingZZ phi parameters to small values
+        self.clayer_reset = torch.nn.Linear(3 * self.n_qubits, self.hidden_size)
+        self.clayer_update = torch.nn.Linear(3 * self.n_qubits, self.hidden_size)
+        self.clayer_new = torch.nn.Linear(3 * self.n_qubits, self.hidden_size)
 
     def forward(self, x, init_states=None):
         """
@@ -167,7 +183,8 @@ class QGRU(nn.Module):
 
             v_t = self.clayer_in(v_t)
 
-            r_t = torch.sigmoid(self.clayer_reset(self.VQC["reset"](v_t)))  # reset gate
+            reset_out = self.VQC["reset"](v_t)
+            r_t = torch.sigmoid(self.clayer_reset(reset_out))  # reset gate
 
             z_t = torch.sigmoid(
                 self.clayer_update(self.VQC["update"](v_t))
@@ -190,3 +207,17 @@ class QGRU(nn.Module):
             return output_seq
         else:
             return h_t
+
+
+if __name__ == "__main__":
+    # make a plot of the circuit
+    n_qubits = 5
+    enc = torch.randn(n_qubits)
+    weights = torch.randn(4, n_qubits, 3)
+    weights_ent = torch.randn(4, n_qubits)
+    QGRU_cell = QGRU(3, 32, n_qubits=n_qubits, n_qlayers=4)
+
+    import matplotlib.pyplot as plt
+
+    qml.draw_mpl(QGRU_cell.qlayer_reset)(enc, weights, weights_ent)
+    plt.show()
