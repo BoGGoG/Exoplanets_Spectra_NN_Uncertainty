@@ -7,6 +7,7 @@ class QGRU(nn.Module):
     """
     From paper: https://www.mdpi.com/1999-4893/17/4/163
     https://github.com/YuanChenmt/QRNN-Examples/blob/main/Example_of_QGRU_Class.ipynb
+    Inputs should be normalized to [-pi, pi]
     """
 
     def custom_encoding(self, inputs, wires):
@@ -14,28 +15,13 @@ class QGRU(nn.Module):
         for wire in range(self.n_qubits):
             qml.Hadamard(wires=wire)
 
-        scaled_sin = torch.sin(inputs) * torch.pi
-        scaled_cos = torch.cos(inputs**2) * torch.pi
+        scaled_sin = (torch.sin(inputs) + 1) * torch.pi / 2.0  # Y in [0, pi]
+        scaled_cos = torch.cos(inputs**2) * torch.pi  # Z in [-pi, pi]
         qml.templates.AngleEmbedding(scaled_sin, rotation="Y", wires=wires)
         qml.templates.AngleEmbedding(scaled_cos, rotation="Z", wires=wires)
         # qml.templates.AngleEmbedding(torch.tanh(inputs), rotation="X", wires=wires)
 
-    # def custom_entangler_layer(self, weights, wires):
-    #     for l in range(self.n_qlayers):
-    #         qml.CNOT(wires=[0, 1])
-    #         qml.CNOT(wires=[1, 2])
-    #         qml.CNOT(wires=[2, 3])
-    #         qml.CNOT(wires=[3, 0])
-    #         qml.CNOT(wires=[0, 2])
-    #         qml.CNOT(wires=[1, 3])
-    #         qml.CNOT(wires=[2, 0])
-    #         qml.CNOT(wires=[3, 1])
-    #
-    #         # Apply general rotation for each qubit
-    #         for i, wire in enumerate(wires):
-    #             qml.Rot(*weights[l, i, :], wires=wire)
-
-    def custom_entangler_layer(self, weights, ent_weights, wires, inputs=None):
+    def custom_entangler_layer(self, weights, ent_weights, wires, inputs):
         """
         Variational layers with data re-uploading and ring entanglement.
 
@@ -46,15 +32,12 @@ class QGRU(nn.Module):
         """
         # For each variational layer:
         for l in range(self.n_qlayers):
-            # --- Data re-uploading: re-embed classical data at each layer (if provided), starting from layer 2
-            if inputs is not None and l > 0:
-                # re-upload in the same style as initial encoding (Y and Z)
-                qml.templates.AngleEmbedding(
-                    torch.sin(inputs), rotation="Y", wires=wires
-                )
-                qml.templates.AngleEmbedding(
-                    torch.cos(inputs**2), rotation="Z", wires=wires
-                )
+            if l > 0:  # first layer already encoded
+                # --- Data re-uploading ---
+                scaled_sin = (torch.sin(inputs) + 1) * torch.pi / 2.0  # Y in [0, pi]
+                scaled_cos = torch.cos(inputs**2) * torch.pi  # Z in [-pi, pi]
+                qml.templates.AngleEmbedding(scaled_sin, rotation="Y", wires=wires)
+                qml.templates.AngleEmbedding(scaled_cos, rotation="Z", wires=wires)
 
             # --- Ring entanglemen
             for i in range(self.n_qubits):
@@ -105,6 +88,12 @@ class QGRU(nn.Module):
                 outputs.append(qml.expval(qml.PauliX(wires=i_q)))
                 outputs.append(qml.expval(qml.PauliY(wires=i_q)))
                 outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            # Add all <ZZ> correlators
+            for i in range(self.n_qubits):
+                for j in range(i + 1, self.n_qubits):
+                    outputs.append(
+                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
+                    )
             return outputs
 
         self.qlayer_reset = qml.QNode(_circuit_reset, self.dev_reset, interface="torch")
@@ -119,6 +108,12 @@ class QGRU(nn.Module):
                 outputs.append(qml.expval(qml.PauliX(wires=i_q)))
                 outputs.append(qml.expval(qml.PauliY(wires=i_q)))
                 outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            # Add all <ZZ> correlators
+            for i in range(self.n_qubits):
+                for j in range(i + 1, self.n_qubits):
+                    outputs.append(
+                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
+                    )
             return outputs
 
         self.qlayer_update = qml.QNode(
@@ -135,6 +130,12 @@ class QGRU(nn.Module):
                 outputs.append(qml.expval(qml.PauliX(wires=i_q)))
                 outputs.append(qml.expval(qml.PauliY(wires=i_q)))
                 outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            # Add all <ZZ> correlators
+            for i in range(self.n_qubits):
+                for j in range(i + 1, self.n_qubits):
+                    outputs.append(
+                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
+                    )
             return outputs
 
         self.qlayer_new = qml.QNode(_circuit_new, self.dev_new, interface="torch")
@@ -153,9 +154,10 @@ class QGRU(nn.Module):
             "update": qml.qnn.TorchLayer(self.qlayer_update, weight_shapes),
             "new": qml.qnn.TorchLayer(self.qlayer_new, weight_shapes),
         }
-        self.clayer_reset = torch.nn.Linear(3 * self.n_qubits, self.hidden_size)
-        self.clayer_update = torch.nn.Linear(3 * self.n_qubits, self.hidden_size)
-        self.clayer_new = torch.nn.Linear(3 * self.n_qubits, self.hidden_size)
+        n_qoutputs = 3 * self.n_qubits + self.n_qubits * (self.n_qubits - 1) // 2
+        self.clayer_reset = torch.nn.Linear(n_qoutputs, self.hidden_size)
+        self.clayer_update = torch.nn.Linear(n_qoutputs, self.hidden_size)
+        self.clayer_new = torch.nn.Linear(n_qoutputs, self.hidden_size)
 
     def forward(self, x, init_states=None):
         """

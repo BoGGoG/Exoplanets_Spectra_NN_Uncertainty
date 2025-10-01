@@ -1057,6 +1057,29 @@ class InputAttention(nn.Module):
         return attended, attn_weights
 
 
+class AttnSkip(nn.Module):
+    """
+    skip connection from attention output to qgru_hidden_size
+    attention output: [B, seq_len, attention_dim]
+    first: transpose to [B, attention_dim, seq_len]
+    then: linear layer to [B, attention_dim]
+    then: linear layer to [B, qgru_hidden_size]
+    """
+
+    def __init__(self, input_length, attention_dim, qgru_hidden_size):
+        super().__init__()
+        self.linear1 = nn.Linear(input_length, 1)
+        self.linear2 = nn.Linear(attention_dim, qgru_hidden_size)
+
+    def forward(self, x):
+        # x: [B, seq_len, attention_dim]
+        x = x.transpose(1, 2)  # [B, attention_dim, seq_len]
+        x = self.linear1(x)  # [B, attention_dim, 1]
+        x = x.squeeze(-1)  # [B, attention_dim]
+        x = self.linear2(x)  # [B, qgru_hidden_size]
+        return x
+
+
 class QNN_05(nn.Module):
     def __init__(
         self,
@@ -1087,16 +1110,21 @@ class QNN_05(nn.Module):
             return_state=False,
             backend="default.qubit",
         )
-        self.qgru2 = QGRU(
-            input_size=qgru_hidden_size,
-            hidden_size=qgru_hidden_size,
-            n_qubits=self.n_qubits,
-            n_qlayers=2,
-            batch_first=True,
-            return_sequences=True,
-            return_state=False,
-            backend="default.qubit",
+        # self.qgru2 = QGRU(
+        #     input_size=qgru_hidden_size,
+        #     hidden_size=qgru_hidden_size,
+        #     n_qubits=self.n_qubits,
+        #     n_qlayers=2,
+        #     batch_first=True,
+        #     return_sequences=True,
+        #     return_state=False,
+        #     backend="default.qubit",
+        # )
+
+        self.attn_skip = AttnSkip(
+            self.input_length, self.attention_dim, qgru_hidden_size
         )
+        self.skip_scale = nn.Parameter(torch.tensor(0.1), requires_grad=True)
 
         # linear block that mixes the outputs of the quantum layer a bit
         self.linear = nn.Sequential()
@@ -1135,6 +1163,8 @@ class QNN_05(nn.Module):
             )  # output mu and sigma^2
             self.feature_heads.append(feature_head)
         self.softplus = nn.Softplus(beta=1.0, threshold=20.0)
+        self.sigmoid = nn.Sigmoid()
+        self.q_noise_std = hparams.get("q_noise_std", 0.0)
 
         # initialize IsingZZ phi parameters to small values
         for name, param in self.qgru.named_parameters():
@@ -1151,12 +1181,178 @@ class QNN_05(nn.Module):
         # normalize each feature across the sequence dimension to [-pi, pi]
         angles = torch.tanh(att) * np.pi  # map to [-pi, pi]
         qgru_out_seq = self.qgru(angles)  # (B, L, qgru_hidden_size)
-        # another qgru layer
-        angles = torch.tanh(qgru_out_seq) * np.pi
-        qgru_out_seq = self.qgru2(angles)  # (B, L, qgru_hidden_size)
         qgru_out = qgru_out_seq[:, -1, :]  # take last output (B, qgru_hidden_size)
+        # add noise to qgru_out during training for regularization
+        if self.training:
+            qgru_out = qgru_out + torch.randn_like(qgru_out) * self.q_noise_std
+
+        attn_skip = self.attn_skip(att)  # (B, qgru_hidden_size)
+        qgru_out = (
+            qgru_out + self.sigmoid(self.skip_scale) * attn_skip
+        )  # (B, qgru_hidden_size)
 
         enc = self.linear(qgru_out)
+
+        feature_outputs = []
+        for feature_head in self.feature_heads:
+            feature_output = feature_head(enc)
+            feature_outputs.append(feature_output)
+
+        mus = torch.stack(
+            [fo[:, 0] for fo in feature_outputs], dim=1
+        )  # shape: [batch, n_out_features]
+        sigmas2 = torch.stack(
+            [self.softplus(fo[:, 1]) for fo in feature_outputs], dim=1
+        )  # shape: [batch, n_out_features]
+
+        return ModelOutput(mus=mus, sigmas2=sigmas2)
+
+
+class QNN_06(nn.Module):
+    """
+    Same general model architecture as QNN_05, but no QGRU layer.
+    Instead, there is a quantum layer as in QNN_04, i.e. my own quantum layer that like a RNN takes the series one
+    item at a time, but in one big quantum circuit.
+    """
+
+    def __init__(
+        self,
+        hparams: dict,
+        verbose: bool = False,
+    ):
+        """
+        Use QGRU instead of my own quantum layer.
+        """
+        super().__init__()
+
+        self.out_features = hparams["n_out_features"]
+        self.act = nn.ELU()
+        self.normalizer = MeanStdNormalizer()
+        self.input_length = hparams["in_length"]
+        self.dropout_val = hparams["dropout"]
+        self.n_qubits = hparams["n_qubits"]
+        self.attention_dim = hparams["attention_dim"]
+
+        self.attention = InputAttention(input_dim=1, hidden_dim=self.attention_dim)
+        self.cnn = nn.Sequential(
+            nn.Conv1d(
+                in_channels=self.attention_dim,
+                out_channels=16,
+                kernel_size=3,
+                stride=2,
+                padding=1,
+            ),  # (B, 16, 26)
+            nn.BatchNorm1d(16),
+            nn.ELU(),
+            nn.Conv1d(
+                in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1
+            ),  # (B, 32, 13)
+            nn.BatchNorm1d(32),
+            nn.ELU(),
+            nn.Conv1d(
+                in_channels=32, out_channels=4, kernel_size=3, stride=2, padding=1
+            ),  # (B, 64, 7)
+            nn.BatchNorm1d(4),
+        )
+
+        # Quantum part
+        self.n_qubits = hparams["n_qubits"]
+        self.qlayer = make_time_series_quantum_layer_02(
+            n_qubits=self.n_qubits, input_length=7
+        )
+
+        # self.qgru2 = QGRU(
+        #     input_size=qgru_hidden_size,
+        #     hidden_size=qgru_hidden_size,
+        #     n_qubits=self.n_qubits,
+        #     n_qlayers=2,
+        #     batch_first=True,
+        #     return_sequences=True,
+        #     return_state=False,
+        #     backend="default.qubit",
+        # )
+
+        # output of qlayer has dimension 3*n_qubits + n_qubits*(n_qubits-1)/2
+        qlayer_output_dim = (
+            3 * self.n_qubits + (self.n_qubits * (self.n_qubits - 1)) // 2
+        )
+        self.attn_skip = AttnSkip(
+            self.input_length, self.attention_dim, qlayer_output_dim
+        )
+        self.skip_scale = nn.Parameter(torch.tensor(0.1), requires_grad=True)
+
+        # linear block that mixes the outputs of the quantum layer a bit
+        self.linear = nn.Sequential()
+        self.enc_dim = hparams["encoding_dim"]
+        current_dim = qlayer_output_dim
+        for i in range(len(hparams["linear_dims"])):
+            self.linear.add_module(
+                f"linear_fc_{i}", nn.Linear(current_dim, hparams["linear_dims"][i])
+            )
+            self.linear.add_module(f"linear_fc_{i}_act", self.act)
+            self.linear.add_module(
+                f"linear_fc_{i}_dropout", nn.Dropout(self.dropout_val)
+            )
+            current_dim = hparams["linear_dims"][i]
+        self.linear.add_module("linear_fc_last", nn.Linear(current_dim, self.enc_dim))
+        self.linear.add_module("linear_fc_last_act", self.act)
+        self.linear.add_module("linear_fc_last_dropout", nn.Dropout(self.dropout_val))
+
+        # for each feature, make a separate MLP that outputs the mean mu and variance sigma2 (with softplus)
+        self.feature_heads = nn.ModuleList()
+        feature_heads_dims = hparams["feature_heads_dims"]
+        for i in range(self.out_features):
+            feature_head = nn.Sequential()
+            current_dim = self.enc_dim
+            for j, hidden_dim in enumerate(feature_heads_dims):
+                feature_head.add_module(
+                    f"feature_head_{i}_fc_{j}", nn.Linear(current_dim, hidden_dim)
+                )
+                feature_head.add_module(f"feature_head_{i}_fc_{j}_act", self.act)
+                feature_head.add_module(
+                    f"feature_head_{i}_fc_{j}_dropout", nn.Dropout(self.dropout_val)
+                )
+                current_dim = hidden_dim
+            feature_head.add_module(
+                f"feature_head_{i}_fc_last", nn.Linear(current_dim, 2)
+            )  # output mu and sigma^2
+            self.feature_heads.append(feature_head)
+        self.softplus = nn.Softplus(beta=1.0, threshold=20.0)
+        self.sigmoid = nn.Sigmoid()
+        self.q_noise_std = hparams.get("q_noise_std", 0.0)
+
+        # custom init for quantum layer parameters
+        for name, param in self.qlayer.named_parameters():
+            if "reupload_scale" in name:
+                torch.nn.init.constant_(param, 0.5)  # start with scaling = 1
+            elif "phi" in name:
+                torch.nn.init.normal_(param, mean=np.pi / 4.0, std=0.05)
+            elif "data_entangles" in name:
+                torch.nn.init.normal_(param, mean=np.pi / 4.0, std=0.05)  # tiny angles
+            elif "memory_entangles" in name:
+                torch.nn.init.normal_(param, mean=np.pi / 4.0, std=0.05)  # tiny angles
+            else:
+                torch.nn.init.normal_(param, mean=0.0, std=0.02)
+
+    def forward(self, x):
+        """
+        x: (batch, seq_len)
+        """
+        x = self.normalizer(x)
+        x = x.unsqueeze(-1)  # (B, L, 1)
+        att, _ = self.attention(x)  # att: (B, L, n_qubits)
+        cnn_out = self.cnn(att.transpose(1, 2))  #
+        angles = torch.tanh(cnn_out) * np.pi  # map to [-pi, pi]
+        q_feats = torch.stack(
+            [self.qlayer(a.flatten()) for a in angles], dim=0
+        )  # no batching, so loop over batch
+
+        attn_skip = self.attn_skip(att)  # (B, qgru_hidden_size)
+        q_feats = (
+            q_feats + self.sigmoid(self.skip_scale) * attn_skip
+        )  # (B, qgru_hidden_size)
+
+        enc = self.linear(q_feats)
 
         feature_outputs = []
         for feature_head in self.feature_heads:
@@ -1519,7 +1715,7 @@ def test_QNN_04():
     # qlayer = make_time_series_quantum_layer_01(n_qubits=8, input_length=51)
 
 
-if __name__ == "__main__":
+def test_QNN_05():
     data_dir = Path("data") / "cleaned_up_version"
     n_load = 5_000
 
@@ -1539,8 +1735,59 @@ if __name__ == "__main__":
         # "n_q_out": 32,
         "alpha": 1.0,
         "dropout": 0.1,
-        "n_qubits": 5,
+        "n_qubits": 7,
         "lr": 1e-3,
+        "q_noise_std": 0.01,
+    }
+
+    lit_logdir = Path("lightning_logs") / hparams["model_class"].__name__
+    logger = TensorBoardLogger(
+        lit_logdir,
+        name=hparams["model_class"].__name__,
+        default_hp_metric=False,
+        log_graph=True,
+    )
+    model = Model_Lit(
+        hparams
+    )  # first need to load Model_Lit. Not loaded usually because of circular imports
+    callbacks = [LearningRateMonitor(logging_interval="step")]
+    trainer = L.Trainer(
+        max_epochs=50,
+        # accelerator="gpu",
+        accelerator="cpu",
+        devices=1,
+        logger=logger,
+        callbacks=callbacks,
+    )
+    trainer.fit(model)
+    trainer.test(model)
+
+    # qlayer = make_time_series_quantum_layer_01(n_qubits=8, input_length=51)
+
+
+if __name__ == "__main__":
+    data_dir = Path("data") / "cleaned_up_version"
+    n_load = 1_000
+
+    hparams = {
+        "model_class": QNN_06,
+        "data_dir": data_dir / "train_test_split",
+        "n_load_train": n_load,
+        "batch_size": 32,
+        "val_batch_size": 128,
+        "in_length": 51,
+        "n_out_features": 6,
+        "qgru_hidden_size": 32,
+        "encoding_dim": 32,
+        "linear_dims": [300, 300],
+        "feature_heads_dims": [300, 300],
+        "attention_dim": 8,
+        # "n_q_out": 32,
+        "alpha": 1.0,
+        "dropout": 0.1,
+        "n_qubits": 7,
+        "lr": 1e-3,
+        "q_noise_std": 0.01,
     }
 
     lit_logdir = Path("lightning_logs") / hparams["model_class"].__name__
