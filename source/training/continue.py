@@ -22,7 +22,7 @@ from lightning.pytorch.utilities.model_summary import ModelSummary
 from source.IO import read_config
 from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, model_registry
 from source.training.optimizers import cosine_decay_scheduler
-from source.models.QNN import QNN_01, QNN_02
+from source.models.QNN import QNN_01, QNN_02, QNN_05
 
 torch.set_float32_matmul_precision("highest")  # or "high"
 
@@ -181,13 +181,18 @@ def continue_training_best_model(
     if config.getboolean("MODEL", "compile"):
         model.model = torch.compile(model.model)
     trainer.fit(model)  # , ckpt_path=best_model_path)
-    trainer.test(model, ckpt_path=val_ckeckpoint.best_model_path)
+    trainer.test(
+        model, ckpt_path=val_ckeckpoint.best_model_path or best_model_path
+    )  # allows to test model without training an epoch (val_checkpoint.best_model_path is None then)
 
     # best checkpoint path
     best_model_path = val_ckeckpoint.best_model_path
-    best_loss = val_ckeckpoint.best_model_score.item()
+    try:
+        best_loss = val_ckeckpoint.best_model_score.item()
+        print("Best validation loss: {}".format(best_loss))
+    except:
+        print("No best val loss available")
     test_loss = trainer.callback_metrics["test_loss"]
-    print("Best validation loss: {}".format(best_loss))
     print("Test loss: {}".format(test_loss))
 
     return best_model_path, test_loss

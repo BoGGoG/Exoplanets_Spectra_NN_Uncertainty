@@ -213,11 +213,11 @@ class QGRU(nn.Module):
 
 if __name__ == "__main__":
     # make a plot of the circuit
-    n_qubits = 5
+    n_qubits = 7
     enc = torch.randn(n_qubits)
     weights = torch.randn(4, n_qubits, 3)
     weights_ent = torch.randn(4, n_qubits)
-    QGRU_cell = QGRU(3, 32, n_qubits=n_qubits, n_qlayers=4)
+    QGRU_cell = QGRU(3, 32, n_qubits=n_qubits, n_qlayers=2)
 
     import matplotlib.pyplot as plt
 

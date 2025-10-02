@@ -15,11 +15,13 @@ from lightning.pytorch.callbacks import (
 from lightning.pytorch.loggers import TensorBoardLogger
 from sklearn.preprocessing import StandardScaler
 from source.IO import load_spectra
+from source.utils import var_names
 from collections import namedtuple
 
 # from source.models.QNN import QNN_02, QNN_03, QNN_01
 from torchvision.transforms.v2 import GaussianNoise
 from source.models.normalizers import MeanStdNormalizer
+from matplotlib.colors import Normalize
 
 
 # model output as named tuple instead of dict, because of some logging issues with dicts
@@ -696,6 +698,7 @@ class Model_Lit(L.LightningModule):
         plot_std_vs_pred_std(self, y, y_pred, sigmas2_pred)
         plot_indiv_values(self, y)
         plot_errors_means_and_stds(self, y, y_pred, sigmas2_pred)
+        plot_true_vs_pred(self, y, y_pred, sigmas2_pred)
 
     def configure_optimizers(self):
         if hasattr(self, "external_optimizer") and hasattr(self, "external_scheduler"):
@@ -745,6 +748,64 @@ def plot_indiv_values(model, y_test):
     plt.suptitle("Histogram of True Values per Variable")
 
     model.logger.experiment.add_figure(f"true_values_hist_per_variable", fig)
+    plt.close(fig)
+
+
+def plot_true_vs_pred(model, y_test, y_pred, sigmas2_pred):
+    # plot all true vs predicted values for each variable
+    # the color of the dots should be the absolute difference between true and predicted
+    # on a colormap from blue (small difference) to red (large difference)
+    n_vars = y_test.shape[1]
+    abs_diffs = np.abs(y_pred - y_test)
+    # fig, axs = plt.subplots(2, n_vars // 2, figsize=(2.5 * n_vars, 7))
+    fig, axs = plt.subplots(1, n_vars, figsize=(4 * n_vars, 4))
+    # axs = axs.flatten()
+
+    norm_first = Normalize(vmin=abs_diffs[:, 0].min(), vmax=abs_diffs[:, 0].max())
+    norm_last = Normalize(vmin=abs_diffs[:, -1].min(), vmax=abs_diffs[:, -1].max())
+    y_lims = [-9, -3]
+
+    for i_pred_var in range(n_vars):
+        colors = abs_diffs[:, i_pred_var]
+        if i_pred_var == 0:
+            norm = norm_first
+        else:
+            norm = norm_last
+        sc = axs[i_pred_var].scatter(
+            y_test[:, i_pred_var],
+            y_pred[:, i_pred_var],
+            c=colors,
+            # cmap="coolwarm",
+            cmap="jet",
+            norm=norm,
+            s=0.5,
+            # alpha=0.5,
+        )
+        axs[i_pred_var].set_xlabel(r"$y_\text{t}$")
+        # if i_pred_var == 0 or i_pred_var == 1:
+        #     axs[i_pred_var].set_ylabel(r"$y_\text{p}$")
+        # axs[i_pred_var].xaxis.set_major_locator(plt.MaxNLocator(9))
+        # axs[i_pred_var].xaxis.set_minor_locator(plt.MaxNLocator(9))
+        axs[i_pred_var].set_title(f"{var_names[i_pred_var]}")
+        # Add colorbar for first and last variable
+        if i_pred_var == 0 or i_pred_var == n_vars - 1:
+            cbar = fig.colorbar(sc, ax=axs[i_pred_var])
+            # cbar.set_label("Absolute Error", fontsize=12)
+        if i_pred_var == 0:
+            y_lims_T = [y_test[:, i_pred_var].min(), y_test[:, i_pred_var].max()]
+            axs[i_pred_var].set_ylim(y_lims_T)
+            axs[i_pred_var].set_xlim(y_lims_T)
+        else:
+            axs[i_pred_var].set_ylim(y_lims)
+            axs[i_pred_var].set_xlim(y_lims)
+        if i_pred_var > 1:  # no ytick labels for all but first two plots
+            axs[i_pred_var].set_yticklabels([])
+
+    plt.suptitle(r"$n_\text{test}=$" + f"{y_test.shape[0]}")
+
+    plt.tight_layout()
+    plt.subplots_adjust(wspace=0.2)
+    model.logger.experiment.add_figure(f"true_vs_pred", fig)
     plt.close(fig)
 
 

@@ -31,7 +31,7 @@ from source.IO import read_config
 from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, model_registry
 from source.training.optimizers import cosine_decay_scheduler
 from source.utils import var_names
-from source.models.QNN import QNN_01, QNN_03
+from source.models.QNN import QNN_01, QNN_03, QNN_05
 
 
 def load_models(config):
@@ -166,24 +166,44 @@ if __name__ == "__main__":
         for m in models:
             m.to(device)
             m.eval()
+            # m.scaler_mean = np.array(
+            #     [
+            #         1190.83726355,
+            #         -6.00609932,
+            #         -6.50023774,
+            #         -5.99933525,
+            #         -4.49630322,
+            #         -6.49604898,
+            #     ]
+            # )
+            # m.scaler_var = np.array(
+            #     [
+            #         4.40644566e05,
+            #         3.00482659e00,
+            #         2.08444992e00,
+            #         3.02831506e00,
+            #         7.46910864e-01,
+            #         2.07242987e00,
+            #     ]
+            # )
             m.scaler_mean = np.array(
                 [
-                    1190.83726355,
-                    -6.00609932,
-                    -6.50023774,
-                    -5.99933525,
-                    -4.49630322,
-                    -6.49604898,
+                    1222.00852151,
+                    -6.01845619,
+                    -6.52000701,
+                    -6.03048129,
+                    -4.52594591,
+                    -6.50701311,
                 ]
             )
             m.scaler_var = np.array(
                 [
-                    4.40644566e05,
-                    3.00482659e00,
-                    2.08444992e00,
-                    3.02831506e00,
-                    7.46910864e-01,
-                    2.07242987e00,
+                    4.60320531e05,
+                    3.02062099e00,
+                    2.10005781e00,
+                    3.00521020e00,
+                    7.46095772e-01,
+                    2.11098230e00,
                 ]
             )
             pred = trainer.predict(m, dataloaders=inference_dataloader)
@@ -221,6 +241,12 @@ if __name__ == "__main__":
     # load true values and compare
     path_labels_test = config["ENSEMBLE_INFERENCE"]["inference_data_labels"]
     labels_train = pd.read_csv(path_labels_test, nrows=nrows).values
+
+    # print a few predictions and their true values
+    for i in range(5):
+        print(predictions[:, i, :, 0])
+        print(labels_train[i])
+        print("----")
 
     print(f"{y_pred.shape=}, {labels_train.shape=}")
 
