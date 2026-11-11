@@ -1,0 +1,240 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{biblatex} %Imports biblatex package
+\addbibresource{bib.bib} %Import the bibliography file
+\usepackage{todonotes}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[a4paper, total={6in, 8in}]{geometry}
+\usepackage{siunitx}
+
+\title{Exoplanets ML Unertainty}
+\author{Marco Knipfer}
+\date{August 2025}
+
+\newcommand{\dd}{\mathop{\mathrm{d}\!}}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+\section{Uncertainty Estimation in ML Setup}
+There are two kinds of uncertainties that we care about in this work:
+\begin{itemize}
+	\item Aleatoric\footnote{From the latin word ``alea'' (die, singular of dice) as in ``alea iacta est'' (the die is cast).} uncertainty (or stochastic or data uncertainty): From inherent randomness or noise in the data, e.g.\ due to the randomness in the physical process or measurement noise in sensors. Aleatoric uncertainty can be captured by models that output a distribution instead of a single value.
+	\item Epistemic\footnote{From the Greek word epistēmē (knowledge), i.e.\ uncertainty due to a lack of knowledge.} uncertainty (or model or systematic uncertainty): This uncertainty comes from information one does not know, but could in principle.
+	      Examples are not enough data in some region of feature space or the model does not take into account certain effects.
+\end{itemize}
+
+In the following we will explain how we model both aleatoric and epistemic uncertainties in our ML models.
+\subsection{Aleatoric Uncertainty Modeling}
+Aleatoric uncertainty can be modeled by having the model not just predict a value $y=f_\theta(x)$ for an input $x$ and model parameters $\theta$, but a distribution $p(y | x)$.
+For example
+\begin{equation}
+	y \sim p(y | x; \theta) = \mathcal{N}\left(\mu_\theta(x), \sigma_\theta^2(x)\right)\,,
+\end{equation}
+where we have approximated the distribution with a Gaussian distribution.
+Multimodal distributions can be modeled through a mixture of Gaussians.
+
+Note that here the model parameters $\theta$ are fixed and we are only modeling aleatoric uncertainty.
+To include epistemic uncertainty, one can in principle add a distribution over $\theta$, though this is not exactly the approach we will take.
+
+To optimize the parameters $\theta$ of the model, maximum likelihood is used.
+$\theta$ is chosen such that the probability of the observed data under the model is maximized.
+For training data $\left\{(x_i, y_i)\right\}_{i=1}^N$ the likelihood of the dataset is
+\begin{equation}
+	L(\theta) = \prod\limits_{i=1}^N p(y_i | x_i;\theta)\,,
+\end{equation}
+and the maximum likelihood model parameters come from the maximization $\theta^* = \arg \max_\theta L(\theta)$.
+The log is a monotonously increasing function (in $(0, \infty)$) and is usually easier to work with the log-likelihood
+\begin{equation}
+	\ell(\theta) = \log L(\theta) = \sum\limits_{i=1}^N \log p(y_i | x_i; \theta)\,.
+\end{equation}
+Note that the log has turned the product into a sum.
+For the Gaussian case, the log-likelihood is
+\begin{equation}
+	\log p(y | x ; \theta) = - \frac{1}{2} \log\left( 2 \pi \sigma_\theta^2(x) \right) - \frac{(y - \mu_\theta(x))^2}{2 \sigma_\theta^2(x)}\,,
+\end{equation}
+where the mean $\mu_\theta(x)$ and uncertainty $\mu_\theta(x)$ are predicted by the model and $y$ is the true value.
+In practice one minimizes the negative log-likelihood (NLL) in the typical ML framework of minimizing a loss using gradient descent with NLL loss
+\begin{equation}
+	\mathcal{L}(\theta) = \frac{1}{N} \sum_{i=1}^N \left[ \frac{1}{2} \log\left( 2 \pi \sigma_\theta^2(x_i) \right) - \frac{(y_i - \mu_\theta(x_i))^2}{2 \sigma_\theta^2(x_i)} \right]\,.
+	\label{eq:NLLloss}
+\end{equation}
+Note that this reduces to mean squared error in the case of constant $\sigma_\theta$ up to constants.
+
+By building a model that predicts the mean $\mu_\theta(x)$ and variance $\sigma_\theta(x)$ and using the loss of eq.~\ref{eq:NLLloss},
+one gets an estimate for the aleatoric uncertainty of each prediction.
+Here, we will not have a single target variable $y$, but 6.
+We make the assumption that their uncertainties are not related\footnote{to model related uncertainties, one would predict a covariance matrix. Here our assumption is that the covariance matrix is diagonal.} and for each target variable we return a mean and a variance.
+We extend the loss in eq.~(\ref{eq:NLLloss}) by summing over the target variables.
+
+\subsection{Epistemic Uncertainty Modeling}
+To estimate epistemic uncertainty, we use an ensemble of models~\cite{lakshminarayananSimpleScalablePredictive2017}.
+We train $M$ models independently with different random seeds and data shuffling.
+Each model $m$ predicts a mean $\mu_{\theta_m}(x)$ and variance $\sigma_{\theta_m}(x)$.
+The ensemble prediction is then given by the mean over the individual model predictions
+and the epistemic uncertainty is given by the standard deviation of the individual model predictions:
+\begin{align}
+  \mu_\text{ens}(x) & = \frac{1}{M} \sum\limits_{m=1}^M \mu_{\theta_m}(x) \\
+  \sigma_\text{E}(x) & = \sqrt{\frac{1}{M-1} \sum\limits_{m=1}^M \left( \mu_{\theta_m}(x) - \mu_\text{ens}(x) \right)^2}\,.
+\end{align}
+and for the total uncertainty we have to combine the aleatoric and epistemic uncertainty.
+Assuming that the aleatoric and epistemic uncertainties are independent, the total uncertainty is given by:
+\begin{equation}
+  \sigma^2_\text{total} = \underbrace{\mathbb{E}_m[\sigma_{\theta_m}^2]}_\text{aleatoric} + \underbrace{\mathrm{Var}_m(\mu_{\theta_m})}_\text{epistemic}\,.
+\end{equation}
+
+
+\section{Dataset}
+\todo[inline]{Describe dataset.}
+Figure~\ref{fig:data_histograms} shows histograms of the target variables.
+The target variables are the temperature in Kelvin and logarithm of the densites of H2O, CO2, CH4, CO and NH3.
+In their respective ranges the target variables are quite uniformly distributed, except for the temperature that resembles a Poisson distribution with a peak around 600-700 K and a long tail to higher temperatures.
+
+\begin{figure}
+  \includegraphics[width=\linewidth]{figures/labels_histogram.png}
+  \caption{Histograms of the target variables.}
+  \label{fig:data_histograms}
+\end{figure}
+
+\section{ML Setup}
+We are using PyTorch~\cite{PyTorch} and PyTorch Lightning~\cite{PyTorchLightning} for the ML framework and Optuna~\cite{optuna} for hyperparameter optimization.
+In the following we describe the model architecture and the training procedure.
+
+
+\subsection{CNN Model}
+The model consists of a 1D CNN submodule and fully connected (FC) layers and is shown in Fig.~\ref{fig:CNN_architecture}.
+The encoding part of the model consists of two parts:
+The first is a 1D CNN with a combination of max and average pooling to get the CNN encoding.
+The second part is a simple fully connected network.
+The CNN and FC encodings are added (not concatenated) to get the final encoding.
+For each of the six target variables, a separate FC head predicts the mean $\mu$ and variance $\sigma$, where $\sigma$ has a softplus function to ensure positivity:
+\begin{equation}
+  \mathrm{Softplus}(x) = \frac{1}{\beta} \log\left( 1 + e^{\beta x} \right)\,,
+\end{equation}
+with a constant $\beta$ that we set to $\beta=1$.
+
+\begin{figure}[tbh]
+	\centering
+	\includegraphics[width=\linewidth]{figures/ExoplanetsCNN.excalidraw.pdf}
+	\caption{Architecture of the model. The input is a spectrum and the outputs consist of means $\mu$ and variances $\sigma$ of the six target variables.}
+	\label{fig:CNN_architecture}
+\end{figure}
+
+\subsection{Training and Hyperparameter Optimization}
+We perform hyperparameter optimization on 5000 items for 7 epochs and 400 models.
+The best performing (NLL loss from equation~(\ref{eq:NLLloss})) model is retrained from scratch 10 times for 70 epochs with XXX data and different random seeds to build an ensemble.
+Through the different random seeds, the initialization as well as the data shuffling is different for each model.
+The batch size is XXX and we use the Adam optimizer~\cite{kingma2014adam}.
+From epoch 60 Stochastic Weight Averaging~\cite{izmailov2018averaging} is performed.
+For the learning reate schedule we chose a cosine schedule with warmup and restarts.
+\begin{figure}
+	\includegraphics[width=\linewidth]{figures/TrainingHist.pdf}
+  \caption{a) Validation NLL loss as a function of training steps, b) train NLL loss, c) learning rate schedule, d) validation RMSE.}
+  \label{fig:training_hist}
+\end{figure}
+
+% The NLL loss of the different models in the ensemble as a function of the training steps is shown in Fig.~\ref{fig:NLL_ensemble_training}.
+% \begin{figure}
+% \begin{subfigure}{0.5\textwidth}
+%     \includegraphics[width=\linewidth]{figures/LRScheule.png}
+%     \caption{Learning rate schedule}
+%     \label{fig:lr_schedule}
+% \end{subfigure}
+% \begin{subfigure}{0.5\textwidth}
+%     \centering
+%     \includegraphics[width=\linewidth]{figures/EnsembleTrainingNLL.png}
+%     \caption{NLL loss.}
+%     \label{fig:NLL_ensemble_training}
+% \end{subfigure}
+% \caption{Learning rate and NLL loss of ensemble training. ToDo: Make nicer.}
+% \end{figure}
+
+\section{Results}
+Figure~\ref{fig:hist_rmse_per_variable} shows the RMSE loss histogram of the ensemble model for the different target variables together with the mean and median of the RMSE of the respective target variable.
+During training the NLL loss was optimized, but we also report the RMSE loss here for better interpretability.
+During training the target variables were normalized to zero mean and unit variance.
+For the RMSE loss we transform back to the original scale for interpretability.
+Because of the different scales of the target variables, it is not useful to give a total RMSE over all target variables.
+For all target variables the RMSE peaks around zero, but it also has a long tail to larger values.
+
+\begin{figure}[tbh]
+	\centering
+	\includegraphics[width=\linewidth]{figures/histogram_individual_losses_per_variable.png}
+	\caption{RMSE loss histogram of the ensemble model for the different target variables.}
+	\label{fig:hist_rmse_per_variable}
+\end{figure}
+
+
+Figure~\ref{fig:rmse_ensemble_vs_individual_models} shows the RMSE loss of the ensemble model vs.\ individual models for the different target variables.
+The ensemble model is shown in red and the individual models in blue.
+We see that the ensemble model is near or at the bottom for most target variables except for the temperature.
+\begin{figure}[tbh]
+	\centering
+	\includegraphics[width=0.5\linewidth]{figures/rmse_ensemble_vs_individual_models.png}
+	\caption{RMSE loss of ensemble model vs.\ individual models for the different target variables.
+		Because of the different scales, the values have been normalized such that the ensemble RMSE for the respective target variable is unity.
+	}
+	\label{fig:rmse_ensemble_vs_individual_models}
+\end{figure}
+
+Results for the uncertainty estimates are shown in Fig.~\ref{fig:uncertainty_estimates} and Fig.~\ref{fig:rmse_with_errors}.
+Figure~\ref{fig:uncertainty_estimates} shows the uncertainty estimates (aleatoric, epistemic, total) of the ensemble model for the different target variables and as a function of the true values.
+The aleatoric uncertainty $\sigma_\text{A}$ is predicted by the models and we show the quadratic mean over the ensemble.
+The epistemic uncertainty $\sigma_\text{E}$ comes from taking the standard deviation of the individual model predictions in the ensemble.
+The total uncertainty is the combination of the both uncertainties, $\sqrt{\sigma_\text{A} + \sigma_\text{E}}$.
+We also plot the RMSE between model prediction and true value for the respective true value bin.
+Figure~\ref{fig:rmse_with_errors} shows the RMSE for the different target variables together with the aleatoric and epistemic uncertainty estimates as error bars.
+\begin{figure}[tbh]
+	\centering
+	\includegraphics[width=\linewidth]{figures/uncertainty_estimates_vs_true_std_horizontal.png}
+	\caption{Uncertainty estimates and errors of the ensemble model for the different target variables and as a function of the true values.
+		The aleatoric uncertainty $\sigma_\text{A}$ (yellow, circle) is predicted by the models and we show the quadratic mean over the ensemble.
+		The epistemic uncertainty $\sigma_\text{E}$ (blue, triangle) comes from taking the standard deviation of the predictions of the separate models in the ensemble.
+		The total uncertainty (black, dashed, rotated square) is the combination of the both uncertainties, $\sqrt{\sigma_\text{A}^2 + \sigma_\text{E}^2}$.
+		The labels std shows the standard deviation of the true values in the respective bin.
+		We also plot the RMSE (red, square) between model prediction and true value for the respective true value bin.
+	}
+	\label{fig:uncertainty_estimates}
+\end{figure}
+\begin{figure}[tbh]
+	\centering
+	\includegraphics[width=\linewidth]{figures/errors_with_errorbars_horizontal.png}
+	\caption{RMSE with error bars for the aleatoric and epistemic uncertainty. The y-axis scales are kept the same as in~\cite{forestanoSupervisedMachineLearning2025}.}
+	\label{fig:rmse_with_errors}
+\end{figure}
+
+\section{Interpretability through Integrated Gradients}
+asdf
+
+\section{Discussion}
+The RMSE loss histograms in Fig.~\ref{fig:hist_rmse_per_variable} show that the ensemble model performs well on most samples, but there are some outliers with larger RMSE.
+Since the data comes from simulations, these outliers are probably not due to noise, but rather due to difficult samples.
+In Figure~\ref{fig:rmse_ensemble_vs_individual_models} the ensemble model shows a better RMSE than most individual models.
+Even though, this was not the goal of the ensemble in our case, it is expected as ensembles usually perform better than individual models.
+Only for the temperature the ensemble the ensemble is not near or at the bottom of the RMSEs, but rather in the middle.
+It is not clear why this is the case, but the temperature seems to be the most difficult target variable to predict as can also be seen from Figs.~\ref{fig:hist_rmse_per_variable},~\ref{fig:uncertainty_estimates} and~\ref{fig:rmse_with_errors}.
+From Fig.~\ref{fig:uncertainty_estimates} we see that the biggest problems arise for temperatures $>3000 \si{\kelvin}$.
+In this range there is not much data as can be seen from Fig.~\ref{fig:data_histograms}, so the model has not learned to predict these temperatures well.
+
+In order to judge the quality of the uncertainty estimates, we look at Figs.~\ref{fig:uncertainty_estimates}.
+The epistemic uncertainty is small compared to the aleatoric uncertainty for all target variables and all bins.
+This means that the different models in the ensemble predict similar values and the data seems to be very consistent.
+This might be due to the fact that the data comes from simulations and is not noisy.
+The aleatoric uncertainty on the other hand varies quite a bit with the true value and seems to be correlated with the RMSE.
+For most points the RMSE is within the total uncertainty, which is a good sign.
+For large temperatures the RMSE is larger than the total uncertainty, which is probably due to the lack of data in this region.
+For the other target variables the uncertatinty and RMSE are generally largest for small values of the target variable.
+This might be due to the logarithmic scale of the target variables and the fact that small densities have a smaller effect on the spectrum than large densities.
+
+\section{Conclusion}
+asdf
+
+
+
+\printbibliography
+
+\end{document}
