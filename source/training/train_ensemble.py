@@ -25,7 +25,11 @@ from lightning.pytorch.loggers import TensorBoardLogger
 from lightning.pytorch.utilities.model_summary import ModelSummary
 
 from source.IO import read_config
-from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, model_registry
+from source.models.Model01 import (
+    CNNTimeSeriesRegressor,
+    Model_with_Uncertainty_Lit,
+    model_registry,
+)
 from source.models.QNN import QNN_03
 from source.training.optimizers import cosine_decay_scheduler
 import torch.nn.init as init
@@ -101,7 +105,7 @@ def train_ensemble_of_models(
     print(f"\nSTARTING TRAINING OF ENSEMBLE OF {n_models} MODELS\n\n")
     for i in range(n_models):
         print(f"Model {i + 1}/{n_models} training started.")
-        model = Model_Lit.load_from_checkpoint(best_model_path)
+        model = Model_with_Uncertainty_Lit.load_from_checkpoint(best_model_path)
         print("loaded model")
 
         seed = 1234 + i

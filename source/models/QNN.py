@@ -27,7 +27,7 @@ from sklearn.preprocessing import StandardScaler
 
 from source.IO import load_spectra
 
-from source.models.Model01 import Model_Lit, NLLLossMultivariate
+from source.models.Model01 import Model_with_Uncertainty_Lit, NLLLossMultivariate
 from source.models.normalizers import MeanStdNormalizer
 from source.models.QGRU import QGRU
 
@@ -1900,6 +1900,141 @@ class QNN_07_NoQ(nn.Module):
         return ModelOutput(mus=mus, sigmas2=sigmas2)
 
 
+class QNN_07_NoSigma_NoQ(nn.Module):
+    """
+    QNN_07 without quantum layer, i.e. with regular GRU.
+    Also, so sigma prediction, only mu.
+    QNN_07 had: Same CNN + quantum layer architecture as QNN_06, but with QGRU instead of my own quantum layer.
+    """
+
+    def __init__(
+        self,
+        hparams: dict,
+        verbose: bool = False,
+    ):
+        super().__init__()
+
+        self.out_features = hparams["n_out_features"]
+        self.act = nn.ELU()
+        self.normalizer = MeanStdNormalizer()
+        self.input_length = hparams["in_length"]
+        self.dropout_val = hparams["dropout"]
+        self.n_qubits = hparams["n_qubits"]
+        self.attention_dim = hparams["attention_dim"]
+
+        self.attention = InputAttention(input_dim=1, hidden_dim=self.attention_dim)
+        self.cnn = nn.Sequential(
+            nn.Conv1d(
+                in_channels=self.attention_dim,
+                out_channels=16,
+                kernel_size=5,
+                stride=1,
+                padding=1,
+            ),
+            nn.BatchNorm1d(16),
+            nn.ELU(),
+            nn.Conv1d(
+                in_channels=16, out_channels=32, kernel_size=5, stride=2, padding=1
+            ),
+            nn.BatchNorm1d(32),
+            nn.ELU(),
+            nn.Conv1d(
+                in_channels=32, out_channels=4, kernel_size=5, stride=2, padding=1
+            ),  # (B, 64, 11)
+            nn.BatchNorm1d(4),
+        )
+
+        # Quantum part
+        self.n_qubits = hparams["n_qubits"]
+        self.gru = nn.GRU(
+            input_size=4,
+            hidden_size=(qgru_hidden_size := hparams["qgru_hidden_size"]),
+            num_layers=1,
+            batch_first=True,
+        )
+
+        self.attn_skip = AttnSkip(
+            self.input_length, self.attention_dim, qgru_hidden_size
+        )
+        self.skip_scale = nn.Parameter(torch.tensor(0.1), requires_grad=True)
+
+        # linear block that mixes the outputs of the quantum layer a bit
+        self.linear = nn.Sequential()
+        self.enc_dim = hparams["encoding_dim"]
+        current_dim = qgru_hidden_size
+        for i in range(len(hparams["linear_dims"])):
+            self.linear.add_module(
+                f"linear_fc_{i}", nn.Linear(current_dim, hparams["linear_dims"][i])
+            )
+            self.linear.add_module(f"linear_fc_{i}_act", self.act)
+            self.linear.add_module(
+                f"linear_fc_{i}_dropout", nn.Dropout(self.dropout_val)
+            )
+            current_dim = hparams["linear_dims"][i]
+        self.linear.add_module("linear_fc_last", nn.Linear(current_dim, self.enc_dim))
+        self.linear.add_module("linear_fc_last_act", self.act)
+        self.linear.add_module("linear_fc_last_dropout", nn.Dropout(self.dropout_val))
+
+        # for each feature, make a separate MLP that outputs the mean mu and variance sigma2 (with softplus)
+        self.feature_heads = nn.ModuleList()
+        feature_heads_dims = hparams["feature_heads_dims"]
+        for i in range(self.out_features):
+            feature_head = nn.Sequential()
+            current_dim = self.enc_dim
+            for j, hidden_dim in enumerate(feature_heads_dims):
+                feature_head.add_module(
+                    f"feature_head_{i}_fc_{j}", nn.Linear(current_dim, hidden_dim)
+                )
+                feature_head.add_module(f"feature_head_{i}_fc_{j}_act", self.act)
+                feature_head.add_module(
+                    f"feature_head_{i}_fc_{j}_dropout", nn.Dropout(self.dropout_val)
+                )
+                current_dim = hidden_dim
+            feature_head.add_module(
+                f"feature_head_{i}_fc_last", nn.Linear(current_dim, 1)
+            )  # output mu and sigma^2
+            self.feature_heads.append(feature_head)
+        self.softplus = nn.Softplus(beta=1.0, threshold=20.0)
+        self.sigmoid = nn.Sigmoid()
+        self.q_noise_std = hparams.get("q_noise_std", 0.0)
+
+    def forward(self, x):
+        """
+        x: (batch, seq_len)
+        """
+        x = self.normalizer(x)
+        x = x.unsqueeze(-1)  # (B, L, 1)
+        att, _ = self.attention(x)  # att: (B, L, n_qubits)
+        cnn_out = self.cnn(att.transpose(1, 2))  # (B, 4, 11)
+        # angles = torch.tanh(cnn_out) * np.pi  # map to [-pi, pi]
+        # angles = angles.transpose(1, 2)  # (B, 11, 4)
+
+        gru_out = self.gru(cnn_out.transpose(1, 2))[0]  # (B, L, qgru_hidden_size)
+        gru_out = gru_out[:, -1, :]  # take last output (B, qgru_hidden_size)
+        # no noi
+        # add noise to qgru_out during training for regularization
+        # if self.training:
+        #     gru_out = gru_out + torch.randn_like(gru_out) * self.q_noise_std
+
+        attn_skip = self.attn_skip(att)  # (B, qgru_hidden_size)
+        gru_out = (
+            gru_out + self.sigmoid(self.skip_scale) * attn_skip
+        )  # (B, qgru_hidden_size)
+
+        enc = self.linear(gru_out)
+
+        feature_outputs = []
+        for feature_head in self.feature_heads:
+            feature_output = feature_head(enc)
+            feature_outputs.append(feature_output)
+
+        mus = torch.stack(
+            [fo[:, 0] for fo in feature_outputs], dim=1
+        )  # shape: [batch, n_out_features]
+
+        return mus
+
+
 class QNN_NoQ(nn.Module):
     def __init__(
         self,
@@ -2092,7 +2227,7 @@ def test_QNN_01():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(hparams)
+    model = Model_with_Uncertainty_Lit(hparams)
     callbacks = [LearningRateMonitor(logging_interval="step")]
     trainer = L.Trainer(
         max_epochs=1,
@@ -2138,7 +2273,7 @@ def test_QNN_01():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(hparams)
+    model = Model_with_Uncertainty_Lit(hparams)
     callbacks = [LearningRateMonitor(logging_interval="step")]
     trainer = L.Trainer(
         max_epochs=50,
@@ -2182,7 +2317,7 @@ def test_QNN_02():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     callbacks = [LearningRateMonitor(logging_interval="step")]
@@ -2228,7 +2363,7 @@ def test_QNN_04():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     callbacks = [LearningRateMonitor(logging_interval="step")]
@@ -2278,7 +2413,7 @@ def train_QNN_05():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -2330,7 +2465,7 @@ def train_QNN_06():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -2382,7 +2517,7 @@ def train_QNN_05_NoQ():
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -2436,7 +2571,7 @@ if __name__ == "__main__":
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)

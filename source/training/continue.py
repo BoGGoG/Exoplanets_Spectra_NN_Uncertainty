@@ -20,7 +20,11 @@ from lightning.pytorch.loggers import TensorBoardLogger
 from lightning.pytorch.utilities.model_summary import ModelSummary
 
 from source.IO import read_config
-from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, model_registry
+from source.models.Model01 import (
+    CNNTimeSeriesRegressor,
+    Model_with_Uncertainty_Lit,
+    model_registry,
+)
 from source.training.optimizers import cosine_decay_scheduler
 from source.models.QNN import QNN_01, QNN_02, QNN_05
 
@@ -74,7 +78,7 @@ def continue_training_best_model(
     """
     model_class = config.get("MODEL", "model_class")
     run_dir = config.get("DIRECTORIES", "rundir")
-    model = Model_Lit.load_from_checkpoint(best_model_path)
+    model = Model_with_Uncertainty_Lit.load_from_checkpoint(best_model_path)
     print("loaded model")
     n_events = config.getint("MODEL", "n_events")
     n_events = n_events if n_events > 0 else None  # None = All
@@ -271,7 +275,7 @@ def main():
     )
     if not os.path.exists(os.path.dirname(path_onnx)):
         os.makedirs(os.path.dirname(path_onnx))
-    model = Model_Lit.load_from_checkpoint(best_model_retrained_path)
+    model = Model_with_Uncertainty_Lit.load_from_checkpoint(best_model_retrained_path)
     shutil.copy(best_model_retrained_path, path_cpt)
     model.eval()
     torch.save(model.model, path_pt)

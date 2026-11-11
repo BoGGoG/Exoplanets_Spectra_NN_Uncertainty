@@ -23,7 +23,11 @@ from matplotlib.colors import Normalize
 from torch.utils.data import DataLoader, Dataset, random_split
 
 from source.IO import read_config
-from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, model_registry
+from source.models.Model01 import (
+    CNNTimeSeriesRegressor,
+    Model_with_Uncertainty_Lit,
+    model_registry,
+)
 from source.training.optimizers import cosine_decay_scheduler
 from source.utils import var_names
 from scipy.interpolate import interp1d
@@ -88,7 +92,7 @@ if __name__ == "__main__":
     models = []
     for m in models_paths:
         print(f"Loading model from {m}")
-        model = Model_Lit.load_from_checkpoint(checkpoint_path=m)
+        model = Model_with_Uncertainty_Lit.load_from_checkpoint(checkpoint_path=m)
         models.append(model)
 
     print(f"Loaded {len(models)} models")

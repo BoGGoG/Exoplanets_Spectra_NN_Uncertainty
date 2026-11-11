@@ -28,7 +28,11 @@ from matplotlib.colors import Normalize
 from torch.utils.data import DataLoader, Dataset, random_split
 
 from source.IO import read_config
-from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, model_registry
+from source.models.Model01 import (
+    CNNTimeSeriesRegressor,
+    Model_with_Uncertainty_Lit,
+    model_registry,
+)
 from source.training.optimizers import cosine_decay_scheduler
 from source.utils import var_names
 from source.models.QNN import QNN_01, QNN_03, QNN_05
@@ -47,7 +51,9 @@ def load_models(config):
     models = []
     for m in models_names:
         print(f"Loading model from {ensemble_directory / m}")
-        model = Model_Lit.load_from_checkpoint(checkpoint_path=ensemble_directory / m)
+        model = Model_with_Uncertainty_Lit.load_from_checkpoint(
+            checkpoint_path=ensemble_directory / m
+        )
         models.append(model)
     return models
 

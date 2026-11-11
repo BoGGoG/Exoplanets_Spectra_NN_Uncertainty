@@ -449,13 +449,13 @@ class Model_03(nn.Module):
         return ModelOutput(mus=mus, sigmas2=sigmas2)
 
 
-class Model_Lit(L.LightningModule):
+class Model_with_Uncertainty_Lit(L.LightningModule):
     """
     Lightning wrapper for Model_01.
     """
 
     def __init__(self, hparams, verbose=False):
-        super(Model_Lit, self).__init__()
+        super(Model_with_Uncertainty_Lit, self).__init__()
 
         model_class = hparams["model_class"]
         model_class = (
@@ -1107,7 +1107,7 @@ def train_model_02():
     logger = TensorBoardLogger(
         lit_logdir, name="Model_02", default_hp_metric=False, log_graph=True
     )
-    model = Model_Lit(hparams)
+    model = Model_with_Uncertainty_Lit(hparams)
     callbacks = [LearningRateMonitor(logging_interval="step")]
     trainer = L.Trainer(
         max_epochs=20,
@@ -1118,6 +1118,239 @@ def train_model_02():
     )
     trainer.fit(model)
     trainer.test(model)
+
+
+class Model_without_Uncertainty_Lit(L.LightningModule):
+    """
+    Lightning wrapper for Model_01.
+    """
+
+    def __init__(self, hparams, verbose=False):
+        super(Model_without_Uncertainty_Lit, self).__init__()
+
+        model_class = hparams["model_class"]
+        model_class = (
+            model_registry[model_class] if isinstance(model_class, str) else model_class
+        )
+        self.model = model_class(hparams, verbose=verbose)
+        self.alpha = hparams["alpha"]
+        self.save_hyperparameters(hparams)
+        self.setup_performed_train = False
+        self.setup_performed_test = False
+        self.train_loader = None
+        self.val_loader = None
+        self.test_loader = None
+        self.criterion = nn.MSELoss(reduction="mean")
+        self.scaler = StandardScaler()
+        self.scaler_mean = None
+        self.scaler_var = None
+        self.test_step_outputs = []
+        self.labels_names = None
+        self.model_history = []
+        # self.example_input_array = torch.randn(2, hparams["in_length"])
+
+    def setup(self, stage=None):
+        hparams = self.hparams
+        path_spectra_train = hparams["data_dir"] / "spectra_train.csv"
+        path_labels_train = hparams["data_dir"] / "labels_train.csv"
+        path_spectra_test = hparams["data_dir"] / "spectra_test.csv"
+        path_labels_test = hparams["data_dir"] / "labels_test.csv"
+
+        if (stage == "fit" or stage is None) and not self.setup_performed_train:
+            spectra_train = pd.read_csv(
+                path_spectra_train, nrows=hparams["n_load_train"]
+            ).values
+            labels_train = pd.read_csv(path_labels_train, nrows=hparams["n_load_train"])
+            self.labels_names = labels_train.columns.tolist()
+            labels_train = labels_train.values
+            labels_train_original = labels_train.copy()
+            labels_train = self.scaler.fit_transform(labels_train)
+            self.scaler_mean = self.scaler.mean_
+            self.scaler_var = self.scaler.var_
+            print(f"Loaded training spectra with shape: {spectra_train.shape}")
+            print(f"Loaded training labels with shape: {labels_train.shape}")
+            print(f"{self.scaler_mean=}, {self.scaler_var=}")
+            # add scaler mean and scaler var to hparams for logging
+            self.hparams["scaler_mean"] = self.scaler_mean
+            self.hparams["scaler_var"] = self.scaler_var
+
+            spectra_train = torch.tensor(spectra_train, dtype=torch.float32)
+            labels_train = torch.tensor(labels_train, dtype=torch.float32)
+
+            # from train data, throw away all where H20 is >-4
+            # print("Throwing away all training data where H2O > -4")
+            # print(f"Initial number of training samples: {spectra_train.shape[0]}")
+            # idx_h2o = 1
+            # idx_keep = labels_train_original[:, idx_h2o] <= -4.0
+            # spectra_train = spectra_train[idx_keep]
+            # labels_train = labels_train[idx_keep]
+            # print(f"Number of training samples after cut: {spectra_train.shape[0]}")
+
+            # train val split
+            generator = torch.Generator().manual_seed(42)
+            train_ds = torch.utils.data.TensorDataset(spectra_train, labels_train)
+            train_ds, val_ds = torch.utils.data.random_split(
+                train_ds, [0.8, 0.2], generator=generator
+            )
+            self.train_loader = torch.utils.data.DataLoader(
+                train_ds,
+                batch_size=hparams["batch_size"],
+                shuffle=True,
+                drop_last=False,
+                num_workers=4,
+            )
+            self.val_loader = torch.utils.data.DataLoader(
+                val_ds,
+                batch_size=hparams["val_batch_size"],
+                shuffle=False,
+                drop_last=False,
+                num_workers=4,
+            )
+            self.setup_performed_train = True
+
+        if stage == "test" and not self.setup_performed_test:
+            spectra_test = pd.read_csv(
+                path_spectra_test, nrows=hparams["n_load_train"]
+            ).values
+            labels_test = pd.read_csv(
+                path_labels_test, nrows=hparams["n_load_train"]
+            ).values
+            labels_test = self.scaler.transform(labels_test)
+
+            spectra_test = torch.tensor(spectra_test, dtype=torch.float32)
+            labels_test = torch.tensor(labels_test, dtype=torch.float32)
+            test_ds = torch.utils.data.TensorDataset(spectra_test, labels_test)
+            self.test_loader = torch.utils.data.DataLoader(
+                test_ds,
+                batch_size=hparams["val_batch_size"],
+                shuffle=False,
+                drop_last=False,
+                num_workers=4,
+            )
+            self.setup_performed_test = True
+
+    def forward(self, x):
+        return self.model(x)
+
+    def train_dataloader(self):
+        return self.train_loader
+
+    def val_dataloader(self):
+        return self.val_loader
+
+    def test_dataloader(self):
+        return self.test_loader
+
+    def training_step(self, batch, batch_idx):
+        x, y = batch
+        y_pred = self(x)
+
+        loss = torch.sqrt(self.criterion(y_pred, y))
+        self.log(
+            "losses/train_loss",
+            loss,
+            on_step=False,
+            on_epoch=True,
+            prog_bar=True,
+            logger=True,
+        )
+        return loss
+
+    def validation_step(self, batch, batch_idx):
+        x, y = batch
+        y_pred = self(x)
+
+        loss = torch.sqrt(self.criterion(y_pred, y))
+        self.log(
+            "losses/val_loss",
+            loss,
+            on_step=False,
+            on_epoch=True,
+            prog_bar=True,
+            logger=True,
+        )
+        return loss
+
+    def predict_step(self, batch, batch_idx, dataloader_idx=0):
+        x, y = batch
+        y_pred = self(x)
+        if self.scaler_mean is not None and self.scaler_var is not None:
+            mean = torch.tensor(self.scaler_mean, dtype=torch.float32, device=x.device)
+            var = torch.tensor(self.scaler_var, dtype=torch.float32, device=x.device)
+            y_pred = y_pred * torch.sqrt(var) + mean
+        return y_pred
+
+    def test_step(self, batch, batch_idx):
+        x, y = batch
+        y_pred = self(x)
+        loss = torch.sqrt(self.criterion(y_pred, y))
+
+        self.log(
+            "test_loss", loss, on_step=False, on_epoch=True, prog_bar=True, logger=True
+        )
+        out_dict = {
+            "x": x,
+            "y": y,
+            "y_pred": y_pred,
+        }
+        self.test_step_outputs.append(out_dict)
+        return loss
+
+    def on_test_epoch_end(self):
+        x = torch.cat([x["x"] for x in self.test_step_outputs], dim=0).detach().cpu()
+        y = torch.cat([x["y"] for x in self.test_step_outputs], dim=0).detach().cpu()
+        y_pred = (
+            torch.cat([x["y_pred"] for x in self.test_step_outputs], dim=0)
+            .detach()
+            .cpu()
+        )
+
+        # scale back to original values
+        y_pred = torch.tensor(self.scaler.inverse_transform(y_pred))
+        y = torch.tensor(self.scaler.inverse_transform(y))
+
+        lossf_mse = torch.nn.MSELoss(reduction="none")
+        indiv_mse_per_var = lossf_mse(y, y_pred)
+        indiv_rmse = torch.sqrt(indiv_mse_per_var.mean(dim=1)).detach().cpu().numpy()
+        indiv_rmse_per_var = torch.sqrt(indiv_mse_per_var).detach().cpu().numpy()
+        plot_indiv_losses_hists(self, indiv_rmse, lossname="RMSE")
+        plot_indiv_losses_hists(
+            self, indiv_rmse, lossname="RMSE", y_scale="log", x_scale="log"
+        )
+        plot_indiv_losses_hists_per_variable(self, indiv_rmse_per_var, lossname="RMSE")
+        plot_indiv_losses_hists_per_variable(
+            self, indiv_rmse_per_var, lossname="RMSE", y_scale="log", x_scale="log"
+        )
+        plot_true_vs_pred(self, y, y_pred, "asdf")
+
+    def configure_optimizers(self):
+        if hasattr(self, "external_optimizer") and hasattr(self, "external_scheduler"):
+            if self.verbose:
+                print(
+                    f"Using external optimizer and scheduler in configure_optimizers: {self.external_optimizer}, {self.external_scheduler}"
+                )
+            return {
+                "optimizer": self.external_optimizer,
+                "lr_scheduler": {
+                    "scheduler": self.external_scheduler,
+                    "monitor": "val_loss",
+                    "frequency": 1,
+                },
+            }
+        optimizer = torch.optim.Adam(self.parameters(), lr=self.hparams["lr"])
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer, factor=0.5, patience=3
+        )
+        lr_scheduler_dic = {
+            "scheduler": scheduler,
+            "monitor": "losses/val_loss",
+            "frequency": 1,
+        }
+        out_dict = {
+            "optimizer": optimizer,
+            "lr_scheduler": lr_scheduler_dic,
+        }
+        return out_dict
 
 
 if __name__ == "__main__":
@@ -1150,7 +1383,7 @@ if __name__ == "__main__":
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(hparams)
+    model = Model_with_Uncertainty_Lit(hparams)
     callbacks = [LearningRateMonitor(logging_interval="step")]
     trainer = L.Trainer(
         max_epochs=20,

@@ -15,7 +15,7 @@ from lightning.pytorch.callbacks import (
 )
 from lightning.pytorch.loggers import TensorBoardLogger
 
-from source.models.Model01 import Model_Lit, NLLLossMultivariate
+from source.models.Model01 import Model_with_Uncertainty_Lit, NLLLossMultivariate
 from source.models.normalizers import MeanStdNormalizer
 from source.models.QGRU import QGRU
 from source.models.QNN import QNN_05, QNN_06
@@ -58,11 +58,16 @@ if __name__ == "__main__":
         default_hp_metric=False,
         log_graph=True,
     )
-    model = Model_Lit(
+    model = Model_with_Uncertainty_Lit(
         hparams
     )  # first need to load Model_Lit. Not loaded usually because of circular imports
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"Number of trainable parameters: {n_params}")
+    # number of parameters in model.model.qlayer
+    qlayer_params = sum(
+        p.numel() for p in model.model.qlayer.parameters() if p.requires_grad
+    )
+    print(f"Number of trainable parameters in qlayer: {qlayer_params}")
     callbacks = [LearningRateMonitor(logging_interval="step")]
     trainer = L.Trainer(
         max_epochs=100,

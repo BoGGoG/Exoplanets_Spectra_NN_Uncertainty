@@ -18,7 +18,11 @@ from lightning.pytorch.callbacks import (
 from lightning.pytorch.loggers import TensorBoardLogger
 from optuna.integration import PyTorchLightningPruningCallback
 
-from source.models.Model01 import CNNTimeSeriesRegressor, Model_Lit, Model_03
+from source.models.Model01 import (
+    CNNTimeSeriesRegressor,
+    Model_with_Uncertainty_Lit,
+    Model_03,
+)
 from source.models.QNN import QNN_02, QNN_03
 from source.IO import read_config
 
@@ -332,7 +336,7 @@ def objective_(trial: optuna.trial.Trial, config) -> float:
     rundir = config.get("DIRECTORIES", "rundir")
     hparams = setup_hparams(trial, config)
     print(f"Running trial {trial.number} with hparams: {hparams}")
-    model = Model_Lit(hparams, verbose=True)
+    model = Model_with_Uncertainty_Lit(hparams, verbose=True)
     lit_logdir = os.path.join(rundir, "out", "final", "lightning_logs")
     logger = TensorBoardLogger(
         lit_logdir, name=model_class, default_hp_metric=False, log_graph=True
