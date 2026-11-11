@@ -1,0 +1,38 @@
+# Project state
+
+_Last updated: 2026-11-11_
+
+## Summary
+- **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
+  hpopt -> continue -> ensemble -> inference, WASP-39b inference. Paper draft describes this.
+- **Quantum track: unfinished.** QNN_01..07 explored (Sep/Oct 2025). The QRNN comparison
+  (`runs/2025_10_02_QRNNComp`) was trained but never written up, and its QGRU runs are
+  invalid because of a bug (see below).
+- **Codebase: refactored (slice 001).** Behavior-preserving, 2026-11-11, with a pytest suite and bug fixes.
+- **Next:** repulsive ensembles (slice 002, not started).
+
+## Active / next slices
+| Slice | Status |
+|---|---|
+| [001 refactor v2](slices/001-refactor-v2.md) | done |
+| [002 repulsive ensembles](slices/002-repulsive-ensembles.md) | planned (next) |
+| [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
+| [004 paper writeup](slices/004-paper-writeup.md) | planned |
+
+## Known issues / caveats
+- **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.
+  All QNN_05 / QNN_07 results are therefore "random fixed quantum features", and their
+  checkpoints give different predictions on every load.
+- Optuna studies before 2026-11-11 selected trials by **test** loss (fixed: validation loss now).
+- `get_best_model_from_trials` picks the LARGEST model in the best-q quantile (code always did this;
+  old printout said "lowest"). Decide whether that is intended.
+- Ensemble uncertainties are over-conservative: 1-sigma coverage is 93-99.7% vs 68.3% ideal
+  (see RESULTS 2026-11-11). This has not been discussed in the paper yet.
+- It is unclear which ensemble produced the paper figures (2025_08_27/ensemble_2 vs 2025_09_10/ensemble_2/3).
+- CNN padding is `3*dilation` regardless of kernel size (only "same"-like for k=7). Kept for checkpoint compatibility.
+- The `*_NoQ` ablations differ from their quantum counterparts in more than the quantum part
+  (no tanh*pi input mapping; QNN_07_NoQ has no q-noise). See `source/models/quantum.py` docstring.
+
+## Branches
+- `main`: state of Oct 2025.
+- `v2-refactor-repulsive`: pending-work commit, cleanup, refactor, docs (not merged yet).
