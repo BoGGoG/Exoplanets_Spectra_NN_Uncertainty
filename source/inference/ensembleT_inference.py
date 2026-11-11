@@ -3,38 +3,22 @@ Like ensemble_inference.py, but for the models that only predict T
 """
 
 import argparse
-import configparser
 import os
-import shutil
 import textwrap
-from datetime import date
 from pathlib import Path
 
-import lightning as L
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
-import optuna
 import pandas as pd
-import scienceplots
+import scienceplots  # noqa: F401  (registers matplotlib styles)
 import torch
 from lightning.pytorch import Trainer
-from lightning.pytorch.callbacks import (
-    EarlyStopping,
-    GradientAccumulationScheduler,
-    LearningRateMonitor,
-    ModelCheckpoint,
-    StochasticWeightAveraging,
-)
-from lightning.pytorch.loggers import TensorBoardLogger
-from lightning.pytorch.utilities.model_summary import ModelSummary
 from matplotlib.colors import Normalize
-from torch.utils.data import DataLoader, Dataset, random_split
+from torch.utils.data import DataLoader, Dataset
 
 from source.IO import read_config
-from source.models.ModelT import CNNTimeSeriesRegressorT, ModelT_Lit
-from source.training.optimizers import cosine_decay_scheduler
-from source.utils import var_names
+from source.models.lit import ModelT_Lit
 
 
 def load_models(config):

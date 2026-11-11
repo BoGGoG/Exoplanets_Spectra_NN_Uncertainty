@@ -1,34 +1,13 @@
 import os
-import shutil
 from pathlib import Path
 
-import lightning as L
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
-import scienceplots
+import scienceplots  # noqa: F401  (registers matplotlib styles)
 import torch
-from lightning.pytorch import Trainer
-from lightning.pytorch.callbacks import (
-    EarlyStopping,
-    GradientAccumulationScheduler,
-    LearningRateMonitor,
-    ModelCheckpoint,
-    StochasticWeightAveraging,
-)
-from lightning.pytorch.loggers import TensorBoardLogger
-from lightning.pytorch.utilities.model_summary import ModelSummary
-from matplotlib.colors import Normalize
-from torch.utils.data import DataLoader, Dataset, random_split
 
-from source.IO import read_config
-from source.models.Model01 import (
-    CNNTimeSeriesRegressor,
-    Model_with_Uncertainty_Lit,
-    model_registry,
-)
-from source.training.optimizers import cosine_decay_scheduler
+from source.models.lit import Model_with_Uncertainty_Lit
 from source.utils import var_names
 from scipy.interpolate import interp1d
 from scipy.signal import savgol_filter

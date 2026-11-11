@@ -1,41 +1,30 @@
 import argparse
-import configparser
 import os
-import shutil
 import textwrap
-from datetime import date
 from pathlib import Path
 
-import lightning as L
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
-import optuna
 import pandas as pd
-import scienceplots
+import scienceplots  # noqa: F401  (registers matplotlib styles)
 import torch
 from lightning.pytorch import Trainer
-from lightning.pytorch.callbacks import (
-    EarlyStopping,
-    GradientAccumulationScheduler,
-    LearningRateMonitor,
-    ModelCheckpoint,
-    StochasticWeightAveraging,
-)
-from lightning.pytorch.loggers import TensorBoardLogger
-from lightning.pytorch.utilities.model_summary import ModelSummary
 from matplotlib.colors import Normalize
-from torch.utils.data import DataLoader, Dataset, random_split
+from torch.utils.data import DataLoader, Dataset
 
 from source.IO import read_config
-from source.models.Model01 import (
-    CNNTimeSeriesRegressor,
-    Model_with_Uncertainty_Lit,
-    model_registry,
-)
-from source.training.optimizers import cosine_decay_scheduler
+from source.models.registry import get_lit_class
 from source.utils import var_names
-from source.models.QNN import QNN_01, QNN_03, QNN_05
+
+
+# Label scaler of the 2025_08_27 ensemble (its checkpoints do not store it).
+LEGACY_SCALER_MEAN = np.array(
+    [1222.00852151, -6.01845619, -6.52000701, -6.03048129, -4.52594591, -6.50701311]
+)
+LEGACY_SCALER_VAR = np.array(
+    [4.60320531e05, 3.02062099e00, 2.10005781e00, 3.00521020e00, 7.46095772e-01, 2.11098230e00]
+)
 
 
 def load_models(config):
@@ -51,9 +40,10 @@ def load_models(config):
     models = []
     for m in models_names:
         print(f"Loading model from {ensemble_directory / m}")
-        model = Model_with_Uncertainty_Lit.load_from_checkpoint(
-            checkpoint_path=ensemble_directory / m
+        lit_class = get_lit_class(
+            model_class, config.get("MODEL", "lit_class", fallback=None)
         )
+        model = lit_class.load_from_checkpoint(checkpoint_path=ensemble_directory / m)
         models.append(model)
     return models
 
@@ -172,46 +162,12 @@ if __name__ == "__main__":
         for m in models:
             m.to(device)
             m.eval()
-            # m.scaler_mean = np.array(
-            #     [
-            #         1190.83726355,
-            #         -6.00609932,
-            #         -6.50023774,
-            #         -5.99933525,
-            #         -4.49630322,
-            #         -6.49604898,
-            #     ]
-            # )
-            # m.scaler_var = np.array(
-            #     [
-            #         4.40644566e05,
-            #         3.00482659e00,
-            #         2.08444992e00,
-            #         3.02831506e00,
-            #         7.46910864e-01,
-            #         2.07242987e00,
-            #     ]
-            # )
-            m.scaler_mean = np.array(
-                [
-                    1222.00852151,
-                    -6.01845619,
-                    -6.52000701,
-                    -6.03048129,
-                    -4.52594591,
-                    -6.50701311,
-                ]
-            )
-            m.scaler_var = np.array(
-                [
-                    4.60320531e05,
-                    3.02062099e00,
-                    2.10005781e00,
-                    3.00521020e00,
-                    7.46095772e-01,
-                    2.11098230e00,
-                ]
-            )
+            if m.scaler_mean is None:
+                # Old checkpoints (e.g. runs/2025_08_27) did not store the label scaler.
+                # Newer ones do and it is restored automatically when loading.
+                print("Checkpoint has no label scaler; using LEGACY_SCALER_* values")
+                m.scaler_mean = LEGACY_SCALER_MEAN
+                m.scaler_var = LEGACY_SCALER_VAR
             pred = trainer.predict(m, dataloaders=inference_dataloader)
             m.to("cpu")
             mus_pred = torch.cat([p[0].cpu() for p in pred]).numpy()

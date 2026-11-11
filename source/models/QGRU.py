@@ -1,6 +1,30 @@
+import warnings
+
 import torch
 import torch.nn as nn
 import pennylane as qml
+
+
+def _allow_legacy_missing_vqc(module, incompatible_keys):
+    """
+    Checkpoints written before the ModuleDict bugfix contain no VQC weights.
+    Allow loading them (the VQC weights then keep their random init, which is
+    exactly what happened before the fix as well) but warn loudly.
+    """
+    missing = [
+        k
+        for k in incompatible_keys.missing_keys
+        if any(f"vqc_{g}." in k for g in ("reset", "update", "new"))
+    ]
+    if missing:
+        for k in missing:
+            incompatible_keys.missing_keys.remove(k)
+        warnings.warn(
+            f"QGRU: checkpoint has no quantum (VQC) weights ({len(missing)} tensors missing). "
+            "It was trained with the old QGRU bug where VQC weights were never trained or "
+            "saved; they are randomly initialized now. Predictions will NOT match training.",
+            stacklevel=2,
+        )
 
 
 class QGRU(nn.Module):
@@ -74,71 +98,31 @@ class QGRU(nn.Module):
         self.return_sequences = return_sequences
         self.return_state = return_state
 
+        def _circuit(inputs, weights, ent_weights):
+            self.custom_encoding(inputs, wires=range(self.n_qubits))
+            self.custom_entangler_layer(
+                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
+            )
+            outputs = []
+            for i_q in range(self.n_qubits):
+                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
+                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
+            # Add all <ZZ> correlators
+            for i in range(self.n_qubits):
+                for j in range(i + 1, self.n_qubits):
+                    outputs.append(
+                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
+                    )
+            return outputs
+
+        # one circuit (same structure, separate weights) per GRU gate
         self.dev_reset = qml.device("default.qubit", wires=range(self.n_qubits))
         self.dev_update = qml.device("default.qubit", wires=range(self.n_qubits))
         self.dev_new = qml.device("default.qubit", wires=range(self.n_qubits))
-
-        def _circuit_reset(inputs, weights, ent_weights):
-            self.custom_encoding(inputs, wires=range(self.n_qubits))
-            self.custom_entangler_layer(
-                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
-            )
-            outputs = []
-            for i_q in range(self.n_qubits):
-                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
-                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
-                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
-            # Add all <ZZ> correlators
-            for i in range(self.n_qubits):
-                for j in range(i + 1, self.n_qubits):
-                    outputs.append(
-                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
-                    )
-            return outputs
-
-        self.qlayer_reset = qml.QNode(_circuit_reset, self.dev_reset, interface="torch")
-
-        def _circuit_update(inputs, weights, ent_weights):
-            self.custom_encoding(inputs, wires=range(self.n_qubits))
-            self.custom_entangler_layer(
-                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
-            )
-            outputs = []
-            for i_q in range(self.n_qubits):
-                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
-                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
-                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
-            # Add all <ZZ> correlators
-            for i in range(self.n_qubits):
-                for j in range(i + 1, self.n_qubits):
-                    outputs.append(
-                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
-                    )
-            return outputs
-
-        self.qlayer_update = qml.QNode(
-            _circuit_update, self.dev_update, interface="torch"
-        )
-
-        def _circuit_new(inputs, weights, ent_weights):
-            self.custom_encoding(inputs, wires=range(self.n_qubits))
-            self.custom_entangler_layer(
-                weights, ent_weights, wires=range(self.n_qubits), inputs=inputs
-            )
-            outputs = []
-            for i_q in range(self.n_qubits):
-                outputs.append(qml.expval(qml.PauliX(wires=i_q)))
-                outputs.append(qml.expval(qml.PauliY(wires=i_q)))
-                outputs.append(qml.expval(qml.PauliZ(wires=i_q)))
-            # Add all <ZZ> correlators
-            for i in range(self.n_qubits):
-                for j in range(i + 1, self.n_qubits):
-                    outputs.append(
-                        qml.expval(qml.PauliZ(wires=i) @ qml.PauliZ(wires=j))
-                    )
-            return outputs
-
-        self.qlayer_new = qml.QNode(_circuit_new, self.dev_new, interface="torch")
+        self.qlayer_reset = qml.QNode(_circuit, self.dev_reset, interface="torch")
+        self.qlayer_update = qml.QNode(_circuit, self.dev_update, interface="torch")
+        self.qlayer_new = qml.QNode(_circuit, self.dev_new, interface="torch")
 
         weight_shapes = {
             "weights": (self.n_qlayers, self.n_qubits, 3),
@@ -149,11 +133,20 @@ class QGRU(nn.Module):
             self.hidden_size + self.n_inputs, self.n_qubits
         )
 
+        # BUGFIX (2026-11): self.VQC used to be the only reference to these layers and it
+        # is a plain dict, so the quantum weights were not registered as parameters ->
+        # never trained, never saved in checkpoints, not moved to GPU, re-randomized on
+        # every load. Registering them as attributes fixes that. (nn.ModuleDict is not
+        # possible because the key "update" clashes with ModuleDict.update.)
+        self.vqc_reset = qml.qnn.TorchLayer(self.qlayer_reset, weight_shapes)
+        self.vqc_update = qml.qnn.TorchLayer(self.qlayer_update, weight_shapes)
+        self.vqc_new = qml.qnn.TorchLayer(self.qlayer_new, weight_shapes)
         self.VQC = {
-            "reset": qml.qnn.TorchLayer(self.qlayer_reset, weight_shapes),
-            "update": qml.qnn.TorchLayer(self.qlayer_update, weight_shapes),
-            "new": qml.qnn.TorchLayer(self.qlayer_new, weight_shapes),
+            "reset": self.vqc_reset,
+            "update": self.vqc_update,
+            "new": self.vqc_new,
         }
+        self.register_load_state_dict_post_hook(_allow_legacy_missing_vqc)
         n_qoutputs = 3 * self.n_qubits + self.n_qubits * (self.n_qubits - 1) // 2
         self.clayer_reset = torch.nn.Linear(n_qoutputs, self.hidden_size)
         self.clayer_update = torch.nn.Linear(n_qoutputs, self.hidden_size)
