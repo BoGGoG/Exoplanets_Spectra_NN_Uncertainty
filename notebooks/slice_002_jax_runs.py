@@ -38,6 +38,7 @@ def _():
         LABEL_NAMES,
         Path,
         alt,
+        calibration_curve,
         combine,
         json,
         mo,
@@ -86,6 +87,162 @@ def _(mo):
     All numbers are on the **test set** (21,178 spectra) in original units. New runs show up automatically when they
     finish (re-run the notebook).
     """)
+    return
+
+
+@app.cell
+def _(
+    LABEL_NAMES,
+    alt,
+    broken_runs,
+    calibration_curve,
+    combined,
+    finished_runs,
+    member_nll,
+    metrics_long,
+    mo,
+    np,
+    pl,
+    preds,
+):
+    # Summary figure: the two main results of slice 002 in one chart (export via the chart's "..." menu).
+    _variants = {"a mean": "standard ensemble (a)", "a+d scaled": "+ validation rescaling (a+d)", "c+d": "+ global σ head (c+d)"}
+    _var_colors = alt.Scale(domain=list(_variants.values()), range=["#8a8a8a", "#e08a1e", "#6f42a8"])
+    _head_run = next(_r["run"] for _r in finished_runs if _r["beta"] == 0 and _r["head"] and _r["M"] > 1)
+    _y = preds[_head_run][1]
+
+    # (A) coverage of central intervals: mean over the six targets, band = range over targets
+    _rows = []
+    for _v, _name in _variants.items():
+        _c = combined[(_head_run, _v)]
+        _gam, _emp = calibration_curve(_c["mu"], _c["s2_tot"], _y)
+        _rows += [
+            {"variant": _name, "nominal": float(_g), "observed": float(_e.mean()), "lo": float(_e.min()), "hi": float(_e.max())}
+            for _g, _e in zip(_gam, _emp)
+        ]
+    _cov = pl.DataFrame(_rows)
+    _diag = alt.Chart(pl.DataFrame({"x": [0.0, 1.0]})).mark_line(color="#bbbbbb", strokeDash=[4, 3]).encode(x="x:Q", y="x:Q")
+    _cov_base = alt.Chart(_cov).encode(
+        x=alt.X("nominal:Q", title="nominal coverage of the ±kσ interval", scale=alt.Scale(domain=[0, 1])),
+    )
+    _panel_a = alt.layer(
+        _diag,
+        _cov_base.mark_area(opacity=0.15).encode(y="lo:Q", y2="hi:Q", fill=alt.Fill("variant:N", scale=_var_colors, legend=None)),
+        _cov_base.mark_line(strokeWidth=2.5).encode(
+            color=alt.Color("variant:N", scale=_var_colors, sort=list(_variants.values()), title=None,
+                            legend=alt.Legend(orient="bottom", direction="vertical", symbolStrokeWidth=3)),
+            y=alt.Y("observed:Q", title="observed coverage (test set)", scale=alt.Scale(domain=[0, 1])),
+            tooltip=["variant", alt.Tooltip("nominal:Q", format=".2f"), alt.Tooltip("observed:Q", format=".3f"),
+                     alt.Tooltip("lo:Q", format=".3f", title="min over targets"), alt.Tooltip("hi:Q", format=".3f", title="max over targets")],
+        ),
+    ).properties(width=300, height=300, title=alt.Title("A. Are the error bars the right size?",
+                 subtitle=["on the diagonal = calibrated; above = too wide", "line: mean over 6 targets, band: range"]))
+
+    # (B) per-spectrum calibration: ENCE per target
+    _ence = metrics_long.filter(
+        pl.col("run") == _head_run, pl.col("metric") == "ence", pl.col("variant").is_in(list(_variants))
+    ).with_columns(pl.col("variant").replace(_variants))
+    _panel_b = alt.Chart(_ence).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+        x=alt.X("target:N", sort=LABEL_NAMES, title=None, axis=alt.Axis(labelAngle=0)),
+        xOffset=alt.XOffset("variant:N", sort=list(_variants.values())),
+        y=alt.Y("value:Q", title="ENCE (0 = ideal)"),
+        color=alt.Color("variant:N", scale=_var_colors, sort=list(_variants.values()), legend=None),
+        tooltip=["target", "variant", alt.Tooltip("value:Q", format=".3f", title="ENCE")],
+    ).properties(width=330, height=300, title=alt.Title("B. Is σ right for each spectrum?",
+                 subtitle=["expected normalized calibration error", "(15 bins sorted by predicted σ)"]))
+
+    # (C) repulsion: change of the members' validation NLL vs β, per repulsion space
+    _ens = [_r for _r in finished_runs if _r["M"] > 1 and not _r["head"]]
+    _ref = np.mean([np.mean(member_nll[_r["run"]]) for _r in _ens if _r["beta"] == 0])
+    _space_names = {"mu": "μ", "mu_logs2": "μ, log σ²", "loglik": "log-likelihood"}
+    _spaces = [_s for _s in _space_names if any(_r["space"] == _s for _r in _ens)]
+    _rows = []
+    for _r in _ens:
+        _d = float(np.mean(member_nll[_r["run"]]) - _ref)
+        for _s in (_spaces if _r["beta"] == 0 else [_r["space"]]):
+            _rows.append({"run": _r["run"], "beta": _r["beta"], "β": _r["beta_label"], "space": _space_names[_s],
+                          "seed": _r["seed"], "dnll": _d,
+                          "status": "broken (outlier members)" if _r["run"] in broken_runs else "healthy"})
+    _rep = pl.DataFrame(_rows)
+    _lo, _hi = -0.2, 0.5
+    _rep = _rep.with_columns(pl.col("dnll").clip(_lo, _hi).alias("dnll_plot"))
+    _beta_sort = [_b for _, _b in sorted({(_r["beta"], _r["beta_label"]) for _r in _ens})]
+    _x = alt.X("β:O", sort=_beta_sort, title="repulsion strength β", axis=alt.Axis(labelAngle=0))
+    _space_colors = alt.Color("space:N", title="repulsion space",
+                              scale=alt.Scale(domain=list(_space_names.values()), range=["#2f6db5", "#e08a1e", "#c0396b"]),
+                              legend=alt.Legend(orient="bottom", direction="vertical"))
+    _ytitle = ["Δ validation NLL per spectrum vs β = 0 (lower = better)", "mean over members, sum over targets (standardized)"]
+    _yc = alt.Y("dnll_plot:Q", title=_ytitle, scale=alt.Scale(domain=[_lo, _hi]))
+    _panel_c = alt.layer(
+        alt.Chart().mark_rule(color="#bbbbbb", strokeDash=[4, 3]).encode(y=alt.datum(0)),
+        alt.Chart(_rep).mark_line(strokeWidth=2).encode(x=_x, y=alt.Y("mean(dnll_plot):Q", title=_ytitle), color=_space_colors),
+        alt.Chart(_rep).mark_point(size=80, filled=True, strokeWidth=2).encode(
+            x=_x, y=_yc, color=_space_colors,
+            shape=alt.Shape("status:N", title=None, scale=alt.Scale(domain=["healthy", "broken (outlier members)"], range=["circle", "cross"]),
+                            legend=alt.Legend(orient="bottom", direction="vertical")),
+            tooltip=["run", "space", "β", "seed", alt.Tooltip("dnll:Q", format="+.3f", title="Δ val NLL"), "status"],
+        ),
+        # off-scale points: one note in the empty top-left corner (true values)
+        alt.Chart(
+            _rep.filter(pl.col("dnll") > _hi).group_by("space", "β").agg(pl.col("dnll").max()).sort("dnll", descending=True)
+            .select(pl.concat_str(pl.format("{} (β = {}): +{}", "space", "β", pl.col("dnll").round(1)), separator="").alias("t"))
+            .select(pl.concat_str(pl.lit("off scale: "), pl.col("t").str.join("; ")).alias("label"))
+        ).mark_text(align="left", baseline="top", fontSize=11, color="#444").encode(
+            x=alt.value(6), y=alt.value(6), text="label:N"
+        ),
+    ).properties(width=330, height=300, title=alt.Title("C. Does repulsion help?",
+                 subtitle=["points = runs (loglik β = 1e4: 3 seeds), line = mean", "members' validation NLL; values above +0.5 drawn at the top edge"]))
+
+    summary_chart = alt.hconcat(_panel_a, _panel_b, _panel_c, spacing=40).properties(
+        title=alt.Title("Slice 002: uncertainty calibration and repulsive ensembles (M = 10, test set unless noted)", fontSize=15, anchor="start")
+    ).resolve_scale(color="independent", shape="independent").resolve_legend(color="independent").configure_view(
+        stroke=None
+    ).configure_axis(gridColor="#eeeeee")
+
+    _ence_wide = dict(
+        _ence.group_by("variant").agg(pl.col("value").min().alias("lo"), pl.col("value").max().alias("hi")).select(
+            "variant", pl.concat_list("lo", "hi")
+        ).iter_rows()
+    )
+    _ll = _rep.filter(pl.col("space") == "log-likelihood", pl.col("β") == "1e4")["dnll"]
+    mo.vstack(
+        [
+            mo.md("## Summary figure"),
+            summary_chart,
+            mo.md(
+                f"""
+    **A, B** (β = 0 ensemble with global σ head, run `{_head_run}`). The standard deep-ensemble uncertainty
+    $\\sigma^2_{{\\mathrm{{tot}}}} = \\overline{{\\sigma_i^2}} + \\mathrm{{Var}}_i\\,\\mu_i$ is 2–3.5× too wide (grey curve far above the
+    diagonal). One scale factor per target fitted on the validation set (orange) fixes the average width but not the
+    per-spectrum calibration (ENCE {_ence_wide[_variants['a+d scaled']][0]:.2f}–{_ence_wide[_variants['a+d scaled']][1]:.2f}).
+    A jointly trained head that predicts σ of the ensemble mean directly, plus the same rescaling (purple), is
+    calibrated on average **and** per spectrum (ENCE {_ence_wide[_variants['c+d']][0]:.2f}–{_ence_wide[_variants['c+d']][1]:.2f}).
+
+    **C.** Function-space repulsion between the members: in μ and (μ, log σ²) space it does nothing up to β = 1e3 and
+    then breaks (a few members predict absurd values). In log-likelihood space, β = 1e4 lowers the members' validation
+    NLL by {-_ll.max():.2f}–{-_ll.min():.2f} in all {_ll.len()} seeds (all other weakly repulsive runs lie within 0.02 of β = 0),
+    with small but consistent test gains (RMSE ≈ −1% for H₂O, CH₄, NH₃). The ensemble spread barely changes, so it acts as a
+    regularizer rather than adding diversity. Caveat: β = 0 has only one seed so far.
+    """
+            ),
+        ]
+    )
+    return (summary_chart,)
+
+
+@app.cell
+def _(Path, mo, summary_chart):
+    # Write the summary figure to docs/figures/ on every run (PNG at 2x for e-mail/slides, PDF for LaTeX).
+    # Needs vl-convert-python in the environment (altair uses it for static export).
+    _out = Path("docs/figures")
+    _out.mkdir(parents=True, exist_ok=True)
+    try:
+        summary_chart.save(_out / "slice_002_summary.png", scale_factor=2)
+        summary_chart.save(_out / "slice_002_summary.pdf")
+        _msg = f"Summary figure written to `{_out}/slice_002_summary.png` and `.pdf`."
+    except Exception as _e:  # missing vl-convert must not break the notebook
+        _msg = f"**Summary figure not exported** ({type(_e).__name__}: {_e}). Install `vl-convert-python` to enable it."
+    mo.md(_msg)
     return
 
 
@@ -386,9 +543,12 @@ def _(
     combined = {}  # (run, variant) -> dict(mu, s2_stat, s2_syst, s2_tot), each [N, 6]
     preds = {}  # run -> (test predictions [M, N, 6, 2] float64, labels [N, 6] float64)
     meta = {}
+    member_nll = {}  # run -> [M] best validation NLL per member (without the head)
     _rows, _extra = [], []
     for _r in finished_runs:
         _val, _test, meta[_r["run"]] = load_run(_r["path"])
+        # best validation NLL of the M members only; runs with a global head store the head as an extra last entry
+        member_nll[_r["run"]] = np.asarray(meta[_r["run"]]["best_val_nll"][: _r["M"]], dtype=float)
         _p, _y = _test["predictions"].astype(np.float64), _test["labels"].astype(np.float64)
         preds[_r["run"]] = (_p, _y)
         for _variant, _kw in variant_kwargs(_val, _test):
@@ -412,7 +572,7 @@ def _(
                 _extra.append({"run": _r["run"], "variant": "members", "metric": "err_corr", "target": _t, "value": float(_rho)})
 
     metrics_long = pl.DataFrame(_rows + _extra)
-    return combined, meta, metrics_long, preds
+    return combined, member_nll, meta, metrics_long, preds
 
 
 @app.cell
@@ -505,7 +665,15 @@ def _(mo):
 
 
 @app.cell
-def _(LABEL_NAMES, finished_runs, member_outliers, meta, metrics_long, np, pl):
+def _(
+    LABEL_NAMES,
+    finished_runs,
+    member_nll,
+    member_outliers,
+    metrics_long,
+    np,
+    pl,
+):
     def _best_variant(run):
         _has_head = metrics_long.filter(pl.col("run") == run, pl.col("variant") == "c+d").height > 0
         return "c+d" if _has_head else "a+d scaled"
@@ -519,7 +687,7 @@ def _(LABEL_NAMES, finished_runs, member_outliers, meta, metrics_long, np, pl):
         _run = _r["run"]
         _bv = _best_variant(_run)
         _rmse = _vals(_run, "a mean", "rmse")
-        _row = {"run": _run, "member val NLL": float(np.mean(meta[_run]["best_val_nll"]))}
+        _row = {"run": _run, "member val NLL": float(np.mean(member_nll[_run]))}
         for _t in LABEL_NAMES:
             _row[f"RMSE {_t}"] = _rmse[_t]
         _row["outlier %"] = 100 * member_outliers.filter(pl.col("run") == _run).group_by("target").agg(
@@ -678,12 +846,12 @@ def _(mo):
 
 
 @app.cell
-def _(alt, member_outliers, meta, pl, run_color, run_order):
+def _(alt, member_nll, member_outliers, meta, pl, run_color, run_order):
     _nll = pl.DataFrame(
         [
             {"run": _run, "member": _i, "val_nll": float(_v)}
-            for _run, _m in meta.items()
-            for _i, _v in enumerate(_m["best_val_nll"])
+            for _run, _m in member_nll.items()
+            for _i, _v in enumerate(_m)
         ]
     )
     _out = member_outliers.group_by("run", "member").agg((100 * pl.col("outlier_frac").max()).alias("outlier_pct"))

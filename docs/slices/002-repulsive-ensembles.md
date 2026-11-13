@@ -247,3 +247,11 @@ grad clip 1.0, alpha 1. Test RMSE: T 68.7 K, H2O 0.150, CO2 0.042, CH4 0.144, CO
     loglik 1e4: member val NLL -17.88 ± 0.01 (3 seeds) vs -17.746 at β = 0; small same-signed test gains; σ_stat
     unchanged (acts as a regularizer). loglik 1e5 stable but worse; mu_logs2 collapses at 1e5 like mu.
     Interruption on 2026-11-12 02:29 was a Windows Update restart, not a hardware crash; resumed from checkpoint.
+- 2026-11-13 (session 5)
+  - `notebooks/slice_002_jax_runs.py`: summary figure for the supervisor at the top (coverage curve, ENCE per target,
+    Δ member val NLL vs β), auto-exported to `docs/figures/slice_002_summary.{png,pdf}` (needs `vl-convert-python`).
+  - **Bug fix (notebook only):** `meta.json["best_val_nll"]` of runs with a global head has M + 1 entries (last = the
+    head, scored with μ̄ as its mean). The "member val NLL" column of the at-a-glance table averaged all M + 1, so
+    `β=0 +head (s0)` showed -18.080 instead of -17.746 (its members are no better than β = 0). Now the notebook uses
+    the first M entries everywhere (`member_nll`). Section 2 was unaffected (the head row fell out of a join);
+    docs/RESULTS.md never quoted the wrong value.
