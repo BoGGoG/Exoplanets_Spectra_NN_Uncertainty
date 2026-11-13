@@ -8,13 +8,18 @@ Workflow:
 2. While working: set status `in progress` and keep the **Log** section current (decisions, problems, commits).
 3. When done: fill in **Outcome**, set status `done`, add results to `docs/RESULTS.md`, and update `docs/STATE.md`.
 
+Requirements for every slice:
+- At least one **marimo notebook** with the results: `notebooks/slice_<NNN>_<name>.py`.
+- New code in **JAX** (`source_jax/`). The PyTorch code in `source/` is legacy.
+- No commits without Marco's approval.
+
 Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 
 ## Index
 | # | Slice | Status |
 |---|---|---|
 | 001 | [Refactor v2](001-refactor-v2.md) | done |
-| 002 | [Repulsive ensembles](002-repulsive-ensembles.md) | planned |
+| 002 | [Repulsive ensembles (JAX)](002-repulsive-ensembles.md) | in progress (Phase A done, Phase B running) |
 | 003 | [Rerun QRNN comparison](003-rerun-qrnn-comparison.md) | planned |
 | 004 | [Paper writeup](004-paper-writeup.md) | planned |
 
@@ -35,6 +40,7 @@ One or two sentences: what and why.
 
 ## Definition of done
 - ...
+- marimo notebook `notebooks/slice_NNN_<name>.py` shows the results
 
 ## Log
 - YYYY-MM-DD: ...

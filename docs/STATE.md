@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-11-11_
+_Last updated: 2026-11-13_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -9,13 +9,20 @@ _Last updated: 2026-11-11_
   (`runs/2025_10_02_QRNNComp`) was trained but never written up, and its QGRU runs are
   invalid because of a bug (see below).
 - **Codebase: refactored (slice 001).** Behavior-preserving, 2026-11-11, with a pytest suite and bug fixes.
-- **Next:** repulsive ensembles (slice 002, not started).
+- **Now:** repulsive ensembles in JAX (slice 002). Phase A done (JAX port validated against PyTorch). Phase B:
+  jointly trained M = 10 ensembles reproduce PyTorch; β scan over repulsion spaces mu / mu_logs2 / loglik done
+  (RESULTS 2026-11-11 … 13). Best so far: **loglik repulsion at β = 1e4** (member val NLL −17.88 ± 0.01 over 3 seeds
+  vs −17.746) and the **global σ_syst head** with validation scaling (c+d: best per-spectrum calibration).
+  mu / mu_logs2 repulsion collapses into outlier predictions at β ≥ 1e4 / 1e5. Training runs are resumable
+  (checkpoints every 5 epochs) because of repeated PC power-loss crashes under long GPU load.
+  Notebooks: `notebooks/slice_002_jax_runs.py` (all JAX runs), `notebooks/slice_002_repulsive_ensembles.py`.
+- From now on: new code in JAX, one marimo notebook per slice, no commits without approval.
 
 ## Active / next slices
 | Slice | Status |
 |---|---|
 | [001 refactor v2](slices/001-refactor-v2.md) | done |
-| [002 repulsive ensembles](slices/002-repulsive-ensembles.md) | planned (next) |
+| [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, next: baseline seeds, β optimum, head + repulsion |
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
 | [004 paper writeup](slices/004-paper-writeup.md) | planned |
 
@@ -26,6 +33,8 @@ _Last updated: 2026-11-11_
 - Optuna studies before 2026-11-11 selected trials by **test** loss (fixed: validation loss now).
 - `get_best_model_from_trials` picks the LARGEST model in the best-q quantile (code always did this;
   old printout said "lowest"). Decide whether that is intended.
+- The PC loses power (Kernel-Power 41, no bugcheck) after ≥ 30 min of full RTX 4090 load (3× on 2026-11-11);
+  suspected PSU / power connector. Runs resume from checkpoints; check Windows events after an interruption.
 - Ensemble uncertainties are over-conservative: 1-sigma coverage is 93-99.7% vs 68.3% ideal
   (see RESULTS 2026-11-11). This has not been discussed in the paper yet.
 - It is unclear which ensemble produced the paper figures (2025_08_27/ensemble_2 vs 2025_09_10/ensemble_2/3).

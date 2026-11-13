@@ -12,7 +12,8 @@ total var = mean(sigma^2) + var(mu). cov1s = fraction of test points with |mean 
 (ideal for a calibrated Gaussian: 0.683). epi/ale = sqrt(mean epistemic var / mean aleatoric var)._
 
 Caveat: the label scaler used at prediction time was hard-coded in the inference script and swapped
-by hand, so it may not match every ensemble (e.g. 2025_09_10/ensemble_5 looks suspicious).
+by hand, so it may not match every ensemble. 2025_09_10/ensemble_5 (not in the table) was trained on only
+5,000 events (`n_events = 5000` in its config), which explains its poor metrics.
 
 | Ensemble | M | RMSE T [K] | H2O | CO2 | CH4 | CO | NH3 | cov1s range | epi/ale range |
 |---|---|---|---|---|---|---|---|---|---|
@@ -43,3 +44,197 @@ MSE averaged over targets; RMSE = sqrt(MSE)._
 
 Conclusion so far: the classical GRU clearly beats both quantum variants. The QGRU numbers are invalid
 because its quantum weights were never trained. Slice 003 reruns the comparison.
+
+## 2026-11-11: slice 002 Phase A: JAX port validated; old ensembles re-evaluated with the full pull protocol
+_Env `exoplanets-jax`; code `source_jax/`. n_train = 67,768 (shared split `train_val_indices.npz`),
+n_val = 16,941, n_test = 21,178. NLL in standardized units = training loss (sum over 6 targets, mean over
+samples, no constants). RMSE in original units. Pulls: Bahl et al. 2025 Sec. 2.4 (`source_jax/eval/metrics.py`);
+a calibrated model has pull std 1._
+
+**Port equivalence** (`tests_jax/test_cnn.py`): `ensemble_2/CNNTimeSeriesRegressor_0.ckpt` loaded into Equinox
+gives the PyTorch outputs to 1e-9 in float64 on 2,048 test spectra. In float32 both frameworks deviate from float64
+by up to ~3e-3 (ill-conditioned normalization of nearly flat spectra, see IDEAS), equally.
+
+**Single model, JAX vs PyTorch** (`runs/2026_11_11_jax_single/out/seed0`, seed 0, 150 epochs, no SWA, best epoch 122):
+
+| | val NLL | test NLL | RMSE T [K] | H2O | CO2 | CH4 | CO | NH3 |
+|---|---|---|---|---|---|---|---|---|
+| JAX seed 0 | -17.783 | -17.851 | 69.03 | 0.151 | 0.043 | 0.143 | 0.045 | 0.240 |
+| PyTorch ensemble_2 members (mean ± std, n=15) | -17.745 ± 0.014 | -17.813 ± 0.015 | 69.07 ± 0.41 | 0.152 | 0.043 | 0.145 | 0.045 | 0.242 |
+
+Training time: 711 s on the RTX 4090 (shared GPU). Conclusion: the JAX port trains as well as PyTorch.
+
+**Old ensembles re-predicted** through the port with the label scaler recomputed from the data
+(`$JPY -m source_jax.eval.torch_ensemble`, outputs in `runs/2025_09_10/out/ensemble/ensemble_{2,3}/test_predictions/jax_repredict/`).
+Moment matching (σ²_stat = Var μ_i with ddof 0, σ²_syst = mean σ²_i). Test set, ensemble_2 (M = 15):
+
+| | T | H2O | CO2 | CH4 | CO | NH3 |
+|---|---|---|---|---|---|---|
+| RMSE | 68.74 | 0.150 | 0.042 | 0.144 | 0.044 | 0.240 |
+| coverage 68.3% | 0.997 | 0.963 | 0.989 | 0.976 | 0.969 | 0.930 |
+| total pull std | 0.28 | 0.42 | 0.31 | 0.35 | 0.43 | 0.51 |
+| syst pull std (Eq. 33) | 0.28 | 0.43 | 0.32 | 0.35 | 0.44 | 0.51 |
+| stat pull std (Eq. 36) | 2.8 | 3.5 | 2.7 | 3.8 | 3.1 | 5.5 |
+| σ_stat/σ_syst | 0.08 | 0.13 | 0.13 | 0.10 | 0.15 | 0.10 |
+
+Reading: σ_syst is 2–3.5× too large (syst pull std 0.28–0.51) and σ_stat is 3–5× too small (stat pull std 2.7–5.5).
+The total is dominated by σ_syst, hence the over-coverage. This is the model-error-dominated regime of Bahl et al. 2026
+(noise-free simulated spectra): the heads' σ² absorbs the model error of one member, while the ensemble mean
+has a smaller error.
+
+Caveats found:
+- **ensemble_3 is not independent of ensemble_2:** members 2, 3, 4, 8, 9 have identical weights (same seeds 1234+i,
+  same config); the other five differ only because swa_start = 160 vs 130. Do not use it as a second seed.
+- The saved `ensemble_predictions.npz` files order members by `os.listdir`; after matching members they agree with
+  the re-prediction to <= 1.1 K (float32 rounding), and the ensemble metrics are identical.
+
+**Combination variants on ensemble_2** (same predictions; (d) scale fitted on **validation**, applied to test;
+`source_jax/eval/metrics.py`: `combine(method, var_scale)`, `fit_variance_scale`). Test set:
+
+| variant | 68.3% coverage (T, H2O, CO2, CH4, CO, NH3) | 95.4% coverage | total pull std | calibration error |
+|---|---|---|---|---|
+| (a) mean (current) | 0.997 0.963 0.989 0.976 0.968 0.930 | 0.999–1.000 | 0.28–0.51 | 0.23–0.34 |
+| (b) inverse-variance weighting (Bahl 2026 Eq. 35) | 0.769 0.608 0.688 0.748 0.528 0.578 | 0.79–0.95 | 0.96 1.44 1.07 1.21 1.45 1.79 | 0.01–0.10 |
+| (a) + (d) variance scale | 0.749 0.752 0.738 0.800 0.710 0.749 | 0.93–0.96 | 0.94–1.02 | 0.02–0.09 |
+| (b) + (d) | 0.751 0.763 0.743 0.808 0.714 0.763 | 0.93–0.95 | 0.94–1.01 | 0.03–0.10 |
+
+Fitted σ²_tot scale for (a): k = 0.075 0.187 0.109 0.118 0.212 0.248 (σ factor 0.27–0.50). RMSE unchanged
+(IVW mean: T 68.67 vs 68.74 K).
+
+Reading:
+- For T, k ≈ 1/M (= 0.067): the members' errors are nearly independent, so the error variance of the ensemble mean is
+  ~σ²/M, which averaging σ² misses. This is Bahl 2026 Eq. 34. IVW contains the 1/M and is nearly calibrated for T and CO2
+  without any fit; for the others it is over-confident (members' errors are correlated, ε_het < 1).
+- After rescaling (pull std = 1), 95% coverage is right but 68% coverage is 0.71–0.81: the pulls are heavy-tailed
+  (narrow core, wide tails). A global factor cannot fix the shape; a per-spectrum σ_syst (global head, Phase C2) is needed.
+
+## 2026-11-11: slice 002 Phase B: jointly trained JAX deep ensemble (β = 0) vs PyTorch ensemble_2
+_Run `runs/2026_11_11_jax_ensemble/out/beta0_seed0`: M = 10, jointly trained (vmap, same batches, per-member dropout
+keys and grad clipping), 123 epochs, seed 0, best epoch per member by validation NLL (all 121–122).
+Reference: PyTorch ensemble_2 (M = 15, re-predicted). Test set, n = 21,178; tool `source_jax.eval.report`._
+
+| | JAX β=0 (M=10) | PyTorch ensemble_2 (M=15) |
+|---|---|---|
+| member val NLL (mean) | -17.746 | -17.745 |
+| RMSE T [K] / H2O / CO2 / CH4 / CO / NH3 | 68.88 / 0.150 / 0.043 / 0.144 / 0.044 / 0.241 | 68.74 / 0.150 / 0.042 / 0.144 / 0.044 / 0.240 |
+| (a) 68.3% coverage | 0.93–1.00 | 0.93–1.00 |
+| (a) syst pull std | 0.29–0.51 | 0.28–0.51 |
+| stat pull std (Eq. 36) | 3.1–7.1 | 2.8–5.5 |
+| σ_stat/σ_syst | 0.07–0.12 | 0.08–0.16 |
+| (b) IVW total pull std | 0.85–1.55 | 0.96–1.79 |
+| (a+d) 68.3% / 95.4% coverage | 0.71–0.79 / 0.93–0.96 | 0.71–0.80 / 0.93–0.96 |
+
+Training time 1,923 s for all 10 members (single model, 123 epochs, sequentially: ~10 × 580 s ≈ 97 min): ~3× faster.
+
+Reading: the JAX deep ensemble reproduces the PyTorch one (accuracy, NLL, calibration; RMSE T 68.88 vs 68.74 is the
+expected M = 10 vs 15 difference, cf. ensemble_3 with M = 10: 68.9). The members are somewhat **less diverse**
+(σ_stat/σ_syst 0.07–0.12 vs 0.08–0.16, wider stat pulls), plausibly because jointly trained members see the same
+batch order (PyTorch members had independent shuffles). This is the β = 0 baseline for the repulsion runs;
+an independent-shuffle option would separate the two effects.
+
+## 2026-11-11: slice 002 Phase B: repulsion β = 1 (space mu) vs β = 0
+_Run `runs/2026_11_11_jax_ensemble/out/beta1_mu_seed0`: as beta0_seed0 but `train.beta=1`, `repulsion_space="mu"`
+(fKDE, effective weight β/N_train ≈ 1.5e-5). M = 10, 123 epochs, seed 0, best epoch per member by validation NLL.
+Test set, n = 21,178; tool `source_jax.eval.report`._
+
+| | β = 0 | β = 1 (mu) |
+|---|---|---|
+| member val NLL (mean) | -17.746 | -17.753 |
+| RMSE T [K] / H2O / CO2 / CH4 / CO / NH3 ((a) mean) | 68.88 / 0.150 / 0.043 / 0.144 / 0.044 / 0.241 | 68.79 / 0.149 / 0.043 / 0.144 / 0.044 / 0.240 |
+| (a) total pull std | 0.28–0.51 | 0.29–0.51 |
+| stat pull std (Eq. 36) | 3.1–7.1 | 3.2–7.3 |
+| σ_stat/σ_syst ((a) mean) | 0.072–0.124 | 0.071–0.124 |
+| (b) IVW total pull std | 0.85–1.55 | 0.87–1.55 |
+| (a+d) total pull std | 0.92–1.02 | 0.92–1.02 |
+
+Training time 1,704 s. Repulsion term ≈ 6.6, kernel bandwidth h ≈ 0.79 at the end.
+
+Reading: β = 1 has no measurable effect (differences ≤ 0.1 K in T RMSE and ≤ 0.02 in pull std; a seed-to-seed
+spread for the JAX ensembles is not measured yet). This is expected from
+Bahl 2026 at N ≈ 68k. Larger β (100, 1000, 1e4, 1e5) are queued.
+
+Note: `beta0_gsig_seed0` (global σ_syst head) finished training on 2026-11-11 (best member val NLL ≈ -17.75,
+head -21.4), but the PC crashed before its outputs reached the disk (0-byte files). It is being re-run. Since then,
+`run.py` / `save_ensemble` fsync their outputs. The re-run's first epochs differ from the crashed run at the 1e-3 level
+(GPU nondeterminism; same seed, epoch 0 identical to float32 precision).
+
+## 2026-11-11: slice 002 Phase B: global σ_syst head (C2) vs β = 0
+_Run `runs/2026_11_11_jax_ensemble/out/beta0_gsig_seed0`: as beta0_seed0 plus `train.global_sigma=true` (one extra
+network trained with λ_σ = M on NLL(sg(μ̄), σ²_global), Bahl 2026 Eqs. 36–37). M = 10, 123 epochs, seed 0, best epoch
+per slot by validation NLL (all at 122). Test set, n = 21,178; tool `source_jax.eval.report`; (d) = one variance scale
+per target fitted on the validation set. Ranges over the 6 targets (T, H2O, CO2, CH4, CO, NH3)._
+
+| | β = 0, (a) mean | gsig, (a) mean | gsig, (a+d) | gsig, (b) IVW | gsig, (c) head | gsig, (c+d) |
+|---|---|---|---|---|---|---|
+| RMSE T [K] | 68.88 | 68.99 | = (a) | = (a) | = (a) | = (a) |
+| total pull std | 0.28–0.51 | 0.30–0.51 | 0.93–1.01 | 0.89–1.54 | 0.65–0.90 | 0.92–1.01 |
+| 68.3% coverage | 0.93–1.00 | 0.93–1.00 | 0.71–0.79 | 0.56–0.79 | 0.70–0.88 | **0.67–0.72** |
+| 95.4% coverage | ≥ 0.999 | ≥ 0.999 | 0.93–0.95 | 0.83–0.96 | 0.96–0.996 | **0.94–0.96** |
+| cal_err | 0.22–0.33 | 0.22–0.33 | 0.02–0.08 | 0.02–0.08 | 0.01–0.14 | **0.004–0.027** |
+| ENCE | 0.53–0.71 | 0.54–0.70 | 0.20–0.50 | 0.20–0.62 | 0.13–0.36 | **0.12–0.25** |
+| NLL T / NH3 | 3.854 / -1.293 | 3.857 / -1.293 | 3.106 / -1.594 | 3.117 / -1.321 | 3.124 / -1.796 | **3.019 / -1.841** |
+
+Member val NLL -17.746 (= β = 0: the head does not affect the members, as tested); head val NLL -21.41. Training time
+1,775 s (+4% vs β = 0 for the 11th network).
+
+Reading: the global head gives the best per-spectrum uncertainties. With the validation scale, (c+d) is the best
+variant on every target: NLL lower than (a+d) on all targets (largest gain for NH3, CH4, H2O), coverage within 0.03
+of nominal, and ENCE roughly halved vs (a+d) (e.g. CO2 0.12 vs 0.20, NH3 0.21 vs 0.50). On its own, the head is
+too wide by ~1.1–1.5× (pull std 0.65–0.90), so it still needs the scale (d) fitted on validation. Accuracy unchanged.
+Only seed 0, no seed spread yet.
+
+## 2026-11-11/12: slice 002 Phase B: β scan, repulsion in mu space (β = 0 … 1e5)
+_Runs `runs/2026_11_11_jax_ensemble/out/beta{0_seed0, 1, 100, 1000, 1e4, 1e5}_mu_seed0`: M = 10, 123 epochs, seed 0,
+fKDE repulsion on the standardized μ (weight β/N_train), best epoch per member by validation NLL. Test set,
+n = 21,178; tool `source_jax.eval.report`; (d) = per-target variance scale fitted on validation. beta1e5 was
+interrupted by a PC crash at epoch 43 and resumed from the epoch-39 checkpoint (first resumed run)._
+
+| β | member val NLL | RMSE T [K] (a) | σ_stat/σ_syst T (a) | NLL T (a+d) | ENCE (a+d), 6 targets | rep / h at ep 122 | time [s] |
+|---|---|---|---|---|---|---|---|
+| 0 | -17.746 | 68.88 | 0.072 | 3.060 | 0.19–0.51 | 0 / – | 1,923 |
+| 1 | -17.753 | 68.79 | 0.071 | 3.082 | 0.19–0.50 | 6.6 / 0.79 | 1,704 |
+| 100 | -17.748 | 68.89 | 0.072 | 3.083 | 0.19–0.50 | 6.6 / 0.80 | 1,450 |
+| 1000 | -17.755 | 68.13 | 0.074 | 3.062 | 0.19–0.49 | 6.6 / 0.81 | 1,432 |
+| 1e4 | -17.572 | **99,589** | 2.9 | 3.806 | 0.18–0.49 | 13.3 / 7.8e6 | 1,553 |
+| 1e5 | -14.950 | **3.3e7** | 5.7 | 5.027 | 0.19–0.52 | 13.5 / ~1e12 | 1,434 |
+
+Other targets: β ≤ 1e4 leaves H2O/CO2/CH4/CO/NH3 unchanged (RMSE, pulls, coverage within ±0.01). β = 1e5 degrades
+all of them (RMSE H2O 0.173 vs 0.150, NH3 0.264 vs 0.241; CO2 67,053 and CO 2,300 from outliers; NLL (a+d) worse by
+0.3–1.6 per target).
+
+Failure mode at β ≥ 1e4 (per member, test set): the repulsion is satisfied by a few members sending a small fraction
+of spectra to absurd values, not by a moderate spread. β = 1e4: 4 of 10 members predict T ≈ 1e6 K for 2.6–3.7% of the
+spectra (other members 0.13%, same as β = 0), while their median |error| stays 2.7 K; the ensemble of the other 6
+members has RMSE T 68.81 K. β = 1e5: outlier members in T (member 5: 8.3% of spectra > 1000 K off), CO2 (member 0),
+CO (members 6, 9); member 8 kept its epoch-39 weights (best val). The median-heuristic bandwidth h follows the
+outliers (1e6–1e12), so the kernel stops constraining the bulk.
+
+Reading: in mu space the fKDE repulsion is negligible up to β = 1000 (weight β/N ≈ 0.015) and then collapses into
+outlier predictions instead of a calibrated spread; no β gives more σ_stat without breaking accuracy. Options:
+a bounded / robust bandwidth (e.g. fixed h, or median over the bulk), repulsion in a bounded space (mu_logs2, loglik),
+or β between 1000 and 1e4. Only seed 0.
+
+## 2026-11-12/13: slice 002 Phase B: repulsion spaces loglik / mu_logs2 (β = 1e3, 1e4, 1e5) + seeds of loglik 1e4
+_Runs `runs/2026_11_11_jax_ensemble/out/beta{1000,1e4,1e5}_{loglik,mulogs2}_seed0`, `beta1e4_loglik_seed{1,2}`: as the
+mu scan (M = 10, 123 epochs). beta1000_loglik_seed0 was interrupted by a Windows Update restart at epoch 76 and resumed
+from the epoch-74 checkpoint. Test set, n = 21,178; `source_jax.eval.report`; (d) = validation-fitted variance scale._
+
+| run | member val NLL | RMSE T [K] / H2O / NH3 (a) | NLL (a+d) T / NH3 | ENCE (a+d) | σ_stat/σ_syst (a) |
+|---|---|---|---|---|---|
+| β = 0 (seed 0) | -17.746 | 68.88 / 0.150 / 0.241 | 3.060 / -1.594 | 0.19–0.51 | 0.07–0.12 |
+| loglik 1e3 | -17.765 | 68.76 / 0.150 / 0.240 | 3.076 / -1.599 | 0.19–0.50 | 0.07–0.13 |
+| **loglik 1e4, seed 0 / 1 / 2** | **-17.890 / -17.875 / -17.877** | 68.54–68.71 / 0.148–0.149 / 0.238–0.239 | 3.02–3.07 / -1.607 to -1.610 | 0.17–0.49 | 0.07–0.14 |
+| loglik 1e5 | -17.285 | 69.79 / 0.159 / 0.245 | 3.309 / -1.474 | 0.16–0.41 | 0.14–0.43 |
+| mu_logs2 1e3 | -17.754 | 68.67 / 0.150 / 0.240 | 3.080 / -1.598 | 0.19–0.49 | 0.07–0.13 |
+| mu_logs2 1e4 | -17.724 | 68.63 / 0.152 / 0.242 | 3.091 / -1.599 | 0.18–0.49 | 0.07–0.13 |
+| mu_logs2 1e5 | -15.296 | 3.4e7 / 46,044 / 67,345 | 4.888 / -0.097 | 0.21–0.73 | 0.24–6.3 |
+
+Reading:
+- **loglik β = 1e4 is the first setting that helps**, consistently over 3 seeds: member val NLL -17.88 ± 0.01 vs
+  -17.746 (β = 0) and -17.746…-17.765 for all runs with negligible repulsion (a rough seed-like spread of ~0.01).
+  Test effects are small but same-signed in all seeds: RMSE T -0.2 to -0.3 K, NH3/H2O/CH4 -1%, NLL (a+d) lower on
+  4–5 of 6 targets. The ensemble spread (σ_stat) barely changes, so the gain is in the members' fit (regularization),
+  not in more diversity. Caveat: β = 0 has only seed 0.
+- loglik 1e5: stable (no outliers; h ≈ 530), spread up 2–5× for H2O/CH4/NH3, but some members get worse on single
+  targets (e.g. H2O 0.20–0.23 vs 0.15) → accuracy and NLL worse.
+- mu_logs2 behaves like mu: no effect up to 1e4, outlier collapse at 1e5 (members at ~1e5–1e8, h ≈ 4e12).

@@ -1,0 +1,12 @@
+# Phase B: jointly trained ensembles, M = 10, same batches for all members.
+# beta = 0: plain deep ensemble (baseline); beta > 0: function-space repulsion (override with --set).
+# epochs = 123 = warmup 3 + four complete cosine cycles (15, 22, 33, 50); the single-model run
+# (2026_11_11_jax_single) had its best epoch at 122, the end of cycle 4.
+[train]
+n_members = 10
+epochs = 123
+batch_size = 32
+lr = 1e-3
+beta = 0.0
+repulsion_space = "mu"
+seed = 0
