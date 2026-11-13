@@ -1,0 +1,489 @@
+"""
+Joint training of an ensemble of M CNNRegressors (M = 1: a single model) with optional
+function-space repulsion.
+
+All members are stacked into one pytree (``eqx.filter_vmap`` over the init keys) and see the SAME
+batches; dropout keys differ per member. Loss per step (targets standardized):
+
+    sum_i NLL_i(batch)  +  (beta / N_train) * sum_i logsumexp_j(-|f_i - sg f_j|^2 / h)
+
+with NLL_i the batch-mean Gaussian NLL of member i (``source_jax.losses.gaussian_nll``).
+Gradients are clipped per member (global norm over that member's parameters), then AdamW.
+
+Optimizer / schedule replicate ``source.training.common.attach_external_optimizer``:
+AdamW(lr, wd=0.01), learning rate set per EPOCH by the cosine-with-restarts schedule
+(warmup 3, cycle 15, stretch 1.5, decay 0.6). Note: as in PyTorch, epoch 0 has lr = 0 (warmup
+factor 0/3), so the first epoch only updates the BatchNorm running statistics.
+No SWA (slice 002 decision); the schedule runs over ``schedule_epochs`` (default: all epochs).
+
+Model selection uses the validation loss: by default each member keeps its own best epoch
+(as each PyTorch member kept its best checkpoint).
+
+Optional global sigma_syst head (Bahl et al. 2026, Eqs. 36-37; ``global_sigma = true``): one extra network
+(same architecture, stored as slot M of the stack; only its sigma^2 outputs are used) trained jointly with
+
+    lambda_sigma * NLL(sg(mu_bar), sigma2_global, y),   mu_bar = mean of the M members' mu,
+
+lambda_sigma = M by default. It is excluded from the repulsion, the ensemble mean and sigma_stat.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import numpy as np
+import optax
+
+from source_jax.data import Dataset
+from source_jax.losses import gaussian_nll
+from source_jax.models.cnn import CNNConfig, CNNRegressor
+from source_jax.repulsion import repulsion_features, repulsion_term
+
+
+@dataclass
+class TrainConfig:
+    n_members: int = 1
+    epochs: int = 150
+    batch_size: int = 32
+    lr: float = 1e-3
+    weight_decay: float = 0.01
+    clip_norm: float = 1.0
+    alpha: float = 1.0
+    warmup_epochs: int = 3
+    cycle_epochs: int = 15
+    cycle_stretch: float = 1.5
+    cycle_decay: float = 0.6
+    schedule_epochs: int | None = None  # None -> epochs
+    beta: float = 0.0  # repulsion strength; 0 = plain (jointly trained) deep ensemble
+    repulsion_space: str = "mu"
+    selection: str = "per_member"  # "per_member" (best val epoch per member) or "last"
+    global_sigma: bool = False  # train a global sigma_syst head (extra slot M of the stack)
+    lambda_sigma: float | None = None  # None -> n_members
+    seed: int = 0
+    eval_batch_size: int = 4096
+    checkpoint_every: int = 5  # epochs between resumable checkpoints (needs ckpt_dir in train()); 0 = off
+
+
+def cosine_decay_factor(
+    step: int, warmup: int, total: int, per_cycle: int, stretch: float, decay: float,
+    min_lr: float = 1e-8,
+) -> float:
+    """Same as ``source.training.optimizers.compute_cosine_decay``."""
+    if step < warmup:
+        return step / max(1, warmup)
+    if (step - warmup) / max(1, total - warmup) >= 1.0:
+        return 0.0
+    remaining, cycle, this = step - warmup, 0, per_cycle
+    while remaining >= this:
+        remaining -= this
+        cycle += 1
+        this = int(per_cycle * stretch**cycle)
+    cos = 0.5 * (1.0 + math.cos(math.pi * remaining / this))
+    return max(min_lr, cos * decay**cycle)
+
+
+def lr_for_epoch(cfg: TrainConfig, epoch: int) -> float:
+    return cfg.lr * cosine_decay_factor(
+        epoch, cfg.warmup_epochs, cfg.schedule_epochs or cfg.epochs, cfg.cycle_epochs,
+        cfg.cycle_stretch, cfg.cycle_decay,
+    )
+
+
+# ----------------------------------------------------------------------------- ensemble
+def init_ensemble(model_cfg: CNNConfig, n_members: int, key):
+    """Stacked (models, states) with a leading member axis."""
+    keys = jax.random.split(key, n_members)
+    make = lambda k: eqx.nn.make_with_state(CNNRegressor)(model_cfg, key=k)  # noqa: E731
+    return eqx.filter_vmap(make)(keys)
+
+
+def ensemble_forward(models, states, x, keys=None, inference=False):
+    """mus, sigmas2: [M, B, T]; new states."""
+    if inference:
+        f = lambda m, s: m(x, s, inference=True)  # noqa: E731
+        (mu, s2), states = eqx.filter_vmap(f)(models, states)
+    else:
+        f = lambda m, s, k: m(x, s, key=k, inference=False)  # noqa: E731
+        (mu, s2), states = eqx.filter_vmap(f)(models, states, keys)
+    return mu, s2, states
+
+
+def make_optimizer(cfg: TrainConfig):
+    """AdamW with the learning rate injected per epoch. Clipping is done per member outside."""
+    return optax.inject_hyperparams(optax.adamw)(
+        learning_rate=cfg.lr, weight_decay=cfg.weight_decay
+    )
+
+
+def _clip_per_member(grads, max_norm):
+    def clip(g):
+        norm = optax.global_norm(g)
+        scale = jnp.minimum(1.0, max_norm / (norm + 1e-6))
+        return jax.tree_util.tree_map(lambda a: a * scale, g), norm
+
+    return jax.vmap(clip)(grads)
+
+
+def n_slots(cfg: TrainConfig) -> int:
+    """Size of the stacked model: members + optional global sigma head."""
+    return cfg.n_members + int(cfg.global_sigma)
+
+
+def loss_fn(params, static, states, x, y, keys, cfg: TrainConfig, n_train: int):
+    models = eqx.combine(params, static)
+    mu_all, s2_all, states = ensemble_forward(models, states, x, keys)
+    m = cfg.n_members
+    mu, s2 = mu_all[:m], s2_all[:m]
+    nll = jax.vmap(lambda a, b: gaussian_nll(a, b, y, alpha=cfg.alpha))(mu, s2)  # [M]
+    if cfg.beta > 0 and m > 1:
+        feats = repulsion_features(mu, s2, y, cfg.repulsion_space)
+        rep, h = repulsion_term(feats)
+    else:
+        rep, h = jnp.zeros(()), jnp.ones(())
+    loss = nll.sum() + cfg.beta / n_train * rep
+    if cfg.global_sigma:
+        lam = cfg.lambda_sigma if cfg.lambda_sigma is not None else float(m)
+        mu_bar = jax.lax.stop_gradient(mu.mean(0))
+        l_sig = gaussian_nll(mu_bar, s2_all[m], y)
+        loss = loss + lam * l_sig
+        nll = jnp.concatenate([nll, l_sig[None]])  # logged as the last entry
+    aux = dict(nll=nll, rep=rep, h=h, sigma_stat=jnp.std(mu, axis=0).mean(), states=states)
+    return loss, aux
+
+
+def make_train_epoch(cfg: TrainConfig, static, optimizer, n_train: int):
+    """jit-compiled function running one epoch (scan over the full batches, then the remainder)."""
+
+    def step(carry, idx, x_all, y_all):
+        params, states, opt_state, key = carry
+        key, sub = jax.random.split(key)
+        keys = jax.random.split(sub, n_slots(cfg))
+        x, y = x_all[idx], y_all[idx]
+        (loss, aux), grads = jax.value_and_grad(
+            lambda p: loss_fn(p, static, states, x, y, keys, cfg, n_train), has_aux=True
+        )(params)
+        grads, gnorm = _clip_per_member(grads, cfg.clip_norm)
+        updates, opt_state = optimizer.update(grads, opt_state, params)
+        params = optax.apply_updates(params, updates)
+        metrics = dict(loss=loss, nll=aux["nll"], rep=aux["rep"], h=aux["h"],
+                       sigma_stat=aux["sigma_stat"], gnorm=gnorm)
+        return (params, aux["states"], opt_state, key), metrics
+
+    @eqx.filter_jit
+    def run_full(params, states, opt_state, key, batch_idx, x_all, y_all):
+        carry, metrics = jax.lax.scan(
+            lambda c, i: step(c, i, x_all, y_all), (params, states, opt_state, key), batch_idx
+        )
+        return carry, jax.tree_util.tree_map(lambda a: a.mean(0), metrics)
+
+    @eqx.filter_jit
+    def run_one(params, states, opt_state, key, idx, x_all, y_all):
+        return step((params, states, opt_state, key), idx, x_all, y_all)
+
+    def epoch(params, states, opt_state, key, perm, x_all, y_all):
+        n_full = len(perm) // cfg.batch_size
+        full = perm[: n_full * cfg.batch_size].reshape(n_full, cfg.batch_size)
+        carry, metrics = run_full(params, states, opt_state, key, full, x_all, y_all)
+        rest = perm[n_full * cfg.batch_size :]
+        if len(rest) > 1:  # drop_last=False as in PyTorch (a batch of 1 would break BatchNorm)
+            carry, _ = run_one(*carry, rest, x_all, y_all)
+        return carry, metrics
+
+    return epoch
+
+
+@eqx.filter_jit
+def _predict_chunk(models, states, x):
+    mu, s2, _ = ensemble_forward(models, states, x, inference=True)
+    return mu, s2
+
+
+def predict(models, states, x: np.ndarray, batch_size: int = 4096):
+    """Inference-mode predictions in standardized units: mus, sigmas2 [M, N, T] (numpy)."""
+    mus, s2s = [], []
+    for i in range(0, len(x), batch_size):
+        mu, s2 = _predict_chunk(models, states, jnp.asarray(x[i : i + batch_size]))
+        mus.append(np.asarray(mu))
+        s2s.append(np.asarray(s2))
+    return np.concatenate(mus, axis=1), np.concatenate(s2s, axis=1)
+
+
+def member_val_nll(mus, s2s, y, alpha=1.0, n_members: int | None = None):
+    """
+    Per-slot validation NLL (mean over samples, standardized units): [n_slots]. Slots >= n_members (the global
+    sigma head) are scored with the ensemble mean of the first n_members as their mu.
+    """
+    if n_members is not None and mus.shape[0] > n_members:
+        mu_bar = mus[:n_members].mean(0, keepdims=True)
+        mus = np.concatenate([mus[:n_members], np.repeat(mu_bar, mus.shape[0] - n_members, 0)])
+    s2 = s2s + 1e-8
+    l = 0.5 * np.log(s2) + alpha * 0.5 * (y[None] - mus) ** 2 / s2
+    return l.sum(axis=2).mean(axis=1)
+
+
+def _select(mask, new, old):
+    """Per-member select on stacked pytrees (mask [M])."""
+
+    def sel(a, b):
+        if not eqx.is_array(a):
+            return a
+        m = mask.reshape((-1,) + (1,) * (a.ndim - 1))
+        return jnp.where(m, a, b)
+
+    return jax.tree_util.tree_map(sel, new, old)
+
+
+# ----------------------------------------------------------------------------- driver
+@dataclass
+class TrainResult:
+    models: object
+    states: object
+    history: list = field(default_factory=list)
+    best_epoch: np.ndarray | None = None
+    best_val_nll: np.ndarray | None = None
+    train_seconds: float = 0.0
+
+
+def train(
+    data: Dataset,
+    model_cfg: CNNConfig,
+    cfg: TrainConfig,
+    log_path: Path | None = None,
+    verbose: bool = True,
+    ckpt_dir: Path | None = None,
+    stop_after: int | None = None,
+) -> TrainResult:
+    """
+    With ``ckpt_dir``, the full training state is saved there every ``cfg.checkpoint_every`` epochs and an
+    existing checkpoint is resumed from (same result as an uninterrupted run: the RNG key is part of the state).
+    ``stop_after`` (testing only) returns after that many epochs in total, as if the process had died.
+    """
+    key = jax.random.PRNGKey(cfg.seed)
+    k_init, k_train = jax.random.split(key)
+    models, states = init_ensemble(model_cfg, n_slots(cfg), k_init)
+    params, static = eqx.partition(models, eqx.is_inexact_array)
+    optimizer = make_optimizer(cfg)
+    opt_state = optimizer.init(params)
+
+    x_tr, y_tr = jnp.asarray(data.x_train), jnp.asarray(data.y_train)
+    n_train = len(data.x_train)
+    epoch_fn = make_train_epoch(cfg, static, optimizer, n_train)
+
+    best_params, best_states = params, states
+    best_val = np.full(n_slots(cfg), np.inf)
+    best_epoch = np.full(n_slots(cfg), -1)
+    history = []
+    start_epoch, t_prev = 0, 0.0
+    found = find_checkpoint(ckpt_dir) if ckpt_dir is not None else None
+    if found is not None:
+        like = TrainState(params, states, opt_state, best_params, best_states, k_train)
+        st, info = load_checkpoint(found, like, cfg)
+        params, states, opt_state = st.params, st.states, st.opt_state
+        best_params, best_states, k_train = st.best_params, st.best_states, st.key
+        start_epoch, t_prev = info["epoch"] + 1, info["time"]
+        best_val, best_epoch = np.asarray(info["best_val"]), np.asarray(info["best_epoch"])
+        history = info["history"]
+        if verbose:
+            print(f"resumed from checkpoint after epoch {info['epoch']} ({found})", flush=True)
+    log_f = None
+    if log_path:  # rewrite: drops records after the checkpoint and a line truncated by a crash
+        log_f = open(log_path, "w")
+        for rec in history:
+            log_f.write(json.dumps(rec) + "\n")
+        log_f.flush()
+    t0 = time.time() - t_prev
+    for ep in range(start_epoch, cfg.epochs):
+        if stop_after is not None and ep >= stop_after:
+            break
+        lr = lr_for_epoch(cfg, ep)
+        opt_state.hyperparams["learning_rate"] = jnp.asarray(lr)
+        k_train, k_perm, k_ep = jax.random.split(k_train, 3)
+        perm = jax.random.permutation(k_perm, n_train)
+        (params, states, opt_state, _), m = epoch_fn(
+            params, states, opt_state, k_ep, perm, x_tr, y_tr
+        )
+        models = eqx.combine(params, static)
+        mu_v, s2_v = predict(models, states, data.x_val, cfg.eval_batch_size)
+        val_nll = member_val_nll(mu_v, s2_v, data.y_val, cfg.alpha, cfg.n_members)
+        mu_v = mu_v[: cfg.n_members]
+        ens_rmse = np.sqrt(((mu_v.mean(0) - data.y_val) ** 2).mean(0))
+        improved = val_nll < best_val
+        if cfg.selection == "per_member" and improved.any():
+            mask = jnp.asarray(improved)
+            best_params = _select(mask, params, best_params)
+            best_states = _select(mask, states, best_states)
+            best_val = np.where(improved, val_nll, best_val)
+            best_epoch = np.where(improved, ep, best_epoch)
+        rec = dict(
+            epoch=ep, lr=lr, time=time.time() - t0,
+            train_nll=np.asarray(m["nll"]).tolist(), rep=float(m["rep"]), h=float(m["h"]),
+            sigma_stat_train=float(m["sigma_stat"]), gnorm=np.asarray(m["gnorm"]).tolist(),
+            val_nll=val_nll.tolist(), val_rmse_ensmean=ens_rmse.tolist(),
+            val_sigma_stat=float(mu_v.std(0).mean()),
+        )
+        history.append(rec)
+        if log_f:
+            log_f.write(json.dumps(rec) + "\n")
+            log_f.flush()
+        if verbose:
+            print(
+                f"ep {ep:3d} lr {lr:.2e} train_nll {np.mean(rec['train_nll'][: cfg.n_members]):+.4f} "
+                f"val_nll {val_nll[: cfg.n_members].mean():+.4f} "
+                f"(best {np.mean(best_val[: cfg.n_members]):+.4f}) "
+                + (f"sigma_head {val_nll[-1]:+.4f} " if cfg.global_sigma else "")
+                + f"rep {rec['rep']:.3g} h {rec['h']:.3g} sig_stat {rec['val_sigma_stat']:.4f} "
+                f"[{rec['time']:.0f}s]",
+                flush=True,
+            )
+        if ckpt_dir is not None and cfg.checkpoint_every > 0 and (ep + 1) % cfg.checkpoint_every == 0 \
+                and ep + 1 < cfg.epochs:
+            save_checkpoint(
+                ckpt_dir, TrainState(params, states, opt_state, best_params, best_states, k_train), cfg,
+                dict(epoch=ep, time=rec["time"], best_val=best_val.tolist(), best_epoch=best_epoch.tolist(),
+                     history=history),
+            )
+    if log_f:
+        log_f.close()
+    if cfg.selection == "last":
+        best_params, best_states = params, states
+        best_epoch = np.full(n_slots(cfg), cfg.epochs - 1)
+    return TrainResult(
+        models=eqx.combine(best_params, static), states=best_states, history=history,
+        best_epoch=best_epoch, best_val_nll=best_val, train_seconds=time.time() - t0,
+    )
+
+
+# ----------------------------------------------------------------------------- checkpoints
+class TrainState(eqx.Module):
+    """Everything needed to continue training bit-for-bit (besides the config and the data)."""
+
+    params: object
+    states: object
+    opt_state: object
+    best_params: object
+    best_states: object
+    key: object
+
+
+def _ckpt_cfg(cfg: TrainConfig) -> dict:
+    """Config fields that must match for a resume (checkpoint_every / eval_batch_size may change)."""
+    d = asdict(cfg)
+    d.pop("checkpoint_every")
+    d.pop("eval_batch_size")
+    return d
+
+
+def save_checkpoint(ckpt_dir: Path, st: TrainState, cfg: TrainConfig, info: dict):
+    """
+    Atomic: written into ``<ckpt_dir>.tmp``, fsynced, then swapped in by rename, so a crash at any point
+    leaves either the previous or the new complete checkpoint.
+    """
+    ckpt_dir = Path(ckpt_dir)
+    tmp, old = ckpt_dir.with_name(ckpt_dir.name + ".tmp"), ckpt_dir.with_name(ckpt_dir.name + ".old")
+    _rmdir(tmp)
+    if ckpt_dir.exists():  # else .old may be the only complete checkpoint (crash between the renames): keep it
+        _rmdir(old)
+    tmp.mkdir(parents=True)
+    eqx.tree_serialise_leaves(tmp / "state.eqx", st)
+    (tmp / "state.json").write_text(json.dumps(dict(info, train_cfg=_ckpt_cfg(cfg))))
+    fsync_paths(tmp / "state.eqx", tmp / "state.json")
+    if ckpt_dir.exists():
+        ckpt_dir.rename(old)
+    tmp.rename(ckpt_dir)  # from here on ckpt_dir is complete
+    fsync_paths(ckpt_dir / "state.json")  # also syncs the parent directory entry of the files
+    fd = os.open(ckpt_dir.parent, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    _rmdir(old)
+
+
+def _rmdir(d: Path):
+    if d.exists():
+        for f in d.iterdir():
+            f.unlink()
+        d.rmdir()
+
+
+def find_checkpoint(ckpt_dir: Path) -> Path | None:
+    """The complete checkpoint to resume from: ``ckpt_dir``, or ``<ckpt_dir>.old`` if a crash hit between the
+    two renames of ``save_checkpoint``. ``.tmp`` is never used (it may be incomplete)."""
+    for d in (Path(ckpt_dir), Path(str(ckpt_dir) + ".old")):
+        if (d / "state.json").exists() and (d / "state.eqx").exists():
+            return d
+    return None
+
+
+def load_checkpoint(ckpt_dir: Path, like: TrainState, cfg: TrainConfig):
+    """(TrainState, info dict). Raises if the checkpoint was written with a different training config."""
+    ckpt_dir = Path(ckpt_dir)
+    info = json.loads((ckpt_dir / "state.json").read_text())
+    if info["train_cfg"] != _ckpt_cfg(cfg):
+        raise ValueError(f"checkpoint {ckpt_dir} has a different train config: {info['train_cfg']} vs "
+                         f"{_ckpt_cfg(cfg)}; delete it to start over")
+    return eqx.tree_deserialise_leaves(ckpt_dir / "state.eqx", like), info
+
+
+def remove_checkpoint(ckpt_dir: Path):
+    for d in (Path(ckpt_dir), Path(str(ckpt_dir) + ".tmp"), Path(str(ckpt_dir) + ".old")):
+        _rmdir(d)
+
+
+# ----------------------------------------------------------------------------- I/O
+def fsync_paths(*paths: Path):
+    """Force files (and their directories) to disk. A crash right after a write otherwise leaves 0-byte files
+    (happened 2026-11-11 under WSL: training finished, all outputs empty)."""
+    dirs = set()
+    for p in map(Path, paths):
+        with open(p, "rb") as f:
+            os.fsync(f.fileno())
+        dirs.add(p.parent)
+    for d in dirs:
+        fd = os.open(d, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def save_ensemble(path: Path, result: TrainResult, model_cfg: CNNConfig, cfg: TrainConfig):
+    """``<path>/ensemble.eqx`` (stacked models + states) and ``<path>/meta.json``."""
+    path = Path(path)
+    path.mkdir(parents=True, exist_ok=True)
+    eqx.tree_serialise_leaves(path / "ensemble.eqx", (result.models, result.states))
+    meta = dict(
+        model_cfg=asdict(model_cfg), train_cfg=asdict(cfg),
+        best_epoch=np.asarray(result.best_epoch).tolist(),
+        best_val_nll=np.asarray(result.best_val_nll).tolist(),
+        train_seconds=result.train_seconds,
+    )
+    (path / "meta.json").write_text(json.dumps(meta, indent=2))
+    fsync_paths(path / "ensemble.eqx", path / "meta.json")
+
+
+def load_ensemble(path: Path):
+    path = Path(path)
+    meta = json.loads((path / "meta.json").read_text())
+    mc = meta["model_cfg"]
+    mc = {k: tuple(v) if isinstance(v, list) else v for k, v in mc.items()}
+    model_cfg = CNNConfig(**mc)
+    tc = meta["train_cfg"]
+    like = init_ensemble(model_cfg, tc["n_members"] + int(tc.get("global_sigma", False)), jax.random.PRNGKey(0))
+    models, states = eqx.tree_deserialise_leaves(path / "ensemble.eqx", like)
+    return models, states, meta
+
+
+def predictions_original_units(mus, s2s, scaler) -> np.ndarray:
+    """[M, N, T, 2] (mu, sigma^2) in original units: the format of ensemble_predictions.npz."""
+    mu = scaler.inverse_mu(mus.astype(np.float64))
+    s2 = scaler.inverse_sigma2(s2s.astype(np.float64))
+    return np.stack([mu, s2], axis=-1).astype(np.float32)

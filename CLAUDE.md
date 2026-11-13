@@ -6,14 +6,17 @@ deep ensembles (epistemic). Applied to simulated data and to WASP-39b.
 Side track: hybrid quantum models (QNN_*, QGRU) and classical ablations.
 
 ## Where things are
-- `docs/STATE.md`: current state of the project. **Read first; update at the end of a work session.**
+- `docs/HANDOFF.md`: handoff from the last session (what to do next). **Read first in a new session.**
+- `docs/STATE.md`: current state of the project. Update it at the end of a work session.
 - `docs/RESULTS.md`: dated log of experimental results (append-only; numbers + where they came from).
 - `docs/IDEAS.md`: backlog of ideas and open questions.
 - `docs/slices/`: one `.md` per unit of work ("slice"); see `docs/slices/README.md`.
 - `source/`: code (see layout below). `tests/`: pytest suite.
 - `runs/<date>_<name>/`: one directory per experiment (config `.ini` / train script tracked; outputs ignored).
-- `notebooks/`: analysis notebooks (WASP-39b, integrated gradients, data histograms).
+- `notebooks/`: analysis notebooks (old: Jupyter, PyTorch; new: one marimo notebook per slice).
+- `references/`: papers (PDFs) + `references/README.md` index.
 - `Writeup/LaTeX/`: paper draft (`main.tex`).
+- `source_jax/` (slice 002): new JAX code (data, Equinox CNN port, repulsion, vmap ensemble trainer, eval). Tests in `tests_jax/`.
 - `data/` (ignored): `data/cleaned_up_version/train_test_split/{spectra,labels}_{train,test}.csv`.
 
 ## Code layout (`source/`)
@@ -40,7 +43,28 @@ $PY -m source.inference.ensemble_inference --config runs/<run>/config.ini
 ```
 GPU is available (`accelerator = cuda` in configs). Quantum models are slow (circuits are evaluated per sample).
 
+JAX code (`source_jax/`) uses conda env `exoplanets-jax` (Python 3.12, jax 0.11.2 + CUDA 12, equinox 0.13.8,
+optax 0.2.8, polars, altair, marimo, pytest, pandas, scikit-learn, CPU-only torch for the equivalence tests).
+Created 2026-11-11 by cloning `vaidya-ads` (`conda create -n exoplanets-jax --clone vaidya-ads`), then
+`pip install pandas scikit-learn` and `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
+```bash
+JPY=~/miniconda3/envs/exoplanets-jax/bin/python
+$JPY -m pytest tests_jax -o testpaths=tests_jax                 # JAX tests (~75 s, incl. checkpoint equivalence)
+$JPY -m source_jax.data --export-split                          # once: train/val indices (needs torch)
+$JPY -m source_jax.run --config runs/<run>/config.toml [--set train.beta=1 ...] [--out DIR]
+$JPY -m source_jax.eval.torch_ensemble --ckpt-dir <.../models/ckpt> --out <dir>   # re-predict PyTorch ensembles
+```
+The GPU is shared: JAX preallocation is disabled (`XLA_PYTHON_CLIENT_PREALLOCATE=false`, set in code).
+
 ## Rules
+- **Never commit (or push) without Marco's explicit approval.** Prepare changes, show what would be
+  committed, and wait for the OK. Approval for one commit does not carry over to the next.
+- **JAX for all new code** (new package `source_jax/`, see slice 002). The existing PyTorch code in `source/`
+  stays PyTorch: keep it working, but do not port or rewrite it unless asked.
+- **Every slice has at least one marimo notebook showing its results**
+  (`notebooks/slice_<NNN>_<name>.py`; follow the marimo conventions in the global instructions and run
+  `marimo check --fix`). A slice is not done without it.
+- Papers go into `references/papers/` and get one line in `references/README.md`.
 - **Checkpoint compatibility:** do not rename model classes, their attributes/submodules, or the
   modules `source.models.{Model01,ModelT,QNN}`. Old checkpoints (in `runs/`) must keep loading.
   If a change alters `state_dict` keys or outputs, say so explicitly and add a load hook/migration.
@@ -51,4 +75,4 @@ GPU is available (`accelerator = cuda` in configs). Quantum models are slow (cir
   record outcomes in `docs/RESULTS.md` (with run path, n_train, seeds, metric definitions).
 - Targets are standardized during training; report metrics in original units unless stated otherwise.
 - Add new models to `source/models/registry.py`; add tests in `tests/` for new code.
-- Commit messages: imperative summary + body explaining why.
+- Commit messages: imperative summary + body explaining why (only after approval, see above).

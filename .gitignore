@@ -243,3 +243,6 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Reference PDFs are kept locally only (index in references/README.md is tracked)
+references/papers/
