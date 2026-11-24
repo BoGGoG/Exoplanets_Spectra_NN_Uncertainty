@@ -1,0 +1,361 @@
+"""
+Figures and equations for repulsive_ensembles.pptx, computed from the saved predictions of slice 002.
+Writes assets/*.png, assets/sizes.json and assets/numbers.json (numbers quoted on the slides).
+Run from the repo root:
+    JAX_PLATFORMS=cpu PYTHONPATH=. ~/miniconda3/envs/exoplanets-jax/bin/python docs/slides/repulsive_ensembles/make_figures.py
+"""
+
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.ticker import AutoMinorLocator
+from PIL import Image
+from scipy.stats import norm
+
+from source_jax.eval.metrics import calibration_curve, combine, fit_variance_scale, reliability, summary
+
+OUT = Path(__file__).parent / "assets"
+OUT.mkdir(exist_ok=True)
+RUNS = Path("runs/2026_11_11_jax_ensemble/out")
+TORCH = Path("runs/2025_09_10/out/ensemble/ensemble_2/test_predictions/jax_repredict")
+TARGETS = ["T", "H$_2$O", "CO$_2$", "CH$_4$", "CO", "NH$_3$"]
+X6 = np.arange(6)
+BLUE, PINK, GREEN = "#2a6fb0", "#c2185b", "#1baf7a"  # mu, loglik, mu_logs2
+GRAY, ORANGE, PURPLE = "#7a7a7a", "#d9780f", "#6f42a8"  # (a), (a+d), (c+d)
+NUM = {}
+
+plt.rcParams.update({
+    "font.family": "Carlito", "font.size": 15, "axes.labelsize": 16, "legend.fontsize": 13,
+    "mathtext.fontset": "custom", "mathtext.rm": "Carlito", "mathtext.it": "Carlito:italic", "mathtext.bf": "Carlito:bold",
+    "xtick.direction": "in", "ytick.direction": "in", "xtick.top": True, "ytick.right": True,
+    "xtick.major.size": 6, "ytick.major.size": 6, "xtick.minor.size": 3, "ytick.minor.size": 3,
+    "legend.frameon": False, "axes.linewidth": 1.0, "lines.linewidth": 2, "savefig.dpi": 250,
+})
+
+
+def load(run, split="test"):
+    z = np.load((RUNS / run if isinstance(run, str) else run) / f"predictions_{split}.npz")
+    return {k: z[k].astype(np.float64) for k in z.files}
+
+
+def meta_nll(run):
+    return float(np.mean(json.loads((RUNS / run / "meta.json").read_text())["best_val_nll"][:10]))
+
+
+def history(run):
+    return [json.loads(line) for line in (RUNS / run / "history.jsonl").read_text().splitlines()]
+
+
+def save(fig, name):
+    fig.savefig(OUT / f"{name}.png", bbox_inches="tight", pad_inches=0.04)
+    plt.close(fig)
+
+
+def target_axis(ax):
+    ax.set_xticks(X6, TARGETS)
+    ax.tick_params(axis="x", which="minor", bottom=False, top=False)
+    ax.set_xlim(-0.6, 5.6)
+
+
+def rng(a):
+    return [float(np.min(a)), float(np.max(a))]
+
+
+b0, b0v = load("beta0_seed0"), load("beta0_seed0", "val")
+p, y = b0["predictions"], b0["labels"]
+c = combine(p)
+err = p[..., 0] - y
+
+# ---- 1. the problem: PyTorch ensemble_2, standard combination ----
+tp, ty = (lambda z: (z["predictions"], z["labels"]))(load(TORCH))
+tc = combine(tp)
+pull = (tc["mu"] - ty) / np.sqrt(tc["s2_tot"])
+gam, emp = calibration_curve(tc["mu"], tc["s2_tot"], ty, 101)
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.5, 4.7), constrained_layout=True)
+a1.fill_between(gam, emp.min(1), emp.max(1), color=GRAY, alpha=0.3, lw=0, label="range of the 6 targets")
+a1.plot(gam, emp.mean(1), color=GRAY, label="mean of the 6 targets")
+a1.plot([0, 1], [0, 1], "k--", lw=1, label="calibrated")
+a1.axvline(0.683, color="k", lw=0.8, ls=":")
+a1.text(0.70, 0.04, r"$1\sigma$", fontsize=15)
+a1.set(xlabel="nominal coverage", ylabel="observed coverage", xlim=(0, 1), ylim=(0, 1.01))
+a1.legend(loc="lower right", bbox_to_anchor=(0.69, 0.0))
+bins = np.linspace(-4, 4, 121)
+for j, col in zip((0, 2, 5), (BLUE, GREEN, PINK)):
+    a2.hist(pull[:, j], bins=bins, density=True, histtype="step", color=col, lw=1.8, label=f"{TARGETS[j]}:  std = {pull[:, j].std():.2f}")
+t = np.linspace(-4, 4, 300)
+a2.plot(t, norm.pdf(t), "k--", lw=1.2, label=r"$\mathcal{N}(0,1)$")
+a2.set(xlabel=r"pull  $(\bar\mu-y)/\sigma_{tot}$", ylabel="density", xlim=(-4, 4))
+a2.legend(loc="upper right")
+for a in (a1, a2):
+    a.xaxis.set_minor_locator(AutoMinorLocator()); a.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_problem")
+NUM["torch"] = dict(cov68=rng((np.abs(pull) <= 1).mean(0)), pull=rng(pull.std(0)),
+                    stat_over_syst=rng(np.sqrt(tc["s2_stat"].mean(0) / tc["s2_syst"].mean(0))))
+
+# ---- 2. port validation: RMSE ratio + member val NLL vs epoch ----
+h0 = history("beta0_seed0")
+ep = np.array([r["epoch"] for r in h0])
+val, trn = np.array([r["val_nll"] for r in h0])[:, :10], np.array([r["train_nll"] for r in h0])[:, :10]
+rm_j, rm_t = np.sqrt(((c["mu"] - y) ** 2).mean(0)), np.sqrt(((tc["mu"] - ty) ** 2).mean(0))
+NUM["rmse_jax"], NUM["rmse_torch"] = rm_j.tolist(), rm_t.tolist()
+fig, ax = plt.subplots(figsize=(6.6, 4.6), constrained_layout=True)
+ax.plot(ep, val, color=BLUE, lw=0.9, alpha=0.7)
+ax.plot([], [], color=BLUE, label="JAX, 10 members")
+ax.axhline(-17.745, color="k", ls="--", lw=1.2, label="PyTorch members (mean of 15)")
+ax.set(xlabel="epoch", ylabel="validation NLL per member", ylim=(-18.2, -9), xlim=(0, 123))
+ax.legend(loc="upper right")
+ax.xaxis.set_minor_locator(AutoMinorLocator()); ax.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_port")
+
+# ---- 3. diagnosis: the single members are already too wide, and their errors are nearly identical ----
+pm = (err / np.sqrt(p[..., 1])).std((0, 1))
+pt = ((c["mu"] - y) / np.sqrt(c["s2_tot"])).std(0)
+pear = np.array([np.mean([np.corrcoef(err[a, :, j], err[b, :, j])[0, 1] for a in range(10) for b in range(a)]) for j in X6])
+gain = rm_j / np.sqrt((err**2).mean(1)).mean(0)
+NUM["diag"] = dict(member_pull=rng(pm), ens_pull=rng(pt), pearson=rng(pear), gain=rng(gain))
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.6), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.15, 1]))
+a1.axhline(1, color="k", ls="--", lw=1.2); a1.text(5.5, 0.965, "calibrated", ha="right", va="top", fontsize=13)
+a1.plot(X6 - 0.1, pm, "o", ms=9, color=BLUE, label=r"single members  $(\mu_i-y)/\sigma_i$")
+a1.plot(X6 + 0.1, pt, "s", ms=9, color=GRAY, label=r"ensemble  $(\bar\mu-y)/\sigma_{tot}$")
+a1.set(ylabel="pull width (std)", ylim=(0, 1.1)); target_axis(a1); a1.legend(loc="upper left", bbox_to_anchor=(0, 0.9))
+a1.yaxis.set_minor_locator(AutoMinorLocator())
+a2.plot(err[0, :, 0], err[1, :, 0], ".", ms=3, color=BLUE, alpha=0.35, rasterized=True)
+lim = 1500
+a2.plot([-lim, lim], [-lim, lim], "k--", lw=1)
+a2.set_xscale("symlog", linthresh=10); a2.set_yscale("symlog", linthresh=10)
+tk = [-1000, -100, -10, 0, 10, 100, 1000]
+for s in ("x", "y"):
+    getattr(a2, f"set_{s}ticks")(tk, ["−1000", "−100", "−10", "0", "10", "100", "1000"])
+a2.set(xlabel=r"member 0:  $\mu_T-T$  [K]", ylabel=r"member 1:  $\mu_T-T$  [K]", xlim=(-lim, lim), ylim=(-lim, lim))
+a2.tick_params(axis="x", labelsize=13); a2.tick_params(axis="y", labelsize=13)
+save(fig, "fig_diagnosis")
+
+# ---- 4. dropout: train vs validation NLL ----
+fig, ax = plt.subplots(figsize=(6.6, 4.7), constrained_layout=True)
+ax.plot(ep, trn.mean(1), color=ORANGE, label="training NLL (dropout on, batch BN)")
+ax.plot(ep, val.mean(1), color=BLUE, label="validation NLL (dropout off)")
+ax.set(xlabel="epoch", ylabel="NLL, mean of 10 members", ylim=(-18.4, -9), xlim=(0, 123)); ax.legend(loc="upper right")
+ax.xaxis.set_minor_locator(AutoMinorLocator()); ax.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_dropout")
+NUM["trainval"] = [float(trn[-1].mean()), float(val[-1].mean())]
+
+# ---- 5. beta scan ----
+ref = meta_nll("beta0_seed0")
+scan = {
+    r"$\mu$": (BLUE, "o", [(1, "beta1_mu_seed0"), (1e2, "beta100_mu_seed0"), (1e3, "beta1000_mu_seed0"), (1e4, "beta1e4_mu_seed0"), (1e5, "beta1e5_mu_seed0")]),
+    r"$(\mu,\log\sigma^2)$": (GREEN, "s", [(1e3, "beta1000_mulogs2_seed0"), (1e4, "beta1e4_mulogs2_seed0"), (1e5, "beta1e5_mulogs2_seed0")]),
+    r"log-likelihood": (PINK, "D", [(1e3, "beta1000_loglik_seed0"), (1e4, "beta1e4_loglik_seed0"), (1e4, "beta1e4_loglik_seed1"), (1e4, "beta1e4_loglik_seed2"), (1e5, "beta1e5_loglik_seed0")]),
+}
+fig, ax = plt.subplots(figsize=(7.4, 5.0), constrained_layout=True)
+ax.axhline(0, color="k", lw=1, ls="--")
+NUM["scan"] = {}
+for lab, (col, mk, pts) in scan.items():
+    d = [meta_nll(r) - ref for _, r in pts]
+    NUM["scan"].update({r: x for (_, r), x in zip(pts, d)})
+    xs = sorted({b for b, _ in pts})
+    ax.plot(xs, [np.mean([di for (b, _), di in zip(pts, d) if b == x]) for x in xs], color=col, lw=1.4)
+    ax.plot([b for b, _ in pts], d, mk, ms=8, color=col, mec="white", mew=0.8, label=lab)
+ax.set_xscale("log"); ax.set_yscale("symlog", linthresh=0.2, linscale=2.2)
+ax.set_yticks([-0.2, -0.1, 0, 0.1, 0.2, 1], ["−0.2", "−0.1", "0", "0.1", "0.2", "1"])
+ax.minorticks_on()
+ax.yaxis.set_minor_locator(matplotlib.ticker.FixedLocator([-0.15, -0.05, 0.05, *np.arange(0.3, 1, 0.1), 2, 3, 4]))
+ax.set(xlabel=r"repulsion strength $\beta$", ylabel=r"$\Delta$ member validation NLL  (vs $\beta=0$)", xlim=(0.6, 2e5), ylim=(-0.2, 5))
+ax.text(0.8, 0.018, r"worse $\uparrow$", fontsize=13); ax.text(0.8, -0.045, r"better $\downarrow$", fontsize=13)
+ax.legend(loc="upper left", title="repulsion space")
+save(fig, "fig_scan")
+
+# ---- 6. collapse in mu space ----
+m4 = load("beta1e4_mu_seed0")["predictions"]
+frac0 = (np.abs(err[..., 0]) > 1000).mean(1) * 100
+frac4 = (np.abs(m4[..., 0, 0] - y[:, 0]) > 1000).mean(1) * 100
+NUM["collapse"] = dict(frac=frac4.tolist(), frac0=rng(frac0), med=rng(np.median(np.abs(m4[..., 0, 0] - y[:, 0]), 1)))
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.5), constrained_layout=True)
+mi = np.arange(10)
+a1.plot(mi, frac0, "o", ms=8, mfc="white", mec=GRAY, mew=1.6, label=r"$\beta=0$")
+a1.plot(mi, frac4, "o", ms=8, color=BLUE, label=r"$\mu$ repulsion, $\beta=10^4$")
+a1.set(xlabel="member", ylabel=r"spectra with $|\mu_T-T|>1000$ K  [%]", ylim=(-0.2, 5)); a1.set_xticks(mi); a1.legend(loc="upper right")
+a1.yaxis.set_minor_locator(AutoMinorLocator())
+for run, lab, col, ls in [("beta1e5_mu_seed0", r"$\mu$, $\beta=10^5$", BLUE, "-"), ("beta1e4_mu_seed0", r"$\mu$, $\beta=10^4$", BLUE, "--"),
+                          ("beta1000_mu_seed0", r"$\mu$, $\beta=10^3$", BLUE, ":"), ("beta1e4_loglik_seed0", r"log-lik., $\beta=10^4$", PINK, "-")]:
+    h = history(run); a2.semilogy([r["epoch"] for r in h], [r["h"] for r in h], color=col, ls=ls, label=lab)
+    NUM.setdefault("h_end", {})[run] = h[-1]["h"]
+a2.set(xlabel="epoch", ylabel=r"kernel bandwidth $h$", xlim=(0, 123), ylim=(1e-1, 1e19)); a2.legend(loc="upper left", ncol=2)
+save(fig, "fig_collapse")
+
+# ---- 7. loglik 1e4: members' test NLL and RMSE, against the weak-repulsion scatter ----
+WEAK = ["beta0_seed0", "beta0_gsig_seed0", "beta1_mu_seed0", "beta100_mu_seed0", "beta1000_mu_seed0", "beta1000_mulogs2_seed0", "beta1000_loglik_seed0"]
+LL = [f"beta1e4_loglik_seed{i}" for i in range(3)]
+stats = {}
+for r in WEAK + LL + ["beta1e5_loglik_seed0"]:
+    z, zv = load(r), load(r, "val")
+    q = z["predictions"]
+    s = summary(q, y, var_scale=fit_variance_scale(zv["predictions"], zv["labels"]))
+    nll = 0.5 * ((q[..., 0] - y) ** 2 / q[..., 1] + np.log(q[..., 1]))
+    stats[r] = dict(test_nll=float(nll.sum(-1).mean()), rmse=np.array(list(s["rmse"].values())),
+                    nll_ad=float(sum(s["nll"].values())), statpull=np.array(list(s["pull_stat_std"].values())),
+                    ratio=np.sqrt(combine(q)["s2_stat"].mean(0) / combine(q)["s2_syst"].mean(0)))
+base = stats["beta0_seed0"]
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.6), constrained_layout=True, gridspec_kw=dict(width_ratios=[1, 1.7]))
+for i, (grp, col, mk) in enumerate([(WEAK, GRAY, "o"), (LL, PINK, "D")]):
+    d = [stats[r]["test_nll"] - base["test_nll"] for r in grp]
+    a1.plot(i + np.linspace(-0.18, 0.18, len(d)), d, mk, ms=9, color=col)
+    NUM[f"dtest_{i}"] = rng(d); NUM[f"nll_ad_{i}"] = rng([stats[r]["nll_ad"] for r in grp])
+    R = np.array([100 * (stats[r]["rmse"] / base["rmse"] - 1) for r in grp])
+    NUM[f"drmse_{i}"] = dict(min=R.min(0).tolist(), max=R.max(0).tolist())
+    for j in X6:
+        a2.plot(j + (-0.17, 0.17)[i] + np.linspace(-0.09, 0.09, len(grp)), R[:, j], mk, ms=7, color=col,
+                label=(r"no / weak repulsion ($\beta\leq10^3$, 7 runs)", r"log-lik., $\beta=10^4$ (3 seeds)")[i] if j == 0 else None)
+a1.axhline(0, color="k", ls="--", lw=1); a2.axhline(0, color="k", ls="--", lw=1)
+a1.set_xticks([0, 1], ["no / weak\nrepulsion", "log-lik.\n" + r"$\beta=10^4$"]); a1.set_xlim(-0.6, 1.6)
+a1.set(ylabel=r"$\Delta$ member test NLL  (vs $\beta=0$)", ylim=(-0.18, 0.04)); a1.yaxis.set_minor_locator(AutoMinorLocator())
+a1.tick_params(axis="x", which="both", bottom=False, top=False)
+a2.set(ylabel=r"$\Delta$ ensemble test RMSE  (vs $\beta=0$) [%]", ylim=(-3, 2.6)); target_axis(a2); a2.legend(loc="upper center", ncol=2, columnspacing=1.0, handletextpad=0.2)
+a2.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_gain")
+
+# ---- 8. diversity ----
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.5), constrained_layout=True)
+for off, grp, col, mk, lab in [(-0.22, ["beta0_seed0"], GRAY, "o", r"$\beta=0$"), (0, LL, PINK, "D", r"log-lik., $\beta=10^4$ (3 seeds)"),
+                               (0.22, ["beta1e5_loglik_seed0"], PURPLE, "^", r"log-lik., $\beta=10^5$")]:
+    for k, r in enumerate(grp):
+        dx = 0.06 * (k - (len(grp) - 1) / 2)
+        a1.plot(X6 + off + dx, stats[r]["ratio"], mk, ms=8, color=col, label=lab if k == 0 else None)
+        a2.plot(X6 + off + dx, stats[r]["statpull"], mk, ms=8, color=col)
+a1.set(ylabel=r"$\sigma_{stat}/\sigma_{syst}$", ylim=(0, 0.62)); a1.legend(loc="upper right"); target_axis(a1)
+a2.axhline(1, color="k", ls="--", lw=1.2); a2.text(-0.5, 1.12, "spread = member error", fontsize=13)
+a2.set(ylabel=r"stat. pull width  std$[(\mu_i-y)/\sigma_{stat}]$", ylim=(0, 8)); target_axis(a2)
+for a in (a1, a2):
+    a.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_diversity")
+NUM["ratio"] = {r: rng(stats[r]["ratio"]) for r in ["beta0_seed0", *LL, "beta1e5_loglik_seed0"]}
+NUM["ratio_x_1e5"] = (stats["beta1e5_loglik_seed0"]["ratio"] / base["ratio"]).tolist()
+NUM["statpull"] = {r: stats[r]["statpull"].tolist() for r in ["beta0_seed0", *LL, "beta1e5_loglik_seed0"]}
+NUM["rmse_1e5_pct"] = (100 * (stats["beta1e5_loglik_seed0"]["rmse"] / base["rmse"] - 1)).tolist()
+
+# ---- 9. global head ----
+g, gv = load("beta0_gsig_seed0"), load("beta0_gsig_seed0", "val")
+gp, gy, pv, yv = g["predictions"], g["labels"], gv["predictions"], gv["labels"]
+VAR = {
+    "(a) standard": (GRAY, "o", {}),
+    "(a+d) rescaled": (ORANGE, "s", dict(var_scale=fit_variance_scale(pv, yv))),
+    "(c+d) head, rescaled": (PURPLE, "D", dict(s2_syst_global=g["sigma2_global"], var_scale=fit_variance_scale(pv, yv, s2_syst_global=gv["sigma2_global"]))),
+}
+fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(15.5, 4.7), constrained_layout=True)
+for k, (lab, (col, mk, kw)) in enumerate(VAR.items()):
+    cc = combine(gp, **kw)
+    gam, emp = calibration_curve(cc["mu"], cc["s2_tot"], gy, 101)
+    a1.fill_between(gam, emp.min(1), emp.max(1), color=col, alpha=0.25, lw=0); a1.plot(gam, emp.mean(1), color=col, label=lab)
+    rel = reliability(cc["mu"][:, 5], cc["s2_tot"][:, 5], gy[:, 5])
+    a2.loglog(rel["rmv"], rel["rmse"], mk + "-", ms=6, lw=1.2, color=col)
+    ence = np.array([reliability(cc["mu"][:, j], cc["s2_tot"][:, j], gy[:, j])["ence"] for j in X6])
+    a3.plot(X6, ence, mk, ms=9, color=col)
+    z = np.abs(cc["mu"] - gy) / np.sqrt(cc["s2_tot"])
+    NUM[f"head {lab}"] = dict(ence=rng(ence), cov68=rng((z <= norm.ppf(0.8415)).mean(0)), pull=rng(((cc["mu"] - gy) / np.sqrt(cc["s2_tot"])).std(0)))
+a1.plot([0, 1], [0, 1], "k--", lw=1)
+a1.set(xlabel="nominal coverage", ylabel="observed coverage", xlim=(0, 1), ylim=(0, 1.01)); a1.legend(loc="lower right")
+lims = (2e-3, 1.2); a2.plot(lims, lims, "k--", lw=1)
+a2.set(xlabel=r"predicted $\sigma$ (bin of test spectra) [dex]", ylabel="actual RMSE in bin [dex]", xlim=lims, ylim=lims); a2.text(0.05, 0.92, "NH$_3$", transform=a2.transAxes, fontsize=17)
+a3.set(ylabel="ENCE  (0 = calibrated per spectrum)", ylim=(0, 0.8)); target_axis(a3); a3.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_head")
+
+# ---- 10. slice 005: dropout checks and no-dropout ensembles ----
+ND = Path("runs/2026_11_24_nodropout/out")
+modes = [m for m in json.loads((ND / "checks/dropout_modes.json").read_text()) if m["split"] == "val"]
+kern = json.loads((ND / "checks/kernel_spread.json").read_text())
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.5), constrained_layout=True)
+for k, (m, col, mk) in enumerate(zip(modes, (BLUE, GRAY, ORANGE, PURPLE), "os^D")):
+    a1.plot(X6 + 0.17 * (k - 1.5), m["pull_std"], mk, ms=8, color=col, label=m["mode"].replace("batch BatchNorm", "batch BN"))
+a1.axhline(1, color="k", ls="--", lw=1.2)
+a1.set(ylabel="member pull width (validation)", ylim=(0, 1.75)); target_axis(a1); a1.legend(loc="upper left", ncol=2, columnspacing=0.8, handletextpad=0.2)
+a1.yaxis.set_minor_locator(AutoMinorLocator())
+a2.plot(ep, trn.mean(1), color=ORANGE, label="training NLL (dropout on)")
+a2.plot(ep, val.mean(1), color=BLUE, label="validation NLL (dropout off)")
+a2.set(xlabel="epoch", ylabel="NLL, mean of 10 members", ylim=(-18.4, -9), xlim=(0, 123)); a2.legend(loc="upper right")
+a2.xaxis.set_minor_locator(AutoMinorLocator()); a2.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_modes")
+
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.5), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.5, 1]))
+for k, (x, col, mk) in enumerate(zip(kern, (GRAY, ORANGE, BLUE, PURPLE), "o^sD")):
+    lab = f"{x['run']}: {x['mode']}"
+    a1.plot(X6 + 0.16 * (k - 1.5), x["median_std"], mk, ms=8, color=col, label=lab)
+a1.set_yscale("log"); a1.set(ylabel=r"median spread of member $\mu$ (standardized)", ylim=(8e-4, 0.5)); target_axis(a1); a1.legend(loc="upper left", ncol=2, columnspacing=0.8, handletextpad=0.2)
+for k, (sp, lab) in enumerate((("mu", r"$\mu$"), ("loglik", "log-lik."))):
+    for q, (x, col, mk) in enumerate(zip(kern, (GRAY, ORANGE, BLUE, PURPLE), "o^sD")):
+        a2.plot(k + 0.16 * (q - 1.5), x["h"][sp], mk, ms=9, color=col)
+a2.set_yscale("log"); a2.set_xticks([0, 1], [r"$\mu$ space", "log-lik. space"]); a2.set_xlim(-0.6, 1.6)
+a2.tick_params(axis="x", which="both", bottom=False, top=False); a2.set(ylabel=r"median kernel bandwidth $h$", ylim=(5e-3, 1e3))
+save(fig, "fig_kernel")
+
+nd = [load(ND / f"beta0_seed{i}") for i in range(3)]
+nh = [history(f"../../2026_11_24_nodropout/out/beta0_seed{i}") for i in range(3)]
+fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(15.5, 4.7), constrained_layout=True)
+a1.plot(ep, val.mean(1), color=GRAY, label="dropout 0.1")
+for i, (q, c_) in enumerate(zip(nh, (BLUE, GREEN, PINK))):
+    a1.plot([r["epoch"] for r in q], [np.mean(r["val_nll"][:10]) for r in q], color=c_, lw=1.2, label=f"no dropout, seed {i}")
+a1.set(xlabel="epoch", ylabel="validation NLL, mean of members", ylim=(-28, -8), xlim=(0, 123)); a1.legend(loc="upper right")
+a2.axhline(1, color="k", ls="--", lw=1.2); a3.axhline(1, color="k", ls="--", lw=1.2)
+a2.plot(X6, pm, "o", ms=9, color=GRAY, label="dropout 0.1")
+STATS = {}
+for i, (z, c_, mk) in enumerate(zip(nd, (BLUE, GREEN, PINK), "sD^")):
+    q, yy = z["predictions"], z["labels"]
+    e_ = q[..., 0] - yy
+    pw = (e_ / np.sqrt(q[..., 1])).std((0, 1))
+    sm = summary(q, yy)
+    rm = np.array(list(sm["rmse"].values()))
+    STATS[i] = dict(pull=pw, rmse=rm, ens=np.array(list(sm["pull_tot_std"].values())))
+    a2.plot(X6 + 0.17 * (i - 1), pw, mk, ms=7, color=c_, label=f"no dropout, seed {i}")
+    a3.plot(X6 + 0.17 * (i - 1), rm / rm_j, mk, ms=7, color=c_)
+a2.set(ylabel="member pull width (test)", ylim=(0, 1.75)); target_axis(a2); a2.legend(loc="upper left", ncol=2, columnspacing=0.8, handletextpad=0.2)
+a3.set(ylabel="ensemble RMSE: no dropout / dropout", ylim=(0, 1.1)); target_axis(a3)
+for a in (a1, a2, a3):
+    a.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_nodrop")
+NUM["nodrop"] = dict(pull=rng([STATS[i]["pull"] for i in STATS]), rmse={t: rng([STATS[i]["rmse"][j] for i in STATS]) for j, t in enumerate("T H2O CO2 CH4 CO NH3".split())})
+
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.6), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.1, 1]))
+a1.axhline(1, color="k", ls="--", lw=1.2)
+for lab, key, col, mk in (("single members", "pull", BLUE, "o"), ("ensemble, standard (a)", "ens", GRAY, "s")):
+    a1.plot(X6, np.mean([STATS[i][key] for i in STATS], 0), mk, ms=9, color=col, label=lab)
+    a1.vlines(X6, np.min([STATS[i][key] for i in STATS], 0), np.max([STATS[i][key] for i in STATS], 0), color=col, lw=1.5)
+ad = []
+for i, z in enumerate(nd):
+    zv = load(ND / f"beta0_seed{i}", "val")
+    ad.append(summary(z["predictions"], z["labels"], var_scale=fit_variance_scale(zv["predictions"], zv["labels"])))
+adp = [np.array(list(q["pull_tot_std"].values())) for q in ad]
+a1.plot(X6 + 0.2, np.mean(adp, 0), "D", ms=8, color=ORANGE, label="ensemble, one factor per target (a+d)")
+a1.set(ylabel="pull width, no dropout (test)", ylim=(0, 1.75)); target_axis(a1); a1.legend(loc="upper left")
+a1.yaxis.set_minor_locator(AutoMinorLocator())
+for lab, zs, col in (("dropout 0.1, (a)", [(p, y, None)], GRAY), ("no dropout, (a)", [(z["predictions"], z["labels"], None) for z in nd], BLUE), ("no dropout, (a+d)", [(z["predictions"], z["labels"], 1) for z in nd], ORANGE)):
+    cur = []
+    for i, (q, yy, sc) in enumerate(zs):
+        kk = None
+        if sc:
+            zv = load(ND / f"beta0_seed{i}", "val"); kk = fit_variance_scale(zv["predictions"], zv["labels"])
+        cc = combine(q, var_scale=kk); g_, em = calibration_curve(cc["mu"], cc["s2_tot"], yy, 101); cur.append(em)
+    em = np.mean(cur, 0)
+    a2.fill_between(g_, em.min(1), em.max(1), color=col, alpha=0.2, lw=0); a2.plot(g_, em.mean(1), color=col, label=lab)
+a2.plot([0, 1], [0, 1], "k--", lw=1); a2.set(xlabel="nominal coverage", ylabel="observed coverage", xlim=(0, 1), ylim=(0, 1.01)); a2.legend(loc="lower right")
+save(fig, "fig_comb")
+NUM["nodrop_ad"] = dict(cov68=rng([list(q["cov0.683"].values()) for q in ad]), ence=rng([list(q["ence"].values()) for q in ad]), pull=rng(adp))
+
+# ---- equations (Computer Modern) ----
+EQ = {
+    "eq_nll": r"$\mathcal{L}_i=\sum_{t=1}^{6}\left[\frac{(y_t-\mu_{i,t})^2}{2\sigma_{i,t}^2}+\frac{1}{2}\log\sigma_{i,t}^2\right]$",
+    "eq_tot": r"$\sigma^2_{\mathrm{tot}}=\frac{1}{M}\sum_i\sigma_i^2\;+\;\mathrm{Var}_i\,\mu_i\;=\;\sigma^2_{\mathrm{syst}}+\sigma^2_{\mathrm{stat}}$",
+    "eq_loss": r"$\mathcal{L}=\sum_{i=1}^{M}\mathcal{L}_i\;+\;\frac{\beta}{N_{\mathrm{train}}}\sum_{i=1}^{M}\log\sum_{j=1}^{M}\exp\left(-\frac{\Vert f_i-\mathrm{sg}(f_j)\Vert^2}{h}\right)$",
+    "eq_h": r"$h=\mathrm{med}_{i<j}\,\Vert f_i-f_j\Vert^2\,/\,\log M$",
+    "eq_head": r"$\mathcal{L}_{\mathrm{head}}=-\log\mathcal{N}\left(y\,|\,\mathrm{sg}(\bar\mu),\sigma^2_{\mathrm{head}}(x)\right)$",
+}
+with plt.rc_context({"mathtext.fontset": "cm", "font.family": "serif"}):
+    for n, tex in EQ.items():
+        f = plt.figure(figsize=(0.01, 0.01)); f.text(0, 0, tex, fontsize=22)
+        f.savefig(OUT / f"{n}.png", dpi=300, transparent=True, bbox_inches="tight", pad_inches=0.02); plt.close(f)
+
+(OUT / "sizes.json").write_text(json.dumps({q.stem: Image.open(q).size for q in sorted(OUT.glob("*.png"))}))
+(OUT / "numbers.json").write_text(json.dumps(NUM, indent=1))
+print(json.dumps(NUM, indent=None))
