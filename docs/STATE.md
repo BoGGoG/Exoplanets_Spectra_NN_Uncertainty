@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-11-13_
+_Last updated: 2026-11-24_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -16,15 +16,20 @@ _Last updated: 2026-11-13_
   mu / mu_logs2 repulsion collapses into outlier predictions at β ≥ 1e4 / 1e5. Training runs are resumable
   (checkpoints every 5 epochs) because of repeated PC power-loss crashes under long GPU load.
   Notebooks: `notebooks/slice_002_jax_runs.py` (all JAX runs), `notebooks/slice_002_repulsive_ensembles.py`.
+- **2026-11-24 (slice 005):** dropout was the cause of the over-wide σ and made the slice 002 repulsion act on noise. Trained without dropout
+  (β = 0, 3 seeds) the members are calibrated and RMSE is 15–61 % lower; the ensemble needs one variance factor per target (ENCE 0.06–0.15).
+  The repulsion scan without dropout is running. Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
+  slides `docs/slides/repulsive_ensembles/`.
 - From now on: new code in JAX, one marimo notebook per slice, no commits without approval.
 
 ## Active / next slices
 | Slice | Status |
 |---|---|
 | [001 refactor v2](slices/001-refactor-v2.md) | done |
-| [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, next: baseline seeds, β optimum, head + repulsion |
+| [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, superseded by slice 005 (dropout) |
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
 | [004 paper writeup](slices/004-paper-writeup.md) | planned |
+| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); β scan running |
 
 ## Known issues / caveats
 - **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.
@@ -35,8 +40,8 @@ _Last updated: 2026-11-13_
   old printout said "lowest"). Decide whether that is intended.
 - The PC loses power (Kernel-Power 41, no bugcheck) after ≥ 30 min of full RTX 4090 load (3× on 2026-11-11);
   suspected PSU / power connector. Runs resume from checkpoints; check Windows events after an interruption.
-- Ensemble uncertainties are over-conservative: 1-sigma coverage is 93-99.7% vs 68.3% ideal
-  (see RESULTS 2026-11-11). This has not been discussed in the paper yet.
+- Ensembles trained **with dropout** are over-conservative: 1-sigma coverage is 93-99.7% vs 68.3% ideal. Cause: dropout (RESULTS 2026-11-24).
+  This concerns the paper results and has not been discussed there yet.
 - It is unclear which ensemble produced the paper figures (2025_08_27/ensemble_2 vs 2025_09_10/ensemble_2/3).
 - CNN padding is `3*dilation` regardless of kernel size (only "same"-like for k=7). Kept for checkpoint compatibility.
 - The `*_NoQ` ablations differ from their quantum counterparts in more than the quantum part

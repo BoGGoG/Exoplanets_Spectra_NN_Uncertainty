@@ -238,3 +238,101 @@ Reading:
 - loglik 1e5: stable (no outliers; h ≈ 530), spread up 2–5× for H2O/CH4/NH3, but some members get worse on single
   targets (e.g. H2O 0.20–0.23 vs 0.15) → accuracy and NLL worse.
 - mu_logs2 behaves like mu: no effect up to 1e4, outlier collapse at 1e5 (members at ~1e5–1e8, h ≈ 4e12).
+
+## 2026-11-24: CORRECTION to the 2026-11-11 and 2026-11-12/13 readings (no new training runs)
+_Recomputed from saved predictions: PyTorch ensemble_2 (`runs/2025_09_10/out/ensemble/ensemble_2/test_predictions/jax_repredict`,
+M = 15) and the JAX runs in `runs/2026_11_11_jax_ensemble/out` (M = 10). Test set, n = 21,178; k fitted on validation
+(n = 16,941). Ranges over the 6 targets. Member quantities are pooled or averaged over members, correlations averaged
+over member pairs. Most JAX numbers: `docs/slides/repulsive_ensembles/make_figures.py` -> `assets/numbers.json`;
+the PyTorch column, Spearman, median and k rows: one-off check with `source_jax.eval.metrics`, not saved as a script._
+
+**1. Origin of the over-wide σ.** Superseded: in "slice 002 Phase A", the explanation that the ensemble mean has a smaller
+error than one member and, under "Combination variants", that the members' errors are nearly independent (k ≈ 1/M for T),
+so that averaging σ² misses a factor 1/M. The tabulated numbers there stay valid. The data show instead:
+
+| | PyTorch ensemble_2 | JAX β = 0, seed 0 |
+|---|---|---|
+| single-member pull std, (μ_i − y)/σ_i | 0.31–0.53 | 0.31–0.53 |
+| ensemble total pull std, variant (a) | 0.28–0.51 | 0.28–0.51 |
+| single-member 68.3% coverage | 0.92–0.99 | 0.92–0.99 |
+| member error correlation, Pearson | 0.93–0.99 | 0.95–0.99 |
+| member error correlation, Spearman | 0.73–0.88 | 0.78–0.90 |
+| RMSE(μ̄) / mean member RMSE | 0.964–0.995 | 0.977–0.996 |
+| median abs. error, ensemble / member | 0.80–0.92 | 0.89–0.96 |
+| variance scale k, single member | 0.09–0.27 | 0.09–0.27 |
+| variance scale k, ensemble (a) | 0.07–0.25 | 0.08–0.25 |
+
+Reading: each member's σ is already about 2–3× too large, and averaging makes the errors only slightly smaller. The main
+cause is therefore in the single networks, not in the combination. k ≈ 1/M for T is a coincidence: a single member
+needs k ≈ 0.09 too (PyTorch and JAX), and the JAX ensemble with 1/M = 0.10 has k = 0.078. The approximate calibration
+of IVW (b) for T and CO2 has the same origin. Averaging does reduce typical (median) errors by 4–20%, but RMSE is set
+by the tails, which the members share.
+Suspected cause, **not tested**: σ is learned in training mode (dropout 0.1, batch BatchNorm) and used in evaluation mode.
+Consistent with this, JAX β = 0 at the last epoch has train NLL −15.30 vs validation NLL −17.75. Test: train without dropout.
+
+**2. Gain of loglik β = 1e4.** Qualified: the "2026-11-12/13" reading "small but same-signed" test gains. They were measured
+against one run (β = 0, seed 0). Comparison with all 7 runs without or with weak repulsion (β ≤ 1e3: beta0, beta0_gsig,
+mu 1 / 100 / 1000, mu_logs2 1000, loglik 1000; all seed 0), changes relative to beta0_seed0:
+
+| | 7 weak runs | loglik 1e4, seeds 0–2 |
+|---|---|---|
+| Δ member test NLL (standardized, sum over targets) | −0.019 … 0.000 | −0.143 … −0.128 |
+| NLL (a+d), summed over targets (absolute) | −7.256 … −7.206 | −7.307 … −7.275 |
+| Δ RMSE T [%] | −1.09 … +0.16 | −0.50 … −0.25 |
+| Δ RMSE H2O [%] | −0.68 … 0.00 | −1.03 … −0.47 |
+| Δ RMSE CO2 [%] | −0.57 … +0.06 | −1.22 … −0.50 |
+| Δ RMSE CH4 [%] | −0.16 … +0.15 | −1.29 … −0.64 |
+| Δ RMSE CO [%] | −0.89 … 0.00 | −1.64 … +1.24 |
+| Δ RMSE NH3 [%] | −0.82 … 0.00 | −1.07 … −0.76 |
+
+Reading: the NLL gain is confirmed on the test set (all 3 seeds outside the weak-run range). For RMSE only CH4 is clearly
+better; H2O, CO2 and NH3 overlap the weak-run range, T lies inside it, CO has no consistent sign.
+Caveat: the weak runs share seed 0, so their range probably underestimates the seed scatter; β = 0 seeds 1, 2 are still
+missing.
+
+## 2026-11-24: slice 005 motivation: dropout and the over-wide σ (checks on slice 002 members, no training)
+_`runs/2026_11_24_nodropout/checks/{dropout_modes,kernel_spread}.py` on `runs/2026_11_11_jax_ensemble/out/beta0_seed0` (CPU)._
+8,192 validation spectra: member pull std / 68% coverage 0.30–0.52 / 0.93–0.995 with dropout off (evaluation), 0.99–1.00 /
+0.69–0.70 with dropout on and running BN; batch BN alone changes little (0.32–0.53). So σ was learned for dropout-noisy residuals;
+BatchNorm is not the cause. This supersedes "suspected, not tested" in the correction entry above.
+2,048 validation spectra in batches of 32: median member std of μ 7–9× larger in training mode than in evaluation (6.6–8.8 over the
+targets), kernel bandwidth h 0.80 vs 0.019 (μ), 86 vs 0.55 (loglik): the slice 002 repulsion mostly acted on dropout noise,
+so its β values do not carry over.
+
+## 2026-11-24: slice 005 step 1: β = 0 without dropout, seeds 0–2
+_Runs `runs/2026_11_24_nodropout/out/beta0_seed{0,1,2}`: as slice 002 (M = 10, 123 epochs, n_train = 67,768), `model.dropout = 0.0`
+only change; 27–29 min each. Reference: slice 002 `beta0_seed0` (dropout 0.1, one seed). `checks/evaluate.py`; n_val = 16,941,
+n_test = 21,178; ranges over the 3 seeds. Member val NLL: standardized, best epoch per member, mean over members.
+Pulls, coverage: (a) mean of σ² + spread; (a+d) one variance factor per target fitted on validation._
+
+| | dropout 0.1 (seed 0) | no dropout (seeds 0–2) |
+|---|---|---|
+| member val NLL | −17.746 | **−27.19 / −27.22 / −27.20** |
+| best epochs | 121–122 | 119–122 |
+| final epoch train / val NLL | −15.30 / −17.75 | −27.45…−27.40 / −27.19…−27.04 |
+| member pull std (test, 6 targets) | 0.31–0.53 | **0.97–1.04** |
+| member 68% coverage (test) | 0.92–0.99 | **0.65–0.71** |
+| ensemble (a) pull std | 0.28–0.51 | 0.57–0.78 |
+| ensemble (a) 68% coverage | 0.93–1.00 | 0.79–0.92 |
+| ensemble (a+d) 68% coverage | 0.71–0.79 | 0.67–0.74 |
+| ensemble (a+d) ENCE | 0.19–0.51 | 0.06–0.15 |
+| RMSE T [K] | 68.9 | 58.3–59.0 |
+| RMSE H2O / CO2 / CH4 | 0.150 / 0.043 / 0.144 | 0.090–0.091 / 0.018–0.019 / 0.102–0.104 |
+| RMSE CO / NH3 | 0.044 / 0.241 | 0.017 / 0.164–0.167 |
+| median \|error\| T [K] | 2.42 | 1.18–1.32 |
+| σ_stat/σ_syst | 0.07–0.12 | 0.17–0.60 |
+| stat pull std | 3.1–7.1 | 1.5–2.6 |
+| member error correlation, Spearman | 0.78–0.91 | 0.41–0.64 |
+
+Criteria of slice 005 (validation): NLL better in 3/3 seeds, best epoch in the last cycle, member val pull std 0.96–1.04 for all
+targets: no step 2 (milder dropout) needed.
+
+Reading:
+- Without dropout the single members are calibrated on average and much more accurate (RMSE −15% T, −28 to −61% abundances).
+- The **ensemble** (a) is still over-wide (pull 0.57–0.78). Now this *is* the combination effect of Bahl 2026 that the correction
+  entry rejected for the dropout runs: the members' errors are only partly correlated, the mean is better than a member
+  (RMSE 0.83–0.99×, median error 0.65–0.86×), but averaging σ² keeps the single-member width.
+- One factor per target (a+d) calibrates well on average; per-spectrum ENCE improves from 0.19–0.51 to 0.06–0.15.
+- σ_stat/σ_syst (β = 0) is 2.3–4.8× larger than with dropout, but still too small for the member error (stat pull 1.5–2.6).
+- Caveats: simulated, noise-free spectra; whether the gain without dropout survives noisy or real spectra (WASP-39b) is open.
+  The reference with dropout has one seed, but the difference (9.4 in NLL) is far beyond any seed scatter seen (≤ 0.04).

@@ -33,7 +33,7 @@ def _():
     from source_jax.eval.report import variant_kwargs
 
     # all data passed to altair is pre-aggregated; some tables still exceed the default 5000 rows
-    alt.data_transformers.disable_max_rows()
+    _ = alt.data_transformers.disable_max_rows()  # assigned so the cell shows no output
     return (
         LABEL_NAMES,
         Path,
@@ -1504,7 +1504,8 @@ def _(mo):
        over-wide error bars with the standard recipe (68% coverage 0.93–1.00 instead of 0.683).
     2. **The over-wide error bars come from the single networks, not from averaging.** The members' errors are strongly
        correlated (ensemble RMSE ≈ member RMSE), and each member's own σ is already 2–3.5× too large (section 5).
-       Suspected cause: dropout during training (to be tested).
+       Cause: dropout during training (confirmed 2026-11-24: with dropout on, the pulls of the same networks have
+       width 1; see `slice_005_no_dropout_repulsion.py`).
     3. **Repulsion in mu space** has no effect up to β = 1000 and breaks at β ≥ 1e4 (a few members predict absurd values
        for a few percent of spectra). **mu_logs2** behaves the same at β = 1e5. **loglik** stays healthy up to β = 1e5,
        where the spread grows clearly (σ_stat/σ_syst up to ×3–5 for H₂O, CH₄, NH₃, stat pull width closer to 1, lower error
@@ -1512,8 +1513,8 @@ def _(mo):
        The extra spread is real, but so far it costs more accuracy than it gains in calibration (NLL is worse).
     4. **loglik at β = 1e4 is the first setting that helps, in all 3 seeds**: member validation NLL −17.88 ± 0.01
        vs −17.746 at β = 0, while all runs with negligible repulsion lie within −17.746 … −17.765. The test gains are
-       small but same-signed in every seed (RMSE T −0.2 to −0.3 K, H₂O / CH₄ / NH₃ about −1%, NLL lower on 4–5 of 6
-       targets). The spread σ_stat barely changes, so the repulsion acts as a regularizer of the members' fit rather
+       small (NLL −0.13 to −0.14 on the test set; compared with the scatter of the 7 runs without or with weak repulsion,
+       the RMSE is clearly better only for CH₄, see RESULTS 2026-11-24). The spread σ_stat barely changes, so the repulsion acts as a regularizer of the members' fit rather
        than adding diversity. Caveat: β = 0 has only one seed so far.
     5. **The global head (c+d)** gives the best per-spectrum uncertainties (lowest ENCE and NLL on all targets). It still
        needs the validation rescaling (d).
@@ -1521,7 +1522,8 @@ def _(mo):
        size; a per-spectrum σ is needed.
 
     **Open:** seeds 1, 2 of β = 0 (baseline scatter); loglik at β = 3e3, 3e4 (optimum); repulsion combined with the
-    global head; training without dropout to test finding 2.
+    global head. **2026-11-24:** all runs here use dropout 0.1, which made the repulsion act mostly on dropout noise; the
+    scan is repeated without dropout in slice 005 (`slice_005_no_dropout_repulsion.py`), which replaces these open points.
     """)
     return
 

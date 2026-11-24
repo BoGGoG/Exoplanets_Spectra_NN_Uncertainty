@@ -1,0 +1,81 @@
+# 005: Ensembles and repulsion without dropout
+Status: in progress | Created: 2026-11-24 | Depends on: 002
+
+## Goal
+Train the JAX ensembles without dropout, and repeat the repulsion scan there. Two checks on the trained slice 002 members
+showed that dropout makes every σ_i too wide and that the repulsion kernel mostly saw dropout noise. Questions:
+1. Are the members' σ calibrated if they are trained without dropout, and what does it cost in accuracy?
+2. Does function-space repulsion do anything useful when the kernel sees the functions and not dropout noise?
+
+## Motivation: the two checks (2026-11-24, CPU, no training)
+Scripts: `runs/2026_11_24_nodropout/checks/{dropout_modes,kernel_spread}.py`.
+
+**Dropout explains the over-wide σ.** `beta0_seed0` (M = 10), 8,192 random validation spectra, standardized units, range
+over the 6 targets:
+
+| mode | member pull std | 68% coverage | NLL |
+|---|---|---|---|
+| dropout off, running BN (evaluation) | 0.30–0.52 | 0.93–0.995 | −17.74 |
+| dropout off, batch BN | 0.32–0.53 | 0.92–0.99 | −17.70 |
+| dropout on, running BN | 0.99–1.00 | 0.69–0.70 | −15.24 |
+| dropout on, batch BN (training) | 1.00–1.01 | 0.68–0.70 | −15.18 |
+
+Training spectra give nearly the same numbers (RMSE within ~10%), except CO2 (0.027 vs 0.033). BatchNorm is not the cause.
+Not shown by this: that a network *trained* without dropout is calibrated.
+
+**The kernel saw dropout noise.** First 2,048 validation spectra, batches of 32. `beta0_seed0`: median member std of μ
+0.002–0.008 (evaluation) vs 0.02–0.05 (training mode), ratio 7–9; median bandwidth h: μ 0.019 vs 0.80, loglik 0.55 vs 86.
+So the slice 002 β scan tested repulsion between dropout-noisy outputs, and its β values do not carry over.
+
+## Scope
+- In: dropout-free training at β = 0 (3 seeds), β scan in loglik space, global head, N_train scan.
+- Out: noise studies, M scan, WASP-39b, off-data repulsion, robust bandwidth, weight-space methods (stay in slice 002 / IDEAS).
+
+## Runs
+`runs/2026_11_24_nodropout/`: as `runs/2026_11_11_jax_ensemble` (M = 10, 123 epochs, batch 32, same split, same seeds
+and thus the same initial weights) with `model.dropout = 0.0` as the only change. Reference: the dropout runs of slice 002
+(`beta0_seed0`: member val NLL −17.746). About 25–30 min per run at full N_train. Outputs in `out/<name>/` (ignored).
+
+## Plan
+- [x] **Step 1: baseline.** β = 0, no dropout, seeds 0–2.
+      Then look at: member val NLL, best epoch, val pull widths and coverage, train − val NLL, RMSE, σ_stat/σ_syst.
+- [x] (not needed, see Log) **Step 2 (only if step 1 overfits, see criteria): milder dropout.** Dropout only in the trunk (new config
+      option, with test), or dropout off for the last LR cycle. Choose by validation NLL.
+- [ ] **Step 3: β scan** in loglik space: β = 1e2, 1e3, 1e4, 1e5 (seed 0), then refine and add seeds 1, 2 for the best β.
+      μ space only if loglik shows an effect.
+- [ ] **Step 4: global head** (`train.global_sigma=true`) without dropout, β = 0: is it still needed, and still 1.1–1.5× too wide?
+- [ ] **Step 5: N_train scan** 1k, 3k, 10k, 30k at β = 0 and the best β. To settle before: constant epochs or
+      constant gradient steps (β/N_train also changes with N).
+- [ ] Notebook, RESULTS, STATE, HANDOFF; correct slide 10 of `docs/slides/repulsive_ensembles` (dropout is no longer only a hypothesis).
+
+## Criteria (fixed before seeing the results; validation set only)
+- **Overfits → step 2** if any of: the mean member val NLL is worse than −17.746 in 2 of 3 seeds; the best epoch is before
+  the last LR cycle (epoch < 73) for most members; the member val pull std is > 1.2 for 3 or more targets.
+- **A β > 0 helps** if its member val NLL gain exceeds the spread of the 3 β = 0 seeds, for 3 seeds at that β.
+- Selection uses validation only; the test set is for the final table.
+
+## Risks
+- Noise-free data and no dropout: σ may shrink without limit on training spectra (no variance floor), giving over-confidence.
+- The seed-0 runs share weights with slice 002 at initialization only; batch order is the same, dropout keys are unused.
+- The PC loses power under long GPU load (slice 002); runs resume from checkpoints every 5 epochs.
+
+## Definition of done
+- Both questions answered with numbers, ≥ 3 seeds for the claims.
+- RESULTS entries with run path, n_train, seeds, metric definitions; STATE and HANDOFF updated.
+- marimo notebook `notebooks/slice_005_no_dropout_repulsion.py` shows the results (`marimo check --fix` clean).
+
+## Log
+- 2026-11-24: slice created after the two checks; step 1 started.
+
+  Step 1 done 19:15 (queue 17:50–19:15, no interruption). Evaluated with `checks/evaluate.py` (RESULTS): val NLL −27.19 / −27.22 /
+  −27.20, best epochs 119–122, member val pull std 0.96–1.04: all criteria pass, step 2 skipped.
+  Members are calibrated; the ensemble (a) is still over-wide (pull 0.57–0.78), now because of the combination.
+- 2026-11-24 19:15: steps 3 and 4 queued (see HANDOFF): loglik β = 1e2, 1e3, 1e4, 1e5 and the head (β = 0), seed 0.
+- 2026-11-24 (evening): notebook `notebooks/slice_005_no_dropout_repulsion.py` (discovers runs; sections 7 and 8 fill when the scan and head runs
+  finish) and slides 10–13 of `docs/slides/repulsive_ensembles` (dropout confirmed, kernel noise, no-dropout ensembles, combination); the checks
+  now write `out/checks/*.json`. Findings cell of `notebooks/slice_002_jax_runs.py` corrected. Still to do after the runs: RESULTS entry,
+  slide for the scan and the head, notebook findings.
+- 2026-11-24 19:50: notes `docs/notes/repulsive_ensembles.tex`; loglik β = 1e2 finished (val NLL −27.21, inside the β = 0 range, not evaluated further). Handoff written.
+
+## Outcome
+(open)
