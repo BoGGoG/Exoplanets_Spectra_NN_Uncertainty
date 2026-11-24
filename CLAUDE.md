@@ -47,7 +47,8 @@ JAX code (`source_jax/`) uses conda env `exoplanets-jax` (Python 3.12, jax 0.11.
 optax 0.2.8, polars, altair, marimo, pytest, pandas, scikit-learn, CPU-only torch for the equivalence tests).
 Created 2026-11-11 by cloning `vaidya-ads` (`conda create -n exoplanets-jax --clone vaidya-ads`), then
 `pip install pandas scikit-learn` and `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
-Added 2026-11-13: `pip install vl-convert-python` (static PNG/PDF export of altair charts, used by the notebooks).
+Added 2026-11-13: `pip install vl-convert-python nbformat` (static export of altair charts; HTML export of notebooks
+with the `marimo-to-html` skill, run with this env first on PATH).
 ```bash
 JPY=~/miniconda3/envs/exoplanets-jax/bin/python
 $JPY -m pytest tests_jax -o testpaths=tests_jax                 # JAX tests (~75 s, incl. checkpoint equivalence)
