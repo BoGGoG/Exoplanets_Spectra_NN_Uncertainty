@@ -1,0 +1,454 @@
+% Educational notes on slices 002 and 005. Numbers: docs/RESULTS.md (2026-11-11 ... 24),
+% docs/slides/repulsive_ensembles/assets/numbers.json, runs/2026_11_24_nodropout/checks/.
+% Figures are taken from docs/slides/repulsive_ensembles/assets (made by make_figures.py).
+% Build (from docs/notes): latexmk -pdf repulsive_ensembles.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[most]{tcolorbox}
+\usepackage{caption}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../slides/repulsive_ensembles/assets/}}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\newtcolorbox{background}[1]{colback=blue!3,colframe=blue!40!black,boxrule=0.5pt,arc=1.5pt,
+  title={Background: #1},fonttitle=\bfseries,breakable}
+\newtcolorbox{takeaway}{colback=black!4,colframe=black!55,boxrule=0.5pt,arc=1.5pt,breakable,
+  title={Take-away},fonttitle=\bfseries}
+
+\newcommand{\stat}{\mathrm{stat}}
+\newcommand{\syst}{\mathrm{syst}}
+\newcommand{\tot}{\mathrm{tot}}
+\newcommand{\HtwoO}{H$_2$O}
+\newcommand{\COtwo}{CO$_2$}
+\newcommand{\CHfour}{CH$_4$}
+\newcommand{\NHthree}{NH$_3$}
+\newcommand{\Ntrain}{N_{\mathrm{train}}}
+\newcommand{\EE}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\DeclareMathOperator{\sg}{sg}
+
+\title{Can we trust the error bars?\\[0.3em]\large Repulsive ensembles, dropout, and the atmospheres of exoplanets}
+\author{Marco Knipfer}
+\date{Notes, status of 24 November 2026}
+
+\begin{document}
+\maketitle
+
+\section*{The story in one minute}
+
+We train neural networks that look at the spectrum of an exoplanet and predict its temperature and the amounts of five molecules,
+\emph{with an error bar for each number}. The error bars turned out to be two to three times too wide. We wanted to fix this with
+\emph{repulsive ensembles}: train several networks at once and make them push each other apart. That did not help much.
+
+While finding out why, we found the real culprit. It was \emph{dropout}, a very common training trick. It made every single network
+report error bars that were right for the training phase, but wrong for the phase in which we actually use the network. And it
+fooled the repulsion as well, which spent its effort on pushing random noise apart.
+
+Switching dropout off calibrated the single networks and, as a bonus, lowered the RMSE by 15 to 61\,\%, depending on the target.
+What remains is a nice little statistics puzzle about averaging correlated numbers, which we solve in Section~\ref{sec:nodrop}.
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+
+% ---------------------------------------------------------------------------------------------
+\section{The problem}
+
+\subsection{From starlight to molecules}
+
+When a planet passes in front of its star, it blocks a small fraction of the light, roughly
+\begin{equation}
+  \delta(\lambda) \approx \left(\frac{R_p(\lambda)}{R_\star}\right)^2 .
+\end{equation}
+The radius depends on the wavelength $\lambda$ because the atmosphere is a fuzzy edge. At wavelengths where, say, water absorbs
+strongly, the atmosphere is opaque up to higher altitudes, so the planet looks bigger. The size of the effect is set by the
+scale height
+\begin{equation}
+  H = \frac{k_B T}{m\,g},
+\end{equation}
+with mean molecular mass $m$ and surface gravity $g$: a hot, puffy atmosphere has large features. The curve $\delta(\lambda)$ is
+the \emph{transmission spectrum}. The inverse problem, going from spectrum to atmosphere, is called \emph{atmospheric retrieval}.
+
+Our networks get a spectrum in 51 wavelength bins and predict six numbers: the temperature $T$ and $\log_{10} X$ of the
+abundances of \HtwoO, \COtwo, \CHfour, CO and \NHthree. The training data are $\Ntrain=67\,768$ simulated spectra; we keep
+$16\,941$ for validation and $21\,178$ for testing. Two facts to remember: the simulated spectra contain \textbf{no noise}, and
+abundances are measured in \emph{dex}, i.e.\ an error of $0.3$ means a factor of two.
+
+\subsection{A network that knows its own uncertainty}
+\label{sec:nll}
+
+A network that only outputs a number cannot say how sure it is. So we let it output two numbers per target, a mean $\mu(x)$ and
+a variance $\sigma^2(x)$, and read them as a Gaussian. For a training pair $(x,y)$ we minimize the negative log-likelihood,
+\begin{equation}
+  \mathcal{L} = \frac{(y-\mu)^2}{2\sigma^2} + \frac12\log\sigma^2 ,
+  \label{eq:nll}
+\end{equation}
+summed over the six targets. The two terms pull in opposite directions: a large $\sigma$ makes the first term small, but costs
+you in the second. What is the best compromise? Hold $\mu$ fixed, average over all data with the same $x$, and set the derivative with respect to
+$\sigma^2$ to zero:
+\begin{equation}
+  -\frac{\EE[(y-\mu)^2]}{2\sigma^4}+\frac{1}{2\sigma^2}=0
+  \qquad\Longrightarrow\qquad
+  \boxed{\;\sigma^2 = \EE\!\left[(y-\mu)^2\right]\;}
+  \label{eq:sigmaopt}
+\end{equation}
+The network learns a $\sigma^2$ equal to its own mean squared residual. Please remember this box. The mystery of these notes
+is solved by asking: \emph{the residual of what, exactly?}
+
+\subsection{How to check an error bar}
+
+\begin{background}{pulls, coverage, ENCE}
+\textbf{Pull.} Divide the error by the claimed error bar: $t=(\mu-y)/\sigma$. If the error bars are right, the pulls have mean
+zero and standard deviation one (and, for Gaussian errors, follow $\mathcal{N}(0,1)$). Pull width \textbf{below 1}: error bars too wide
+(under-confident). Above 1: too narrow (over-confident).
+
+\textbf{Coverage.} The interval $\mu\pm1\sigma$ should contain the truth in 68.3\,\% of the cases. We can do this for every
+nominal percentage and get a curve; calibrated means it follows the diagonal.
+
+\textbf{ENCE.} Both of the above are averages over all spectra. A model could be right on average and still be useless for telling easy
+spectra from hard ones. So we sort the spectra by predicted $\sigma$, split them into 15 bins, and compare in each bin the predicted $\sigma$ with the
+actual root-mean-square error. ENCE (expected normalized calibration error) is the mean relative difference; $0$ is perfect.
+\end{background}
+
+\subsection{Several networks: an ensemble}
+
+Train $M$ networks that differ in their random starting weights (and here also in the dropout noise). Each gives $\mu_i$ and $\sigma_i^2$. The law of total
+variance tells us how to combine them into one Gaussian:
+\begin{equation}
+  \bar\mu = \frac1M\sum_i \mu_i,\qquad
+  \sigma_\tot^2 = \underbrace{\frac1M\sum_i\sigma_i^2}_{\sigma_\syst^2}\;+\;\underbrace{\Var_i\,\mu_i}_{\sigma_\stat^2} .
+  \label{eq:combine}
+\end{equation}
+The first part is what each network says about its own uncertainty. The second is how much the networks \emph{disagree}. Think of it as asking ten experts:
+one kind of uncertainty is what each of them quotes, the other one is the spread of their opinions. If the experts disagree,
+we have learned that the data do not pin the answer down, for instance because there are few training spectra of that kind.
+
+\emph{A warning about words.} The first part is often called \emph{aleatoric}, the second \emph{epistemic}. Following Bahl et
+al.~\cite{bahl25} we write ``syst'' for the first and ``stat'' for the second. The draft of our paper uses ``systematic'' for the epistemic
+part, i.e.\ the other way round. Sorry.
+
+\subsection{The symptom}
+
+Figure~\ref{fig:problem} shows our old ensemble of $M=15$ networks. Intervals that should contain 68\,\% of the truths contain 93 to
+100\,\%. The pulls have a width of only $0.28$ to $0.51$. The spread between the networks is tiny: $\sigma_\stat/\sigma_\syst=0.08$ to $0.15$.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.92\linewidth]{fig_problem}
+  \caption{The old ensemble (trained with dropout) on the test set. \emph{Left:} coverage; the curve should follow the diagonal. \emph{Right:} pulls of
+  three of the targets, compared with $\mathcal{N}(0,1)$ (dashed).}
+  \label{fig:problem}
+\end{figure}
+
+\begin{takeaway}
+The predictions are good, but the error bars are 2 to 3 times too wide. The spread between networks is almost irrelevant.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
+\section{The idea: repulsive ensembles}
+
+\subsection{Why push networks apart?}
+
+In a Bayesian world the data do not select one network. They give a whole probability distribution over networks, the posterior
+$p(\theta|D)\propto p(D|\theta)\,p(\theta)$, where $\theta$ are the weights. Networks that fit the data equally well are equally
+plausible, and $\sigma_\stat$ should be their spread. Our ensemble members are only a handful of ``particles'' in
+this huge space. If they all slide into similar solutions, their spread says nothing.
+
+\begin{background}{particles that sample a distribution}
+Suppose we have particles with density $q(\theta)$ and want it to become $p(\theta|D)$. Minimizing the Kullback--Leibler divergence
+$\mathrm{KL}(q\,\|\,p)$ by moving the particles gives the velocity field
+\begin{equation*}
+  v(\theta)=\underbrace{\nabla\log p(\theta|D)}_{\text{force downhill in the loss}}-\underbrace{\nabla\log q(\theta)}_{\text{away from where the crowd is}} .
+\end{equation*}
+This should look familiar. With $-\log p$ as a potential, the second term is the entropic (diffusion) pressure that stops a gas from collapsing into
+the minimum. With few particles we do not know $q$, so we estimate it by putting a small bump, a kernel $k$, on each particle.
+With $k(\theta,\theta')=e^{-\|\theta-\theta'\|^2/h}$ the second term becomes
+\begin{equation*}
+  -\frac{\sum_j\nabla_{\theta_i}k(\theta_i,\theta_j)}{\sum_jk(\theta_i,\theta_j)}
+  =\frac{2}{h}\,\frac{\sum_j(\theta_i-\theta_j)\,k(\theta_i,\theta_j)}{\sum_jk(\theta_i,\theta_j)} ,
+\end{equation*}
+a force that pushes particle $i$ away from its neighbours~\cite{dangelo}.
+\end{background}
+
+\subsection{In which space?}
+
+Two networks can have completely different weights and compute the same function (just permute the hidden neurons). So repulsion
+between \emph{weights} can be satisfied without any effect on the predictions. We instead repel the networks' \emph{outputs} on the
+training batch, collected in a vector $f_i$. The loss for $M=10$ networks trained together is~\cite{bahl25}
+\begin{equation}
+  \mathcal{L}_{\text{total}}=\sum_{i=1}^M\mathcal{L}_i+\frac{\beta}{\Ntrain}\sum_{i=1}^M\log\sum_{j=1}^M
+  \exp\!\left(-\frac{\|f_i-\sg(f_j)\|^2}{h}\right),
+  \label{eq:rep}
+\end{equation}
+where $\sg$ (``stop-gradient'') means: treat this as a constant when differentiating. The bandwidth
+$h=\mathrm{median}_{i<j}\|f_i-f_j\|^2/\log M$ adapts itself to the typical distance. We tried three choices for $f$: the means $\mu$, the
+pair $(\mu,\log\sigma^2)$, and the log-likelihood of each training point.
+
+\emph{Why $\beta/\Ntrain$?} The log-posterior is a sum over all $\Ntrain$ data points plus a prior; our loss is an average, so everything was divided by
+$\Ntrain$. The repulsion does not grow with the amount of data, so it ends up with a factor $1/\Ntrain\approx1.5\cdot10^{-5}$. $\beta=1$ is the Bayesian value.
+With much data, the data win and the repulsion hardly matters, as was found in Ref.~\cite{bahl26} above about $10^5$ training points. We have
+$6.8\cdot10^4$, so do not expect miracles at $\beta=1$. We scanned up to $\beta=10^5$.
+
+\subsection{What we saw (with dropout)}
+
+Figure~\ref{fig:scan} shows the validation loss of the networks compared with $\beta=0$.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.62\linewidth]{fig_scan}
+  \caption{Change of the members' validation loss when the repulsion is switched on (negative: better). The vertical axis is linear up to 0.2 and
+  logarithmic above.}
+  \label{fig:scan}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Up to $\beta=10^3$:} nothing happens.
+  \item \textbf{$\mu$ space at $\beta\ge10^4$:} collapse. Four of ten networks predict $T\sim10^6$\,K for about 3\,\% of the spectra, while the rest of
+    their predictions stay fine. The median bandwidth $h$ follows these outliers (up to $10^7$, at $\beta=10^5$ up to $4\cdot10^{12}$), so the kernel no
+    longer notices the normal spectra. Our reading: since $h$ is recomputed at every step and treated as a constant, the networks can always escape a bit
+    further and the kernel simply rescales.
+  \item \textbf{Log-likelihood at $\beta=10^4$:} the only setting that improves something. The loss on the test set drops by $0.13$ to
+    $0.14$ in all three seeds, far more than the scatter ($0.02$) of seven runs without or with weak repulsion. The RMSE, however, is clearly better
+    only for \CHfour. And the spread $\sigma_\stat$ barely changes, so this is not the mechanism we wanted.
+  \item \textbf{Log-likelihood at $\beta=10^5$:} the spread does grow (by up to a factor of 5 relative to $\sigma_\syst$), but the networks get worse.
+\end{itemize}
+
+\begin{takeaway}
+With dropout, repulsion either did nothing, broke the networks, or improved the fit a little. It did not produce a useful spread. Why?
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
+\section{Detective work: where do the wide error bars come from?}
+
+\subsection{First suspect: the averaging}
+
+Maybe the error bars are right for one network, and only the \emph{average} is better than the formula~\eqref{eq:combine} thinks. Let us see when that can happen.
+
+\begin{background}{averaging correlated errors}
+Let the errors $e_i=\mu_i-y$ of the $M$ networks have variance $s^2$ and pairwise correlation $\rho$. The variance of their average is
+\begin{equation}
+  \Var(\bar e)=\frac{1}{M^2}\Big(M s^2+M(M-1)\rho s^2\Big)=s^2\left[\rho+\frac{1-\rho}{M}\right].
+  \label{eq:corr}
+\end{equation}
+Independent errors ($\rho=0$) give the famous $s^2/M$. Perfectly correlated errors ($\rho=1$) give $s^2$: ten experts with the same wrong idea are no
+better than one.
+\end{background}
+
+In our data the errors of two networks have a correlation of $0.95$ to $0.99$ (Fig.~\ref{fig:diagnosis}, right). The networks are wrong in the same
+way for the same spectra. Equation~\eqref{eq:corr} then predicts that averaging ten networks lowers the RMSE by a factor
+$\sqrt{\rho+(1-\rho)/M}=0.976$ to $0.996$, and we measure $0.977$ to $0.996$. (To be fair, Eq.~\eqref{eq:corr} is close to an identity. The point is
+that nothing else is going on.)
+
+So averaging is innocent: the pulls of \emph{single} networks already have widths of $0.31$ to $0.53$, almost the same as the ensemble's $0.28$ to $0.51$.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.95\linewidth]{fig_diagnosis}
+  \caption{\emph{Left:} single networks are already as badly calibrated as the ensemble. \emph{Right:} temperature errors of two different networks on the same spectra.
+  They follow the diagonal, especially where the errors are large. Both axes are linear within $\pm10$\,K and logarithmic outside.}
+  \label{fig:diagnosis}
+\end{figure}
+
+\subsection{Second suspect: dropout}
+
+\begin{background}{dropout}
+In training, set each hidden activation to zero at random with probability $p$ (here $0.1$) and multiply the survivors by $1/(1-p)$.
+The mean is unchanged, but an activation $a$ now fluctuates with variance $a^2\,p/(1-p)$. The network cannot rely on single neurons, which
+usually reduces overfitting. \emph{When the network is used, dropout is switched off.}
+\end{background}
+
+So during training, the output is $\mu+\eta$, where $\eta$ is random noise from the dropped neurons. Suppose the real error has variance $s^2$ and the dropout noise
+has variance $d^2$, independent of it. The training loss sees residuals with variance $s^2+d^2$, and the boxed Eq.~\eqref{eq:sigmaopt} tells us what
+$\sigma$ becomes:
+\begin{equation}
+  \sigma^2=s^2+d^2 .
+\end{equation}
+When we use the network, the noise is gone and the error has variance $s^2$ only. The pull width is then
+\begin{equation}
+  \text{pull width}=\frac{s}{\sqrt{s^2+d^2}}<1 .
+\end{equation}
+A pull width of $0.3$ to $0.5$ needs $d\approx1.6\,s$ to $3.2\,s$: the dropout noise would have to be larger than the actual error. With a noise-free data
+set, where $s$ is small, that is quite possible. \emph{Is it true?} We can test this without any new training. Take the trained networks, evaluate them with dropout switched
+\emph{on}, and look at the pulls (Fig.~\ref{fig:modes}):
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+validation set, 8192 spectra & pull width (six targets) & 68\,\% coverage \\
+\midrule
+dropout off (as in use) & 0.30--0.52 & 0.93--0.995 \\
+BatchNorm as in training, dropout off & 0.32--0.53 & 0.92--0.99 \\
+\textbf{dropout on} & \textbf{0.99--1.00} & \textbf{0.69--0.70} \\
+dropout on, BatchNorm as in training & 1.00--1.01 & 0.68--0.70 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+(BatchNorm, which normalizes activations using the statistics of the current mini-batch, also behaves differently in training and in use. It
+was the obvious other suspect, and it is innocent.)
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.95\linewidth]{fig_modes}
+  \caption{\emph{Left:} pull widths of the same trained networks with dropout on and off. \emph{Right:} the training loss (dropout on) is $2.4$ worse than the validation loss (dropout
+  off) at the end of the training, the same effect seen from another side.}
+  \label{fig:modes}
+\end{figure}
+
+\begin{takeaway}
+The networks did nothing wrong. They learned error bars that are \emph{exactly right for the noisy version of themselves} that exists only during training. We then used the quiet version with the noisy version's
+error bars.
+\end{takeaway}
+
+\subsection{And the repulsion?}
+
+Look at Eq.~\eqref{eq:rep} again. The distances $\|f_i-f_j\|^2$ are computed during training, so with dropout noise, and each network has its own independent noise. Even two
+\emph{identical} networks would look different to the kernel! We measured the spread between the networks with dropout on and off (Fig.~\ref{fig:kernel}): with dropout it is 7 to 9 times larger than the real one.
+The bandwidth $h$, a squared distance, is about 40 times larger in $\mu$ space and 160 times larger in log-likelihood space. The kernel thought the
+networks were already far apart, whatever they had learned.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.95\linewidth]{fig_kernel}
+  \caption{What the repulsion sees. \emph{Left:} spread between the networks' predictions. \emph{Right:} kernel bandwidth. With dropout, the values in training mode (orange) are far above the real ones
+  (grey). Without dropout (blue, purple) the spread in training mode and in use differs only by about 1.2.}
+  \label{fig:kernel}
+\end{figure}
+
+\begin{takeaway}
+Our first scan mostly tested repulsion between noise samples. Its $\beta$ values do not carry over to networks without dropout.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
+\section{Without dropout}
+\label{sec:nodrop}
+
+\subsection{The networks become calibrated and better}
+
+We trained the same ensembles ($M=10$, three different seeds) and changed only one thing: no dropout. We fixed the criteria for ``this overfits'' before looking.
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+ & dropout 0.1 & no dropout (3 seeds) \\
+\midrule
+validation loss per network & $-17.75$ & $-27.19$ to $-27.22$ \\
+pull width, single networks (test) & 0.31--0.53 & \textbf{0.97--1.04} \\
+68\,\% coverage, single networks & 0.92--0.99 & \textbf{0.65--0.71} \\
+RMSE $T$ [K] & 68.9 & 58.3--59.0 \\
+RMSE \HtwoO, \COtwo\ [dex] & 0.150, 0.043 & 0.090--0.091, 0.018--0.019 \\
+RMSE \CHfour, CO, \NHthree\ [dex] & 0.144, 0.044, 0.241 & 0.102--0.104, 0.017, 0.164--0.167 \\
+$\sigma_\stat/\sigma_\syst$ & 0.07--0.12 & 0.17--0.60 \\
+pull width, ensemble, Eq.~\eqref{eq:combine} & 0.28--0.51 & 0.57--0.78 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The loss is measured in the units of Eq.~\eqref{eq:nll} (sum over six targets), so $9.4$ is enormous: per target, $9.4/6\approx1.6$ units of log-likelihood. There is little sign of overfitting. The
+best epochs are the last ones (119 to 122 of 123), and training and validation loss differ by only $0.2$ to $0.4$ at the end (Fig.~\ref{fig:nodrop}).
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{fig_nodrop}
+  \caption{Without dropout. \emph{Left:} validation loss (the jumps are learning-rate restarts). \emph{Middle:} pull widths of single networks. \emph{Right:} RMSE of the ensemble, relative to
+  the one with dropout.}
+  \label{fig:nodrop}
+\end{figure}
+
+\subsection{But the ensemble is still too wide. Now it \emph{is} the averaging!}
+
+The single networks are calibrated, yet the ensemble has a pull width of $0.57$ to $0.78$. The first suspect, acquitted before, is now guilty. Without dropout the networks
+really differ, so their errors partly cancel in the average, while formula~\eqref{eq:combine} still uses the single-network $\sigma_i^2$.
+
+Let us calculate this. Assume calibrated members, $\sigma_i=s$, with correlated errors. The true variance of the average is Eq.~\eqref{eq:corr}. The claimed variance
+is $s^2$ plus the spread $\Var_i\,\mu_i=s^2(1-\rho)(1-1/M)$. The pull width squared is the ratio:
+\begin{equation}
+  \text{pull}^2=\frac{\rho+(1-\rho)/M}{1+(1-\rho)(1-1/M)} .
+  \label{eq:pull}
+\end{equation}
+Try it: $\rho=1$ gives $1$ (everything fine, as with one network). $\rho=0.5$ and $M=10$ gives $0.55/1.45=0.38$, i.e.\ a pull width of $0.62$. Since the size of the error varies from spectrum to spectrum, the relevant correlation
+is that of the normalized errors (pulls). For the networks without dropout it is $0.45$ to $0.68$. Including the measured pull widths of the members, and with all inputs measured on the same test set, the formula gives (seed 0, six targets $T$, \HtwoO, \COtwo, \CHfour, CO, \NHthree)
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+ & $T$ & \HtwoO & \COtwo & \CHfour & CO & \NHthree \\
+\midrule
+formula & 0.757 & 0.631 & 0.590 & 0.603 & 0.619 & 0.671 \\
+measured & 0.771 & 0.631 & 0.587 & 0.604 & 0.614 & 0.678 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Within about 2\,\%. Nothing else is needed. The same effect is described in Ref.~\cite{bahl26}.
+
+\emph{The same formula explains why averaging was innocent before:} with dropout the pull correlations were $0.85$ to $0.95$, so the numerator hardly drops. The networks were too similar for their average to be any better.
+
+\subsection{The simple fix}
+
+Since the width is wrong by a nearly constant factor, we can measure it on the validation set: one factor per target that rescales $\sigma_\tot^2$. After that, the test set gives a 68\,\% coverage of $0.67$ to $0.74$ and
+an ENCE of $0.06$ to $0.15$. With dropout, the same rescaling gave an ENCE of $0.19$ to $0.51$: the average width was fixable, but the network could not tell easy spectra from hard ones
+properly (Fig.~\ref{fig:comb}). A more elaborate tool, an extra network that learns the uncertainty of the ensemble mean, reached $0.12$ to $0.25$ with dropout. Without dropout it is still to be tested.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.95\linewidth]{fig_comb}
+  \caption{Without dropout. \emph{Left:} the single networks are calibrated, the plain ensemble is not, and one factor per target repairs it. \emph{Right:} coverage.}
+  \label{fig:comb}
+\end{figure}
+
+\begin{takeaway}
+Two different problems looked the same. With dropout: every network too wide. Without dropout: networks fine, average too wide. The second one is understood quantitatively and easy to fix.
+\end{takeaway}
+
+\subsection{And what about the spread?}
+
+$\sigma_\stat$ has grown a lot, but it is still too small. Dividing the error of a single network by the spread of the ensemble gives $1.5$ to $2.6$ instead of $1$. Closing this gap is what repulsion was invented for,
+and now, with a kernel that sees the functions, we can test it properly.
+
+% ---------------------------------------------------------------------------------------------
+\section{What we do not know yet}
+
+\begin{itemize}
+  \item \textbf{Repulsion without dropout.} While these notes are written, log-likelihood repulsion with $\beta=10^2$ to $10^5$ is training. The rule fixed beforehand: a $\beta$ counts as helpful only if its gain
+    is larger than the spread of the three $\beta=0$ seeds (about $0.04$ in validation loss) and this holds in three seeds.
+  \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout is itself a kind of noise injection, and it may well help when the spectra are noisy. Real data (WASP-39b) are noisy. So the advice ``no dropout'' is, for now,
+    advice for this data set.
+  \item \textbf{Data size.} Repulsion should matter more when there are few training spectra. A scan from $10^3$ to $3\cdot10^4$ spectra is planned.
+  \item \textbf{Heavy tails.} The median error on $T$ is 1.2 to 1.3\,K, but the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them.
+  \item \textbf{One seed for the reference with dropout.} The comparison with dropout uses a single ensemble. The difference ($9.4$ in the loss) is far larger than any seed-to-seed scatter we have seen, but the point stands.
+\end{itemize}
+
+\section{What to remember}
+\begin{enumerate}
+  \item A network trained with the Gaussian likelihood learns the variance of \emph{its own residuals in training}. Anything that makes training noisier than use (dropout!) spoils the error bars.
+  \item Check calibration with pulls \emph{for single networks and for the ensemble}. The two can fail for different reasons.
+  \item When you average predictors, the error bar depends on the \emph{correlation} of their errors: Eqs.~\eqref{eq:corr} and~\eqref{eq:pull}.
+  \item Before you tune a method, ask what it actually sees. Our repulsion saw noise.
+  \item If something does not work, try to break it into small measurable statements. ``Run the trained network with dropout on'' took minutes on a CPU and explained the wide error bars.
+\end{enumerate}
+
+\section*{Small glossary}
+\begin{description}\itemsep0pt
+  \item[calibrated] error bars have the right size: pulls of width one, coverage as promised.
+  \item[dex] a step of one in $\log_{10}$, i.e.\ a factor of ten.
+  \item[ensemble member] one of the $M$ networks trained together.
+  \item[NLL] negative log-likelihood, the loss of Eq.~\eqref{eq:nll}; lower is better, can be negative.
+  \item[RMSE] root-mean-square error; dominated by the largest errors.
+  \item[seed] the start value of the random numbers; different seeds show how much a result depends on luck.
+  \item[training mode / evaluation] dropout on / off.
+\end{description}
+
+\begin{thebibliography}{9}\small
+\bibitem{dangelo} F.~D'Angelo and V.~Fortuin, \emph{Repulsive Deep Ensembles are Bayesian}, NeurIPS 2021, \href{https://arxiv.org/abs/2106.11642}{arXiv:2106.11642}.
+\bibitem{bahl25} H.~Bahl et al., \emph{Accurate Surrogate Amplitudes with Calibrated Uncertainties}, SciPost Phys.\ Core 8 (2025) 073, \href{https://arxiv.org/abs/2412.12069}{arXiv:2412.12069}.
+\bibitem{bahl26} H.~Bahl et al., \emph{Amplitude Uncertainties Everywhere All at Once}, SciPost Phys.\ 20 (2026) 083, \href{https://arxiv.org/abs/2509.00155}{arXiv:2509.00155}.
+\end{thebibliography}
+
+\end{document}
