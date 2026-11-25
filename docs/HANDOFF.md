@@ -1,61 +1,104 @@
-# Handoff: slice 005 (ensembles and repulsion without dropout), β scan and head done
+# Handoff: notes and slides rewritten and committed; learning rate schedule tests still running
 
-_Written 2026-11-24; updated 2026-11-25 after the runs finished. Overwrite at the end of each session._
+_Written 2026-11-25 15:55. Overwrite at the end of each session._
 
-## Runs: β = 3e4, μ space and lr schedule RUNNING (chained 2026-11-25)
-Head seeds 1, 2 finished 11:34, evaluated (RESULTS 2026-11-25). Deck and notes have the 3-seed head numbers in their sources.
-`O=runs/2026_11_24_nodropout/out` below.
-Chained behind it (waits for the queue to end): `beta3e4_loglik_seed0` (log in `out/queue.log`); if it did not start:
-`setsid nohup bash runs/2026_11_24_nodropout/queue.sh "beta3e4_loglik_seed0 train.seed=0 train.beta=3e4 train.repulsion_space=loglik" >> $O/queue.log 2>&1 < /dev/null & disown`.
-Chained behind that: `beta1000_mu_seed0` (`train.beta=1000`) and `beta1e4_mu_seed0` (`train.beta=1e4`), both `train.seed=0 train.repulsion_space=mu`.
-Chained behind those: the learning rate schedule tests, own directory `runs/2026_11_25_lr_schedule` (own `queue.sh`, log `out/queue.log`, about 4 h):
+## 1. First: the learning rate schedule tests (slice 005)
+Queue `runs/2026_11_25_lr_schedule` (β = 0, no dropout, M = 10; log `out/queue.log`), about 45 min per 198-epoch run. State at 15:53:
+
+| run | epochs | member val NLL | train NLL > 0 after epoch 0 |
+|---|---|---|---|
+| reference `2026_11_24_nodropout/out/beta0_seed{0,1,2}` | 123 | −27.186 / −27.224 / −27.203 | seed 0: epoch 7 (29) |
+| `lr3e-4_seed0` | 123 | −27.254 | none |
+| `warmup10_seed0` | 130 | −27.276 | none |
+| `cyc5_seed0` | 198 | −27.920 | epoch 5 (3.2e4) |
+| `cyc5_seed1` | 198 | −27.844 | epoch 7 (1.2e5) |
+| `cyc5_seed2` | 198 | running (epoch 81; done about 16:20) | |
+| `onecos198_seed0` | 198 | queued (done about 17:05) | |
+
+These numbers come from `meta.json` / `history.jsonl` only. **Nothing is evaluated yet and nothing is in RESULTS.** When the queue is done:
+1. Judge by the criteria fixed in `docs/slices/005-no-dropout-repulsion.md` (2026-11-25, tests 1 and 2; validation only). Test 2 asks for the stat. pull width and σ_stat/σ_syst
+   in 3 seeds; a better NLL alone does not count. Metrics: `source_jax.eval.metrics`, as in `runs/2026_11_24_nodropout/checks/evaluate.py`.
+2. Careful with test 1: `cyc5_seed1` spikes although `beta0_seed1` did not, and `cyc5_seed0` spikes at epoch 5 and `beta0_seed0` at epoch 7. So spikes vary between runs of
+   the same seed and early schedule (not reproducible run to run), one clean run per setting is weak evidence, and "only in seed 0 runs" in IDEAS is no longer true.
+3. Write: RESULTS entry, IDEAS (learning rate item), STATE, slice 005 log, notebook. Then the preliminary statements: slide 42 in `build_deck.js`
+   and the item "Learning rate schedule (running)" in the notes (Section 12). Slide 42 still says cyc5 is running.
+
+If it was interrupted (power loss, WSL restart), start it again: finished runs are skipped, the interrupted one resumes from its checkpoint.
 ```bash
 S=runs/2026_11_25_lr_schedule; mkdir -p $S/out
 setsid nohup bash $S/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" "warmup10_seed0 train.seed=0 train.warmup_epochs=10 train.epochs=130" \
   "cyc5_seed0 train.seed=0 train.epochs=198" "cyc5_seed1 train.seed=1 train.epochs=198" "cyc5_seed2 train.seed=2 train.epochs=198" \
   "onecos198_seed0 train.seed=0 train.epochs=198 train.cycle_epochs=195" >> $S/out/queue.log 2>&1 < /dev/null & disown
 ```
-Judge all of these by the criteria added to slice 005 on 2026-11-25. The notebook picks it up by itself; `make_figures.py` (`SCAN5`) has a fixed list: add it.
-When done: RESULTS entry; re-run notebook, `make_figures.py` (`SCAN5` is a fixed list: add 3e4 and μ), `build_deck.js`. The deck (20 slides, with the pull
-histograms, built 2026-11-25) says that 3e4, μ space and the schedule tests are running: rebuild after the runs. Check that PowerPoint is closed (`DECK_OUT=<file>` builds
-elsewhere). `make_figures.py` needs `out/checks/dropout_pulls.npz` (made by `checks/dropout_modes.py`, CPU, 2 min).
-Open finding: mean pull 0.08–0.32 without dropout (RESULTS 2026-11-25), cause unknown.
 
-## Read first
+## 2. Git
+Branch `v2-refactor-repulsive`, not pushed. `18e8e2c`: notes and slides; the commit after it: this file, RESULTS, STATE, slice 005 (both approved by Marco).
+**Not committed, needs Marco's OK:** `notebooks/slice_005_no_dropout_repulsion.py` (small update for loglik 3e4 and the μ runs).
+`notebooks/slice_002_jax_runs.html` is a stale export (4 MB): do not commit.
+Another Claude session (`exoplanets-marco-b7`) started the queue and may still be open: check `git status` and file times before editing the files above.
+
+## 3. Notes and slides (rewritten 2026-11-25)
+**Marco's wishes.** Slides: internal group talk, general introduction to uncertainty estimation (NLL and its origin, repulsive ensembles, the kinds of uncertainty with examples),
+informal, like from a physicist and not a business deck, educational, need not be perfect. Notes: introduction first, then what we did and found; no story arc (dropout is only a
+subsection-like part), intuitive explanations, captions that say how to read a figure, the pulls / coverage / ENCE box stays and has illustrations below it.
+
+- **Notes** `docs/notes/repulsive_ensembles.tex` (+ PDF, 26 pages). Part I introduction (toy problem), part II our networks, dropout = Section 11.
+  Build from `docs/notes`: `latexmk -pdf -auxdir=/tmp/repulsive_ensembles_aux repulsive_ensembles.tex`.
+  Figures: `docs/notes/make_note_figures.py` -> `docs/notes/figures/` (CPU, under a minute) plus `intro_*.png` of the slides.
+- **Slides** `docs/slides/repulsive_ensembles/repulsive_ensembles.pptx` (54 slides: 44 main, 10 backup). Order: `toy_models.py` (CPU, 10 min, writes the gitignored `assets/toy.npz`),
+  `make_intro_figures.py` (needs pdflatex), `make_figures.py` (needs `runs/2026_11_24_nodropout/out/checks/dropout_pulls.npz`, made by `checks/dropout_modes.py`), then `build_deck.js`:
+  ```bash
+  export PPTX_SKILL_DIR=$(ls -d ~/.claude/skills/synced/*/pptx) NODE_PATH=~/.cache/pptx_build/node_modules
+  DECK_OUT=/tmp/deck.pptx node docs/slides/repulsive_ensembles/build_deck.js      # without DECK_OUT: overwrites the deck
+  python3 $PPTX_SKILL_DIR/scripts/office/validate.py /tmp/deck.pptx                # system python3 (has defusedxml)
+  ```
+  Render: copy to the Windows temp folder, in PowerShell `New-Object -ComObject PowerPoint.Application` (or `GetActiveObject` if it runs), `Presentations.Open(file,-1,0,0)`,
+  `SaveAs(pdf,32)`, `Close()`, release the COM objects, no `Quit()`; then `pdftoppm`.
+- Run all figure scripts from the repo root with `JAX_PLATFORMS=cpu PYTHONPATH=. ~/miniconda3/envs/exoplanets-jax/bin/python`, so that they do not disturb the GPU runs.
+- **`build_deck.js` writes the whole deck.** If Marco edits the pptx by hand, a rebuild loses it: ask first.
+
+**Open points in them**
+- Slide 11 says that our paper draft calls the epistemic part "systematic"; it mainly says aleatoric / epistemic (notes are right). Not fixed.
+- RMSE change without dropout: notes figure CO −62 %, CH₄ −29 % (mean over seeds of the ratio); slides and the notes' older text source −61 %, −28 %. Make them equal.
+- `intro_info` (slide 10, notes Fig. 16) bins by the *true* value of the same target, which biases the edge bins (see gotchas). E.g. lowest NH₃ bin: error 0.22, σ_syst 0.17. Neither
+  the slide nor the caption says this.
+- The toy statements (repulsion at the data points / everywhere, β = 30) are one seed. The explanation "compared at the training points, so little to repel" is a reading, marked as such.
+- Reading list (slide 44): Nix & Weigend, Kendall & Gal, Seitzer et al. are cited from memory, not in `references/`.
+- 44 main slides are too many for one hour; parts 1–3 and 4–5 would make two sessions (suggestion, Marco has not answered).
+
+## 4. Read first
 1. `CLAUDE.md`: rules (no commits without approval, JAX for new code, one marimo notebook per slice), env, commands.
-2. `docs/slices/005-no-dropout-repulsion.md`: plan, criteria fixed before the results, Log. Slice 002 for the background.
-3. `docs/RESULTS.md`, the three 2026-11-24 entries (correction, dropout checks, step 1).
-4. `docs/notes/repulsive_ensembles.tex` (PDF next to it): everything explained for a master student.
-5. `notebooks/slice_005_no_dropout_repulsion.py`: discovers runs; scan and head sections fill once the runs finish.
+2. `docs/slices/005-no-dropout-repulsion.md`: plan, criteria fixed before the results, log. Slice 002 for the background.
+3. `docs/RESULTS.md`, entries 2026-11-24 and 2026-11-25. The notes are the readable version.
+4. `notebooks/slice_005_no_dropout_repulsion.py`: discovers runs in `2026_11_24_nodropout/out` only (not the schedule tests).
 
-## What we know (2026-11-24; simulated, noise-free spectra; test set unless noted)
-- **Dropout made σ too wide.** Trained slice 002 members have pull width 0.30–0.52 with dropout off, 0.99–1.00 with dropout on
-  (validation). BatchNorm is not the cause. The correction entry in RESULTS withdraws the older "averaging σ²" reading for the dropout runs.
-- **The slice 002 repulsion mostly acted on dropout noise** (member spread 7–9×, h 40× / 160× larger in training mode): its β values do
-  not carry over.
-- **Without dropout (β = 0, 3 seeds):** member val NLL −27.19 / −27.22 / −27.20 (dropout −17.75), member pulls 0.97–1.04, RMSE −15 % (T) to −61 % (CO).
-  Ensemble (a) still too wide (pull 0.57–0.78), now because the members' errors are only partly correlated; formula and
-  check: `runs/2026_11_24_nodropout/checks/correlated_average.py` (agrees within ~2 %). One factor per target (a+d): coverage 0.67–0.74, ENCE 0.06–0.15.
-- **β scan (loglik, seed 0):** val NLL −27.21 / −27.18 / −27.19 / −25.96 for 1e2 / 1e3 / 1e4 / 1e5 (β = 0: −27.19 to −27.22): no β helps, 1e5 breaks members.
-- **Head (β = 0, 3 seeds):** (c+d) ENCE 0.05–0.13 vs (a+d) 0.07–0.14, lower test NLL in 18/18 pairs; (c) alone still 1.1–1.4× too wide, head only 3–17 % too narrow.
+## 5. What we know (simulated, noise-free spectra; test set unless noted)
+- **Dropout made σ too wide.** Trained slice 002 members have pull width 0.30–0.52 with dropout off, 0.99–1.00 with dropout on (validation). BatchNorm is not the cause.
+- **The slice 002 repulsion mostly acted on dropout noise** (member spread 7–9×, h 40× / 160× larger in training mode): its β values do not carry over.
+- **Without dropout (β = 0, 3 seeds):** member val NLL −27.19 / −27.22 / −27.20 (dropout −17.75), member pulls 0.97–1.04, RMSE lower by 15 % (T) to about 61 % (CO).
+  Plain ensemble (a) too wide (pull 0.57–0.78) because the members' errors are only partly correlated; the formula agrees within ~2 %
+  (`runs/2026_11_24_nodropout/checks/correlated_average.py`). One factor per target (a+d): coverage 0.67–0.74, ENCE 0.06–0.15.
+- **Repulsion without dropout (seed 0):** loglik 1e2 … 1e5 and μ 1e3 / 1e4 all fail the rules fixed beforehand; 1e5 breaks members, μ 1e4 runs away. Closed at full N_train.
+  Nearest miss: loglik 3e4 (typical spread 7–11 % larger, val NLL 0.04 beyond its limit).
+- **Extra σ network ("head", β = 0, 3 seeds):** (c+d) ENCE 0.05–0.13 vs (a+d) 0.07–0.14, lower test NLL in 18/18 pairs; (c) alone still 1.1–1.4× too wide, head only 3–17 % too narrow.
+- **Unexplained:** mean pull 0.08–0.32 without dropout for five targets (all seeds, validation and test). Tails heavier than Gaussian.
 
-## Next steps
-1. The head is answered (3 seeds). The β scan is stopped (Marco, 2026-11-25) except one run at 3e4, two in μ space (1e3, 1e4), and the learning rate schedule tests.
-2. Notebook, slide sources and notes have scan and head (3 seeds).
-3. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (Marco's decision).
-4. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
+## 6. After the schedule tests
+1. If they change the picture (criteria of slice 005): repeat loglik and μ at β = 1e4 with the new schedule. If not: close the schedule question.
+2. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (**Marco's decision**), together with the schedule.
+3. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
 
-## Files of this session
-- `docs/slides/repulsive_ensembles/`: deck (15 slides), `make_figures.py` then `build_deck.js` (needs `PPTX_SKILL_DIR`, `NODE_PATH`, see file header).
-  `docs/slides/slice_002_jax_runs.pptx` and its sources are an older deck of the same day.
-- `runs/2026_11_24_nodropout/checks/`: `dropout_modes`, `kernel_spread` (write `out/checks/*.json`, needed by notebook, slides), `evaluate`, `correlated_average`.
-- `notebooks/slice_002_jax_runs.html` is an old export, stale and **not committed** (4 MB).
+## 7. Files
+- `runs/2026_11_24_nodropout/checks/`: `dropout_modes`, `kernel_spread` (write `out/checks/*.json`, needed by notebook, notes, slides), `evaluate`, `correlated_average`.
+- `docs/slides/slice_002_jax_runs.pptx` and its sources are an older deck (2026-11-24).
 
 ## Gotchas
-- Naming: our notes and code use syst = aleatoric (members' σ), stat = spread (Bahl). The paper draft calls the epistemic part "systematic".
+- Naming: our notes and code use syst = aleatoric (members' σ), stat = spread (Bahl). The paper draft says aleatoric / epistemic, and once
+  "epistemic (or model or systematic)" (`Writeup/LaTeX/main.tex:27`).
 - **Loss spikes without dropout:** single members can spike for one early epoch (β = 0 seed 0, epoch 7: train NLL +29; loglik 1e3, epoch 8:
   +3.4e4) and recover. Look at the history before trusting a run with a spike late in training.
 - `train.log` starts with CUDA out-of-memory allocator lines: harmless, also in the slice 002 runs.
+- No LibreOffice here: the deck is checked by rendering it in Windows PowerPoint (recipe under "Notes and slides").
 - **Do not rebuild the deck while it is open in PowerPoint** (check first; a saved open window overwrites the file). Rendering through COM: attach with
   `GetActiveObject`, open a copy windowless, close only that copy, **never `Quit()`**.
 - `queue.sh` waits on `pgrep -f "source_jax.run --config <cfg>"`, which also matches a shell whose command line contains that text.

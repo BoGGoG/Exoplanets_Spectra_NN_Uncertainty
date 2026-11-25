@@ -41,7 +41,7 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
       Then look at: member val NLL, best epoch, val pull widths and coverage, train − val NLL, RMSE, σ_stat/σ_syst.
 - [x] (not needed, see Log) **Step 2 (only if step 1 overfits, see criteria): milder dropout.** Dropout only in the trunk (new config
       option, with test), or dropout off for the last LR cycle. Choose by validation NLL.
-- [ ] **Step 3: β scan** in loglik space: β = 1e2, 1e3, 1e4, 1e5 (seed 0), then refine and add seeds 1, 2 for the best β.
+- [x] **Step 3: β scan** in loglik space: β = 1e2, 1e3, 1e4, 1e5 (seed 0), then refine and add seeds 1, 2 for the best β.
       μ space only if loglik shows an effect.
 - [x] **Step 4: global head** (`train.global_sigma=true`) without dropout, β = 0: is it still needed, and still 1.1–1.5× too wide?
 - [ ] **Step 5: N_train scan** 1k, 3k, 10k, 30k at β = 0 and the best β. To settle before: constant epochs or
@@ -104,6 +104,8 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - 2026-11-25: learning rate schedule noted as a possible influence (training not converged, spikes after the first lr peak), tests in IDEAS.
   Tests 1 and 2 queued (`runs/2026_11_25_lr_schedule`) behind the μ runs; criteria above.
 - 2026-11-25 11:34: head seeds 1, 2 finished (RESULTS). Step 4 answered: (c+d) better than (a+d), small but in all 3 seeds; (c) alone still 1.1–1.4× too wide.
+- 2026-11-25 13:02: loglik 3e4, μ 1e3, μ 1e4 done (RESULTS): none passes. 3e4 fails (i) by 0.042, though its typical spread is 7–11 % larger than β = 0;
+  μ 1e3 fails (ii); μ 1e4 collapses. Step 3 closed at full N_train. Open: fixed / robust bandwidth, repulsion at small N_train.
 
 ## Outcome
 (open)

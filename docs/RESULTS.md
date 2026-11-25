@@ -417,3 +417,29 @@ Found while making the pull histograms of the notes (`make_figures.py` section 1
 - Mean pull is significant (chance ~0.007 per target at N = 21,178) and the same on validation; ensemble mean bias is ≤ 8 % of the RMSE. Pull widths (std) and
   coverage quoted earlier do not include it; the rms pull of (a+d) on validation is 1 by construction. Cause unknown.
 - Tails heavier than Gaussian: 0.3–1.0 % beyond 3σ, largest |pull| 8–14.
+
+## 2026-11-25: slice 005: loglik β = 3e4 and μ space β = 1e3, 1e4 without dropout (seed 0)
+_Runs `runs/2026_11_24_nodropout/out/{beta3e4_loglik,beta1000_mu,beta1e4_mu}_seed0` (M = 10, 123 epochs, n_train = 67,768, no dropout). Criteria fixed beforehand
+(slice 005 2026-11-25), validation only: (i) member val NLL ≤ −27.165; (ii) stat. pull width below β = 0 mean − range in ≥ 4 of 6 targets; (iii, μ) worst member
+RMSE below 2 × the worst of the β = 0 seeds. Scripts as in the entries above; one seed each._
+
+| run | member val NLL | (i) | stat. pull below threshold | (ii) | (iii) | member pull (test) |
+|---|---|---|---|---|---|---|
+| β = 0 (seeds 0–2) | −27.186 / −27.224 / −27.203 | | | | | 0.97–1.04 |
+| loglik 3e4 | −27.123 | fail (by 0.042) | 4 of 6 | pass | – | 1.08–1.12 |
+| μ 1e3 | −27.188 | pass | 2 of 6 | fail | pass | 1.00–1.04 |
+| μ 1e4 | −27.016 | fail | 2 of 6 | fail | **fail** (CH4 4245, NH3 3074 dex) | 1.00–1.05 |
+
+Stat. pull width on validation (T, H2O, CO2, CH4, CO, NH3): β = 0 mean 2.49 / 1.69 / 1.50 / 1.67 / 1.51 / 2.05; loglik 3e4 2.46 / 1.64 / 1.47 / 1.64 / 1.48 / 1.89;
+μ 1e3 2.42 / 1.66 / 1.50 / 1.60 / 1.49 / 1.88; μ 1e4 2.45 / 1.68 / 1.49 / 1.55 / 1.51 / 1.90.
+
+Reading:
+- **None passes, so by the rule repulsion at full N_train is closed.** The nearest miss is loglik 3e4: it lowers the stat. pull widths by 1–8 % (pass on (ii)) but the NLL
+  misses by 0.042, about the seed spread, and the members get slightly over-confident (pulls 1.08–1.12). One seed, so this is not a proof of no effect;
+  the effect is small compared with what is needed (widths of 1.5–2.5 against 1).
+- **Typical spread (median over validation spectra of σ_stat/σ_syst):** β = 0 0.49–0.64 (seeds 0–2); loglik 3e4 0.53–0.71, higher than all β = 0 seeds in all 6 targets; μ 1e3 as
+  β = 0 (0.50–0.65). The rms-based ratio of the earlier tables is dominated by rare spectra: at μ 1e3 it rises for T, CH4, NH3 (0.34 vs 0.18–0.29) only because of a few
+  spectra and members (T RMSE 61–67 K in 3 members).
+- **μ space: no typical change at 1e3; at 1e4 it collapses again** (bandwidth h ends at 3.9e7, huge CH4 and NH3 outliers), the same failure
+  as with dropout. A fixed or robust bandwidth is still untested.
+- Spikes: loglik 3e4 and μ 1e3 only at epoch 8 (lr 8e-4); μ 1e4 at epochs 10, 41 and 59.
