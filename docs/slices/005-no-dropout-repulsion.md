@@ -106,6 +106,8 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - 2026-11-25 11:34: head seeds 1, 2 finished (RESULTS). Step 4 answered: (c+d) better than (a+d), small but in all 3 seeds; (c) alone still 1.1–1.4× too wide.
 - 2026-11-25 13:02: loglik 3e4, μ 1e3, μ 1e4 done (RESULTS): none passes. 3e4 fails (i) by 0.042, though its typical spread is 7–11 % larger than β = 0;
   μ 1e3 fails (ii); μ 1e4 collapses. Step 3 closed at full N_train. Open: fixed / robust bandwidth, repulsion at small N_train.
+- 2026-11-25 17:05: schedule tests done (RESULTS). Test 1: no spikes with lr 3e-4 or warmup 10 (one seed each, weak: spikes are not reproducible), NLL not worse, but RMSE worse.
+  Test 2: `cyc5` leaves the β = 0 range in 3 of 6 targets (H2O, CO, NH3), the rule needs 4: the schedule does not change the picture, β = 1e4 is not repeated.
 
 ## Outcome
 (open)

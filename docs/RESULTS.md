@@ -443,3 +443,41 @@ Reading:
 - **μ space: no typical change at 1e3; at 1e4 it collapses again** (bandwidth h ends at 3.9e7, huge CH4 and NH3 outliers), the same failure
   as with dropout. A fixed or robust bandwidth is still untested.
 - Spikes: loglik 3e4 and μ 1e3 only at epoch 8 (lr 8e-4); μ 1e4 at epochs 10, 41 and 59.
+
+## 2026-11-25: slice 005: learning rate schedule tests (β = 0, no dropout)
+_Runs `runs/2026_11_25_lr_schedule/out/*` (M = 10, n_train = 67,768, n_val = 16,941, n_test = 21,178). Reference: `runs/2026_11_24_nodropout/out/beta0_seed{0,1,2}`.
+`checks/evaluate.py` of the run directory. Criteria fixed beforehand (slice 005 2026-11-25), validation only. Spike = any member with train NLL > 0 after epoch 0.
+σ_stat/σ_syst: rms-based as in the earlier tables; "median" = median over spectra. Targets in the order T, H2O, CO2, CH4, CO, NH3._
+
+| run | epochs | member val NLL | spikes (epoch) | member pull (val) |
+|---|---|---|---|---|
+| reference seeds 0 / 1 / 2 | 123 | −27.186 / −27.224 / −27.203 | 7 / – / – | 0.96–1.04 |
+| `lr3e-4_seed0` (peak lr 3e-4) | 123 | −27.254 | – | 0.98–1.04 |
+| `warmup10_seed0` | 130 | −27.276 | – | 0.99–1.03 |
+| `cyc5_seed0 / 1 / 2` (one more cycle) | 198 | −27.920 / −27.844 / −27.825 | 5 / 7 / 19 | 1.04–1.11 |
+| `onecos198_seed0` (one cosine) | 198 | −27.594 | 5, 6, 9–13, 16, 23 | 0.97–1.03 |
+
+**Test 1 (spikes).** Neither setting spikes and neither is worse in NLL (0.07 and 0.09 better; `warmup10` trains 7 epochs longer). Weak evidence: one seed each, and spikes are
+not reproducible (seed 0 spikes at epoch 7 in the reference and at epoch 5 in `cyc5`, seed 1 only in `cyc5`). The test RMSE is worse than `beta0_seed0`:
+`lr3e-4` T 83.1 vs 58.7 K, CO2 0.032 vs 0.019, CH4 0.162 vs 0.104; `warmup10` T 69.1 K, CO2 0.026, CH4 0.119.
+
+**Test 2 (convergence), validation:**
+
+| | T | H2O | CO2 | CH4 | CO | NH3 |
+|---|---|---|---|---|---|---|
+| stat. pull width, β = 0 range | 2.40–2.54 | 1.68–1.71 | 1.49–1.51 | 1.62–1.69 | 1.50–1.52 | 2.03–2.09 |
+| stat. pull width, `cyc5` range | 2.41–2.52 | **1.63–1.65** | 1.47–1.50 | 1.60–1.68 | **1.47–1.49** | **1.95–2.02** |
+| σ_stat/σ_syst, β = 0 range | 0.18–0.21 | 0.36–0.37 | 0.37–0.42 | 0.26–0.29 | 0.58–0.61 | 0.28–0.29 |
+| σ_stat/σ_syst, `cyc5` range | 0.16–0.19 | **0.38–0.39** | 0.37–0.43 | 0.26–0.28 | **0.62–0.65** | **0.30–0.31** |
+
+(bold: all 3 seeds outside the β = 0 range.)
+
+Reading:
+- **3 of 6 targets leave the range (H2O, CO, NH3, the same three for both quantities); the rule needs 4. The schedule does not "change the picture"**, so loglik and μ at
+  β = 1e4 are not repeated. The shifts are small (stat. pull −2 to −4 %, ratio +4 to +6 %).
+- Not part of the rule: the median σ_stat/σ_syst rises by 6–8 % in 5 targets (all but T), in all 3 seeds. A ratio: it can also rise because σ_syst shrinks (next point).
+- Longer training gains 0.62–0.73 in val NLL but starts to over-fit: final train / val NLL −28.45…−28.50 / −27.68…−27.91 (123 epochs −27.40…−27.45 / −27.04…−27.19), member pulls
+  1.04–1.11 (over-confident). Test RMSE: T 58.5–60.9 (58.3–59.0), H2O 0.086–0.087 (0.090–0.091), CO2 unchanged within 0.001, CO 0.015–0.016 (0.017).
+  Ensemble (a) stays too wide (val pull 0.59–0.79).
+- One long cosine (one seed) has a worse NLL than `cyc5` (same 198 epochs; still 0.41 better than the reference), with nine spike epochs while lr is near 1e-3.
+- Spikes also occur after a restart (`cyc5_seed2`, epoch 19, lr 6e-4) and in all seeds: the earlier statement (only epochs 7–8, only seed 0) does not hold.

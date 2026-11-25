@@ -19,7 +19,7 @@ _Last updated: 2026-11-25_
 - **2026-11-24 (slice 005):** dropout was the cause of the over-wide σ and made the slice 002 repulsion act on noise. Trained without dropout
   (β = 0, 3 seeds) the members are calibrated and RMSE is 15–61 % lower; the ensemble needs one variance factor per target (ENCE 0.06–0.15).
   The repulsion scan (loglik β = 1e2 to 1e5, seed 0) is **done** (2026-11-25): no β improves the val NLL, 1e5 breaks members; global head (3 seeds): (c+d) slightly but consistently better than (a+d) (test NLL lower in 18/18, ENCE in 16/18).
-  loglik β = 3e4 and μ space 1e3 / 1e4 (seed 0) fail the rules fixed beforehand: repulsion at full N_train is closed. Running (see HANDOFF): lr schedule tests. Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
+  loglik β = 3e4 and μ space 1e3 / 1e4 (seed 0) fail the rules fixed beforehand: repulsion at full N_train is closed. The lr schedule tests (2026-11-25) do not change the picture (3 of 6 targets, the rule needs 4). Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
   slides `docs/slides/repulsive_ensembles/`.
 - From now on: new code in JAX, one marimo notebook per slice, no commits without approval.
 
@@ -30,7 +30,7 @@ _Last updated: 2026-11-25_
 | [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, superseded by slice 005 (dropout) |
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
 | [004 paper writeup](slices/004-paper-writeup.md) | planned |
-| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule running; N_train scan open |
+| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan open |
 
 ## Known issues / caveats
 - **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.
@@ -40,7 +40,7 @@ _Last updated: 2026-11-25_
 - `get_best_model_from_trials` picks the LARGEST model in the best-q quantile (code always did this;
   old printout said "lowest"). Decide whether that is intended.
 - Training is not converged with the inherited cosine-restart schedule (last cycle still gains 0.7–1.05 in val NLL, seed spread 0.04); see IDEAS
-  (2026-11-25). The β comparisons share the schedule, so they stay valid for it.
+  (2026-11-25). The β comparisons share the schedule, so they stay valid for it. Tested 2026-11-25: 198 epochs gain 0.62–0.73 but over-fit (member pulls 1.04–1.11); spread and stat. pull hardly change (RESULTS).
 - The PC loses power (Kernel-Power 41, no bugcheck) after ≥ 30 min of full RTX 4090 load (3× on 2026-11-11);
   suspected PSU / power connector. Runs resume from checkpoints; check Windows events after an interruption.
 - Ensembles trained **with dropout** are over-conservative: 1-sigma coverage is 93-99.7% vs 68.3% ideal. Cause: dropout (RESULTS 2026-11-24).
