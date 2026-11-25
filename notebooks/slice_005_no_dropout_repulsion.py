@@ -53,6 +53,7 @@ def _(mo):
     (M = 10 networks, 67,768 noise-free training spectra, 123 epochs, otherwise as in slice 002) and the repulsion scan.
 
     Runs are discovered in `runs/2026_11_24_nodropout/out/` when the notebook runs: re-run it to include new results.
+    Section 9 reads the learning rate schedule tests from `runs/2026_11_25_lr_schedule/out/`.
     Reference with dropout: `runs/2026_11_11_jax_ensemble/out/beta0_seed0`. Test set: 21,178 spectra; original units unless noted.
     **Pull** = (prediction − truth) / σ; width 1 and 68% coverage of 0.683 mean calibrated. (a) = standard combination,
     (a+d) = one variance factor per target fitted on the validation set.
@@ -471,6 +472,103 @@ def _(TARGETS, alt, head_df, mo, pl):
 
 
 @app.cell
+def _(Path, TARGETS, combine, json, np, summary):
+    # learning rate schedule tests (own run directory), against the beta = 0 seeds; metrics on validation and test
+    def _load(name, d):
+        _meta = json.loads((d / "meta.json").read_text())
+        _hist = [json.loads(line) for line in (d / "history.jsonl").read_text().splitlines()]
+        _train = np.array([h["train_nll"][:10] for h in _hist])
+        _out = dict(
+            run=name, seed=_meta["train_cfg"]["seed"], epochs=len(_hist), nll=float(np.mean(_meta["best_val_nll"][:10])),
+            train_curve=_train.mean(1), val_curve=np.array([np.mean(h["val_nll"][:10]) for h in _hist]),
+            spikes=[i for i in range(1, len(_hist)) if _train[i].max() > 0],
+        )
+        for _sp in ("val", "test"):
+            _z = np.load(d / f"predictions_{_sp}.npz")
+            _p, _y = _z["predictions"].astype(float), _z["labels"].astype(float)
+            _s, _c = summary(_p, _y), combine(_p)
+            _get = lambda key: np.array([_s[key][t] for t in TARGETS])  # noqa: E731
+            _out[_sp] = {
+                "stat. pull width": _get("pull_stat_std"), "σ_stat/σ_syst": _get("sig_stat/sig_syst"),
+                "median σ_stat/σ_syst": np.median(np.sqrt(_c["s2_stat"] / _c["s2_syst"]), 0),
+                "member pull": ((_p[..., 0] - _y) / np.sqrt(_p[..., 1])).std((0, 1)), "rmse": _get("rmse"),
+            }
+        return _out
+
+    _dirs = [(f"reference s{i}", Path(f"runs/2026_11_24_nodropout/out/beta0_seed{i}")) for i in range(3)]
+    _dirs += [(d.name.replace("_seed", " s"), d) for d in sorted(Path("runs/2026_11_25_lr_schedule/out").glob("*/"))]
+    sched = [_load(n, d) for n, d in _dirs if (d / "predictions_test.npz").exists() and (d / "meta.json").exists()]
+    return (sched,)
+
+
+@app.cell
+def _(TARGETS, alt, mo, np, pl, sched):
+    _ref = [r for r in sched if r["run"].startswith("reference")]
+    _cyc = [r for r in sched if r["run"].startswith("cyc5")]
+    # rule of slice 005: all 3 cyc5 seeds outside the range of the beta = 0 seeds (validation), same direction
+    _rule = []
+    for _key in ("stat. pull width", "σ_stat/σ_syst", "median σ_stat/σ_syst"):
+        _b, _c = (np.array([r["val"][_key] for r in g]) for g in (_ref, _cyc))
+        _up, _down = (_c > _b.max(0)).all(0), (_c < _b.min(0)).all(0)
+        _rule.append({
+            "quantity (validation)": _key + (" (not in the rule)" if _key.startswith("median") else ""),
+            "above": ", ".join(t for t, v in zip(TARGETS, _up) if v) or "none", "below": ", ".join(t for t, v in zip(TARGETS, _down) if v) or "none",
+            "mean change per target [%]": ", ".join(f"{100 * (v - 1):+.0f}" for v in _c.mean(0) / _b.mean(0)),
+        })
+    _fmt = lambda a: f"{a.min():.2f}–{a.max():.2f}"  # noqa: E731
+    _tab = pl.DataFrame([
+        {"run": r["run"], "epochs": r["epochs"], "member val NLL": round(r["nll"], 3), "final train NLL": round(float(r["train_curve"][-1]), 2),
+         "final val NLL": round(float(r["val_curve"][-1]), 2), "spike epochs": ", ".join(map(str, r["spikes"])) or "none",
+         "member pull (val)": _fmt(r["val"]["member pull"]), "RMSE T [K] (test)": round(float(r["test"]["rmse"][0]), 1),
+         "RMSE CO2 (test)": round(float(r["test"]["rmse"][2]), 3)}
+        for r in sched
+    ])
+    _order = [r["run"] for r in sched]
+    _pal = {"reference": "#7a7a7a", "cyc5": "#d9780f", "lr3e-4": "#2a6fb0", "warmup10": "#12876f", "onecos198": "#c2185b"}
+    _dom = list(_pal)
+    _pts = pl.DataFrame([
+        dict(run=r["run"], setting=r["run"].split(" ")[0], target=t, quantity=q, value=float(v))
+        for r in sched for q in ("stat. pull width", "σ_stat/σ_syst") for t, v in zip(TARGETS, r["val"][q])
+    ])
+
+    def _panel(q):
+        return alt.Chart(_pts.filter(pl.col("quantity") == q)).mark_point(filled=True, size=60).encode(
+            x=alt.X("target:N", sort=TARGETS, title=None), xOffset=alt.XOffset("run:N", sort=_order),
+            y=alt.Y("value:Q", title=f"{q} (validation)", scale=alt.Scale(type="log", nice=False, padding=10)),
+            color=alt.Color("setting:N", sort=_dom, scale=alt.Scale(domain=_dom, range=list(_pal.values())), title=None),
+            tooltip=["run", "target", alt.Tooltip("value:Q", format=".3f")],
+        ).properties(width=440, height=280)
+
+    # clipped, not filtered: filtering would join points across the gaps after the restarts
+    _curves = pl.DataFrame([
+        dict(run=r["run"], setting=r["run"].split(" ")[0], epoch=i, val_nll=float(v)) for r in sched for i, v in enumerate(r["val_curve"]) if i >= 10
+    ])
+    _curve_chart = alt.Chart(_curves).mark_line(strokeWidth=1.3, clip=True).encode(
+        x=alt.X("epoch:Q"), y=alt.Y("val_nll:Q", title="mean member val NLL", scale=alt.Scale(domain=[-28.5, -16], nice=False)), detail="run:N",
+        color=alt.Color("setting:N", sort=_dom, scale=alt.Scale(domain=_dom, range=list(_pal.values())), title=None), tooltip=["run", "epoch", alt.Tooltip("val_nll:Q", format=".3f")],
+    ).properties(width=900, height=260, title="Validation NLL during training (epochs ≥ 10, clipped at −16)")
+    mo.vstack([
+        mo.md(r"""
+        ## 9. Learning rate schedule ($\beta = 0$)
+
+        Is the result limited by the inherited schedule (123 epochs, cosine restarts, peak lr 1e-3, warmup 3)? Runs in `runs/2026_11_25_lr_schedule/out`;
+        the same numbers without a notebook: `checks/evaluate.py` there. Spike = any member with train NLL > 0 after epoch 0.
+
+        - **Test 1, spikes** (`lr3e-4`, `warmup10`; one seed each): no spikes and the NLL is not worse, but the test RMSE is. Weak evidence, because spikes are not
+          reproducible: the same seed and early schedule spikes at different epochs.
+        - **Test 2, longer training** (`cyc5`, 198 epochs, 3 seeds; `onecos198`, one seed). Rule fixed beforehand: the schedule changes the picture if all 3 `cyc5` seeds
+          leave the range of the 3 reference seeds, in the same direction, for at least **4 of 6** targets. The table shows 3 of 6: **it does not change the picture**.
+          The median ratio was not part of the rule. `cyc5` gains 0.62–0.73 in NLL, but starts to over-fit (member pulls 1.04–1.11).
+        """),
+        mo.ui.table(_tab, selection=None),
+        mo.ui.table(pl.DataFrame(_rule), selection=None, label="cyc5 against the reference seeds: targets where all 3 seeds are outside the range"),
+        mo.hstack([_panel("stat. pull width"), _panel("σ_stat/σ_syst")], justify="start"),
+        _curve_chart,
+    ])
+    return
+
+
+@app.cell
 def _(mo, nodrop0, np, pl, ref_run, results):
     # numbers for the text below
     _rows = [
@@ -494,7 +592,9 @@ def _(mo, nodrop0, np, pl, ref_run, results):
            and adds practically no spread; 3e4 adds a little spread but costs 0.08 in NLL; 1e5 breaks members. μ space: typical spread unchanged at 1e3 (the mean ratio is raised by a few spectra), collapse at 1e4.
         6. **The global σ head** improves on the one-factor correction a little but consistently (3 seeds): (c+d) has a lower test NLL than (a+d) in 18 of 18 seed × target
            pairs and a lower ENCE in 16 of 18, on average by 0.016 (section 8). Without the factor the head is still too wide.
-        7. **Caveats.** The spectra are simulated and noise-free: whether this holds for noisy or real spectra (WASP-39b) is untested.
+        7. **The learning rate schedule does not change the picture** (section 9): with 198 epochs only 3 of 6 targets leave the β = 0 range (the rule fixed beforehand
+           needs 4). The NLL gains 0.62–0.73, but the members get over-confident (pulls 1.04–1.11). A lower peak lr or longer warmup costs RMSE (one seed each).
+        8. **Caveats.** The spectra are simulated and noise-free: whether this holds for noisy or real spectra (WASP-39b) is untested.
            The reference with dropout has one seed only.
         """),
         mo.ui.table(pl.DataFrame(_rows), selection=None),

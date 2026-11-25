@@ -8,5 +8,12 @@ Test 1 (spikes): `lr3e-4_seed0`, `warmup10_seed0` (130 epochs, so that the last 
 Test 2 (convergence): `cyc5_seed{0,1,2}` = 198 epochs (one more restart cycle, the first 123 epochs follow the same schedule),
 `onecos198_seed0` = 198 epochs, one cosine without restarts.
 
-From the repo root: `bash runs/2026_11_25_lr_schedule/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" ...` (full command: docs/HANDOFF.md).
+From the repo root (add `setsid nohup ... >> $S/out/queue.log 2>&1 < /dev/null & disown` to run it in the background; `mkdir -p $S/out` first):
+```bash
+S=runs/2026_11_25_lr_schedule
+bash $S/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" "warmup10_seed0 train.seed=0 train.warmup_epochs=10 train.epochs=130" \
+  "cyc5_seed0 train.seed=0 train.epochs=198" "cyc5_seed1 train.seed=1 train.epochs=198" "cyc5_seed2 train.seed=2 train.epochs=198" \
+  "onecos198_seed0 train.seed=0 train.epochs=198 train.cycle_epochs=195"
+```
+Evaluation: `checks/evaluate.py`.
 Complete runs are skipped, an interrupted run resumes from its checkpoint.

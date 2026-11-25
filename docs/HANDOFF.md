@@ -1,41 +1,29 @@
-# Handoff: notes and slides rewritten and committed; learning rate schedule tests still running
+# Handoff: learning rate schedule tests done (no change of the picture); slide and notes text on them still to update
 
-_Written 2026-11-25 15:55. Overwrite at the end of each session._
+_Written 2026-11-25 17:15. Overwrite at the end of each session._
 
-## 1. First: the learning rate schedule tests (slice 005)
-Queue `runs/2026_11_25_lr_schedule` (β = 0, no dropout, M = 10; log `out/queue.log`), about 45 min per 198-epoch run. State at 15:53:
+## 1. First: the learning rate schedule tests are done and evaluated (slice 005)
+Queue `runs/2026_11_25_lr_schedule` finished 2026-11-25 17:05, all 6 runs, nothing is running. Evaluated with its `checks/evaluate.py` against the criteria fixed beforehand
+(validation); full entry in `docs/RESULTS.md` (last one), notebook section 9. β = 0, no dropout, M = 10.
 
-| run | epochs | member val NLL | train NLL > 0 after epoch 0 |
-|---|---|---|---|
-| reference `2026_11_24_nodropout/out/beta0_seed{0,1,2}` | 123 | −27.186 / −27.224 / −27.203 | seed 0: epoch 7 (29) |
-| `lr3e-4_seed0` | 123 | −27.254 | none |
-| `warmup10_seed0` | 130 | −27.276 | none |
-| `cyc5_seed0` | 198 | −27.920 | epoch 5 (3.2e4) |
-| `cyc5_seed1` | 198 | −27.844 | epoch 7 (1.2e5) |
-| `cyc5_seed2` | 198 | running (epoch 81; done about 16:20) | |
-| `onecos198_seed0` | 198 | queued (done about 17:05) | |
+| run | epochs | member val NLL | spike epochs (train NLL > 0) | member pull (val) |
+|---|---|---|---|---|
+| reference `2026_11_24_nodropout/out/beta0_seed{0,1,2}` | 123 | −27.186 / −27.224 / −27.203 | 7 / – / – | 0.96–1.04 |
+| `lr3e-4_seed0` | 123 | −27.254 | none | 0.98–1.04 |
+| `warmup10_seed0` | 130 | −27.276 | none | 0.99–1.03 |
+| `cyc5_seed{0,1,2}` | 198 | −27.920 / −27.844 / −27.825 | 5 / 7 / 19 | 1.04–1.11 |
+| `onecos198_seed0` | 198 | −27.594 | 5, 6, 9–13, 16, 23 | 0.97–1.03 |
 
-These numbers come from `meta.json` / `history.jsonl` only. **Nothing is evaluated yet and nothing is in RESULTS.** When the queue is done:
-1. Judge by the criteria fixed in `docs/slices/005-no-dropout-repulsion.md` (2026-11-25, tests 1 and 2; validation only). Test 2 asks for the stat. pull width and σ_stat/σ_syst
-   in 3 seeds; a better NLL alone does not count. Metrics: `source_jax.eval.metrics`, as in `runs/2026_11_24_nodropout/checks/evaluate.py`.
-2. Careful with test 1: `cyc5_seed1` spikes although `beta0_seed1` did not, and `cyc5_seed0` spikes at epoch 5 and `beta0_seed0` at epoch 7. So spikes vary between runs of
-   the same seed and early schedule (not reproducible run to run), one clean run per setting is weak evidence, and "only in seed 0 runs" in IDEAS is no longer true.
-3. Write: RESULTS entry, IDEAS (learning rate item), STATE, slice 005 log, notebook. Then the preliminary statements: slide 46 ("Still running") in `build_deck.js`
-   and the item "Learning rate schedule (running)" in the notes (Section 12). Slide 46 still says cyc5 is running (status line 14:40).
-
-If it was interrupted (power loss, WSL restart), start it again: finished runs are skipped, the interrupted one resumes from its checkpoint.
-```bash
-S=runs/2026_11_25_lr_schedule; mkdir -p $S/out
-setsid nohup bash $S/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" "warmup10_seed0 train.seed=0 train.warmup_epochs=10 train.epochs=130" \
-  "cyc5_seed0 train.seed=0 train.epochs=198" "cyc5_seed1 train.seed=1 train.epochs=198" "cyc5_seed2 train.seed=2 train.epochs=198" \
-  "onecos198_seed0 train.seed=0 train.epochs=198 train.cycle_epochs=195" >> $S/out/queue.log 2>&1 < /dev/null & disown
-```
+- **Test 2:** all 3 `cyc5` seeds leave the β = 0 range in 3 of 6 targets (H2O, CO, NH3; same for stat. pull width and σ_stat/σ_syst). The rule needs 4: **the schedule does not change the
+  picture, loglik / μ at β = 1e4 are not repeated.** Not in the rule: the median σ_stat/σ_syst rises 6–8 % in 5 targets. `cyc5` starts to over-fit.
+- **Test 1:** no spikes with lr 3e-4 or warmup 10, NLL not worse, but test RMSE worse (T 83 and 69 K vs 59 K). One seed each and spikes are not reproducible: weak, not adopted.
+- **Still to write:** the preliminary statements in slide 46 ("Still running", numbering of 2026-11-25) of `build_deck.js` and in the item "Learning rate schedule (running)" of the notes
+  (Section 12). Both still say the runs are running.
 
 ## 2. Git
-Branch `v2-refactor-repulsive`, not pushed. Latest commit: slides, notes, `checks/dropout_demo.py` and this file (approved by Marco, 2026-11-25).
-**Not committed, needs Marco's OK:** `notebooks/slice_005_no_dropout_repulsion.py` (small update for loglik 3e4 and the μ runs).
+Branch `v2-refactor-repulsive`, not pushed. Latest commits: schedule results (`809df5e`), slides 8–10 (`dd49731`), notebook (`c48d719`), then notebook section 9 and this file.
 `notebooks/slice_002_jax_runs.html` is a stale export (4 MB): do not commit.
-Another Claude session (`exoplanets-marco-b7`) started the queue and may still be open: check `git status` and file times before editing the files above.
+Two Claude sessions worked on this in parallel on 2026-11-25 (runs / slides and notes): check `git status` and file times before editing the files above.
 
 ## 3. Notes and slides (rewritten 2026-11-25)
 **Marco's wishes.** Slides: internal group talk, general introduction to uncertainty estimation (NLL and its origin, repulsive ensembles, the kinds of uncertainty with examples),
@@ -72,7 +60,7 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 1. `CLAUDE.md`: rules (no commits without approval, JAX for new code, one marimo notebook per slice), env, commands.
 2. `docs/slices/005-no-dropout-repulsion.md`: plan, criteria fixed before the results, log. Slice 002 for the background.
 3. `docs/RESULTS.md`, entries 2026-11-24 and 2026-11-25. The notes are the readable version.
-4. `notebooks/slice_005_no_dropout_repulsion.py`: discovers runs in `2026_11_24_nodropout/out` only (not the schedule tests).
+4. `notebooks/slice_005_no_dropout_repulsion.py`: discovers runs in `2026_11_24_nodropout/out`; section 9 reads the schedule tests from `2026_11_25_lr_schedule/out`.
 
 ## 5. What we know (simulated, noise-free spectra; test set unless noted)
 - **Dropout made σ too wide.** Trained slice 002 members have pull width 0.30–0.52 with dropout off, 0.99–1.00 with dropout on (validation). BatchNorm is not the cause.
@@ -83,10 +71,11 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - **Repulsion without dropout (seed 0):** loglik 1e2 … 1e5 and μ 1e3 / 1e4 all fail the rules fixed beforehand; 1e5 breaks members, μ 1e4 runs away. Closed at full N_train.
   Nearest miss: loglik 3e4 (typical spread 7–11 % larger, val NLL 0.04 beyond its limit).
 - **Extra σ network ("head", β = 0, 3 seeds):** (c+d) ENCE 0.05–0.13 vs (a+d) 0.07–0.14, lower test NLL in 18/18 pairs; (c) alone still 1.1–1.4× too wide, head only 3–17 % too narrow.
+- **Learning rate schedule:** longer training (198 epochs) gains 0.62–0.73 in val NLL but over-fits a little; the spread hardly changes (section 1).
 - **Unexplained:** mean pull 0.08–0.32 without dropout for five targets (all seeds, validation and test). Tails heavier than Gaussian.
 
-## 6. After the schedule tests
-1. If they change the picture (criteria of slice 005): repeat loglik and μ at β = 1e4 with the new schedule. If not: close the schedule question.
+## 6. Next
+1. Slide 46 and notes Section 12 (section 1 above).
 2. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (**Marco's decision**), together with the schedule.
 3. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
 
@@ -97,8 +86,8 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 ## Gotchas
 - Naming: our notes and code use syst = aleatoric (members' σ), stat = spread (Bahl). The paper draft says aleatoric / epistemic, and once
   "epistemic (or model or systematic)" (`Writeup/LaTeX/main.tex:27`).
-- **Loss spikes without dropout:** single members can spike for one early epoch (β = 0 seed 0, epoch 7: train NLL +29; loglik 1e3, epoch 8:
-  +3.4e4) and recover. Look at the history before trusting a run with a spike late in training.
+- **Loss spikes without dropout:** single members can spike for one epoch, mostly early (β = 0 seed 0, epoch 7: train NLL +29; loglik 1e3, epoch 8:
+  +3.4e4; `cyc5_seed2`, epoch 19, after a restart) and recover. Not reproducible between runs of the same seed. Look at the history before trusting a run with a spike late in training.
 - `train.log` starts with CUDA out-of-memory allocator lines: harmless, also in the slice 002 runs.
 - No LibreOffice here: the deck is checked by rendering it in Windows PowerPoint (recipe under "Notes and slides").
 - **Do not rebuild the deck while it is open in PowerPoint** (check first; a saved open window overwrites the file). Rendering through COM: attach with
