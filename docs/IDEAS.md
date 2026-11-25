@@ -25,6 +25,22 @@ Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` an
   - Members vs ensemble: calibration curves of each member alone (thin lines) next to the combined ensemble,
     to show how averaging the member sigma^2 makes the ensemble too wide.
 
+## Data and split
+Found 2026-11-25, numbers in RESULTS (last entry of that day). Not worked on yet.
+- **The split is by spectrum, not by planet.** 99.5 % of the test spectra have their T value (most likely: their planet) in train. Test metrics describe new compositions on known planets;
+  a network could partly recognize the planet, mainly for T. The size of the effect on our networks is not known. Applies to all results so far (PyTorch, JAX, quantum) and to the paper.
+  - Test: second split grouped by T (whole T values held out, for val and test), one β = 0 ensemble without dropout (about 25–30 min), compare RMSE, pulls, σ_stat and σ_stat/σ_syst
+    with `2026_11_24_nodropout/out/beta0_seed*`. Keep the current split for comparability. Fix the criteria beforehand.
+  - N_train scan: a random subset also changes the planet overlap (15 % of the test spectra have their T in train at N = 1k, 39 % at 3k, 82 % at 10k, 99 % at 30k), so it mixes "fewer spectra" with "fewer planets".
+    Do this test, or decide against it, before the scan. Options: grouped test set for all N, or subsets that keep the planets.
+  - Forestano et al. 2025 use a "random subset" of 60,000 with 80/20; whether grouped by planet is not stated in the parts read.
+  - WASP-39b: is it one of the simulated planets? Not checked.
+- **`bin_00` is dropped by accident** (`index_col=0` in `source/IO.py`; 0.55 µm, if the bins follow `wavelengths.npy`). Consistent with the WASP-39b inference. A fix changes the input to 52 bins and
+  breaks the old checkpoints, so only for a new model version; first check whether the bin helps (short-wavelength slope).
+- **599 T values occur only once** (the others mostly 17–19 times; 598 of the 599 are in the first 6,170 rows of `labels.csv`). Reason unknown; they could be single planets or a different T for a known planet.
+- Label scaler is fitted on train + val (as in PyTorch): a small leak of validation, not of test.
+- The Dataset section of the paper draft is still a todo (`Writeup/LaTeX/main.tex:91`): mention the planet structure and the split there.
+
 ## Models / training
 - **Learning rate schedule (noted 2026-11-25; tests 1 and 2 done 2026-11-25, see RESULTS: 3 of 6 targets, the rule needs 4, so closed).** All JAX ensembles use the PyTorch schedule: AdamW (wd 0.01), lr 1e-3, 3 warmup epochs
   (lr 0 in epoch 0), cosine restarts after epochs 17, 39, 72, peaks × 0.6 each (1e-3, 6e-4, 3.6e-4, 2.2e-4), 123 epochs. From the `history.jsonl`

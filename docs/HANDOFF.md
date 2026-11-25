@@ -1,11 +1,21 @@
-# Handoff: slice 005 experiments at full N_train are finished; next is the N_train scan (one decision by Marco first)
+# Handoff: full N_train experiments are finished; the split shares planets, to be decided before the N_train scan
 
-_Written 2026-11-25 17:20. Overwrite at the end of each session._
+_Written 2026-11-25, evening. Overwrite at the end of each session._
 
 ## 1. Where we stand, what to do next
 Nothing is running, all results so far are in RESULTS, notebook, notes and slides, everything is committed.
 
+**New (2026-11-25, evening; only looked at the data, nothing changed or trained):** the dataset and the split were checked. Numbers: last entry in RESULTS; what to do: IDEAS, "Data and split".
+- **The split is by spectrum, not by planet.** Only 6,301 distinct T values in 105,887 spectra; 99.5 % of the test and 99.4 % of the val spectra have their T value in train
+  (equal T = same planet is inferred from the transit depths, there is no planet ID). Effect on our networks: not known.
+- `bin_00` is dropped by accident (`index_col=0` in `source/IO.py`): 51 instead of 52 bins, consistently also for WASP-39b.
+- 599 T values occur only once, reason unknown. The label scaler is fitted on train + val (small).
+
+Marco asked to note these for later. My suggestion, **not decided**: before the scan, one β = 0 ensemble on a second split grouped by T (25–30 min), compared with the current one.
+
 **Next: slice 005 step 5, N_train scan (1k, 3k, 10k, 30k).** To settle before starting, with **Marco**:
+0. *Which split?* With the current one, random subsets also change the planet overlap: 15 % of the test spectra have their T in train at N = 1k, 39 % at 3k, 82 % at 10k, 99 % at 30k.
+   The scan would mix "fewer spectra" with "fewer planets".
 1. *Constant epochs or constant gradient steps?* Batch 32 gives 2,117 steps per epoch at N = 67,768 but only 31 at N = 1,000. The schedule (warmup, cycles) is counted in epochs, so with
    constant epochs a small N gets very few steps. With constant steps the number of epochs must be scaled (123 epochs at full N = 260k steps). β/N_train also changes with N.
 2. *Which schedule?* The inherited 123-epoch one is the reference of every slice 005 run. 198 epochs gain NLL but over-fit a little (below), so there is no reason to switch.
@@ -34,7 +44,7 @@ Make a new run directory with config, `queue.sh` and Readme (copy `runs/2026_11_
 
 ## 2. Git
 Branch `v2-refactor-repulsive`, not pushed, no upstream. This session: `809df5e` (schedule results), `5a36153` (notebook section 9), `ecc4147` (slides 46 / 47, notes Section 12), then this file;
-in between, from the parallel session: `dd49731` (slides 8–10), `c48d719` (notebook text).
+in between, from the parallel session: `dd49731` (slides 8–10), `c48d719` (notebook text). Then `bb4128f` (handoff) and the commit with the dataset notes (docs only, this file).
 Untracked: `notebooks/slice_002_jax_runs.html`, a stale export (4 MB): do not commit.
 Two Claude sessions worked here in parallel on 2026-11-25 (runs / slides and notes): check `git status` and file times before editing.
 **No commits without Marco's OK, each time.**

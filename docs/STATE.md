@@ -33,6 +33,8 @@ _Last updated: 2026-11-25_
 | [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan open |
 
 ## Known issues / caveats
+- **The train / val / test split is by spectrum, not by planet** (found 2026-11-25): 99.5 % of the test spectra have their T value in train. The effect on our networks is not known. To be
+  settled before the N_train scan. Also: `bin_00` is dropped by accident (51 instead of 52 bins), 599 T values occur only once. See IDEAS, "Data and split", and RESULTS.
 - **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.
   All QNN_05 / QNN_07 results are therefore "random fixed quantum features", and their
   checkpoints give different predictions on every load.

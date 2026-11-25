@@ -45,7 +45,8 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
       μ space only if loglik shows an effect.
 - [x] **Step 4: global head** (`train.global_sigma=true`) without dropout, β = 0: is it still needed, and still 1.1–1.5× too wide?
 - [ ] **Step 5: N_train scan** 1k, 3k, 10k, 30k at β = 0 and the best β. To settle before: constant epochs or
-      constant gradient steps (β/N_train also changes with N).
+      constant gradient steps (β/N_train also changes with N), and the split: random subsets also change the planet overlap
+      between train and test (15 % at 1k, 99 % at 30k; IDEAS, "Data and split").
 - [ ] Notebook, RESULTS, STATE, HANDOFF; correct slide 10 of `docs/slides/repulsive_ensembles` (dropout is no longer only a hypothesis).
 
 ## Criteria (fixed before seeing the results; validation set only)
@@ -108,6 +109,7 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
   μ 1e3 fails (ii); μ 1e4 collapses. Step 3 closed at full N_train. Open: fixed / robust bandwidth, repulsion at small N_train.
 - 2026-11-25 17:05: schedule tests done (RESULTS). Test 1: no spikes with lr 3e-4 or warmup 10 (one seed each, weak: spikes are not reproducible), NLL not worse, but RMSE worse.
   Test 2: `cyc5` leaves the β = 0 range in 3 of 6 targets (H2O, CO, NH3), the rule needs 4: the schedule does not change the picture, β = 1e4 is not repeated.
+- 2026-11-25, evening: the split shares planets between train, val and test (RESULTS, IDEAS "Data and split"). Not acted on yet; to be decided before step 5.
 
 ## Outcome
 (open)

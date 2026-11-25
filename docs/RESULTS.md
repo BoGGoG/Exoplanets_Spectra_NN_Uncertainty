@@ -481,3 +481,29 @@ Reading:
   Ensemble (a) stays too wide (val pull 0.59–0.79).
 - One long cosine (one seed) has a worse NLL than `cyc5` (same 198 epochs; still 0.41 better than the reference), with nine spike epochs while lr is near 1e-3.
 - Spikes also occur after a restart (`cyc5_seed2`, epoch 19, lr 6e-4) and in all seeds: the earlier statement (only epochs 7–8, only seed 0) does not hold.
+
+## 2026-11-25: check of the dataset and the train / val / test split (no training)
+_Ad-hoc scripts, not kept. Files: `data/cleaned_up_version/{spectra,labels}.csv`, `train_test_split/`. "T value" = `planet_temp` rounded to 1e-6 K.
+Nothing was changed. Open points: IDEAS, section "Data and split"._
+
+- 105,887 spectra, no NaN, no duplicate spectra or label rows. Train 67,768 / val 16,941 / test 21,178; no spectrum or label row is in two parts.
+  sklearn `train_test_split(test_size=0.2, random_state=42)` reproduces the stored train + val and test files.
+- **Planets are shared between the parts.** 6,301 distinct T values: 5,702 occur more than once (mostly 17–19 times), 599 once. Forestano et al. 2025 (2508.04982): about 5,900 planets,
+  each with many random compositions, T = equilibrium temperature. The spread of log10(min. transit depth) within a T value is 0.006 (mean), 0.61 over all spectra.
+  That equal T means the same planet is therefore an inference, there is no planet ID in the files. 99.5 % of the test rows and 99.4 % of the val rows have their T value in train
+  (on average 11.1 training spectra per test spectrum).
+- T overlap in the subsets of the planned N_train scan (`load_dataset(n_train=N)`, `subset_seed` 0):
+
+| N_train | distinct T in train | test rows with T in train | val rows |
+|---|---|---|---|
+| 1,000 | 921 | 15.0 % | 15.1 % |
+| 3,000 | 2,349 | 38.9 % | 39.4 % |
+| 10,000 | 4,828 | 81.6 % | 81.7 % |
+| 30,000 | 5,865 | 99.0 % | 99.1 % |
+| 67,768 | 6,084 | 99.5 % | 99.4 % |
+
+- Nearest neighbor on log spectra (k = 1): 19.9 % of the test rows get their exact T, RMSE T 404 K. With whole T groups held out (20 % of the T values, train = the rest, one seed)
+  508 K. Different test sets and train sizes, and a crude model: says nothing about the size of the effect for our networks.
+- **`bin_00` is missing from the training data.** `spectra.csv` has 52 bins; `load_spectra` (`source/IO.py`) reads it with `index_col=0`, so `bin_00` becomes the index and is
+  not written to the split files (51 bins). WASP-39b inference drops the first bin as well (`x_obs[:, 1:]`), so the two are consistent.
+  Correlation of `bin_00` with `bin_01`: 0.99996, median ratio 1.022.
