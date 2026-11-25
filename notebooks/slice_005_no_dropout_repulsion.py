@@ -491,7 +491,8 @@ def _(mo, nodrop0, np, pl, ref_run, results):
         4. **The slice 002 repulsion scan acted on dropout noise**, so its β values do not carry over (section 2).
         5. **Repulsion in loglik space does not help without dropout** at seed 0 (section 7): β = 1e2 to 1e4 changes the NLL by less than the scatter of the three
            β = 0 seeds (0.04) and adds practically no spread; β = 1e5 breaks members. The scan was stopped there.
-        6. **The global σ head** gives a small improvement over the one-factor correction in (c+d); see section 8 for the paired numbers and the seeds.
+        6. **The global σ head** improves on the one-factor correction a little but consistently (3 seeds): (c+d) has a lower test NLL than (a+d) in 18 of 18 seed × target
+           pairs and a lower ENCE in 16 of 18, on average by 0.016 (section 8). Without the factor the head is still too wide.
         7. **Caveats.** The spectra are simulated and noise-free: whether this holds for noisy or real spectra (WASP-39b) is untested.
            The reference with dropout has one seed only.
         """),

@@ -2,14 +2,9 @@
 
 _Written 2026-11-24; updated 2026-11-25 after the runs finished. Overwrite at the end of each session._
 
-## Runs: global head seeds 1, 2 RUNNING (started 2026-11-25 10:30, about 1 h)
-Queue of slice 005 steps 3 and 4 (seed 0) finished 2026-11-25 10:24, evaluated (RESULTS 2026-11-25). Marco: β scan **stopped**; head seeds 1, 2 requested.
-`beta0_gsig_seed1`, `beta0_gsig_seed2` in `runs/2026_11_24_nodropout/out/`; check `out/queue.log`. If interrupted, rerun (resumes from checkpoint):
-```bash
-O=runs/2026_11_24_nodropout/out
-setsid nohup bash runs/2026_11_24_nodropout/queue.sh "beta0_gsig_seed1 train.seed=1 train.global_sigma=true" \
-  "beta0_gsig_seed2 train.seed=2 train.global_sigma=true" >> $O/queue.log 2>&1 < /dev/null & disown
-```
+## Runs: β = 3e4, μ space and lr schedule RUNNING (chained 2026-11-25)
+Head seeds 1, 2 finished 11:34, evaluated (RESULTS 2026-11-25). Deck and notes have the 3-seed head numbers in their sources.
+`O=runs/2026_11_24_nodropout/out` below.
 Chained behind it (waits for the queue to end): `beta3e4_loglik_seed0` (log in `out/queue.log`); if it did not start:
 `setsid nohup bash runs/2026_11_24_nodropout/queue.sh "beta3e4_loglik_seed0 train.seed=0 train.beta=3e4 train.repulsion_space=loglik" >> $O/queue.log 2>&1 < /dev/null & disown`.
 Chained behind that: `beta1000_mu_seed0` (`train.beta=1000`) and `beta1e4_mu_seed0` (`train.beta=1e4`), both `train.seed=0 train.repulsion_space=mu`.
@@ -21,9 +16,10 @@ setsid nohup bash $S/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" "warmup1
   "onecos198_seed0 train.seed=0 train.epochs=198 train.cycle_epochs=195" >> $S/out/queue.log 2>&1 < /dev/null & disown
 ```
 Judge all of these by the criteria added to slice 005 on 2026-11-25. The notebook picks it up by itself; `make_figures.py` (`SCAN5`) has a fixed list: add it.
-When done: RESULTS entry; re-run notebook, `make_figures.py`, `build_deck.js` (read all finished head seeds). Written with seed 0 only, so check against the new
-seeds: title and text of the head slide, summary slide, notebook finding 6, `docs/notes/repulsive_ensembles.tex` Section 4.6 (table is hard-coded, seed 0).
-Deck and notes PDF were built 2026-11-25 with seed 0 of the head. `DECK_OUT=<file>` builds the deck elsewhere (e.g. while it is open in PowerPoint).
+When done: RESULTS entry; re-run notebook, `make_figures.py` (`SCAN5` is a fixed list: add 3e4 and μ), `build_deck.js`. The deck (20 slides, with the pull
+histograms, built 2026-11-25) says that 3e4, μ space and the schedule tests are running: rebuild after the runs. Check that PowerPoint is closed (`DECK_OUT=<file>` builds
+elsewhere). `make_figures.py` needs `out/checks/dropout_pulls.npz` (made by `checks/dropout_modes.py`, CPU, 2 min).
+Open finding: mean pull 0.08–0.32 without dropout (RESULTS 2026-11-25), cause unknown.
 
 ## Read first
 1. `CLAUDE.md`: rules (no commits without approval, JAX for new code, one marimo notebook per slice), env, commands.
@@ -41,11 +37,11 @@ Deck and notes PDF were built 2026-11-25 with seed 0 of the head. `DECK_OUT=<fil
   Ensemble (a) still too wide (pull 0.57–0.78), now because the members' errors are only partly correlated; formula and
   check: `runs/2026_11_24_nodropout/checks/correlated_average.py` (agrees within ~2 %). One factor per target (a+d): coverage 0.67–0.74, ENCE 0.06–0.15.
 - **β scan (loglik, seed 0):** val NLL −27.21 / −27.18 / −27.19 / −25.96 for 1e2 / 1e3 / 1e4 / 1e5 (β = 0: −27.19 to −27.22): no β helps, 1e5 breaks members.
-- **Head (β = 0, seed 0):** (c+d) ENCE 0.05–0.11 vs (a+d) 0.07–0.14; (c) alone still 1.1–1.4× too wide, head only 5–15 % too narrow.
+- **Head (β = 0, 3 seeds):** (c+d) ENCE 0.05–0.13 vs (a+d) 0.07–0.14, lower test NLL in 18/18 pairs; (c) alone still 1.1–1.4× too wide, head only 3–17 % too narrow.
 
 ## Next steps
-1. Finish the head (seeds 1, 2 running, see above). The β scan is stopped (Marco, 2026-11-25) except one run at 3e4, two in μ space (1e3, 1e4), and the learning rate schedule tests.
-2. Notebook, slides and notes have scan and head (head: seed 0 so far, see above).
+1. The head is answered (3 seeds). The β scan is stopped (Marco, 2026-11-25) except one run at 3e4, two in μ space (1e3, 1e4), and the learning rate schedule tests.
+2. Notebook, slide sources and notes have scan and head (3 seeds).
 3. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (Marco's decision).
 4. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
 

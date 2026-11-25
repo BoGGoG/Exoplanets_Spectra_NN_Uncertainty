@@ -303,6 +303,16 @@ was the obvious other suspect, and it is innocent.)
   \label{fig:modes}
 \end{figure}
 
+The pulls themselves make the point even more directly (Fig.~\ref{fig:pullsdropout}). With dropout on, they follow the unit Gaussian closely, target by target. With dropout off, the same networks give narrow
+spikes: the predictions are far better than their error bars admit.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.98\linewidth]{fig_pulls_dropout}
+  \caption{Pulls of the ten networks trained with dropout, $8192$ validation spectra, one panel per target. Dashed: $\mathcal{N}(0,1)$. The numbers are the standard deviations.}
+  \label{fig:pullsdropout}
+\end{figure}
+
 \begin{takeaway}
 The networks did nothing wrong. They learned error bars that are \emph{exactly right for the noisy version of themselves} that exists only during training. We then used the quiet version with the noisy version's
 error bars.
@@ -363,6 +373,17 @@ best epochs are the last ones (119 to 122 of 123), and training and validation l
   \label{fig:nodrop}
 \end{figure}
 
+Figure~\ref{fig:pullsnodrop} shows the pulls behind these widths. The single networks (blue) have about the right width. Look at the centre, though: several histograms are shifted to the right, and the one for $T$ is lopsided.
+The width only measures the spread, so it cannot see this. The mean pull of the ensemble (after the correction below) is $0.08$ to $0.32$ for five targets and at most $0.08$ for CO, in all three seeds, on validation and test alike. With $21\,178$ spectra an accidental offset
+would be about $0.007$, so it is real: the predictions are on average a little too high in units of their own error bar. In absolute terms it is small (at most 8\,\% of the RMSE), and we do not know where it comes from.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.98\linewidth]{fig_pulls_nodrop}
+  \caption{Pulls without dropout (seed 0, test set). Blue: single networks. Grey: the plain ensemble, Eq.~\eqref{eq:combine}, which is too narrow a histogram, i.e.\ too wide an error bar. Dashed: $\mathcal{N}(0,1)$.}
+  \label{fig:pullsnodrop}
+\end{figure}
+
 \subsection{But the ensemble is still too wide. Now it \emph{is} the averaging!}
 
 The single networks are calibrated, yet the ensemble has a pull width of $0.57$ to $0.78$. The first suspect, acquitted before, is now guilty. Without dropout the networks
@@ -401,6 +422,16 @@ properly (Fig.~\ref{fig:comb}). A more elaborate tool, an extra network that lea
   \includegraphics[width=0.95\linewidth]{fig_comb}
   \caption{Without dropout. \emph{Left:} the single networks are calibrated, the plain ensemble is not, and one factor per target repairs it. \emph{Right:} coverage.}
   \label{fig:comb}
+\end{figure}
+
+Is the corrected ensemble Gaussian? Figure~\ref{fig:pullsfixed} shows the pulls on a logarithmic axis. The core fits, but the tails do not: for $0.3$ to $1.0\,\%$ of the spectra the pull exceeds $3$ in absolute value, while a Gaussian
+allows $0.27\,\%$, and the largest pulls reach $8$ to $14$. The error bar is right on average, but a few spectra are far outside it.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.98\linewidth]{fig_pulls_fixed}
+  \caption{Pulls of the corrected ensemble on a logarithmic axis (seed 0, test set): one factor per target (orange) and the extra network of Section~\ref{sec:head} with factor (purple). Dashed: $\mathcal{N}(0,1)$.}
+  \label{fig:pullsfixed}
 \end{figure}
 
 \begin{takeaway}
@@ -453,18 +484,18 @@ the same networks:
 \begin{center}
 \begin{tabular}{lccc}
 \toprule
-test set, six targets (seed 0) & pull width & 68\,\% coverage & ENCE \\
+test set, six targets, 3 seeds & pull width & 68\,\% coverage & ENCE \\
 \midrule
-(a) plain ensemble & 0.58--0.78 & 0.80--0.92 & 0.20--0.39 \\
-(a+d) one factor per target & 0.97--1.00 & 0.68--0.73 & 0.07--0.14 \\
-(c) head & 0.74--0.91 & 0.72--0.83 & 0.09--0.24 \\
-(c+d) head and factor & 0.97--1.00 & 0.67--0.72 & \textbf{0.05--0.11} \\
+(a) plain ensemble & 0.56--0.78 & 0.79--0.92 & 0.18--0.40 \\
+(a+d) one factor per target & 0.95--1.01 & 0.67--0.74 & 0.07--0.14 \\
+(c) head & 0.71--0.91 & 0.69--0.85 & 0.06--0.28 \\
+(c+d) head and factor & 0.94--1.00 & 0.66--0.73 & \textbf{0.05--0.13} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Two surprises. First, the head is \emph{not} the cure by itself. Without the factor, (c) is still 1.1 to 1.4 times too wide (pull $0.74$ to $0.91$). The head alone, without $\sigma_\stat$, is 5 to 15\,\% too \emph{narrow}: our reading is
-that it already learned the real residual, so adding the spread on top counts it twice. Second, with the factor the head is a little better than the plain factor: lower ENCE for five of six targets and lower test loss for all six (a difference of only $0.01$ to $0.03$ per target in the loss).
+Two surprises. First, the head is \emph{not} the cure by itself. Without the factor, (c) is still 1.1 to 1.4 times too wide (pull $0.71$ to $0.91$). The head alone, without $\sigma_\stat$, is 3 to 17\,\% too \emph{narrow}: our reading is
+that it already learned the real residual, so adding the spread on top counts it twice. Second, with the factor the head is a little better than the plain factor: lower ENCE in 16 of 18 pairs of seed and target, and lower test loss in all 18 (a difference of only $0.01$ to $0.03$ per target in the loss).
 
 \begin{figure}[ht]
   \centering
@@ -473,7 +504,7 @@ that it already learned the real residual, so adding the spread on top counts it
   \label{fig:headnd}
 \end{figure}
 
-This is a small gain and, so far, from a single seed; two more seeds are being trained. One factor per target already does most of the work.
+The gain is small but it shows up in all three seeds. One factor per target already does most of the work.
 
 % ---------------------------------------------------------------------------------------------
 \section{What we do not know yet}
@@ -484,7 +515,8 @@ This is a small gain and, so far, from a single seed; two more seeds are being t
   \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout is itself a kind of noise injection, and it may well help when the spectra are noisy. Real data (WASP-39b) are noisy. So the advice ``no dropout'' is, for now,
     advice for this data set.
   \item \textbf{Data size.} Repulsion should matter more when there are few training spectra. A scan from $10^3$ to $3\cdot10^4$ spectra is planned.
-  \item \textbf{Heavy tails.} The median error on $T$ is 1.2 to 1.3\,K, but the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them.
+  \item \textbf{Heavy tails.} The median error on $T$ is 1.2 to 1.3\,K, but the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them (Fig.~\ref{fig:pullsfixed}).
+  \item \textbf{A small bias.} The pulls are shifted by up to $0.3$ of an error bar (Fig.~\ref{fig:pullsnodrop}). Its origin is unknown.
   \item \textbf{One seed for the reference with dropout.} The comparison with dropout uses a single ensemble. The difference ($9.4$ in the loss) is far larger than any seed-to-seed scatter we have seen, but the point stands.
 \end{itemize}
 

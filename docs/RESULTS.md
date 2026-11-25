@@ -374,3 +374,46 @@ Reading:
 - **Head:** (c+d) has lower ENCE than (a+d) of the same run for 5 of 6 targets (H2O slightly higher) and lower test NLL for all 6, also below
   all three β = 0 (a+d) seeds in ENCE for 5 of 6. The gain is small compared with dropout and rests on one seed. (c) alone is still
   1.1–1.4× too wide (pull 0.74–0.91; dropout run: 0.65–0.90), while the head alone is 5–15% too narrow: adding σ_stat on top over-corrects.
+
+## 2026-11-25: slice 005 step 4: global head without dropout, seeds 0–2
+_Runs `runs/2026_11_24_nodropout/out/beta0_gsig_seed{0,1,2}` (M = 10 + head, β = 0, 123 epochs, n_train = 67,768, no dropout; seeds 1, 2 trained 2026-11-25).
+Definitions as in the entry above; n_val = 16,941, n_test = 21,178; factors fitted on validation. Paired numbers: notebook section 8 (`head_paired`).
+Supersedes the one-seed head numbers of the entry above._
+
+Member val NLL −27.211 / −27.190 / −27.205 (β = 0 without head: −27.186 / −27.224 / −27.203): the head does not change the members.
+
+Test set, ranges over 3 seeds × 6 targets:
+
+| variant | pull std | 68% coverage | ENCE |
+|---|---|---|---|
+| (a) | 0.56–0.78 | 0.79–0.92 | 0.18–0.40 |
+| (a+d) | 0.95–1.01 | 0.67–0.74 | 0.07–0.14 |
+| (c) head + spread | 0.71–0.91 | 0.69–0.85 | 0.06–0.28 |
+| (c+d) | 0.94–1.00 | 0.66–0.73 | **0.05–0.13** |
+| head only | 1.03–1.17 | – | – |
+
+(c+d) against (a+d), same members, 18 seed × target pairs:
+
+| | lower ENCE | lower NLL | mean Δ ENCE | mean Δ NLL per target |
+|---|---|---|---|---|
+| validation | 15 / 18 | 18 / 18 | −0.014 | −0.021 |
+| test | 16 / 18 | 18 / 18 | −0.016 | −0.022 |
+
+Reading:
+- (c+d) improves the NLL for every target in every seed, and the ENCE in most pairs (test exceptions: H2O seed 0, NH3 seed 1). The gain is consistent but small:
+  ENCE 0.016 lower on average where (a+d) has 0.07–0.14.
+- (c) without the factor stays too wide (pull 0.71–0.91, 1.1–1.4×); the head alone is 3–17% too narrow.
+- Validation is not independent for the factors (fitted there); the test numbers are the independent ones. The head is not needed for calibrated widths on average.
+
+## 2026-11-25: slice 005: mean pull (bias) and tails without dropout
+_Runs `runs/2026_11_24_nodropout/out/beta0_seed{0,1,2}`, (a+d), factors from validation; per-target mean of the pull (ensemble mean − truth)/σ_tot.
+Found while making the pull histograms of the notes (`make_figures.py` section 13; pulls with dropout on / off from `checks/dropout_modes.py`)._
+
+| | T | H2O | CO2 | CH4 | CO | NH3 |
+|---|---|---|---|---|---|---|
+| mean pull, test, seeds 0 / 1 / 2 | 0.18 / 0.08 / 0.25 | 0.16 / 0.08 / 0.15 | 0.28 / 0.22 / 0.32 | 0.28 / 0.28 / 0.31 | 0.02 / −0.01 / 0.08 | 0.17 / 0.17 / 0.18 |
+| \|pull\| > 3, (a+d), seed 0 (Gaussian 0.27 %) | 0.32 % | 0.82 % | 0.63 % | 0.85 % | 0.96 % | 0.55 % |
+
+- Mean pull is significant (chance ~0.007 per target at N = 21,178) and the same on validation; ensemble mean bias is ≤ 8 % of the RMSE. Pull widths (std) and
+  coverage quoted earlier do not include it; the rms pull of (a+d) on validation is 1 by construction. Cause unknown.
+- Tails heavier than Gaussian: 0.3–1.0 % beyond 3σ, largest |pull| 8–14.

@@ -421,6 +421,50 @@ for a in (a1, a2):
     a.yaxis.set_minor_locator(AutoMinorLocator())
 save(fig, "fig_head_nd")
 
+# ---- 13. pull histograms with the Gaussian (notes only) ----
+PT = np.linspace(-6, 6, 601)
+
+
+def pull_grid(name, curves, ylim, log=False, lim=4.0, nbins=81, ncol=3, anchor=1.06):
+    """2 x 3 panels (targets). curves: (label, color, pulls [..., 6], linewidth); densities use all pulls, also those outside the range."""
+    fig, axs = plt.subplots(2, 3, figsize=(13, 6.6), constrained_layout=True, sharex=True, sharey=True)
+    bins = np.linspace(-lim, lim, nbins)
+    for j, ax in enumerate(axs.flat):
+        for lab, col, q, lw in curves:
+            v = q[..., j].ravel()
+            h = np.histogram(v, bins=bins)[0] / (v.size * np.diff(bins))
+            ax.stairs(h, bins, color=col, lw=lw, label=f"{lab}" if j == 0 else None)
+        ax.plot(PT, norm.pdf(PT), "k--", lw=1.3, label=r"$\mathcal{N}(0,1)$" if j == 0 else None)
+        for k, (lab, col, q, lw) in enumerate(curves):
+            ax.text(0.97, 0.93 - 0.1 * k, f"std {q[..., j].std():.2f}", transform=ax.transAxes, ha="right", va="top", color=col, fontsize=12)
+        ax.text(0.04, 0.93, TARGETS[j], transform=ax.transAxes, ha="left", va="top", fontsize=15)
+        ax.set(xlim=(-lim, lim), ylim=ylim)
+        if log:
+            ax.set_yscale("log")
+        else:
+            ax.xaxis.set_minor_locator(AutoMinorLocator()); ax.yaxis.set_minor_locator(AutoMinorLocator())
+        if j >= 3:
+            ax.set_xlabel("pull")
+        if j % 3 == 0:
+            ax.set_ylabel("density")
+    fig.legend(loc="outside upper center", ncols=len(curves) + 1, fontsize=14)
+    save(fig, name)
+
+
+_dp = np.load(ND / "checks/dropout_pulls.npz")
+pull_grid("fig_pulls_dropout", [("dropout off (as in use)", GRAY, _dp["off"], 2), ("dropout on (as in training)", ORANGE, _dp["on"], 2)], (0, 1.6))
+z0, z0v = nd[0], load(ND / "beta0_seed0", "val")
+q0, y0 = z0["predictions"], z0["labels"]
+c0, c0d = combine(q0), combine(q0, var_scale=fit_variance_scale(z0v["predictions"], z0v["labels"]))
+ens_pull = lambda cc: ((cc["mu"] - y0) / np.sqrt(cc["s2_tot"]))  # noqa: E731
+pull_grid("fig_pulls_nodrop", [("single members", BLUE, (q0[..., 0] - y0) / np.sqrt(q0[..., 1]), 2), ("ensemble (a)", GRAY, ens_pull(c0), 2)], (0, 1.0))
+g0, g0v = load(ND / "beta0_gsig_seed0"), load(ND / "beta0_gsig_seed0", "val")
+cgd = combine(g0["predictions"], s2_syst_global=g0["sigma2_global"], var_scale=fit_variance_scale(g0v["predictions"], g0v["labels"], s2_syst_global=g0v["sigma2_global"]))
+pull_grid("fig_pulls_fixed", [("(a+d) one factor per target", ORANGE, ens_pull(c0d), 2), ("(c+d) head, rescaled", PURPLE, (cgd["mu"] - g0["labels"]) / np.sqrt(cgd["s2_tot"]), 2)], (1e-4, 2), log=True, lim=6.0, nbins=61)
+NUM["pulls_tails"] = {"gauss_gt3": float(2 * norm.sf(3)), "a+d_gt3": (np.abs(ens_pull(c0d)) > 3).mean(0).tolist(),
+                      "c+d_gt3": (np.abs((cgd["mu"] - g0["labels"]) / np.sqrt(cgd["s2_tot"])) > 3).mean(0).tolist(),
+                      "a+d_max": np.abs(ens_pull(c0d)).max(0).tolist(), "c+d_max": np.abs((cgd["mu"] - g0["labels"]) / np.sqrt(cgd["s2_tot"])).max(0).tolist()}
+
 # ---- equations (Computer Modern) ----
 EQ = {
     "eq_nll": r"$\mathcal{L}_i=\sum_{t=1}^{6}\left[\frac{(y_t-\mu_{i,t})^2}{2\sigma_{i,t}^2}+\frac{1}{2}\log\sigma_{i,t}^2\right]$",

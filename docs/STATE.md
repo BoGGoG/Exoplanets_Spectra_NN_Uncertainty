@@ -18,8 +18,8 @@ _Last updated: 2026-11-25_
   Notebooks: `notebooks/slice_002_jax_runs.py` (all JAX runs), `notebooks/slice_002_repulsive_ensembles.py`.
 - **2026-11-24 (slice 005):** dropout was the cause of the over-wide σ and made the slice 002 repulsion act on noise. Trained without dropout
   (β = 0, 3 seeds) the members are calibrated and RMSE is 15–61 % lower; the ensemble needs one variance factor per target (ENCE 0.06–0.15).
-  The repulsion scan (loglik β = 1e2 to 1e5, seed 0) is **done** (2026-11-25): no β improves the val NLL, 1e5 breaks members; global head: (c+d) slightly better than (a+d), one seed evaluated.
-  Running (see HANDOFF): head seeds 1, 2, loglik β = 3e4, μ-space β = 1e3 / 1e4. Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
+  The repulsion scan (loglik β = 1e2 to 1e5, seed 0) is **done** (2026-11-25): no β improves the val NLL, 1e5 breaks members; global head (3 seeds): (c+d) slightly but consistently better than (a+d) (test NLL lower in 18/18, ENCE in 16/18).
+  Running (see HANDOFF): loglik β = 3e4, μ-space β = 1e3 / 1e4, learning rate schedule tests. Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
   slides `docs/slides/repulsive_ensembles/`.
 - From now on: new code in JAX, one marimo notebook per slice, no commits without approval.
 
@@ -30,7 +30,7 @@ _Last updated: 2026-11-25_
 | [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, superseded by slice 005 (dropout) |
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
 | [004 paper writeup](slices/004-paper-writeup.md) | planned |
-| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); β scan and head (seed 0) done 2026-11-25: no β helps, head slightly better; seeds and N_train scan open |
+| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); loglik scan to 1e5 (seed 0) and head (3 seeds) done 2026-11-25: no β helps, head slightly better; 3e4, μ space and lr schedule running; N_train scan open |
 
 ## Known issues / caveats
 - **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.

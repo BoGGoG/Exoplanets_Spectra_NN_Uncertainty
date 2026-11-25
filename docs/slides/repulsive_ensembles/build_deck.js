@@ -61,7 +61,7 @@ function slide(section, title) {
   return s;
 }
 function dropNote(s) { text(s, "Dropout 0.1 (slice 002 runs)", MX, 7.05, 6, 0.3, { fontSize: 12, color: C.text2 }); }
-const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
+const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h: 4.75 };
 
 (async () => {
   let s;
@@ -160,6 +160,13 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
   ], MX, 5.3, CW, 1.7);
   s.addNotes("beta0_seed0 of slice 002, 8192 validation spectra, script runs/2026_11_24_nodropout/checks/dropout_modes.py.");
 
+  s = slide("Calibration", "Pulls of the same networks with dropout on and off");
+  fig(s, "fig_pulls_dropout", "Pull histograms of the six targets with dropout on and off, compared with a unit Gaussian", TALL);
+  list(s, [
+    "Dropout on: the pulls follow the unit Gaussian closely. Dropout off: narrow spikes, the error bars are far too wide",
+  ], MX, 6.0, CW, 0.9, { fontSize: 17 });
+  s.addNotes("10 networks of slice 002 (beta0_seed0), 8192 validation spectra, runs/2026_11_24_nodropout/checks/dropout_modes.py.");
+
   s = slide("Calibration", "And the repulsion kernel saw dropout noise");
   fig(s, "fig_kernel", "Member spread and kernel bandwidth with and without dropout, training mode vs evaluation", WIDE);
   list(s, [
@@ -179,6 +186,14 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
   ], MX, 5.15, CW, 1.85, { fontSize: 17 });
   s.addNotes("runs/2026_11_24_nodropout/out/beta0_seed0..2, M = 10, 123 epochs, only model.dropout = 0 changed. RMSE relative to beta0_seed0 with dropout. Numbers: assets/numbers.json, docs/RESULTS.md 2026-11-24.");
 
+  s = slide("Calibration", "Pulls without dropout: right width, small shift");
+  fig(s, "fig_pulls_nodrop", "Pull histograms without dropout for single members and the plain ensemble, compared with a unit Gaussian", TALL);
+  list(s, [
+    "Single members have the right width, the plain ensemble (a) is too narrow a histogram, i.e. too wide an error bar",
+    "The histograms are shifted: mean pull of the (a+d) ensemble 0.08–0.32 for five targets (CO: −0.01 to 0.08), in all 3 seeds. Cause unknown; bias at most 8 % of the RMSE",
+  ], MX, 5.9, CW, 1.1, { fontSize: 16 });
+  s.addNotes("Seed 0, test set. Mean pulls: docs/RESULTS.md 2026-11-25. A standard deviation does not see the shift.");
+
   s = slide("Calibration", "The ensemble is still too wide, for a different reason");
   fig(s, "fig_comb", "Pull widths and coverage without dropout", WIDE);
   list(s, [
@@ -187,12 +202,19 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
     "σ_{stat}/σ_{syst} = 0.17–0.60, but still too small: statistical pull 1.5–2.6. This is what repulsion should address",
   ], MX, 5.3, CW, 1.7, { fontSize: 17 });
 
+  s = slide("Calibration", "After the correction: good core, heavy tails");
+  fig(s, "fig_pulls_fixed", "Pull histograms of the corrected ensembles on a logarithmic axis, compared with a unit Gaussian", TALL);
+  list(s, [
+    "Corrected ensembles, (a+d) and (c+d): 0.3–1.0 % of the spectra beyond 3σ with (a+d), a Gaussian allows 0.27 %. Largest |pull| 8–14",
+  ], MX, 6.0, CW, 0.9, { fontSize: 17 });
+  s.addNotes("Seed 0, test set. The numbers are for (a+d): docs/RESULTS.md 2026-11-25.");
+
   s = slide("Calibration", "Without dropout, repulsion does not help (log-lik. space, seed 0)");
   fig(s, "fig_scan_nd", "Change of member validation NLL vs beta and sigma_stat over sigma_syst per target, no dropout", WIDE);
   list(s, [
     "β = 10^{2} … 10^{4}: validation NLL within about 0.03 of the β = 0 mean; the 3 β = 0 seeds differ by 0.04. No gain, and practically no extra spread",
     "β = 10^{5}: NLL worse by 1.2, single members break (RMSE CO₂ 7.7 in one, NH₃ 9.9 in another; the others ≤ 0.021 and ≤ 0.201)",
-    "One seed per β. No candidate for more seeds, so the scan was stopped here",
+    "One seed per β, no candidate for more seeds. β = 3·10^{4} and μ space (10^{3}, 10^{4}) are running",
   ], MX, 5.3, CW, 1.7, { fontSize: 17 });
   s.addNotes("runs/2026_11_24_nodropout/out/beta{100,1000,1e4,1e5}_loglik_seed0. Criterion fixed beforehand: gain larger than the spread of the beta = 0 seeds, in 3 seeds. RMSE CO2, NH3 of the members in dex.");
 
@@ -231,7 +253,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
     `Global head: small improvement over one factor per target (${NUM.nd_head.seeds} seed${NUM.nd_head.seeds > 1 ? "s" : ""})`,
   ], MX, 1.85, 5.8, 4.8);
   text(s, "Next", 7.0, 1.3, 5.7, 0.4, { fontSize: 20, bold: true });
-  const next = ["β scan stopped: no candidate. Keep the global head?", "N_{train} scan: 1k – 30k. Repulsion should matter at small N", "Noise: spectra and labels with noise, WASP-39b", "Re-think the paper results, which use dropout"];
+  const next = ["Running: log-lik. β = 3·10^{4}, μ space, learning rate schedule tests. Keep the global head?", "N_{train} scan: 1k – 30k. Repulsion should matter at small N", "Noise: spectra and labels with noise, WASP-39b", "Re-think the paper results, which use dropout"];
   s.addText(next.flatMap((t, i) => { const r = rich(t); r[0].options.bullet = { type: "number", indent: 24 }; if (i < next.length - 1) r[r.length - 1].options.breakLine = true; return r; }),
     { x: 7.0, y: 1.85, w: 5.7, h: 4.8, fontSize: 18, color: C.text1, valign: "top", margin: 0, paraSpaceAfter: 6, isTextBox: true });
 
