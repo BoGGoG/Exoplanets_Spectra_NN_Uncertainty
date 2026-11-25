@@ -1,10 +1,23 @@
-# Handoff: learning rate schedule tests done (no change of the picture); slides and notes updated
+# Handoff: slice 005 experiments at full N_train are finished; next is the N_train scan (one decision by Marco first)
 
-_Written 2026-11-25 17:15. Overwrite at the end of each session._
+_Written 2026-11-25 17:20. Overwrite at the end of each session._
 
-## 1. First: the learning rate schedule tests are done and evaluated (slice 005)
-Queue `runs/2026_11_25_lr_schedule` finished 2026-11-25 17:05, all 6 runs, nothing is running. Evaluated with its `checks/evaluate.py` against the criteria fixed beforehand
-(validation); full entry in `docs/RESULTS.md` (last one), notebook section 9. β = 0, no dropout, M = 10.
+## 1. Where we stand, what to do next
+Nothing is running, all results so far are in RESULTS, notebook, notes and slides, everything is committed.
+
+**Next: slice 005 step 5, N_train scan (1k, 3k, 10k, 30k).** To settle before starting, with **Marco**:
+1. *Constant epochs or constant gradient steps?* Batch 32 gives 2,117 steps per epoch at N = 67,768 but only 31 at N = 1,000. The schedule (warmup, cycles) is counted in epochs, so with
+   constant epochs a small N gets very few steps. With constant steps the number of epochs must be scaled (123 epochs at full N = 260k steps). β/N_train also changes with N.
+2. *Which schedule?* The inherited 123-epoch one is the reference of every slice 005 run. 198 epochs gain NLL but over-fit a little (below), so there is no reason to switch.
+3. *Which β?* The plan says "β = 0 and the best β", but no β is better at full N_train. Repulsion at small N is an open question; fix criteria and seeds in the slice file first.
+
+Support exists: `[data] n_train`, `subset_seed` in the run config (`source_jax/run.py`); the subset is drawn from the training part only, validation and test stay the same.
+Make a new run directory with config, `queue.sh` and Readme (copy `runs/2026_11_25_lr_schedule`), and fix the criteria in the slice file before starting.
+
+**Later:** noisy spectra and labels, WASP-39b, repulsion off the training data, fixed / robust bandwidth, M scan. The paper results use dropout: to be discussed.
+
+### Learning rate schedule tests (done 2026-11-25 17:05)
+`runs/2026_11_25_lr_schedule` (6 runs; β = 0, no dropout, M = 10), judged on validation against criteria fixed beforehand with its `checks/evaluate.py`. Full entry: last one in RESULTS.
 
 | run | epochs | member val NLL | spike epochs (train NLL > 0) | member pull (val) |
 |---|---|---|---|---|
@@ -14,15 +27,17 @@ Queue `runs/2026_11_25_lr_schedule` finished 2026-11-25 17:05, all 6 runs, nothi
 | `cyc5_seed{0,1,2}` | 198 | −27.920 / −27.844 / −27.825 | 5 / 7 / 19 | 1.04–1.11 |
 | `onecos198_seed0` | 198 | −27.594 | 5, 6, 9–13, 16, 23 | 0.97–1.03 |
 
-- **Test 2:** all 3 `cyc5` seeds leave the β = 0 range in 3 of 6 targets (H2O, CO, NH3; same for stat. pull width and σ_stat/σ_syst). The rule needs 4: **the schedule does not change the
-  picture, loglik / μ at β = 1e4 are not repeated.** Not in the rule: the median σ_stat/σ_syst rises 6–8 % in 5 targets. `cyc5` starts to over-fit.
-- **Test 1:** no spikes with lr 3e-4 or warmup 10, NLL not worse, but test RMSE worse (T 83 and 69 K vs 59 K). One seed each and spikes are not reproducible: weak, not adopted.
-- Slide 46 (now "Is it the learning rate schedule? No") and the item in Section 12 of the notes are updated (2026-11-25).
+- **Longer training:** all 3 `cyc5` seeds leave the β = 0 range in 3 of 6 targets (H2O, CO, NH3; same for stat. pull width and σ_stat/σ_syst). The rule needs 4:
+  **the schedule does not change the picture, loglik / μ at β = 1e4 are not repeated.** A near miss on one rule, not a proof of no effect: the median σ_stat/σ_syst (not in the rule)
+  rises 6–8 % in 5 targets. Part of that can be a smaller σ_syst, because the members over-fit.
+- **Spikes:** none with lr 3e-4 or warmup 10, NLL not worse, but test RMSE worse (T 83 and 69 K vs 59 K). One seed each and spikes are not reproducible: weak, not adopted.
 
 ## 2. Git
-Branch `v2-refactor-repulsive`, not pushed. Latest commits: schedule results (`809df5e`), slides 8–10 (`dd49731`), notebook (`c48d719`), then notebook section 9 and this file.
-`notebooks/slice_002_jax_runs.html` is a stale export (4 MB): do not commit.
-Two Claude sessions worked on this in parallel on 2026-11-25 (runs / slides and notes): check `git status` and file times before editing the files above.
+Branch `v2-refactor-repulsive`, not pushed, no upstream. This session: `809df5e` (schedule results), `5a36153` (notebook section 9), `ecc4147` (slides 46 / 47, notes Section 12), then this file;
+in between, from the parallel session: `dd49731` (slides 8–10), `c48d719` (notebook text).
+Untracked: `notebooks/slice_002_jax_runs.html`, a stale export (4 MB): do not commit.
+Two Claude sessions worked here in parallel on 2026-11-25 (runs / slides and notes): check `git status` and file times before editing.
+**No commits without Marco's OK, each time.**
 
 ## 3. Notes and slides (rewritten 2026-11-25)
 **Marco's wishes.** Slides: internal group talk, general introduction to uncertainty estimation (NLL and its origin, repulsive ensembles, the kinds of uncertainty with examples),
@@ -46,6 +61,8 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - **`build_deck.js` writes the whole deck.** If Marco edits the pptx by hand, a rebuild loses it: ask first.
 
 **Open points in them**
+- Slide 46: the first bullet was shortened after the last rendering and the final deck was only validated, not rendered again.
+- Slide 8 was changed by the parallel session (`dd49731`): "aleatoric" always means for this input x.
 - Slide 11 says that our paper draft calls the epistemic part "systematic"; it mainly says aleatoric / epistemic (notes are right). Not fixed.
 - RMSE change without dropout: notes figure CO −62 %, CH₄ −29 % (mean over seeds of the ratio); slides and the notes' older text source −61 %, −28 %. Make them equal.
 - `intro_info` (slide 10, notes Fig. 16) bins by the *true* value of the same target, which biases the edge bins (see gotchas). E.g. lowest NH₃ bin: error 0.22, σ_syst 0.17. The slide (now
@@ -70,15 +87,12 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - **Repulsion without dropout (seed 0):** loglik 1e2 … 1e5 and μ 1e3 / 1e4 all fail the rules fixed beforehand; 1e5 breaks members, μ 1e4 runs away. Closed at full N_train.
   Nearest miss: loglik 3e4 (typical spread 7–11 % larger, val NLL 0.04 beyond its limit).
 - **Extra σ network ("head", β = 0, 3 seeds):** (c+d) ENCE 0.05–0.13 vs (a+d) 0.07–0.14, lower test NLL in 18/18 pairs; (c) alone still 1.1–1.4× too wide, head only 3–17 % too narrow.
-- **Learning rate schedule:** longer training (198 epochs) gains 0.62–0.73 in val NLL but over-fits a little; the spread hardly changes (section 1).
+- **Learning rate schedule:** longer training (198 epochs) gains 0.62–0.73 in val NLL but over-fits a little; the spread changes little (section 1).
 - **Unexplained:** mean pull 0.08–0.32 without dropout for five targets (all seeds, validation and test). Tails heavier than Gaussian.
 
-## 6. Next
-1. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (**Marco's decision**), together with the schedule.
-2. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
-
-## 7. Files
-- `runs/2026_11_24_nodropout/checks/`: `dropout_modes`, `kernel_spread` (write `out/checks/*.json`, needed by notebook, notes, slides), `evaluate`, `correlated_average`.
+## 6. Files
+- `runs/2026_11_24_nodropout/checks/`: `dropout_modes`, `kernel_spread` (write `out/checks/*.json`, needed by notebook, notes, slides), `evaluate`, `correlated_average`, `dropout_demo`.
+- `runs/2026_11_25_lr_schedule/`: config, `queue.sh`, Readme with the full queue command, `checks/evaluate.py` (criteria of the schedule tests).
 - `docs/slides/slice_002_jax_runs.pptx` and its sources are an older deck (2026-11-24).
 
 ## Gotchas
