@@ -373,8 +373,9 @@ def _(SPACES, TARGETS, alt, mo, nodrop0, np, pl, results):
         ## 7. Repulsion without dropout
 
         Grey band: range of the three β = 0 seeds ({_base.min():.2f} to {_base.max():.2f}); a β counts as helping only if its gain exceeds this spread,
-        in 3 seeds (criterion fixed before the results). One seed per β: **no β comes out better by more than the spread** at seed 0, so there was no candidate
-        for more seeds and the scan was stopped (2026-11-25). Up to β = 1e4 the spread σ_stat stays at or near its β = 0 value. At β = 1e5 single members break.
+        in 3 seeds (criterion fixed before the results). One seed per β: **no β is better by more than the spread** at seed 0. A second rule, also fixed beforehand (slice 005),
+        asks for a stat. pull width clearly below β = 0 with an NLL within 0.04 of it: no run passes it either (loglik 3e4 misses on the NLL, μ 1e3 on the spread).
+        At β = 1e5 (loglik) and 1e4 (μ) single members break. Repulsion at full N_train is closed (2026-11-25).
         """),
         _out,
     ])
@@ -489,8 +490,8 @@ def _(mo, nodrop0, np, pl, ref_run, results):
         3. **The ensemble (a) is still too wide**, now because averaging σ² ignores that the mean is better than one member. One factor per target (a+d) gives
            68% coverage of 0.67–0.74 and ENCE 0.06–0.15. The spread σ_stat is still too small (stat. pull width 1.5–2.6).
         4. **The slice 002 repulsion scan acted on dropout noise**, so its β values do not carry over (section 2).
-        5. **Repulsion in loglik space does not help without dropout** at seed 0 (section 7): β = 1e2 to 1e4 changes the NLL by less than the scatter of the three
-           β = 0 seeds (0.04) and adds practically no spread; β = 1e5 breaks members. The scan was stopped there.
+        5. **Repulsion does not help without dropout** at seed 0 (section 7): loglik β = 1e2 to 1e4 changes the NLL by less than the scatter of the three β = 0 seeds (0.04)
+           and adds practically no spread; 3e4 adds a little spread but costs 0.08 in NLL; 1e5 breaks members. μ space: typical spread unchanged at 1e3 (the mean ratio is raised by a few spectra), collapse at 1e4.
         6. **The global σ head** improves on the one-factor correction a little but consistently (3 seeds): (c+d) has a lower test NLL than (a+d) in 18 of 18 seed × target
            pairs and a lower ENCE in 16 of 18, on average by 0.016 (section 8). Without the factor the head is still too wide.
         7. **Caveats.** The spectra are simulated and noise-free: whether this holds for noisy or real spectra (WASP-39b) is untested.
