@@ -1,4 +1,4 @@
-# Handoff: learning rate schedule tests done (no change of the picture); slide and notes text on them still to update
+# Handoff: learning rate schedule tests done (no change of the picture); slides and notes updated
 
 _Written 2026-11-25 17:15. Overwrite at the end of each session._
 
@@ -17,8 +17,7 @@ Queue `runs/2026_11_25_lr_schedule` finished 2026-11-25 17:05, all 6 runs, nothi
 - **Test 2:** all 3 `cyc5` seeds leave the β = 0 range in 3 of 6 targets (H2O, CO, NH3; same for stat. pull width and σ_stat/σ_syst). The rule needs 4: **the schedule does not change the
   picture, loglik / μ at β = 1e4 are not repeated.** Not in the rule: the median σ_stat/σ_syst rises 6–8 % in 5 targets. `cyc5` starts to over-fit.
 - **Test 1:** no spikes with lr 3e-4 or warmup 10, NLL not worse, but test RMSE worse (T 83 and 69 K vs 59 K). One seed each and spikes are not reproducible: weak, not adopted.
-- **Still to write:** the preliminary statements in slide 46 ("Still running", numbering of 2026-11-25) of `build_deck.js` and in the item "Learning rate schedule (running)" of the notes
-  (Section 12). Both still say the runs are running.
+- Slide 46 (now "Is it the learning rate schedule? No") and the item in Section 12 of the notes are updated (2026-11-25).
 
 ## 2. Git
 Branch `v2-refactor-repulsive`, not pushed. Latest commits: schedule results (`809df5e`), slides 8–10 (`dd49731`), notebook (`c48d719`), then notebook section 9 and this file.
@@ -75,9 +74,8 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - **Unexplained:** mean pull 0.08–0.32 without dropout for five targets (all seeds, validation and test). Tails heavier than Gaussian.
 
 ## 6. Next
-1. Slide 46 and notes Section 12 (section 1 above).
-2. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (**Marco's decision**), together with the schedule.
-3. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
+1. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (**Marco's decision**), together with the schedule.
+2. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.
 
 ## 7. Files
 - `runs/2026_11_24_nodropout/checks/`: `dropout_modes`, `kernel_spread` (write `out/checks/*.json`, needed by notebook, notes, slides), `evaluate`, `correlated_average`.

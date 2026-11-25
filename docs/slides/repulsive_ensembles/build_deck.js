@@ -522,19 +522,19 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     s.addNotes("beta0_gsig_seed0..2 of runs/2026_11_24_nodropout: M = 10 members plus the head, test set. Factors fitted on validation.");
   }
 
-  s = slide("Our story", "Still running: is it the learning rate schedule?");
+  s = slide("Our story", "Is it the learning rate schedule? No");
   {
     const line = (pt) => ({ type: "solid", pt, color: "000000" }), no = { type: "none" };
-    const rows = [["β = 0, no dropout", "epochs", "member val. NLL", "loss spikes"], ["reference, seeds 0 / 1 / 2", "123", "−27.19 / −27.22 / −27.20", "seed 0: one, at epoch 7"], ["peak lr 3·10⁻⁴ (instead of 10⁻³), seed 0", "123", "−27.25", "none"], ["10 warmup epochs (instead of 3), seed 0", "130", "−27.28", "none"], ["one more lr cycle, seeds 0–2", "198", "running", ""], ["one long cosine, seed 0", "198", "queued", ""]];
+    const rows = [["β = 0, no dropout", "epochs", "member val. NLL", "loss spikes (epoch)", "member pull"], ["reference, seeds 0 / 1 / 2", "123", "−27.19 / −27.22 / −27.20", "7 / none / none", "0.96–1.04"], ["peak lr 3·10⁻⁴ (instead of 10⁻³), seed 0", "123", "−27.25", "none", "0.98–1.04"], ["10 warmup epochs (instead of 3), seed 0", "130", "−27.28", "none", "0.99–1.03"], ["one more lr cycle, seeds 0 / 1 / 2", "198", "−27.92 / −27.84 / −27.82", "5 / 7 / 19", "1.04–1.11"], ["one long cosine, seed 0", "198", "−27.59", "nine epochs, 5 to 23", "0.97–1.03"]];
     s.addTable(rows.map((r, i) => r.map((t, j) => ({ text: t, options: { align: j ? "center" : "left", bold: i === 0, color: "000000", border: [i === 0 ? line(1.5) : no, no, i === 0 ? line(0.75) : i === rows.length - 1 ? line(1.5) : no, no] } }))),
-      { x: MX, y: 1.4, w: CW, colW: [5.0, 1.3, 3.2, 2.63], fontSize: 18, fontFace: "Calibri", margin: [5, 6, 5, 6] });
+      { x: MX, y: 1.25, w: CW, colW: [4.2, 1.0, 2.9, 2.43, 1.6], fontSize: 16, fontFace: "Calibri", margin: [4, 6, 4, 6] });
   }
   list(s, [
-    "Best epochs are the last ones, so the training is not converged",
-    "A gentler start removes the spike and gains 0.07–0.09 compared with seed 0 (the three seeds differ by 0.04). **Preliminary:** one seed each, 10 warmup epochs also means 7 epochs more",
-    "Longer training could change the spread, too. If it does in 3 seeds, we repeat the repulsion runs",
-  ], MX, 4.5, CW, 2.0, { fontSize: 19 });
-  src("Status 25 November 2026, 14:40. runs/2026_11_25_lr_schedule");
+    "Longer training gains 0.62–0.73 in NLL, but the networks over-fit a little and get [y:over-confident] (pulls 1.04–1.11)",
+    "Rule fixed beforehand: the spread changes if, in all 3 seeds, 4 of 6 targets leave the range of the reference. It is **3 of 6** (H₂O, CO, NH₃), by 2–6 %. So the picture does not change, and the repulsion runs are not repeated",
+    "A gentler start: no spikes, slightly better NLL, but [i:worse RMSE] (T: 83 and 69 K against 59 K). One seed each, and spikes are not reproducible. Not adopted",
+  ], MX, 4.15, CW, 2.6, { fontSize: 18 });
+  src("Validation set; RMSE: test set. runs/2026_11_25_lr_schedule, RESULTS 2026-11-25");
 
   pres.addSection({ title: "Summary" });
   s = slide("Summary", "To take home");
@@ -552,7 +552,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     "Without: single networks calibrated, RMSE 15–61 % lower",
     "Ensemble: one factor per target fixes the width, the head is slightly better still",
     "Repulsion: no useful effect at full N_{train}",
-    "Next: finish lr tests; N_{train} = 1k–30k; noisy spectra, WASP-39b; paper results (they use dropout!)",
+    "Next: N_{train} = 1k–30k; noisy spectra, WASP-39b; paper results (they use dropout!)",
   ], 7.0, 1.8, 5.7, 4.8);
 
   s = slide("Summary", "If you want to read more");
