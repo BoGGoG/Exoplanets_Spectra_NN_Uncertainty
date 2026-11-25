@@ -1,12 +1,15 @@
 // Builds repulsive_ensembles.pptx. Run make_figures.py first; numbers in the text come from assets/numbers.json
-// and docs/RESULTS.md (2026-11-11 ... 13).
+// and docs/RESULTS.md (2026-11-11 ... 25).
 // Run: PPTX_SKILL_DIR=<pptx skill dir> NODE_PATH=~/.cache/pptx_build/node_modules node build_deck.js
 const path = require("path");
 const pptxgen = require("pptxgenjs");
 const { applyTheme } = require(process.env.PPTX_SKILL_DIR + "/scripts/apply_theme.js");
 const A = path.join(__dirname, "assets");
 const SIZES = require(path.join(A, "sizes.json"));
-const OUT = path.join(__dirname, "repulsive_ensembles.pptx");
+const NUM = require(path.join(A, "numbers.json"));
+const r2 = ([a, b]) => `${a.toFixed(2)}–${b.toFixed(2)}`;
+// DECK_OUT: write somewhere else, e.g. while the deck is open in PowerPoint
+const OUT = process.env.DECK_OUT || path.join(__dirname, "repulsive_ensembles.pptx");
 const THEME = {
   name: "Plain talk", headFontFace: "Calibri", bodyFontFace: "Calibri",
   colors: { dk1: "000000", lt1: "FFFFFF", dk2: "555555", lt2: "EEEEEE", accent1: "2A6FB0", accent2: "C2185B", accent3: "7A7A7A", accent4: "D9780F", accent5: "6F42A8", accent6: "1BAF7A", hlink: "2A6FB0", folHlink: "6F42A8" },
@@ -65,7 +68,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
   pres.addSection({ title: "Intro" });
   s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Intro" });
   s.addText("Repulsive ensembles for atmospheric retrieval", { placeholder: "title" });
-  s.addText([{ text: "Status of slices 002 and 005", options: { breakLine: true } }, { text: "Marco Knipfer, 24 November 2026" }], { placeholder: "body" });
+  s.addText([{ text: "Status of slices 002 and 005", options: { breakLine: true } }, { text: "Marco Knipfer, 25 November 2026" }], { placeholder: "body" });
 
   s = slide("Intro", "The problem: our error bars are much too wide");
   fig(s, "fig_problem", "Observed vs nominal coverage, and pull distributions, of the PyTorch deep ensemble", WIDE);
@@ -184,6 +187,15 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
     "σ_{stat}/σ_{syst} = 0.17–0.60, but still too small: statistical pull 1.5–2.6. This is what repulsion should address",
   ], MX, 5.3, CW, 1.7, { fontSize: 17 });
 
+  s = slide("Calibration", "Without dropout, repulsion does not help (log-lik. space, seed 0)");
+  fig(s, "fig_scan_nd", "Change of member validation NLL vs beta and sigma_stat over sigma_syst per target, no dropout", WIDE);
+  list(s, [
+    "β = 10^{2} … 10^{4}: validation NLL within about 0.03 of the β = 0 mean; the 3 β = 0 seeds differ by 0.04. No gain, and practically no extra spread",
+    "β = 10^{5}: NLL worse by 1.2, single members break (RMSE CO₂ 7.7 in one, NH₃ 9.9 in another; the others ≤ 0.021 and ≤ 0.201)",
+    "One seed per β. No candidate for more seeds, so the scan was stopped here",
+  ], MX, 5.3, CW, 1.7, { fontSize: 17 });
+  s.addNotes("runs/2026_11_24_nodropout/out/beta{100,1000,1e4,1e5}_loglik_seed0. Criterion fixed beforehand: gain larger than the spread of the beta = 0 seeds, in 3 seeds. RMSE CO2, NH3 of the members in dex.");
+
   s = slide("Calibration", "With dropout: a separate global σ network also calibrates");
   fig(s, "fig_head", "Coverage, reliability for NH3, and ENCE per target for three variants", { x: MX, y: 1.1, w: CW, h: 3.75 });
   list(s, ["Extra network, trained on the residuals of the ensemble mean (Bahl et al. 2026):"], MX, 5.0, CW, 0.4);
@@ -191,9 +203,21 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
   list(s, [
     "One validation-fitted factor per target (a+d): mean width right, but 68 % coverage 0.71–0.79, and ENCE 0.20–0.50",
     "Head + factor (c+d): coverage **0.67–0.72**, ENCE **0.12–0.25**. Without the factor the head is 1.1–1.5 × too wide",
-    "Dropout 0.1, β = 0, one seed. Without dropout it is queued; the plain (a+d) factor already gives ENCE 0.06–0.15",
+    "Dropout 0.1, β = 0, one seed. Without dropout: next slide",
   ], MX, 5.5, CW, 1.5, { fontSize: 17 });
   s.addNotes("ENCE: mean over 15 equal-count bins of |predicted sigma - RMSE| / predicted sigma. (a) mean of member variances + spread; (d) variance factor fitted on validation; (c) global head.");
+
+  {
+    const H = NUM.nd_head;
+    s = slide("Calibration", "Without dropout: the head still helps a little");
+    fig(s, "fig_head_nd", "Ensemble pull width and ENCE per target for the variants, no dropout", { x: MX, y: 1.15, w: CW, h: 3.9 });
+    list(s, [
+      `Same members, with and without the head (${H.seeds} seed${H.seeds > 1 ? "s" : ""}): (c+d) ENCE **${r2(H["c+d"].ence)}** against ${r2(H["a+d"].ence)} for (a+d)`,
+      `(c+d) lower in ENCE for ${H.ence_lower[0]} of ${H.ence_lower[1]} seed × target pairs, lower in test NLL for ${H.nll_lower[0]} of ${H.nll_lower[1]}`,
+      `Without the factor, head + σ_{stat} (c) is still too wide (pull ${r2(H.c.pull)}); the head alone is slightly too narrow (${r2(H.headonly_pull)})`,
+    ], MX, 5.2, CW, 1.8, { fontSize: 17 });
+    s.addNotes("beta0_gsig_seed0.. of runs/2026_11_24_nodropout: M = 10 members plus the head, test set. Factors fitted on validation.");
+  }
 
   pres.addSection({ title: "Summary" });
   s = slide("Summary", "Summary and next steps");
@@ -203,10 +227,11 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 };
     "Without dropout: members calibrated, NLL 9.4 better, RMSE 15–61 % lower (3 seeds)",
     "The ensemble needs one factor per target; that gives ENCE 0.06–0.15",
     "Repulsion with dropout acted on noise: small gain in log-lik. space (β = 10^{4}, NLL −0.13), no useful spread",
-    "Scan without dropout: running",
+    "Repulsion without dropout (log-lik., seed 0): no gain up to β = 10^{4}, breaks at 10^{5}",
+    `Global head: small improvement over one factor per target (${NUM.nd_head.seeds} seed${NUM.nd_head.seeds > 1 ? "s" : ""})`,
   ], MX, 1.85, 5.8, 4.8);
-  text(s, "Running / next", 7.0, 1.3, 5.7, 0.4, { fontSize: 20, bold: true });
-  const next = ["Now: log-lik. repulsion, no dropout, β = 10^{2} … 10^{5} (seed 0), and the global head at β = 0", "If a β helps more than the scatter of 3 seeds (0.04 in NLL): seeds 1, 2 and refinement", "N_{train} scan: 1k – 30k. Repulsion should matter at small N", "Noise: spectra and labels with noise, WASP-39b", "Re-think the paper results, which use dropout"];
+  text(s, "Next", 7.0, 1.3, 5.7, 0.4, { fontSize: 20, bold: true });
+  const next = ["β scan stopped: no candidate. Keep the global head?", "N_{train} scan: 1k – 30k. Repulsion should matter at small N", "Noise: spectra and labels with noise, WASP-39b", "Re-think the paper results, which use dropout"];
   s.addText(next.flatMap((t, i) => { const r = rich(t); r[0].options.bullet = { type: "number", indent: 24 }; if (i < next.length - 1) r[r.length - 1].options.breakLine = true; return r; }),
     { x: 7.0, y: 1.85, w: 5.7, h: 4.8, fontSize: 18, color: C.text1, valign: "top", margin: 0, paraSpaceAfter: 6, isTextBox: true });
 

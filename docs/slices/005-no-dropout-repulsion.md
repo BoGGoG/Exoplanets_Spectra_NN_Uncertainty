@@ -53,6 +53,14 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
   the last LR cycle (epoch < 73) for most members; the member val pull std is > 1.2 for 3 or more targets.
 - **A β > 0 helps** if its member val NLL gain exceeds the spread of the 3 β = 0 seeds, for 3 seeds at that β.
 - Selection uses validation only; the test set is for the final table.
+- **Added 2026-11-25, before the β = 3e4 run (loglik, seed 0; Marco agreed to the run), after 1e4 and 1e5 were known:** judged by spread, not by NLL gain. 3e4 is a candidate
+  (then 2e4, 5e4 and more seeds) only if both hold on validation: (i) member val NLL within 0.04 of the β = 0 mean, i.e. ≤ −27.165; (ii) stat. pull width
+  (`pull_stat_std`) below (mean − range of the 3 β = 0 seeds) for at least 4 of 6 targets, thresholds T 2.355, H2O 1.653, CO2 1.475, CH4 1.598, CO 1.495, NH3 1.992.
+  For reference: 1e4 is below in 1 of 6, 1e5 in 3 of 6 (and fails (i)). Otherwise the β scan is closed.
+- **Added 2026-11-25, before the μ-space runs (β = 1e3, 1e4, seed 0; Marco agreed, deviating from "μ only if loglik shows an effect": loglik depends on σ too,
+  so it is no stand-in for μ):** same conditions (i) and (ii), plus (iii) no collapse: largest member RMSE per target on validation below 2 × the largest over
+  the 3 β = 0 seeds, limits T 121.1 K, H2O 0.218, CO2 0.062, CH4 0.206, CO 0.043, NH3 0.358 dex. If neither run passes, repulsion at full N_train is closed
+  (next: N_train scan).
 
 ## Risks
 - Noise-free data and no dropout: σ may shrink without limit on training spectra (no variance floor), giving over-confidence.
@@ -76,6 +84,15 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
   now write `out/checks/*.json`. Findings cell of `notebooks/slice_002_jax_runs.py` corrected. Still to do after the runs: RESULTS entry,
   slide for the scan and the head, notebook findings.
 - 2026-11-24 19:50: notes `docs/notes/repulsive_ensembles.tex`; loglik β = 1e2 finished (val NLL −27.21, inside the β = 0 range, not evaluated further). Handoff written.
+- 2026-11-24 20:27: queue **stopped on purpose** (Marco needs the GPU). loglik β = 1e3 finished 20:15 (val NLL −27.18, not evaluated);
+  β = 1e4 interrupted at epoch 44 (checkpoint on disk); β = 1e5 and the head not started. To be continued: command in HANDOFF.
+
+- 2026-11-25: queue continued 09:03 at Marco's request, finished 10:24 (all exit 0; β = 1e4 resumed after epoch 44). Evaluated (RESULTS 2026-11-25):
+  no β in loglik helps at seed 0 (β = 1e5 breaks members); head (c+d) slightly better than (a+d), one seed. Open: whether to add seeds, notebook
+  findings, slides, notes (Section 5).
+
+- 2026-11-25 (later): Marco: β scan stopped, head seeds 1, 2 requested (started 10:30); then one extra run β = 3e4 (loglik, seed 0) chained behind them,
+  criterion above. Then two μ-space runs (β = 1e3, 1e4, seed 0) chained behind that one.
 
 ## Outcome
 (open)

@@ -343,6 +343,84 @@ a2.plot([0, 1], [0, 1], "k--", lw=1); a2.set(xlabel="nominal coverage", ylabel="
 save(fig, "fig_comb")
 NUM["nodrop_ad"] = dict(cov68=rng([list(q["cov0.683"].values()) for q in ad]), ence=rng([list(q["ence"].values()) for q in ad]), pull=rng(adp))
 
+# ---- 11. slice 005: beta scan (loglik) without dropout ----
+B0 = [f"beta0_seed{i}" for i in range(3)]
+SCAN5 = [(1e2, "beta100_loglik_seed0"), (1e3, "beta1000_loglik_seed0"), (1e4, "beta1e4_loglik_seed0"), (1e5, "beta1e5_loglik_seed0")]
+
+
+def nd_nll(run):
+    return float(np.mean(json.loads((ND / run / "meta.json").read_text())["best_val_nll"][:10]))
+
+
+b_nll = np.array([nd_nll(r) for r in B0])
+s_nll = np.array([nd_nll(r) for _, r in SCAN5])
+s_dn = s_nll - b_nll.mean()
+NUM["nd_scan"] = dict(beta0=b_nll.tolist(), runs=s_nll.tolist(), d_seed0=(s_nll - b_nll[0]).tolist(), spread=float(np.ptp(b_nll)))
+
+
+def ratio_of(run):
+    cc = combine(load(ND / run)["predictions"])
+    return np.sqrt(cc["s2_stat"].mean(0) / cc["s2_syst"].mean(0))
+
+
+R0 = np.array([ratio_of(r) for r in B0])
+RB = {r: ratio_of(r) for _, r in SCAN5}
+NUM["nd_ratio"] = dict(beta0=rng(R0), **{r: rng(v) for r, v in RB.items()})
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.7), constrained_layout=True, gridspec_kw=dict(width_ratios=[1, 1.25]))
+a1.axhspan(b_nll.min() - b_nll.mean(), b_nll.max() - b_nll.mean(), color=GRAY, alpha=0.3, lw=0, label=r"$\beta=0$, 3 seeds (range)")
+a1.axhline(0, color="k", ls="--", lw=1)
+a1.plot([x for x, _ in SCAN5], s_dn, "D", ms=10, color=PINK, label="log-lik., seed 0")
+a1.set_xscale("log"); a1.set_yscale("symlog", linthresh=0.05, linscale=1.2)
+a1.set_yticks([-0.04, 0, 0.04, 0.1, 1], ["−0.04", "0", "0.04", "0.1", "1"])
+a1.yaxis.set_minor_locator(matplotlib.ticker.FixedLocator([]))
+a1.set(xlabel=r"repulsion strength $\beta$", ylabel=r"$\Delta$ member validation NLL  (vs mean $\beta=0$)", xlim=(50, 2e5), ylim=(-0.06, 2.5))
+a1.legend(loc="upper left")
+for i in range(3):
+    a2.plot(X6 - 0.34, R0[i], "o", ms=6, color=GRAY, label=r"$\beta=0$ (3 seeds)" if i == 0 else None)
+for k, ((x, r), col, mk) in enumerate(zip(SCAN5, (BLUE, GREEN, PINK, PURPLE), "s^DP")):
+    a2.plot(X6 + 0.17 * k - 0.17, RB[r], mk, ms=8, color=col, label=rf"$\beta=10^{{{int(np.log10(x))}}}$")
+a2.set_yscale("log"); a2.set(ylabel=r"$\sigma_{stat}/\sigma_{syst}$  (test)", ylim=(0.1, 60)); target_axis(a2); a2.legend(loc="upper center", ncol=3, columnspacing=0.8, handletextpad=0.2)
+save(fig, "fig_scan_nd")
+
+# ---- 12. slice 005: global head without dropout (all finished seeds) ----
+HD = [f"beta0_gsig_seed{i}" for i in range(3) if (ND / f"beta0_gsig_seed{i}" / "predictions_test.npz").exists()]
+HV = {}
+for r in HD:
+    g, gv = load(ND / r), load(ND / r, "val")
+    pv, yv = gv["predictions"], gv["labels"]
+    kw = {
+        "a": {}, "a+d": dict(var_scale=fit_variance_scale(pv, yv)), "c": dict(s2_syst_global=g["sigma2_global"]),
+        "c+d": dict(s2_syst_global=g["sigma2_global"], var_scale=fit_variance_scale(pv, yv, s2_syst_global=gv["sigma2_global"])),
+    }
+    HV[r] = {}
+    for v, k in kw.items():
+        cc = combine(g["predictions"], **k)
+        z = (cc["mu"] - g["labels"]) / np.sqrt(cc["s2_tot"])
+        HV[r][v] = dict(pull=z.std(0), cov=(np.abs(z) <= 1).mean(0), ence=np.array([reliability(cc["mu"][:, j], cc["s2_tot"][:, j], g["labels"][:, j])["ence"] for j in X6]),
+                        nll=(0.5 * np.log(2 * np.pi * cc["s2_tot"]) + 0.5 * z**2).mean(0))
+    HV[r]["headonly_pull"] = ((combine(g["predictions"])["mu"] - g["labels"]) / np.sqrt(g["sigma2_global"])).std(0)
+NUM["nd_head"] = dict(
+    seeds=len(HD), **{v: {m: rng([HV[r][v][m] for r in HD]) for m in ("pull", "cov", "ence")} for v in ("a", "a+d", "c", "c+d")},
+    headonly_pull=rng([HV[r]["headonly_pull"] for r in HD]),
+    ence_lower=[int(sum((HV[r]["c+d"]["ence"] < HV[r]["a+d"]["ence"]).sum() for r in HD)), 6 * len(HD)],
+    nll_lower=[int(sum((HV[r]["c+d"]["nll"] < HV[r]["a+d"]["nll"]).sum() for r in HD)), 6 * len(HD)],
+    d_ence={t: [float(HV[r]["c+d"]["ence"][j] - HV[r]["a+d"]["ence"][j]) for r in HD] for j, t in enumerate("T H2O CO2 CH4 CO NH3".split())},
+    d_nll_mean=[float((HV[r]["c+d"]["nll"] - HV[r]["a+d"]["nll"]).mean()) for r in HD],
+)
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.6), constrained_layout=True)
+a1.axhline(1, color="k", ls="--", lw=1.2)
+for k, (v, col, mk, lab) in enumerate((("a", GRAY, "o", "(a) standard"), ("a+d", ORANGE, "s", "(a+d) rescaled"), ("c", BLUE, "^", "(c) head"), ("c+d", PURPLE, "D", "(c+d) head, rescaled"))):
+    for i, r in enumerate(HD):
+        a1.plot(X6 + 0.18 * (k - 1.5) + 0.04 * (i - (len(HD) - 1) / 2), HV[r][v]["pull"], mk, ms=7, color=col, label=lab if i == 0 else None)
+a1.set(ylabel="ensemble pull width (test)", ylim=(0, 1.75)); target_axis(a1); a1.legend(loc="upper left", ncol=2, columnspacing=0.8, handletextpad=0.2)
+for k, (v, col, mk) in enumerate((("a+d", ORANGE, "s"), ("c+d", PURPLE, "D"))):
+    for i, r in enumerate(HD):
+        a2.plot(X6 + 0.24 * (k - 0.5) + 0.06 * (i - (len(HD) - 1) / 2), HV[r][v]["ence"], mk, ms=8, color=col)
+a2.set(ylabel="ENCE  (0 = calibrated per spectrum)", ylim=(0, 0.2)); target_axis(a2)
+for a in (a1, a2):
+    a.yaxis.set_minor_locator(AutoMinorLocator())
+save(fig, "fig_head_nd")
+
 # ---- equations (Computer Modern) ----
 EQ = {
     "eq_nll": r"$\mathcal{L}_i=\sum_{t=1}^{6}\left[\frac{(y_t-\mu_{i,t})^2}{2\sigma_{i,t}^2}+\frac{1}{2}\log\sigma_{i,t}^2\right]$",

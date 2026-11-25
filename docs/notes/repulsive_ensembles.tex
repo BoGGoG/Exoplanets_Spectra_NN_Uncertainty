@@ -1,7 +1,7 @@
-% Educational notes on slices 002 and 005. Numbers: docs/RESULTS.md (2026-11-11 ... 24),
+% Educational notes on slices 002 and 005. Numbers: docs/RESULTS.md (2026-11-11 ... 25),
 % docs/slides/repulsive_ensembles/assets/numbers.json, runs/2026_11_24_nodropout/checks/.
 % Figures are taken from docs/slides/repulsive_ensembles/assets (made by make_figures.py).
-% Build (from docs/notes): latexmk -pdf repulsive_ensembles.tex
+% Build (from docs/notes): latexmk -pdf -auxdir=/tmp/repulsive_ensembles_aux repulsive_ensembles.tex
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -38,7 +38,7 @@
 
 \title{Can we trust the error bars?\\[0.3em]\large Repulsive ensembles, dropout, and the atmospheres of exoplanets}
 \author{Marco Knipfer}
-\date{Notes, status of 24 November 2026}
+\date{Notes, status of 25 November 2026}
 
 \begin{document}
 \maketitle
@@ -394,7 +394,7 @@ Within about 2\,\%. Nothing else is needed. The same effect is described in Ref.
 
 Since the width is wrong by a nearly constant factor, we can measure it on the validation set: one factor per target that rescales $\sigma_\tot^2$. After that, the test set gives a 68\,\% coverage of $0.67$ to $0.74$ and
 an ENCE of $0.06$ to $0.15$. With dropout, the same rescaling gave an ENCE of $0.19$ to $0.51$: the average width was fixable, but the network could not tell easy spectra from hard ones
-properly (Fig.~\ref{fig:comb}). A more elaborate tool, an extra network that learns the uncertainty of the ensemble mean, reached $0.12$ to $0.25$ with dropout. Without dropout it is still to be tested.
+properly (Fig.~\ref{fig:comb}). A more elaborate tool, an extra network that learns the uncertainty of the ensemble mean, reached $0.12$ to $0.25$ with dropout; what it does without dropout is the subject of Section~\ref{sec:head}.
 
 \begin{figure}[ht]
   \centering
@@ -412,12 +412,75 @@ Two different problems looked the same. With dropout: every network too wide. Wi
 $\sigma_\stat$ has grown a lot, but it is still too small. Dividing the error of a single network by the spread of the ensemble gives $1.5$ to $2.6$ instead of $1$. Closing this gap is what repulsion was invented for,
 and now, with a kernel that sees the functions, we can test it properly.
 
+\subsection{Repulsion, second attempt}
+\label{sec:rep2}
+
+We repeated the log-likelihood scan without dropout, with $\beta=10^2$, $10^3$, $10^4$ and $10^5$ (one seed each). Before looking at any result we had fixed the rule: a $\beta$ counts as
+helpful only if its gain in validation loss is larger than the spread of the three $\beta=0$ seeds, about $0.04$, and this holds in three seeds. Figure~\ref{fig:scannd} shows the outcome.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.95\linewidth]{fig_scan_nd}
+  \caption{Repulsion without dropout (log-likelihood space, seed 0). \emph{Left:} change of the members' validation loss against the mean of the three $\beta=0$ seeds; the grey band is the range of
+  these seeds, negative is better. The axis is linear near zero. \emph{Right:} spread between the networks.}
+  \label{fig:scannd}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{$\beta=10^2$ to $10^4$:} nothing happens. The loss stays within $0.03$ of the $\beta=0$ mean. Compared with the $\beta=0$ run of the same seed, the largest gain is $0.02$, about half the range of the three $\beta=0$ seeds.
+    $\sigma_\stat/\sigma_\syst$ and the error correlations are practically those of $\beta=0$.
+  \item \textbf{$\beta=10^5$:} now the repulsion is strong enough to hurt. The loss is worse by $1.2$, the pulls of the single networks widen to $1.11$--$1.23$, and two networks break: one has an RMSE of $7.7$\,dex for
+    \COtwo, another one $9.9$\,dex for \NHthree\ (all others at most $0.021$ and $0.201$). That makes $\sigma_\stat$ large, but for the wrong reason.
+\end{itemize}
+
+So the noise was not hiding a success: with a kernel that sees the real functions, log-likelihood repulsion did not produce a useful spread on this data set. We stopped the scan
+there. One caveat: one seed per $\beta$. The rule asks for three, but no setting came out as a candidate worth repeating.
+
+\begin{takeaway}
+Without dropout, log-likelihood repulsion does not help: too weak to matter up to $\beta=10^4$, destructive at $10^5$. The gain of $0.13$ at $\beta=10^4$ seen with dropout does not reappear. The other spaces were not tested without dropout.
+\end{takeaway}
+
+\subsection{An extra network for the error bar}
+\label{sec:head}
+
+The factor per target is a blunt tool: the same stretch for an easy and a hard spectrum. Instead, we can train an \emph{extra} network that predicts $\sigma_{\rm head}^2(x)$ directly, the variance of the ensemble
+mean's residual (Ref.~\cite{bahl26}): its loss is Eq.~\eqref{eq:nll} with $\mu$ replaced by the (fixed) ensemble mean $\bar\mu$. In the language of the box, the head learns \emph{the residual of the average}, exactly what
+formula~\eqref{eq:combine} gets wrong.
+
+We use its output in place of $\sigma_\syst^2$ and add $\sigma_\stat^2$, variant ``(c)''; with the additional factor per target, fitted on validation, ``(c+d)''. Comparing within the same run, on
+the same networks:
+% HEADTABLE
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+test set, six targets (seed 0) & pull width & 68\,\% coverage & ENCE \\
+\midrule
+(a) plain ensemble & 0.58--0.78 & 0.80--0.92 & 0.20--0.39 \\
+(a+d) one factor per target & 0.97--1.00 & 0.68--0.73 & 0.07--0.14 \\
+(c) head & 0.74--0.91 & 0.72--0.83 & 0.09--0.24 \\
+(c+d) head and factor & 0.97--1.00 & 0.67--0.72 & \textbf{0.05--0.11} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two surprises. First, the head is \emph{not} the cure by itself. Without the factor, (c) is still 1.1 to 1.4 times too wide (pull $0.74$ to $0.91$). The head alone, without $\sigma_\stat$, is 5 to 15\,\% too \emph{narrow}: our reading is
+that it already learned the real residual, so adding the spread on top counts it twice. Second, with the factor the head is a little better than the plain factor: lower ENCE for five of six targets and lower test loss for all six (a difference of only $0.01$ to $0.03$ per target in the loss).
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.95\linewidth]{fig_head_nd}
+  \caption{The extra network without dropout. \emph{Left:} pull width of the ensemble for the four variants; the dashed line is perfect. \emph{Right:} ENCE of the variants with factor.}
+  \label{fig:headnd}
+\end{figure}
+
+This is a small gain and, so far, from a single seed; two more seeds are being trained. One factor per target already does most of the work.
+
 % ---------------------------------------------------------------------------------------------
 \section{What we do not know yet}
 
 \begin{itemize}
-  \item \textbf{Repulsion without dropout.} While these notes are written, log-likelihood repulsion with $\beta=10^2$ to $10^5$ is training. The rule fixed beforehand: a $\beta$ counts as helpful only if its gain
-    is larger than the spread of the three $\beta=0$ seeds (about $0.04$ in validation loss) and this holds in three seeds.
+  \item \textbf{Other repulsion without dropout.} Only the log-likelihood space was scanned, with one seed (Section~\ref{sec:rep2}). The other spaces, a robust bandwidth, and repulsion away from the training data are open.
+  \item \textbf{Is the head worth it?} Its gain over one factor per target is small (Section~\ref{sec:head}).
   \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout is itself a kind of noise injection, and it may well help when the spectra are noisy. Real data (WASP-39b) are noisy. So the advice ``no dropout'' is, for now,
     advice for this data set.
   \item \textbf{Data size.} Repulsion should matter more when there are few training spectra. A scan from $10^3$ to $3\cdot10^4$ spectra is planned.

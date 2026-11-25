@@ -135,6 +135,7 @@ def _(
             ens_pull=_get(_sa, "pull_tot_std"), cov_a=_get(_sa, "cov0.683"), cov_ad=_get(_sd, "cov0.683"), pull_ad=_get(_sd, "pull_tot_std"),
             ence_a=_get(_sa, "ence"), ence_ad=_get(_sd, "ence"), nll_ad=_get(_sd, "nll"), rmse=_get(_sa, "rmse"), mae=_get(_sa, "mae"),
             ratio=_get(_sa, "sig_stat/sig_syst"), stat_pull=_get(_sa, "pull_stat_std"), corr=_spearman_members(_e),
+            member_rmse=np.sqrt((_e**2).mean(1)),
             rmse_gain=np.sqrt(((_c["mu"] - _y) ** 2).mean(0)) / np.sqrt((_e**2).mean(1)).mean(0),
         )
         preds[_r["run"]] = dict(p=_p, y=_y, k=_k, sigma2_global=_t["sigma2_global"] if "sigma2_global" in _t.files else None,
@@ -325,34 +326,55 @@ def _(TARGETS, alt, mo, nodrop0, pl, ref_run, results):
 
 
 @app.cell
-def _(SPACES, alt, mo, nodrop0, np, pl, results):
+def _(SPACES, TARGETS, alt, mo, nodrop0, np, pl, results):
     # beta scan without dropout: against the spread of the beta = 0 seeds
     _base = np.array([results[r]["member_nll"].mean() for r in nodrop0])
     _ref = float(_base.mean())
+    _by_seed = {results[r]["meta"]["seed"]: results[r]["member_nll"].mean() for r in nodrop0}
+    _scan_runs = [k for k, v in results.items() if v["meta"]["dropout"] == 0 and v["meta"]["beta"] > 0 and not v["meta"]["head"]]
     _scan = [
-        dict(run=k, beta=v["meta"]["beta"], space=v["meta"]["space"], d_nll=float(v["member_nll"].mean() - _ref), seed=v["meta"]["seed"])
-        for k, v in results.items() if v["meta"]["dropout"] == 0 and v["meta"]["beta"] > 0 and not v["meta"]["head"]
+        dict(run=k, beta=results[k]["meta"]["beta"], space=results[k]["meta"]["space"], d_nll=float(results[k]["member_nll"].mean() - _ref),
+             d_same_seed=float(results[k]["member_nll"].mean() - _by_seed[results[k]["meta"]["seed"]]), seed=results[k]["meta"]["seed"])
+        for k in _scan_runs
     ]
     _band = pl.DataFrame({"lo": [float(_base.min() - _ref)], "hi": [float(_base.max() - _ref)]})
-    _empty = mo.md("*No finished β > 0 run yet: the scan (loglik, β = 1e2 … 1e5) is still training. Re-run this notebook later.*")
     if _scan:
         _dom = alt.Scale(domain=SPACES, range=["#2a6fb0", "#12876f", "#c2185b"])
+        # symlog: linear near 0, so that the small differences stay visible next to the broken beta = 1e5
         scan_chart = alt.layer(
-            alt.Chart(_band).mark_rect(opacity=0.25, color="#7a7a7a").encode(y=alt.Y("lo:Q", title="Δ member val NLL (vs mean of β = 0)"), y2="hi:Q"),
-            alt.Chart(pl.DataFrame(_scan)).mark_point(filled=True, size=110).encode(
-                x=alt.X("beta:Q", scale=alt.Scale(type="log"), title="β"), y="d_nll:Q", color=alt.Color("space:N", scale=_dom), tooltip=["run", alt.Tooltip("d_nll:Q", format=".3f")],
+            alt.Chart(_band).mark_rect(opacity=0.25, color="#7a7a7a").encode(
+                y=alt.Y("lo:Q", title="Δ member val NLL (vs mean of β = 0)", scale=alt.Scale(type="symlog", constant=0.05)), y2="hi:Q"
             ),
-        ).properties(width=460, height=300)
-        _out = scan_chart
+            alt.Chart(pl.DataFrame(_scan)).mark_point(filled=True, size=110).encode(
+                x=alt.X("beta:Q", scale=alt.Scale(type="log", domain=[60, 2e5]), title="β"), y="d_nll:Q", color=alt.Color("space:N", scale=_dom),
+                tooltip=["run", alt.Tooltip("d_nll:Q", format=".3f"), alt.Tooltip("d_same_seed:Q", format=".3f")],
+            ),
+        ).properties(width=420, height=300, title="Validation NLL, lower is better (symlog axis)")
+        _ratio = pl.DataFrame([dict(run=k, target=t, ratio=float(v)) for k in [*nodrop0, *_scan_runs] for t, v in zip(TARGETS, results[k]["ratio"])])
+        ratio_chart = alt.Chart(_ratio).mark_point(filled=True, size=70).encode(
+            x=alt.X("target:N", sort=TARGETS, title=None), xOffset=alt.XOffset("run:N", sort=[*nodrop0, *_scan_runs]),
+            y=alt.Y("ratio:Q", title="σ_stat / σ_syst (test)", scale=alt.Scale(type="log")),
+            color=alt.Color("run:N", title=None, sort=[*nodrop0, *_scan_runs], scale=alt.Scale(scheme="viridis")),
+            tooltip=["run", "target", alt.Tooltip("ratio:Q", format=".3f")],
+        ).properties(width=420, height=300, title="Ensemble spread (log axis)")
+        _fmt = lambda a: f"{a.min():.2f}–{a.max():.2f}"  # noqa: E731
+        scan_table = pl.DataFrame([
+            {"run": k, "member val NLL": round(float(results[k]["member_nll"].mean()), 3),
+             "Δ to β=0, same seed": round(float(results[k]["member_nll"].mean() - _by_seed[results[k]["meta"]["seed"]]), 3),
+             "member pull": _fmt(results[k]["member_pull"]), "σ_stat/σ_syst": _fmt(results[k]["ratio"]), "error corr.": _fmt(results[k]["corr"]),
+             "worst member RMSE CO2": round(float(results[k]["member_rmse"][:, 2].max()), 3), "worst member RMSE NH3": round(float(results[k]["member_rmse"][:, 5].max()), 3)}
+            for k in [*nodrop0, *_scan_runs]
+        ])
+        _out = mo.vstack([mo.hstack([scan_chart, ratio_chart], justify="start"), mo.ui.table(scan_table, selection=None)])
     else:
-        scan_chart = None
-        _out = _empty
+        _out = mo.md("*No finished β > 0 run found.*")
     mo.vstack([
         mo.md(f"""
         ## 7. Repulsion without dropout
 
         Grey band: range of the three β = 0 seeds ({_base.min():.2f} to {_base.max():.2f}); a β counts as helping only if its gain exceeds this spread,
-        in 3 seeds. Lower is better.
+        in 3 seeds (criterion fixed before the results). One seed per β: **no β comes out better by more than the spread** at seed 0, so there was no candidate
+        for more seeds and the scan was stopped (2026-11-25). Up to β = 1e4 the spread σ_stat stays at or near its β = 0 value. At β = 1e5 single members break.
         """),
         _out,
     ])
@@ -360,21 +382,90 @@ def _(SPACES, alt, mo, nodrop0, np, pl, results):
 
 
 @app.cell
-def _(TARGETS, combine, mo, np, pl, preds, reliability):
-    # global head, if a head run is finished: (c) alone and (c+d) against (a+d) of the same run
+def _(
+    TARGETS,
+    combine,
+    fit_variance_scale,
+    np,
+    pl,
+    preds,
+    reliability,
+    results,
+):
+    # global head: (c), (c+d) against (a), (a+d) of the SAME run (same members); factors fitted on validation
     _rows = []
     for _run, _q in preds.items():
         if _q["sigma2_global"] is None:
             continue
-        _k_head = ((_q["yv"] - combine(_q["pv"], s2_syst_global=_q["sigma2_global_val"])["mu"]) ** 2 / combine(_q["pv"], s2_syst_global=_q["sigma2_global_val"])["s2_tot"]).mean(0)
-        for _name, _kw in (("a+d", dict(var_scale=_q["k"])), ("c head", dict(s2_syst_global=_q["sigma2_global"])), ("c+d", dict(s2_syst_global=_q["sigma2_global"], var_scale=_k_head))):
-            _c = combine(_q["p"], **_kw)
-            _z = (_c["mu"] - _q["y"]) / np.sqrt(_c["s2_tot"])
-            for _j, _t in enumerate(TARGETS):
-                _rows.append(dict(run=_run, variant=_name, target=_t, pull=float(_z[:, _j].std()), cov68=float((np.abs(_z[:, _j]) <= 1).mean()),
-                                  ence=reliability(_c["mu"][:, _j], _c["s2_tot"][:, _j], _q["y"][:, _j])["ence"]))
-    head_out = mo.ui.table(pl.DataFrame(_rows), selection=None) if _rows else mo.md("*The run with the global head (β = 0, seed 0) is still queued. Re-run this notebook later.*")
-    mo.vstack([mo.md("## 8. Global σ head without dropout"), head_out])
+        _k_head = fit_variance_scale(_q["pv"], _q["yv"], s2_syst_global=_q["sigma2_global_val"])
+        for _name, _test_kw, _val_kw in (
+            ("a", {}, {}),
+            ("a+d", dict(var_scale=_q["k"]), dict(var_scale=_q["k"])),
+            ("c", dict(s2_syst_global=_q["sigma2_global"]), dict(s2_syst_global=_q["sigma2_global_val"])),
+            ("c+d", dict(s2_syst_global=_q["sigma2_global"], var_scale=_k_head), dict(s2_syst_global=_q["sigma2_global_val"], var_scale=_k_head)),
+        ):
+            for _split, _pred, _true, _kw in (("val", _q["pv"], _q["yv"], _val_kw), ("test", _q["p"], _q["y"], _test_kw)):
+                _c = combine(_pred, **_kw)
+                _z = (_c["mu"] - _true) / np.sqrt(_c["s2_tot"])
+                for _j, _t in enumerate(TARGETS):
+                    _rows.append(dict(
+                        run=_run, seed=results[_run]["meta"]["seed"], split=_split, variant=_name, target=_t, pull=float(_z[:, _j].std()),
+                        cov68=float((np.abs(_z[:, _j]) <= 1).mean()), ence=float(reliability(_c["mu"][:, _j], _c["s2_tot"][:, _j], _true[:, _j])["ence"]),
+                        nll=float((0.5 * np.log(2 * np.pi * _c["s2_tot"][:, _j]) + 0.5 * _z[:, _j] ** 2).mean()),
+                    ))
+        _hp = ((combine(_q["p"])["mu"] - _q["y"]) / np.sqrt(_q["sigma2_global"])).std(0)
+        _rows += [dict(run=_run, seed=results[_run]["meta"]["seed"], split="test", variant="head only", target=_t, pull=float(_v), cov68=None, ence=None, nll=None) for _t, _v in zip(TARGETS, _hp)]
+    head_df = pl.DataFrame(_rows) if _rows else None
+    return (head_df,)
+
+
+@app.cell
+def _(TARGETS, alt, head_df, mo, pl):
+    if head_df is None:
+        head_paired, _out, _txt = None, mo.md("*No run with the global head finished yet.*"), ""
+    else:
+        # paired: same members, same split; difference (c+d) - (a+d)
+        _w = head_df.filter(pl.col("variant").is_in(["a+d", "c+d"])).pivot(on="variant", index=["seed", "split", "target"], values=["ence", "nll"])
+        head_paired = _w.with_columns((pl.col("ence_c+d") - pl.col("ence_a+d")).alias("d_ence"), (pl.col("nll_c+d") - pl.col("nll_a+d")).alias("d_nll"))
+        _n = {sp: head_paired.filter(pl.col("split") == sp) for sp in ("val", "test")}
+        _seeds = sorted(head_df["seed"].unique().to_list())
+        _line = lambda sp, col: f"{int((_n[sp][col] < 0).sum())} of {len(_n[sp])}"  # noqa: E731
+        _c = head_df.filter((pl.col("variant") == "c") & (pl.col("split") == "test"))
+        _ho = head_df.filter(pl.col("variant") == "head only")
+        _txt = f"""
+        Seeds finished: {_seeds}. Paired comparison within each run (same members), (c+d) against (a+d), over seeds × targets:
+        lower ENCE in {_line('val', 'd_ence')} on validation and {_line('test', 'd_ence')} on test; lower NLL in {_line('val', 'd_nll')} on validation and {_line('test', 'd_nll')} on test.
+        Mean change on test: ENCE {_n['test']['d_ence'].mean():+.3f}, NLL per target {_n['test']['d_nll'].mean():+.3f}.
+        Without the factor, (c) has pull {_c['pull'].min():.2f}–{_c['pull'].max():.2f} (too wide); the head alone, without σ_stat, has pull {_ho['pull'].min():.2f}–{_ho['pull'].max():.2f} (a bit too narrow).
+        """
+        _order = ["a", "a+d", "c", "c+d"]
+        _scale = alt.Scale(domain=_order, range=["#7a7a7a", "#d9780f", "#2a6fb0", "#6f42a8"])
+        _base_df = head_df.filter((pl.col("split") == "test") & pl.col("variant").is_in(_order)).with_columns(pl.col("seed").cast(pl.Utf8))
+
+        def _panel(_key, _title, _rule=None):
+            _pts = alt.Chart(_base_df).mark_point(filled=True, size=70).encode(
+                x=alt.X("target:N", sort=TARGETS, title=None), xOffset=alt.XOffset("variant:N", sort=_order), y=alt.Y(f"{_key}:Q", title=_title),
+                color=alt.Color("variant:N", sort=_order, scale=_scale, title=None), shape=alt.Shape("seed:N", title="seed"),
+                tooltip=["run", "variant", "target", alt.Tooltip(f"{_key}:Q", format=".3f")],
+            )
+            _ch = _pts if _rule is None else alt.layer(alt.Chart(pl.DataFrame({"y": [_rule]})).mark_rule(strokeDash=[5, 4]).encode(y="y:Q"), _pts)
+            return _ch.properties(width=420, height=280)
+
+        head_chart = alt.hconcat(_panel("pull", "ensemble pull width (test)", 1.0), _panel("ence", "ENCE (test)"))
+        _tab = head_df.group_by(["split", "variant", "target"]).agg(
+            pl.col("pull").mean().round(3), pl.col("cov68").mean().round(3), pl.col("ence").mean().round(3), pl.col("nll").mean().round(3)
+        ).sort(["split", "variant", "target"])
+        _out = mo.vstack([head_chart, mo.ui.table(_tab, selection=None, label="Mean over the finished seeds")])
+    mo.vstack([
+        mo.md(f"""
+        ## 8. Global σ head without dropout
+
+        An extra network predicts σ² of the ensemble mean's residuals (Bahl et al. 2026). (c): head + σ_stat instead of the mean of the members' σ²;
+        (c+d): (c) with one variance factor per target from validation; (a), (a+d): standard combination without / with the factor.
+        {_txt}
+        """),
+        _out,
+    ])
     return
 
 
@@ -390,15 +481,18 @@ def _(mo, nodrop0, np, pl, ref_run, results):
     _rmse_gain = np.array([1 - results[r]["rmse"] / results[ref_run]["rmse"] for r in nodrop0])
     mo.vstack([
         mo.md(f"""
-        ## Overview and findings so far (2026-11-24)
+        ## Overview and findings so far (2026-11-25)
 
         1. **Dropout caused the over-wide error bars.** The networks' σ fits residuals with dropout on; with dropout off at evaluation σ is 2–3× too wide.
         2. **Without dropout the members are calibrated** (pull width 0.97–1.04 in 3 seeds) and more accurate: RMSE {100 * _rmse_gain.min():.0f}–{100 * _rmse_gain.max():.0f}% lower
            (over targets and seeds). The validation NLL gains about 9.4; best epochs are 119–122, little overfitting.
         3. **The ensemble (a) is still too wide**, now because averaging σ² ignores that the mean is better than one member. One factor per target (a+d) gives
            68% coverage of 0.67–0.74 and ENCE 0.06–0.15. The spread σ_stat is still too small (stat. pull width 1.5–2.6).
-        4. **The slice 002 repulsion scan acted on dropout noise**, so its β values do not carry over (section 2). The new scan is in section 7.
-        5. **Caveats.** The spectra are simulated and noise-free: whether this holds for noisy or real spectra (WASP-39b) is untested.
+        4. **The slice 002 repulsion scan acted on dropout noise**, so its β values do not carry over (section 2).
+        5. **Repulsion in loglik space does not help without dropout** at seed 0 (section 7): β = 1e2 to 1e4 changes the NLL by less than the scatter of the three
+           β = 0 seeds (0.04) and adds practically no spread; β = 1e5 breaks members. The scan was stopped there.
+        6. **The global σ head** gives a small improvement over the one-factor correction in (c+d); see section 8 for the paired numbers and the seeds.
+        7. **Caveats.** The spectra are simulated and noise-free: whether this holds for noisy or real spectra (WASP-39b) is untested.
            The reference with dropout has one seed only.
         """),
         mo.ui.table(pl.DataFrame(_rows), selection=None),

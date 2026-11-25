@@ -336,3 +336,41 @@ Reading:
 - σ_stat/σ_syst (β = 0) is 2.3–4.8× larger than with dropout, but still too small for the member error (stat pull 1.5–2.6).
 - Caveats: simulated, noise-free spectra; whether the gain without dropout survives noisy or real spectra (WASP-39b) is open.
   The reference with dropout has one seed, but the difference (9.4 in NLL) is far beyond any seed scatter seen (≤ 0.04).
+
+## 2026-11-25: slice 005 steps 3 and 4: loglik β scan and global head without dropout (seed 0)
+_Runs `runs/2026_11_24_nodropout/out/beta{100,1000,1e4,1e5}_loglik_seed0` and `beta0_gsig_seed0` (M = 10, 123 epochs, n_train = 67,768, no dropout;
+`beta1e4` interrupted after epoch 44 on 2026-11-24 and resumed 2026-11-25). `checks/evaluate.py`,
+n_val = 16,941, n_test = 21,178, definitions as in step 1. β = 0: seeds 0–2 of step 1. The head numbers come from a one-off script that uses the
+definitions of the notebook (section 8). **One seed per β and for the head.**_
+
+| run | member val NLL | member pull std (test) | σ_stat/σ_syst (test) | RMSE T [K] | (a+d) ENCE |
+|---|---|---|---|---|---|
+| β = 0 (seeds 0–2) | −27.186 / −27.224 / −27.203 | 0.97–1.04 | 0.17–0.60 | 58.3–59.0 | 0.06–0.15 |
+| β = 1e2 | −27.208 | 0.99–1.04 | 0.16–0.60 | 58.6 | 0.07–0.13 |
+| β = 1e3 | −27.177 | 1.00–1.04 | 0.18–0.59 | 59.3 | 0.07–0.14 |
+| β = 1e4 | −27.185 | 1.03–1.06 | 0.16–0.62 | 59.7 | 0.07–0.14 |
+| β = 1e5 | **−25.961** | 1.11–1.23 | 0.22–9.8 | 56.8 | 0.09–0.18 |
+| β = 0 + head | −27.211 | 1.00–1.04 | 0.17–0.60 | 60.2 | 0.07–0.14 |
+
+Head run on the test set, ranges over the 6 targets (head-only: pull of the ensemble mean with σ² = head output, no spread):
+
+| variant | pull std | 68% coverage | ENCE |
+|---|---|---|---|
+| (a) | 0.58–0.78 | 0.80–0.92 | 0.20–0.39 |
+| (a+d) | 0.97–1.00 | 0.68–0.73 | 0.07–0.14 |
+| (c) head + spread | 0.74–0.91 | 0.72–0.83 | 0.09–0.24 |
+| (c+d) | 0.97–1.00 | 0.67–0.72 | **0.05–0.11** |
+| head only | 1.05–1.15 | – | – |
+
+Reading:
+- **No β helps at seed 0.** Gains over β = 0 seed 0: +0.021, −0.009, −0.002, −1.23 (1e2, 1e3, 1e4, 1e5); the β = 0 seed spread is 0.04. The criterion
+  (gain > spread, in 3 seeds) cannot be met from one seed; the largest gain (1e2) is about half the spread.
+- **Up to 1e4 repulsion adds practically no spread:** σ_stat/σ_syst and the member error correlations stay within or close to the β = 0 range
+  (largest change: NH3 at 1e4, 0.31 vs 0.29–0.30). At 1e4 the member pulls are slightly wider (1.03–1.06 vs 0.97–1.04).
+- **β = 1e5 breaks members:** val NLL worse by 1.2, member pulls 1.11–1.23; members have bad outliers (member RMSE CO2 7.7 for one, NH3 9.9 for
+  another, others ≤ 0.021 / ≤ 0.201; 740 test spectra with some member error > 5 in a non-T target), which makes σ_stat and the RMSE of CO2 and NH3 large.
+- Single-member loss spikes in one early epoch (train NLL up to 3e4 at β = 1e3, 1.6e4 at 1e4, 3.4e5 in the head run) recovered; at 1e5 spikes up to
+  3e6 in several early epochs.
+- **Head:** (c+d) has lower ENCE than (a+d) of the same run for 5 of 6 targets (H2O slightly higher) and lower test NLL for all 6, also below
+  all three β = 0 (a+d) seeds in ENCE for 5 of 6. The gain is small compared with dropout and rests on one seed. (c) alone is still
+  1.1–1.4× too wide (pull 0.74–0.91; dropout run: 0.65–0.90), while the head alone is 5–15% too narrow: adding σ_stat on top over-corrects.

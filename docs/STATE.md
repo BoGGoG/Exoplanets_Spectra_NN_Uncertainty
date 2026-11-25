@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-11-24_
+_Last updated: 2026-11-25_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -11,14 +11,15 @@ _Last updated: 2026-11-24_
 - **Codebase: refactored (slice 001).** Behavior-preserving, 2026-11-11, with a pytest suite and bug fixes.
 - **Now:** repulsive ensembles in JAX (slice 002). Phase A done (JAX port validated against PyTorch). Phase B:
   jointly trained M = 10 ensembles reproduce PyTorch; β scan over repulsion spaces mu / mu_logs2 / loglik done
-  (RESULTS 2026-11-11 … 13). Best so far: **loglik repulsion at β = 1e4** (member val NLL −17.88 ± 0.01 over 3 seeds
+  (RESULTS 2026-11-11 … 13). Best **with dropout** (superseded by slice 005): **loglik repulsion at β = 1e4** (member val NLL −17.88 ± 0.01 over 3 seeds
   vs −17.746) and the **global σ_syst head** with validation scaling (c+d: best per-spectrum calibration).
   mu / mu_logs2 repulsion collapses into outlier predictions at β ≥ 1e4 / 1e5. Training runs are resumable
   (checkpoints every 5 epochs) because of repeated PC power-loss crashes under long GPU load.
   Notebooks: `notebooks/slice_002_jax_runs.py` (all JAX runs), `notebooks/slice_002_repulsive_ensembles.py`.
 - **2026-11-24 (slice 005):** dropout was the cause of the over-wide σ and made the slice 002 repulsion act on noise. Trained without dropout
   (β = 0, 3 seeds) the members are calibrated and RMSE is 15–61 % lower; the ensemble needs one variance factor per target (ENCE 0.06–0.15).
-  The repulsion scan without dropout is running. Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
+  The repulsion scan (loglik β = 1e2 to 1e5, seed 0) is **done** (2026-11-25): no β improves the val NLL, 1e5 breaks members; global head: (c+d) slightly better than (a+d), one seed evaluated.
+  Running (see HANDOFF): head seeds 1, 2, loglik β = 3e4, μ-space β = 1e3 / 1e4. Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
   slides `docs/slides/repulsive_ensembles/`.
 - From now on: new code in JAX, one marimo notebook per slice, no commits without approval.
 
@@ -29,7 +30,7 @@ _Last updated: 2026-11-24_
 | [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, superseded by slice 005 (dropout) |
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
 | [004 paper writeup](slices/004-paper-writeup.md) | planned |
-| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); β scan running |
+| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); β scan and head (seed 0) done 2026-11-25: no β helps, head slightly better; seeds and N_train scan open |
 
 ## Known issues / caveats
 - **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.
