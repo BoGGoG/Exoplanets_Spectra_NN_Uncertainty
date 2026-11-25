@@ -30,7 +30,7 @@ Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` an
   (lr 0 in epoch 0), cosine restarts after epochs 17, 39, 72, peaks × 0.6 each (1e-3, 6e-4, 3.6e-4, 2.2e-4), 123 epochs. From the `history.jsonl`
   of slices 002 and 005 (β = 0, mean of 10 members):
   - *Not converged.* Val NLL at the cycle ends (epochs 17 / 39 / 72 / 122): dropout −15.62 / −16.55 / −17.23 / −17.75; no dropout (seeds 0–2) −23.2 / −25.1 /
-    −26.1…−26.4 / −27.0…−27.2. The last cycle still gains 0.7–1.05 (dropout 0.52), about 20–25 × the 0.04 seed spread used to judge β. So the NLL level, and
+    −26.1…−26.4 / −27.0…−27.2. The last cycle still gains 0.7–1.05 (dropout 0.52), about 17–26 × the 0.04 seed spread used to judge β. So the NLL level, and
     possibly the remaining spread and calibration, depend on the schedule length. The members' best epochs are the last ones (119–122).
   - *Comparisons within slice 005 are fair* (same schedule, epochs, seeds), but "no β helps" is a statement about this schedule. Open: does repulsion have time to act,
     or does the decay freeze the members before it can? In the loglik runs at β = 1e3, 1e4 the bandwidth h doubles to triples after the restart at epoch 73
