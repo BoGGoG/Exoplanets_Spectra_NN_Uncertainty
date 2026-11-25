@@ -279,17 +279,62 @@ a2.set(xlabel="epoch", ylabel="NLL, mean of 10 members", ylim=(-18.4, -9), xlim=
 a2.xaxis.set_minor_locator(AutoMinorLocator()); a2.yaxis.set_minor_locator(AutoMinorLocator())
 save(fig, "fig_modes")
 
-fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.8, 4.5), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.5, 1]))
-for k, (x, col, mk) in enumerate(zip(kern, (GRAY, ORANGE, BLUE, PURPLE), "o^sD")):
-    lab = f"{x['run']}: {x['mode']}"
-    a1.plot(X6 + 0.16 * (k - 1.5), x["median_std"], mk, ms=8, color=col, label=lab)
-a1.set_yscale("log"); a1.set(ylabel=r"median spread of member $\mu$ (standardized)", ylim=(8e-4, 0.5)); target_axis(a1); a1.legend(loc="upper left", ncol=2, columnspacing=0.8, handletextpad=0.2)
-for k, (sp, lab) in enumerate((("mu", r"$\mu$"), ("loglik", "log-lik."))):
-    for q, (x, col, mk) in enumerate(zip(kern, (GRAY, ORANGE, BLUE, PURPLE), "o^sD")):
-        a2.plot(k + 0.16 * (q - 1.5), x["h"][sp], mk, ms=9, color=col)
-a2.set_yscale("log"); a2.set_xticks([0, 1], [r"$\mu$ space", "log-lik. space"]); a2.set_xlim(-0.6, 1.6)
-a2.tick_params(axis="x", which="both", bottom=False, top=False); a2.set(ylabel=r"median kernel bandwidth $h$", ylim=(5e-3, 1e3))
-save(fig, "fig_kernel")
+# ---- what dropout does to one error bar (T), and to all six (slide "Guilty") ----
+dd = np.load(ND / "checks/dropout_demo.npz")  # runs/2026_11_24_nodropout/checks/dropout_demo.py
+dpu = np.load(ND / "checks/dropout_pulls.npz")
+sig_T = float(np.median(dd["sig_on"][..., 0]))
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(13.5, 5.2), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.25, 1]))
+bins, STD = np.linspace(-60, 60, 121), {}
+for m, col in (("off", GRAY), ("on", ORANGE)):
+    w = np.abs(dd[f"sig_{m}"][..., 0] / sig_T - 1) < 0.1
+    e_ = dd[f"err_{m}"][..., 0][w]
+    STD[m] = float(e_.std())
+    a1.hist(e_, bins=bins, density=True, histtype="stepfilled" if m == "on" else "step", color=col, alpha=0.45 if m == "on" else 1, lw=2.2)
+    NUM.setdefault("guilty", {})[m] = dict(std=STD[m], median_abs=float(np.median(np.abs(e_))), n=int(w.sum()), med_sigma=float(np.median(dd[f"sig_{m}"][..., 0])))
+xx = np.linspace(-60, 60, 400)
+a1.plot(xx, norm.pdf(xx, 0, sig_T), "k--", lw=1.6)
+top = a1.get_ylim()[1]
+a1.annotate("", (-sig_T, 0.80 * top), (sig_T, 0.80 * top), arrowprops=dict(arrowstyle="<->", lw=2, color="k", shrinkA=0, shrinkB=0))
+a1.text(sig_T + 2, 0.80 * top, f"claimed: ±{sig_T:.0f} K,\ndropout on or off", va="center")
+a1.text(17, 0.50 * top, "dropout off,\nas we use them:\n" + f"errors ±{STD['off']:.0f} K", color="0.35", va="center")
+a1.text(27, 0.20 * top, "dropout on,\nas in training:\n" + f"errors ±{STD['on']:.0f} K", color=ORANGE, va="center")
+a1.set(xlim=(-60, 60), xlabel=f"error of T [K], spectra with a claimed $\\sigma$ of about {sig_T:.0f} K", yticks=[], ylabel="density")
+pw = {m: dpu[m].std((0, 1)) for m in ("off", "on")}
+a2.axhspan(0, 1, color=BLUE, alpha=0.06, lw=0); a2.axhspan(1, 1.5, color=PINK, alpha=0.06, lw=0); a2.axhline(1, color="k", ls="--", lw=1.2)
+a2.text(-0.45, 0.07, "error bars too wide", color=BLUE); a2.text(-0.45, 1.36, "error bars too narrow", color=PINK)
+for j in X6:
+    a2.annotate("", (j, pw["off"][j] + 0.03), (j, pw["on"][j] - 0.03), arrowprops=dict(arrowstyle="-|>", color="0.6", lw=1.8, shrinkA=0, shrinkB=0))
+a2.plot(X6, pw["on"], "o", ms=11, color=ORANGE, label="dropout on"); a2.plot(X6, pw["off"], "o", ms=11, color=GRAY, label="dropout off")
+a2.set(ylim=(0, 1.5), ylabel="pull width (1 = right)"); target_axis(a2); a2.legend(loc="upper right")
+save(fig, "fig_guilty")
+NUM["guilty"]["ratio_median_abs_err"] = rng([np.median(np.abs(dd["err_on"][..., j])) / np.median(np.abs(dd["err_off"][..., j])) for j in X6])
+
+# ---- what the kernel sees (slide "And it fooled the repulsion as well") ----
+fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(16, 5), constrained_layout=True, gridspec_kw=dict(width_ratios=[1, 1, 1.15]))
+of, on = dd["one_off"][:, 0], dd["one_on"][..., 0]
+cen = of.mean()
+jit = np.random.default_rng(0).uniform(-0.28, 0.28, on.shape)
+for i in range(10):
+    a2.plot(on[i] - cen, i + 1 + jit[i], ".", ms=5, color=ORANGE, alpha=0.5, mew=0)
+    a2.plot(on[i, 0] - cen, i + 1, "o", ms=9, color=ORANGE, mec="k", mew=1)
+    a1.plot(of[i] - cen, i + 1, "o", ms=9, color=GRAY, mec="k", mew=1)
+L = 1.05 * np.abs(on - cen).max()
+for a_, ti in ((a1, "dropout off: the real difference"), (a2, "dropout on: what the kernel sees")):
+    a_.set(xlim=(-L, L), ylim=(0.3, 10.7), yticks=range(1, 11), xlabel="predicted T $-$ mean [K], one spectrum", title=ti)
+    a_.tick_params(axis="y", length=0)
+a1.text(0.97, 0.04, f"spread ±{of.std(ddof=1):.0f} K", transform=a1.transAxes, ha="right"); a2.text(0.97, 0.04, f"noise ±{on.std(1, ddof=1).mean():.0f} K", transform=a2.transAxes, ha="right", color=ORANGE, bbox=dict(fc="white", ec="none", pad=1))
+a1.set_ylabel("network"); a2.set_yticklabels([])
+NUM["fooled"] = dict(std_off=float(of.std(ddof=1)), noise_on=float(on.std(1, ddof=1).mean()), row=int(dd["one_row"]), noise_ratio=dd["noise_ratio"].tolist())
+kk_ = {(q["run"], q["mode"]): q for q in kern}
+for o, run_, col, lab in ((-0.19, "dropout 0.1", ORANGE, "trained with dropout"), (0.19, "no dropout", BLUE, "trained without")):
+    tr, ev = kk_[(run_, "training mode")], kk_[(run_, "evaluation")]
+    v = np.array(tr["median_std"]) / np.array(ev["median_std"])
+    a3.bar(X6 + o, v, 0.36, color=col, label=lab)
+    for j in X6:
+        a3.text(j + o, v[j] + 0.12, f"{v[j]:.0f}×" if v[j] > 2 else f"{v[j]:.1f}×", ha="center", fontsize=12, color=col)
+    NUM["fooled"][run_] = dict(spread=rng(v), h={s_: tr["h"][s_] / ev["h"][s_] for s_ in ("mu", "loglik")})
+a3.axhline(1, color="k", ls="--", lw=1.2); a3.set(ylim=(0, 11.5), title="all spectra: spread seen / real spread"); target_axis(a3); a3.legend(loc="upper center", ncol=2, columnspacing=1)
+save(fig, "fig_fooled")
 
 nd = [load(ND / f"beta0_seed{i}") for i in range(3)]
 nh = [history(f"../../2026_11_24_nodropout/out/beta0_seed{i}") for i in range(3)]

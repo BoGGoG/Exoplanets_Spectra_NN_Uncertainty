@@ -20,8 +20,8 @@ These numbers come from `meta.json` / `history.jsonl` only. **Nothing is evaluat
    in 3 seeds; a better NLL alone does not count. Metrics: `source_jax.eval.metrics`, as in `runs/2026_11_24_nodropout/checks/evaluate.py`.
 2. Careful with test 1: `cyc5_seed1` spikes although `beta0_seed1` did not, and `cyc5_seed0` spikes at epoch 5 and `beta0_seed0` at epoch 7. So spikes vary between runs of
    the same seed and early schedule (not reproducible run to run), one clean run per setting is weak evidence, and "only in seed 0 runs" in IDEAS is no longer true.
-3. Write: RESULTS entry, IDEAS (learning rate item), STATE, slice 005 log, notebook. Then the preliminary statements: slide 42 in `build_deck.js`
-   and the item "Learning rate schedule (running)" in the notes (Section 12). Slide 42 still says cyc5 is running.
+3. Write: RESULTS entry, IDEAS (learning rate item), STATE, slice 005 log, notebook. Then the preliminary statements: slide 46 ("Still running") in `build_deck.js`
+   and the item "Learning rate schedule (running)" in the notes (Section 12). Slide 46 still says cyc5 is running (status line 14:40).
 
 If it was interrupted (power loss, WSL restart), start it again: finished runs are skipped, the interrupted one resumes from its checkpoint.
 ```bash
@@ -32,7 +32,7 @@ setsid nohup bash $S/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" "warmup1
 ```
 
 ## 2. Git
-Branch `v2-refactor-repulsive`, not pushed. `18e8e2c`: notes and slides; the commit after it: this file, RESULTS, STATE, slice 005 (both approved by Marco).
+Branch `v2-refactor-repulsive`, not pushed. Latest commit: slides, notes, `checks/dropout_demo.py` and this file (approved by Marco, 2026-11-25).
 **Not committed, needs Marco's OK:** `notebooks/slice_005_no_dropout_repulsion.py` (small update for loglik 3e4 and the μ runs).
 `notebooks/slice_002_jax_runs.html` is a stale export (4 MB): do not commit.
 Another Claude session (`exoplanets-marco-b7`) started the queue and may still be open: check `git status` and file times before editing the files above.
@@ -45,8 +45,8 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - **Notes** `docs/notes/repulsive_ensembles.tex` (+ PDF, 26 pages). Part I introduction (toy problem), part II our networks, dropout = Section 11.
   Build from `docs/notes`: `latexmk -pdf -auxdir=/tmp/repulsive_ensembles_aux repulsive_ensembles.tex`.
   Figures: `docs/notes/make_note_figures.py` -> `docs/notes/figures/` (CPU, under a minute) plus `intro_*.png` of the slides.
-- **Slides** `docs/slides/repulsive_ensembles/repulsive_ensembles.pptx` (54 slides: 44 main, 10 backup). Order: `toy_models.py` (CPU, 10 min, writes the gitignored `assets/toy.npz`),
-  `make_intro_figures.py` (needs pdflatex), `make_figures.py` (needs `runs/2026_11_24_nodropout/out/checks/dropout_pulls.npz`, made by `checks/dropout_modes.py`), then `build_deck.js`:
+- **Slides** `docs/slides/repulsive_ensembles/repulsive_ensembles.pptx` (59 slides: 48 main, 11 backup; Marco's PowerPoint edits of 2026-11-25 16:26 are ported into `build_deck.js`, his file: `~/.cache/pptx_build/backup/`). Order: `toy_models.py` (CPU, 10 min, writes the gitignored `assets/toy.npz`),
+  `make_intro_figures.py` (needs pdflatex), `make_figures.py` (needs `dropout_pulls.npz` and `dropout_demo.npz` in `runs/2026_11_24_nodropout/out/checks/`, made by `checks/dropout_modes.py`, `checks/dropout_demo.py`), `docs/notes/make_note_figures.py` (the deck uses `forces_1d`, `check_*`), then `build_deck.js`:
   ```bash
   export PPTX_SKILL_DIR=$(ls -d ~/.claude/skills/synced/*/pptx) NODE_PATH=~/.cache/pptx_build/node_modules
   DECK_OUT=/tmp/deck.pptx node docs/slides/repulsive_ensembles/build_deck.js      # without DECK_OUT: overwrites the deck
@@ -55,16 +55,18 @@ subsection-like part), intuitive explanations, captions that say how to read a f
   Render: copy to the Windows temp folder, in PowerShell `New-Object -ComObject PowerPoint.Application` (or `GetActiveObject` if it runs), `Presentations.Open(file,-1,0,0)`,
   `SaveAs(pdf,32)`, `Close()`, release the COM objects, no `Quit()`; then `pdftoppm`.
 - Run all figure scripts from the repo root with `JAX_PLATFORMS=cpu PYTHONPATH=. ~/miniconda3/envs/exoplanets-jax/bin/python`, so that they do not disturb the GPU runs.
+- Text markup in `build_deck.js`: `[o:..]`, `[b:..]` … = color of the curve, `[i:..]` italic key statement, `[y:..]` yellow = the question of the talk, `note()` = grey box on a figure (Marco's style, 2026-11-25).
 - **`build_deck.js` writes the whole deck.** If Marco edits the pptx by hand, a rebuild loses it: ask first.
 
 **Open points in them**
 - Slide 11 says that our paper draft calls the epistemic part "systematic"; it mainly says aleatoric / epistemic (notes are right). Not fixed.
 - RMSE change without dropout: notes figure CO −62 %, CH₄ −29 % (mean over seeds of the ratio); slides and the notes' older text source −61 %, −28 %. Make them equal.
-- `intro_info` (slide 10, notes Fig. 16) bins by the *true* value of the same target, which biases the edge bins (see gotchas). E.g. lowest NH₃ bin: error 0.22, σ_syst 0.17. Neither
-  the slide nor the caption says this.
+- `intro_info` (slide 10, notes Fig. 16) bins by the *true* value of the same target, which biases the edge bins (see gotchas). E.g. lowest NH₃ bin: error 0.22, σ_syst 0.17. The slide (now
+  `intro_info2`) says it in the small print, the caption of the notes does not.
+- Toy text corrected in slides (29) and notes (Fig. `intro_rep_toy2`, Sec. repulsion), 2026-11-25: at β = 30 only 4 of 10 networks run away (x > 2.8); at β = 1 only the right end opens. `intro_rep_toy.png` is now unused.
 - The toy statements (repulsion at the data points / everywhere, β = 30) are one seed. The explanation "compared at the training points, so little to repel" is a reading, marked as such.
-- Reading list (slide 44): Nix & Weigend, Kendall & Gal, Seitzer et al. are cited from memory, not in `references/`.
-- 44 main slides are too many for one hour; parts 1–3 and 4–5 would make two sessions (suggestion, Marco has not answered).
+- Reading list (slide 48): Nix & Weigend, Kendall & Gal, Seitzer et al. are cited from memory, not in `references/`.
+- 48 main slides are too many for one hour; parts 1–3 and 4–5 would make two sessions (suggestion, Marco has not answered).
 
 ## 4. Read first
 1. `CLAUDE.md`: rules (no commits without approval, JAX for new code, one marimo notebook per slice), env, commands.

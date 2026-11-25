@@ -372,13 +372,13 @@ log-likelihood of every training example, as in Ref.~\cite{bahl25}. The loss for
 
 \begin{figure}[!htbp]
   \centering
-  \includegraphics[width=\linewidth]{intro_rep_toy}
-  \caption{Ten networks with three kinds of training. \how each coloured line is the mean prediction of one network; the grey stripe is the gap. \emph{Left:} no repulsion. \emph{Middle:} repulsion with $\beta=1$, $f_i$ evaluated at the training points, as in our exoplanet runs. \emph{Right:} $\beta=1$, but $f_i$ evaluated at 60 points spread over the range, gap included. \see
-  compared at the training points, repulsion doubles the small spread there ($0.012\to0.024$) and leaves the gap as it was ($0.28\to0.30$). Compared everywhere, the networks spread out widely in the gap ($1.41$). One seed, $\mu$ space.}
+  \includegraphics[width=\linewidth]{intro_rep_toy2}
+  \caption{Ten networks trained in four ways, on the same data and with the same NLL. \how each coloured line is the mean prediction of one network; the grey stripe is the gap. The repulsion needs a list of inputs $x$ at which the networks are compared; the pink ticks mark them. \emph{1:} no repulsion. \emph{2:} $\beta=1$, compared at the 160 training points, as in our exoplanet runs. \emph{3:} $\beta=1$, but compared at 60 equally spaced points between $-3.5$ and $3.5$, gap included. \emph{4:} as 2, but $\beta=30$. \see
+  in 2 the typical spread at the data is unchanged (median over $x$: $0.009$ in 1 and 2); only the right end opens ($x>2.8$: $0.03\to0.10$). The gap stays as it was ($0.28\to0.30$). In 3 the networks spread out widely in the gap ($1.41$). In 4 four of the ten networks run away at the right end; the other six stay. One seed, $\mu$ space.}
   \label{fig:reptoy}
 \end{figure}
 
-Two lessons (Fig.~\ref{fig:reptoy}). Repulsion acts where the outputs are compared. And it can be too strong: with $\beta=30$ at the training points the spread among the data is $0.38$, twice the true noise ($0.18$), and the networks no longer follow the data.
+Two lessons (Fig.~\ref{fig:reptoy}). Repulsion acts where the outputs are compared: without ticks in the gap nothing happens there (panel 2 against 3). And it can be too strong: with $\beta=30$ at the training points, four of the ten networks run away at $x>2.8$, to values of $\pm5$ to $\pm7$, while the other six hardly notice (spread among the data $0.013$, without repulsion $0.012$). The mean spread over all ten, $0.38$, hides this. Something similar happened to our exoplanet networks (with dropout, $\mu$ space, $\beta=10^4$): four of ten predicted $T\sim10^6$\,K for about 3\,\% of the spectra, the rest was untouched.
 
 \FloatBarrier
 \begin{takeaway}
@@ -556,7 +556,7 @@ the last three runs ($3\cdot10^4$ and the two with means): the width of the stat
   \item \textbf{Means, $10^3$:} the typical spread does not change. \textbf{Means, $10^4$:} runaway. Some networks predict absurd \CHfour\ and \NHthree\ for some spectra, and the bandwidth $h$ grows to $4\cdot10^7$. Our reading: $h$ is recomputed from the distances at every step, so networks that move away make $h$ larger, the kernel no longer sees the normal spectra, and nothing holds the runaways back.
 \end{itemize}
 
-Why so little? A plausible reading, not a proof: with $6.8\cdot10^4$ training spectra the data determine the function well \emph{at the training points}, and these are the points at which we compare (see Fig.~\ref{fig:reptoy}, middle).
+Why so little? A plausible reading, not a proof: with $6.8\cdot10^4$ training spectra the data determine the function well \emph{at the training points}, and these are the points at which we compare (see Fig.~\ref{fig:reptoy}, panel 2).
 
 \FloatBarrier
 \begin{takeaway}

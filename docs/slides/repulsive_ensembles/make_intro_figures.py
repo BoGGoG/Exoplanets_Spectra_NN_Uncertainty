@@ -85,6 +85,14 @@ ax.annotate("clean data:\neverything fine", (-2.4, truth(-2.4) + 0.1), (-3.2, 2.
 ax.legend(loc="lower right", bbox_to_anchor=(1, 0))
 save(fig, "intro_two_kinds")
 
+# ---- the same with the orange band only (divider of part 2) ----
+fig, ax = plt.subplots(figsize=(9.6, 4.9), constrained_layout=True)
+base(ax)
+ax.fill_between(g, mb - sy, mb + sy, color=ORANGE, alpha=0.55, lw=0, label=r"aleatoric")
+ax.plot(g, mb, color="k", lw=1.5)
+ax.legend(loc="lower right", bbox_to_anchor=(1, 0))
+save(fig, "intro_band_syst")
+
 # ---- more data ----
 sc = Z["scan"]
 ns = np.unique(sc[:, 0])
@@ -154,8 +162,33 @@ for ax, key, ti in zip(axs, ("nll", "rep", "repgap"), ("no repulsion", r"repulsi
     ax.axvspan(*GAP, color="0.93", zorder=0); ax.set_title(ti); ax.set_ylabel("")
 axs[0].set_ylabel("y")
 save(fig, "intro_rep_toy")
+# the same for the slides: shows where the networks are compared, and beta = 30
+from toy_models import make_data  # noqa: E402
+
+fig, axs = plt.subplots(1, 4, figsize=(17, 4.6), constrained_layout=True, sharey=True)
+assert np.allclose(x, make_data(160, 1)[0])
+xg = np.linspace(-3.5, 3.5, 60)  # xrep of "repgap" in toy_models.py
+for ax, key, xr, ti in zip(axs, ("nll", "rep", "repgap", "rep30"), (None, x, xg, x),
+                           ("1.  β = 0\nno repulsion", "2.  β = 1, compared at the\n160 training points", "3.  β = 1, compared at 60 points\non an even grid, also in the gap", "4.  β = 30, compared at the\n160 training points")):
+    base(ax)
+    for i in range(10):
+        ax.plot(g, Z[key][0, i], color=plt.cm.viridis(i / 11), lw=1.2)
+    ax.axvspan(*GAP, color="0.93", zorder=0); ax.set_title(ti, fontsize=15); ax.set(ylabel="", ylim=(-3.2, 3.2))
+    if xr is not None:
+        ax.plot(xr, np.full(len(xr), -2.85), "|", color=PINK, ms=13, mew=1.3)
+    ax.text(0, -2.45 if xr is not None else -2.95, "compared here:" if xr is not None else "compared: nowhere", color=PINK, ha="center", fontsize=13, zorder=6, bbox=dict(fc="white", ec="none", pad=1, alpha=0.9))
+axs[3].annotate("4 of 10 networks\nrun away", (2.75, 2.2), (-1.6, 2.35), fontsize=13, ha="center", va="center", arrowprops=dict(arrowstyle="->", lw=1.2))
+axs[2].text(2.6, 2.6, "“no idea”", fontsize=13, ha="center")
+axs[0].set_ylabel("y")
+save(fig, "intro_rep_toy2")
 ingap, indata = (g > GAP[0]) & (g < GAP[1]), ((g > -3.5) & (g < -1.2)) | ((g > 0.8) & (g < 3.5))
 NUM["toy_spread"] = {k: [float(Z[k][0].std(0, ddof=1)[w].mean()) for w in (indata, ingap)] for k in ("nll", "rep", "rep30", "repgap")}
+NUM["toy_spread_median"] = {k: float(np.median(Z[k][0].std(0, ddof=1)[indata])) for k in ("nll", "rep", "rep30", "repgap")}
+away = np.abs(Z["rep30"][0] - truth(g))[:, indata].max(1) > 2
+NUM["toy_rep30"] = dict(n_away=int(away.sum()), spread_rest=float(Z["rep30"][0][~away].std(0, ddof=1)[indata].mean()), x_away=float(g[indata][(np.abs(Z["rep30"][0] - truth(g))[:, indata].max(0) > 1)].min()))
+assert away.sum() == 4  # written into the figure
+right = indata & (g > 2.8)
+NUM["toy_rep_right"] = {k: [float(Z[k][0].std(0, ddof=1)[w].mean()) for w in (indata & ~right, right)] for k in ("nll", "rep")}
 
 # ---- particles in a 2D posterior, with and without repulsion ----
 def logp(t):
@@ -191,6 +224,28 @@ for ax, t, ti in zip(axs, (t0, flow(t0, False), flow(t0, True)), ("random start"
     ax.set(xlabel="weight 1", xlim=(-3.6, 3.6), ylim=(-2, 4), title=ti, xticks=[], yticks=[])
 axs[0].set_ylabel("weight 2")
 save(fig, "intro_particles")
+
+# ---- from ten networks to a density and a push (1D) ----
+r = np.random.default_rng(42)
+pos = np.sort(r.normal(0, 1, 10)); t1 = np.linspace(-3.4, 3.4, 600)
+h1 = np.median(((pos[:, None] - pos) ** 2)[np.triu_indices(10, 1)]) / np.log(10)
+kk = np.exp(-((t1[:, None] - pos) ** 2) / h1) / np.sqrt(np.pi * h1) / 10
+K = np.exp(-((pos[:, None] - pos) ** 2) / h1)
+push = (2 / h1) * ((pos[:, None] - pos) * K).sum(1) / K.sum(1)
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(14, 4.3), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.9, 1]))
+a1.fill_between(t1, kk.sum(1), color=GRAY, alpha=0.3, lw=0, label="sum of the bumps = estimate of q")
+for i in range(10):
+    a1.plot(t1, kk[:, i], color="0.45", lw=1.1, label="one bump (kernel k) per network" if i == 0 else None)
+    a1.annotate("", (pos[i] + 0.28 * push[i], -0.04 - 0.022 * (i % 3)), (pos[i], -0.04 - 0.022 * (i % 3)), arrowprops=dict(arrowstyle="-|>", color=BLUE, lw=2.4, mutation_scale=15, shrinkA=0, shrinkB=0))
+a1.plot(pos, np.zeros(10), "o", ms=9, color="k", zorder=5, clip_on=False, label="the ten networks")
+a1.plot([], [], color=BLUE, lw=2.4, label="push: down the slope of log q")
+a1.axhline(0, color="k", lw=0.8)
+a1.set(xlim=(-3.4, 3.4), ylim=(-0.13, 0.62), yticks=[], xlabel=r"weight $\theta$", ylabel="density"); a1.legend(loc="upper left", ncol=2)
+d1 = np.linspace(0, 3.2, 300)
+a2.plot(d1, d1 * np.exp(-(d1**2)), color=BLUE)
+a2.set(xlim=(0, 3.2), ylim=(0, 0.5), yticks=[], xlabel=r"distance to the neighbour  $/\,\sqrt{h}$", ylabel="push from this neighbour")
+a2.annotate("same place:\nno direction", (0.04, 0.03), (0.28, 0.06), fontsize=13, va="center"); a2.text(0.95, 0.43, "close: strongest", fontsize=13); a2.text(2.15, 0.06, "far: forgotten", fontsize=13)
+save(fig, "intro_kde")
 
 # ---- same function, different weights ----
 with cartoon():
@@ -239,36 +294,25 @@ for ax, (xv, j, xl, yl) in zip(axs, ((lab[:, 5], 5, r"true log$_{10}$ X(NH$_3$)"
     NUM[f"info_{j}"] = dict(mid=mid.tolist(), syst=med(np.sqrt(raw["s2_syst"][:, j])).tolist(), stat=med(np.sqrt(raw["s2_stat"][:, j])).tolist(), err=(med(e_) / 0.6745).tolist())
 save(fig, "intro_info")
 
-# ---- pulls and coverage ----
-r = np.random.default_rng(0)
-z = r.standard_normal(20000)
-fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.6, 4.5), constrained_layout=True)
-bins = np.linspace(-5, 5, 101)
-for f, col, lb in ((2.5, BLUE, r"$\sigma$ 2.5$\times$ too large"), (1, "k", "just right"), (0.5, PINK, r"$\sigma$ 2$\times$ too small")):
-    a1.hist(z / f, bins=bins, density=True, histtype="step", color=col, lw=2, label=f"{lb}: width {1 / f:.1f}")
-    gam = np.linspace(0, 0.999, 200)
-    a2.plot(gam, 2 * norm.cdf(norm.ppf((1 + gam) / 2) * f) - 1, color=col)
-a1.set(xlabel=r"pull  $(\mu-y)/\sigma$", ylabel="density", xlim=(-5, 5)); a1.legend(loc="upper right", fontsize=12)
-a1.set_ylim(0, 1.35)
-a2.axvline(0.683, color="0.5", ls=":", lw=1.2); a2.text(0.70, 0.04, r"$1\sigma$")
-a2.text(0.25, 0.85, "too cautious", color=BLUE, ha="center"); a2.text(0.62, 0.22, "too cocky", color=PINK, ha="left")
-a2.set(xlabel="I claim: the truth is inside with probability …", ylabel="it actually is in …", xlim=(0, 1), ylim=(0, 1.01))
-save(fig, "intro_pulls")
+# the same for the slides: says where the sigmas come from, and how many training planets there are
+from source_jax.data import load_dataset  # noqa: E402
 
-# ---- right on average is not enough ----
-st_ = np.exp(r.normal(0, 0.8, 20000)); e = st_ * r.standard_normal(20000)
-const = np.full_like(st_, np.sqrt((st_**2).mean()))
-half = np.sqrt((st_**2).mean()) * (st_ / np.sqrt((st_**2).mean())) ** 0.45
-half *= np.sqrt(np.mean((e / half) ** 2))
-fig, (a1, a2) = plt.subplots(1, 2, figsize=(11.6, 4.4), constrained_layout=True)
-for s_, col, lb in ((half, BLUE, "timid: underestimates the differences"), (st_, "k", "knows easy from hard")):
-    a1.hist(e / s_, bins=bins, density=True, histtype="step", color=col, lw=2, label=f"{lb} (width {np.std(e / s_):.2f})")
-    o = np.array_split(np.argsort(s_), 15)
-    a2.plot([np.sqrt((s_[k] ** 2).mean()) for k in o], [np.sqrt((e[k] ** 2).mean()) for k in o], "o-", color=col)
-a1.set(xlabel="pull", ylabel="density", xlim=(-5, 5), ylim=(0, 0.75)); a1.legend(loc="upper center", fontsize=12)
-li = (0.12, 12)
-a2.plot(li, li, "--", color="0.5", lw=1.2); a2.set(xscale="log", yscale="log", xlabel=r"claimed $\sigma$ (in bins)", ylabel="actual rms error in the bin", xlim=li, ylim=li)
-save(fig, "intro_ence")
+ds = load_dataset()
+ytr = ds.scaler.inverse_mu(ds.y_train.astype(float))
+fig, axs = plt.subplots(2, 2, figsize=(13, 5.5), constrained_layout=True, sharex="col", gridspec_kw=dict(height_ratios=[1, 2.5]))
+for (at, ax), (j, xl, yl, hb, ul) in zip(axs.T, ((5, r"true log$_{10}$ X(NH$_3$)", r"NH$_3$ [dex]", np.arange(-9, -3.9, 0.25), "0.25 dex"), (0, "true T [K]", "T [K]", np.arange(100, 5700, 200), "200 K"))):
+    q = NUM[f"info_{j}"]
+    at.hist(ytr[:, j], bins=hb, color="0.75", edgecolor="white", lw=0.6)
+    at.set(ylabel="training\nplanets"); at.text(0.98, 0.86 if j == 0 else 0.1, f"per {ul}", transform=at.transAxes, ha="right", va="top" if j == 0 else "bottom", fontsize=13, color="0.25")
+    h0, h1_, h2 = [], [], []
+    l1, = ax.plot(q["mid"], q["syst"], "o-", color=ORANGE); l2, = ax.plot(q["mid"], q["stat"], "s-", color=BLUE); l3, = ax.plot(q["mid"], q["err"], "--", color="k", lw=1.3)
+    ax.set(yscale="log", xlabel=xl, ylabel=yl)
+axs[0, 1].axvspan(2000, 5700, color=PINK, alpha=0.08, lw=0); axs[1, 1].axvspan(2000, 5700, color=PINK, alpha=0.08, lw=0)
+axs[0, 1].text(2100, 0.55 * axs[0, 1].get_ylim()[1], "only 10 % of the planets", color=PINK, fontsize=14)
+axs[0, 1].set_xlim(100, 4100); axs[0, 0].set_xlim(-9.05, -3.95)
+fig.legend([l1, l2, l3], [r"$\sigma_{syst}$: learned with the NLL loss" + "\n(mean of the ten networks' $\\sigma_i^2$)", r"$\sigma_{stat}$: spread of the ensemble" + "\n(variance of the ten networks' $\\mu_i$)", "actual error of the ensemble mean\n(median |error| / 0.67)"], loc="outside upper center", ncols=3, fontsize=14)
+save(fig, "intro_info2")
+NUM["frac_T_gt2000"] = float((ytr[:, 0] > 2000).mean())
 
 # ---- averaging correlated errors ----
 rho = np.linspace(0, 1, 200)
@@ -330,6 +374,12 @@ EQ = {
     "ieq_grad": r"\frac{\partial\mathcal L}{\partial\mu}=\frac{\mu-y}{\sigma^2}",
     "ieq_pred": r"p(y\,|\,x,D)=\int d\theta\;{\color{oo}p(y\,|\,x,\theta)}\;{\color{bb}p(\theta\,|\,D)}\;\approx\;\frac1M\sum_{i=1}^{M}p(y\,|\,x,\theta_i)",
     "ieq_tot": r"\sigma_{\rm tot}^2(x)=\underbrace{{\color{oo}\frac1M\sum_i\sigma_i^2(x)}}_{\sigma_{\rm syst}^2\ \text{(aleatoric)}}\;+\;\underbrace{{\color{bb}\mathrm{Var}_i\,\mu_i(x)}}_{\sigma_{\rm stat}^2\ \text{(epistemic)}}\qquad \bar\mu=\frac1M\sum_i\mu_i",
+    "ieq_flow": r"\underbrace{\frac{d\theta}{dt}}_{\substack{\text{how the weights}\\\text{move in training}}}\;=\;\underbrace{{\color{oo}\nabla_{\!\theta}\log p(\theta|D)}}_{\text{pull: towards better fits}}\;\;\underbrace{{\color{bb}-\,\nabla_{\!\theta}\log q(\theta)}}_{\text{push: away from the crowd}}",
+    "ieq_step": r"\theta\;\leftarrow\;\theta-\eta\left[\,{\color{oo}\nabla_{\!\theta}\mathcal L(\theta)}+{\color{bb}\nabla_{\!\theta}\log q(\theta)}\,\right]\qquad\quad {\color{oo}\mathcal L(\theta)=-\log p(\theta|D)}=\text{NLL}+\text{weight decay}",
+    "ieq_kdeq": r"q(\theta)\approx\frac1M\sum_{j=1}^{M} k(\theta,\theta_j),\quad k(\theta,\theta_j)=e^{-\|\theta-\theta_j\|^2/h}\;\;\Rightarrow\;\; {\color{bb}-\nabla_{\!\theta}\log q\,\big|_{\theta_i}}=\frac2h\,\frac{\sum_j(\theta_i-\theta_j)\,k(\theta_i,\theta_j)}{\sum_jk(\theta_i,\theta_j)}",
+    "ieq_box": r"\boxed{\;\sigma^2(x)=\mathbb{E}\!\left[(y-\mu)^2\,\big|\,x\right]\;}",
+    "ieq_cov": r"\text{coverage}(\pm1\sigma)=\frac{\text{spectra with }|y-\mu|\le\sigma}{\text{all spectra}}",
+    "ieq_ence": r"\text{ENCE}=\frac1K\sum_{k=1}^{K}\frac{\left|\,\sigma_k-\text{RMSE}_k\,\right|}{\sigma_k}",
     "ieq_kl": r"\text{minimize }\;\mathrm{KL}(q\,\|\,p)=\int d\theta\;q\,\log\frac{q}{p}\quad\Rightarrow\quad \dot\theta=\underbrace{{\color{oo}\nabla\log p(\theta|D)}}_{\text{downhill in the loss}}\;\underbrace{{\color{bb}-\,\nabla\log q(\theta)}}_{\text{away from the crowd}}",
     "ieq_kde": r"q(\theta)\approx\frac1M\sum_j k(\theta,\theta_j),\;\; k=e^{-\|\theta-\theta_j\|^2/h}\quad\Rightarrow\quad -\nabla\log q\,\big|_{\theta_i}=\frac2h\,\frac{\sum_j(\theta_i-\theta_j)\,k(\theta_i,\theta_j)}{\sum_jk(\theta_i,\theta_j)}",
     "ieq_loss": r"\mathcal L=\sum_{i=1}^{M}\underbrace{{\color{oo}\mathcal L_{\rm NLL}(\theta_i)}}_{\text{fit the data}}\;+\;\underbrace{\frac{\beta}{N_{\rm train}}}_{\text{how much}}\;\sum_{i=1}^{M}\underbrace{{\color{bb}\log\sum_{j=1}^{M}\exp\!\left(-\frac{\|f_i-\mathrm{sg}(f_j)\|^2}{h}\right)}}_{\text{keep your distance}}",
