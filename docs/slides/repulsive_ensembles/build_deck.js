@@ -146,13 +146,18 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
       ["Everyday", "is the bus two or five minutes late today?", "I have never seen the timetable"],
       ["Spectra", "NH₃ so rare that it leaves no trace in the spectrum", "planets hotter than 3000 K: only 2 % of our training set"],
       ["Spectra", "noise on the observed spectrum; two atmospheres with the same spectrum", "a kind of planet that was not in the simulation grid"],
-      ["Does it shrink?", "with better data (smaller noise, more bins)", "with more data, roughly like 1/√N"]];
+      ["Does it shrink?", "only with a better x (smaller noise, more bins)", "with more training data, roughly like 1/√N"]];
     s.addTable(rows.map((r, i) => r.map((t, j) => ({ text: t, options: { bold: i === 0 || j === 0, color: i === 0 && j === 1 ? "D9780F" : i === 0 && j === 2 ? "2A6FB0" : "000000", border: [i === 0 ? line(1.5) : no, no, i === 0 ? line(0.75) : i === rows.length - 1 ? line(1.5) : i === rows.length - 2 ? line(0.75) : no, no] } }))),
       { x: MX, y: 1.3, w: CW, colW: [1.9, 5.1, 5.13], fontSize: 18, fontFace: "Calibri", margin: [5, 6, 5, 6] });
-    text(s, "The border is not sharp: with another wavelength range, “no trace of NH₃” may stop being true. It depends on what I call x.", MX, 6.3, CW, 0.5);
+    text(s, "**“Aleatoric” always means: for this input x.** Example NH₃, x = our 51 wavelength bins:", MX, 5.25, CW, 0.4);
+    list(s, [
+      "More training planets, [i:same x]: the trace is still missing. [o:Does not help, so we call it aleatoric]",
+      "A wavelength range where NH₃ absorbs more strongly, [i:another x]: the same planet may leave a trace, and the uncertainty shrinks",
+      "So what “cannot be known” is not a property of the planet. It depends on what I measure and give to the network",
+    ], MX, 5.7, CW, 1.3, { paraSpaceAfter: 3 });
   }
 
-  s = slide("Two kinds", "Test: what happens with more data?");
+  s = slide("Two kinds", "Test in the toy: what happens with more data?");
   fig(s, "intro_moredata", "Toy: sigma_syst stays at the true noise, sigma_stat falls with N", { x: MX, y: 1.15, w: 7.4, h: 5.2 });
   list(s, [
     "@o Orange: goes to the true noise and stays there",
@@ -163,7 +168,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   ], 8.4, 1.5, W - MX - 8.4, 4.8, { fontSize: 19 });
   src("Toy data, 10 networks each, 3 data sets per N (dots), lines: means. The small-N values are noisy");
 
-  s = slide("Two kinds", "The same thing in our spectra");
+  s = slide("Two kinds", "Both kinds in our spectra");
   fig(s, "intro_info2", "Number of training planets, and learned sigmas against the true NH3 abundance and temperature", { x: MX, y: 1.05, w: 9.6, h: 4.2 });
   {
     const dex = ["**1 dex = a factor of 10** in the abundance X (1 unit of log₁₀ X)", "±0.003 dex:  ±0.7 %", "±0.17 dex:  × or ÷ 1.5", "±1 dex:  × or ÷ 10"];
