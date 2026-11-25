@@ -345,7 +345,8 @@ NUM["nodrop_ad"] = dict(cov68=rng([list(q["cov0.683"].values()) for q in ad]), e
 
 # ---- 11. slice 005: beta scan (loglik) without dropout ----
 B0 = [f"beta0_seed{i}" for i in range(3)]
-SCAN5 = [(1e2, "beta100_loglik_seed0"), (1e3, "beta1000_loglik_seed0"), (1e4, "beta1e4_loglik_seed0"), (1e5, "beta1e5_loglik_seed0")]
+SCAN5 = [(1e2, "beta100_loglik_seed0"), (1e3, "beta1000_loglik_seed0"), (1e4, "beta1e4_loglik_seed0"), (3e4, "beta3e4_loglik_seed0"), (1e5, "beta1e5_loglik_seed0")]
+SCANMU = [(1e3, "beta1000_mu_seed0"), (1e4, "beta1e4_mu_seed0")]
 
 
 def nd_nll(run):
@@ -364,12 +365,15 @@ def ratio_of(run):
 
 
 R0 = np.array([ratio_of(r) for r in B0])
-RB = {r: ratio_of(r) for _, r in SCAN5}
+RB = {r: ratio_of(r) for _, r in SCAN5 + SCANMU}
 NUM["nd_ratio"] = dict(beta0=rng(R0), **{r: rng(v) for r, v in RB.items()})
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.7), constrained_layout=True, gridspec_kw=dict(width_ratios=[1, 1.25]))
 a1.axhspan(b_nll.min() - b_nll.mean(), b_nll.max() - b_nll.mean(), color=GRAY, alpha=0.3, lw=0, label=r"$\beta=0$, 3 seeds (range)")
 a1.axhline(0, color="k", ls="--", lw=1)
 a1.plot([x for x, _ in SCAN5], s_dn, "D", ms=10, color=PINK, label="log-lik., seed 0")
+mu_nll = np.array([nd_nll(r) for _, r in SCANMU])
+a1.plot([x for x, _ in SCANMU], mu_nll - b_nll.mean(), "o", ms=10, color=BLUE, label=r"$\mu$ space, seed 0")
+NUM["nd_scan"]["mu_runs"] = mu_nll.tolist()
 a1.set_xscale("log"); a1.set_yscale("symlog", linthresh=0.05, linscale=1.2)
 a1.set_yticks([-0.04, 0, 0.04, 0.1, 1], ["−0.04", "0", "0.04", "0.1", "1"])
 a1.yaxis.set_minor_locator(matplotlib.ticker.FixedLocator([]))
@@ -377,8 +381,9 @@ a1.set(xlabel=r"repulsion strength $\beta$", ylabel=r"$\Delta$ member validation
 a1.legend(loc="upper left")
 for i in range(3):
     a2.plot(X6 - 0.34, R0[i], "o", ms=6, color=GRAY, label=r"$\beta=0$ (3 seeds)" if i == 0 else None)
-for k, ((x, r), col, mk) in enumerate(zip(SCAN5, (BLUE, GREEN, PINK, PURPLE), "s^DP")):
-    a2.plot(X6 + 0.17 * k - 0.17, RB[r], mk, ms=8, color=col, label=rf"$\beta=10^{{{int(np.log10(x))}}}$")
+for k, (r, lab, col, mk) in enumerate((("beta1e4_loglik_seed0", r"log-lik. $10^4$", PINK, "D"), ("beta3e4_loglik_seed0", r"log-lik. $3\cdot10^4$", GREEN, "^"),
+                                      ("beta1e5_loglik_seed0", r"log-lik. $10^5$", PURPLE, "P"), ("beta1000_mu_seed0", r"$\mu$ $10^3$", BLUE, "s"), ("beta1e4_mu_seed0", r"$\mu$ $10^4$", ORANGE, "v"))):
+    a2.plot(X6 + 0.14 * k - 0.2, RB[r], mk, ms=7, color=col, label=lab)
 a2.set_yscale("log"); a2.set(ylabel=r"$\sigma_{stat}/\sigma_{syst}$  (test)", ylim=(0.1, 60)); target_axis(a2); a2.legend(loc="upper center", ncol=3, columnspacing=0.8, handletextpad=0.2)
 save(fig, "fig_scan_nd")
 
