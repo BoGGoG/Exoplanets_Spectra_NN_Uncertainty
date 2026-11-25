@@ -26,6 +26,21 @@ Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` an
     to show how averaging the member sigma^2 makes the ensemble too wide.
 
 ## Models / training
+- **Learning rate schedule (noted 2026-11-25; not tested).** All JAX ensembles use the PyTorch schedule: AdamW (wd 0.01), lr 1e-3, 3 warmup epochs
+  (lr 0 in epoch 0), cosine restarts after epochs 17, 39, 72, peaks × 0.6 each (1e-3, 6e-4, 3.6e-4, 2.2e-4), 123 epochs. From the `history.jsonl`
+  of slices 002 and 005 (β = 0, mean of 10 members):
+  - *Not converged.* Val NLL at the cycle ends (epochs 17 / 39 / 72 / 122): dropout −15.62 / −16.55 / −17.23 / −17.75; no dropout (seeds 0–2) −23.2 / −25.1 /
+    −26.1…−26.4 / −27.0…−27.2. The last cycle still gains 0.7–1.05 (dropout 0.52), about 20–25 × the 0.04 seed spread used to judge β. So the NLL level, and
+    possibly the remaining spread and calibration, depend on the schedule length. The members' best epochs are the last ones (119–122).
+  - *Comparisons within slice 005 are fair* (same schedule, epochs, seeds), but "no β helps" is a statement about this schedule. Open: does repulsion have time to act,
+    or does the decay freeze the members before it can? In the loglik runs at β = 1e3, 1e4 the bandwidth h doubles to triples after the restart at epoch 73
+    (65 → 206, 74 → 141) and falls back by the end (67, 76): part of what the kernel sees at high lr is optimizer noise, as with dropout but weaker. Not tested.
+  - *Spikes follow the first lr peak.* In runs with β ≤ 1e4 and the head runs all loss spikes (one member, train NLL up to 3e5) are at epochs 7–8 (lr ≈ 8e-4),
+    and only in seed 0 runs; at β = 1e5 at epochs 4–7 plus a few at restarts (20, 22, 87). Suspect: lr 1e-3 is at the edge of stability here.
+  - Tests, in this order: (1) same 123 epochs, but a lower peak (3e-4) or a longer warmup: do the spikes vanish? (2) about twice the epochs, or one long cosine:
+    how much NLL, pull width and σ_stat/σ_syst change, 3 seeds at β = 0; (3) only if (2) changes the picture, repeat β = 1e4 in loglik and μ.
+  - For the N_train scan (slice 005 step 5): cycle lengths and warmup are in epochs, so with fewer spectra the number of gradient steps per cycle shrinks too.
+    Decide "constant epochs or constant steps" together with the schedule.
 - Re-run hpopt with validation-based selection (old studies selected on the test set).
 - Decide whether best-trial selection should take the largest or the smallest model in the q-quantile.
 - CNN padding `3*dilation` is independent of kernel size; for a new model version, use proper "same" padding.

@@ -39,6 +39,8 @@ _Last updated: 2026-11-25_
 - Optuna studies before 2026-11-11 selected trials by **test** loss (fixed: validation loss now).
 - `get_best_model_from_trials` picks the LARGEST model in the best-q quantile (code always did this;
   old printout said "lowest"). Decide whether that is intended.
+- Training is not converged with the inherited cosine-restart schedule (last cycle still gains 0.7–1.05 in val NLL, seed spread 0.04); see IDEAS
+  (2026-11-25). The β comparisons share the schedule, so they stay valid for it.
 - The PC loses power (Kernel-Power 41, no bugcheck) after ≥ 30 min of full RTX 4090 load (3× on 2026-11-11);
   suspected PSU / power connector. Runs resume from checkpoints; check Windows events after an interruption.
 - Ensembles trained **with dropout** are over-conservative: 1-sigma coverage is 93-99.7% vs 68.3% ideal. Cause: dropout (RESULTS 2026-11-24).

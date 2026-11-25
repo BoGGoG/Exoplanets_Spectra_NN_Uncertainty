@@ -94,5 +94,7 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - 2026-11-25 (later): Marco: β scan stopped, head seeds 1, 2 requested (started 10:30); then one extra run β = 3e4 (loglik, seed 0) chained behind them,
   criterion above. Then two μ-space runs (β = 1e3, 1e4, seed 0) chained behind that one.
 
+- 2026-11-25: learning rate schedule noted as a possible influence (training not converged, spikes after the first lr peak), tests in IDEAS.
+
 ## Outcome
 (open)
