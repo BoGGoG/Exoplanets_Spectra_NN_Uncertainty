@@ -1,0 +1,12 @@
+# Learning rate schedule tests (IDEAS 2026-11-25): as runs/2026_11_24_nodropout (no dropout, beta = 0), only the schedule changes via --set.
+[model]
+dropout = 0.0
+
+[train]
+n_members = 10
+epochs = 123
+batch_size = 32
+lr = 1e-3
+beta = 0.0
+repulsion_space = "mu"
+seed = 0

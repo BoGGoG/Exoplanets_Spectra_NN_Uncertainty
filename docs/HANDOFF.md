@@ -13,7 +13,14 @@ setsid nohup bash runs/2026_11_24_nodropout/queue.sh "beta0_gsig_seed1 train.see
 Chained behind it (waits for the queue to end): `beta3e4_loglik_seed0` (log in `out/queue.log`); if it did not start:
 `setsid nohup bash runs/2026_11_24_nodropout/queue.sh "beta3e4_loglik_seed0 train.seed=0 train.beta=3e4 train.repulsion_space=loglik" >> $O/queue.log 2>&1 < /dev/null & disown`.
 Chained behind that: `beta1000_mu_seed0` (`train.beta=1000`) and `beta1e4_mu_seed0` (`train.beta=1e4`), both `train.seed=0 train.repulsion_space=mu`.
-Judge all three by the criteria added to slice 005 on 2026-11-25. The notebook picks it up by itself; `make_figures.py` (`SCAN5`) has a fixed list: add it.
+Chained behind those: the learning rate schedule tests, own directory `runs/2026_11_25_lr_schedule` (own `queue.sh`, log `out/queue.log`, about 4 h):
+```bash
+S=runs/2026_11_25_lr_schedule; mkdir -p $S/out
+setsid nohup bash $S/queue.sh "lr3e-4_seed0 train.seed=0 train.lr=3e-4" "warmup10_seed0 train.seed=0 train.warmup_epochs=10 train.epochs=130" \
+  "cyc5_seed0 train.seed=0 train.epochs=198" "cyc5_seed1 train.seed=1 train.epochs=198" "cyc5_seed2 train.seed=2 train.epochs=198" \
+  "onecos198_seed0 train.seed=0 train.epochs=198 train.cycle_epochs=195" >> $S/out/queue.log 2>&1 < /dev/null & disown
+```
+Judge all of these by the criteria added to slice 005 on 2026-11-25. The notebook picks it up by itself; `make_figures.py` (`SCAN5`) has a fixed list: add it.
 When done: RESULTS entry; re-run notebook, `make_figures.py`, `build_deck.js` (read all finished head seeds). Written with seed 0 only, so check against the new
 seeds: title and text of the head slide, summary slide, notebook finding 6, `docs/notes/repulsive_ensembles.tex` Section 4.6 (table is hard-coded, seed 0).
 Deck and notes PDF were built 2026-11-25 with seed 0 of the head. `DECK_OUT=<file>` builds the deck elsewhere (e.g. while it is open in PowerPoint).
@@ -37,7 +44,7 @@ Deck and notes PDF were built 2026-11-25 with seed 0 of the head. `DECK_OUT=<fil
 - **Head (β = 0, seed 0):** (c+d) ENCE 0.05–0.11 vs (a+d) 0.07–0.14; (c) alone still 1.1–1.4× too wide, head only 5–15 % too narrow.
 
 ## Next steps
-1. Finish the head (seeds 1, 2 running, see above). The β scan is stopped (Marco, 2026-11-25) except one run at 3e4 and two in μ space (1e3, 1e4).
+1. Finish the head (seeds 1, 2 running, see above). The β scan is stopped (Marco, 2026-11-25) except one run at 3e4, two in μ space (1e3, 1e4), and the learning rate schedule tests.
 2. Notebook, slides and notes have scan and head (head: seed 0 so far, see above).
 3. Step 5: N_train scan 1k, 3k, 10k, 30k. First settle constant epochs vs constant gradient steps (Marco's decision).
 4. Later: noisy spectra and labels, WASP-39b, repulsion off the training data, robust bandwidth, M scan. The paper results use dropout: discuss.

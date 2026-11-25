@@ -61,6 +61,13 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
   so it is no stand-in for μ):** same conditions (i) and (ii), plus (iii) no collapse: largest member RMSE per target on validation below 2 × the largest over
   the 3 β = 0 seeds, limits T 121.1 K, H2O 0.218, CO2 0.062, CH4 0.206, CO 0.043, NH3 0.358 dex. If neither run passes, repulsion at full N_train is closed
   (next: N_train scan).
+- **Added 2026-11-25, before the learning rate schedule tests (`runs/2026_11_25_lr_schedule`, β = 0, Marco agreed):**
+  Test 1 (`lr3e-4_seed0`, `warmup10_seed0`): a spike = any member with train NLL > 0 after epoch 0 (seed 0 reference: epoch 7). Reported: spikes yes/no, and the
+  val NLL against `beta0_seed0` (a setting that removes the spikes but is worse in val NLL by > 0.04 is not adopted).
+  Test 2 (`cyc5_seed{0,1,2}`: 198 epochs; `onecos198_seed0`: one cosine, 198 epochs): report the member val NLL gain over the 123-epoch runs, member and ensemble
+  (a) pull widths, σ_stat/σ_syst, stat. pull width. The schedule "changes the picture" (then repeat loglik and μ at β = 1e4 with it) if, in 3 seeds of `cyc5`,
+  the validation stat. pull width or σ_stat/σ_syst leaves the range of the 3 β = 0 (123 epochs) seeds for at least 4 of 6 targets, all in the same direction.
+  A better NLL alone does not count (it is expected).
 
 ## Risks
 - Noise-free data and no dropout: σ may shrink without limit on training spectra (no variance floor), giving over-confidence.
@@ -95,6 +102,7 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
   criterion above. Then two μ-space runs (β = 1e3, 1e4, seed 0) chained behind that one.
 
 - 2026-11-25: learning rate schedule noted as a possible influence (training not converged, spikes after the first lr peak), tests in IDEAS.
+  Tests 1 and 2 queued (`runs/2026_11_25_lr_schedule`) behind the μ runs; criteria above.
 
 ## Outcome
 (open)
