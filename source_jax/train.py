@@ -69,6 +69,8 @@ class TrainConfig:
     lambda_sigma: float | None = None  # None -> n_members
     seed: int = 0
     eval_batch_size: int = 4096
+    eval_every: int = 1  # validate (best-epoch selection + history record) every n epochs and after the last;
+    # for small N_train with many short epochs (N_train scan at constant steps)
     checkpoint_every: int = 5  # epochs between resumable checkpoints (needs ckpt_dir in train()); 0 = off
 
 
@@ -310,6 +312,10 @@ def train(
         (params, states, opt_state, _), m = epoch_fn(
             params, states, opt_state, k_ep, perm, x_tr, y_tr
         )
+        if (ep + 1) % cfg.eval_every != 0 and ep + 1 < cfg.epochs:
+            _maybe_checkpoint(ckpt_dir, cfg, ep, params, states, opt_state, best_params, best_states, k_train,
+                              time.time() - t0, best_val, best_epoch, history)
+            continue
         models = eqx.combine(params, static)
         mu_v, s2_v = predict(models, states, data.x_val, cfg.eval_batch_size)
         val_nll = member_val_nll(mu_v, s2_v, data.y_val, cfg.alpha, cfg.n_members)
@@ -343,13 +349,8 @@ def train(
                 f"[{rec['time']:.0f}s]",
                 flush=True,
             )
-        if ckpt_dir is not None and cfg.checkpoint_every > 0 and (ep + 1) % cfg.checkpoint_every == 0 \
-                and ep + 1 < cfg.epochs:
-            save_checkpoint(
-                ckpt_dir, TrainState(params, states, opt_state, best_params, best_states, k_train), cfg,
-                dict(epoch=ep, time=rec["time"], best_val=best_val.tolist(), best_epoch=best_epoch.tolist(),
-                     history=history),
-            )
+        _maybe_checkpoint(ckpt_dir, cfg, ep, params, states, opt_state, best_params, best_states, k_train,
+                          rec["time"], best_val, best_epoch, history)
     if log_f:
         log_f.close()
     if cfg.selection == "last":
@@ -362,6 +363,16 @@ def train(
 
 
 # ----------------------------------------------------------------------------- checkpoints
+def _maybe_checkpoint(ckpt_dir, cfg, ep, params, states, opt_state, best_params, best_states, key, t, best_val,
+                      best_epoch, history):
+    if ckpt_dir is not None and cfg.checkpoint_every > 0 and (ep + 1) % cfg.checkpoint_every == 0 \
+            and ep + 1 < cfg.epochs:
+        save_checkpoint(
+            ckpt_dir, TrainState(params, states, opt_state, best_params, best_states, key), cfg,
+            dict(epoch=ep, time=t, best_val=best_val.tolist(), best_epoch=best_epoch.tolist(), history=history),
+        )
+
+
 class TrainState(eqx.Module):
     """Everything needed to continue training bit-for-bit (besides the config and the data)."""
 
@@ -374,10 +385,13 @@ class TrainState(eqx.Module):
 
 
 def _ckpt_cfg(cfg: TrainConfig) -> dict:
-    """Config fields that must match for a resume (checkpoint_every / eval_batch_size may change)."""
+    """Config fields that must match for a resume (checkpoint_every / eval_batch_size may change).
+    eval_every is left out at its default 1, so checkpoints written before it existed still resume."""
     d = asdict(cfg)
     d.pop("checkpoint_every")
     d.pop("eval_batch_size")
+    if d["eval_every"] == 1:
+        d.pop("eval_every")
     return d
 
 

@@ -178,3 +178,32 @@ def test_checkpoint_rejects_other_config(tmp_path):
     train(data, SMALL, cfg, verbose=False, ckpt_dir=tmp_path / "ck", stop_after=2)
     with pytest.raises(ValueError, match="different train config"):
         train(data, SMALL, TrainConfig(**{**cfg.__dict__, "beta": 5.0}), verbose=False, ckpt_dir=tmp_path / "ck")
+
+
+def test_eval_every_same_training_fewer_evaluations(tmp_path):
+    """eval_every only thins out validation: same final weights (selection 'last'), records at the evaluated epochs,
+    best epochs among them, and resume from a checkpoint taken between evaluations gives the same result."""
+    import json
+
+    from source_jax.train import _ckpt_cfg
+
+    data = _toy_dataset()
+    base = dict(n_members=2, epochs=7, batch_size=32, warmup_epochs=1, beta=1.0)
+    every = TrainConfig(**base, eval_every=3, checkpoint_every=2)
+    ref_last = train(data, SMALL, TrainConfig(**base, selection="last"), verbose=False)
+    res_last = train(data, SMALL, TrainConfig(**base, selection="last", eval_every=3), verbose=False)
+    _leaves_equal((ref_last.models, ref_last.states), (res_last.models, res_last.states))
+
+    res = train(data, SMALL, every, verbose=False)
+    assert [r["epoch"] for r in res.history] == [2, 5, 6]
+    assert set(res.best_epoch.tolist()) <= {2, 5, 6}
+
+    ck, log = tmp_path / "ckpt", tmp_path / "history.jsonl"
+    train(data, SMALL, every, verbose=False, ckpt_dir=ck, log_path=log, stop_after=4)  # checkpoint after epoch 3
+    assert json.loads((ck / "state.json").read_text())["epoch"] == 3
+    res2 = train(data, SMALL, every, verbose=False, ckpt_dir=ck, log_path=log)
+    _leaves_equal((res.models, res.states), (res2.models, res2.states))
+    assert [json.loads(line)["epoch"] for line in log.read_text().splitlines()] == [2, 5, 6]
+
+    # checkpoints written before eval_every existed (no such key) still resume at the default
+    assert "eval_every" not in _ckpt_cfg(TrainConfig(**base)) and _ckpt_cfg(every)["eval_every"] == 3
