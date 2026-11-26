@@ -1,0 +1,16 @@
+# As runs/2026_11_24_nodropout (beta0_seed0), but the train / val / test split is by planet (T value): the only change.
+[data]
+split = "grouped"
+split_seed = 42
+
+[model]
+dropout = 0.0
+
+[train]
+n_members = 10
+epochs = 123
+batch_size = 32
+lr = 1e-3
+beta = 0.0
+repulsion_space = "mu"
+seed = 0

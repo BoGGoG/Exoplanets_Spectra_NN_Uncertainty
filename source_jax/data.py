@@ -8,6 +8,9 @@ Data for the JAX code: same split and label standardization as the PyTorch code.
   to ``train_val_indices.npz`` by ``python -m source_jax.data --export-split`` (needs torch).
 - Label standardization: like ``_SpectraLitBase.setup``: StandardScaler (ddof=0, float64) fitted on
   ALL training rows (train + val) before splitting; labels cast to float32 after scaling.
+- ``load_dataset(split="grouped")``: second split, by planet instead of by spectrum. Whole values of
+  ``planet_temp`` (equal T = same planet, inferred) go to train, val or test. Not comparable to the first split row by row;
+  rows index the concatenation [train CSV, test CSV] (84,709 + 21,178 rows).
 """
 
 from __future__ import annotations
@@ -71,6 +74,39 @@ def load_split_indices(data_dir: Path = DATA_DIR) -> tuple[np.ndarray, np.ndarra
     return f["train"], f["val"]
 
 
+def grouped_split_indices(
+    groups: np.ndarray, n_test: int, n_val: int, seed: int = 42
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    (train, val, test) row indices, sorted, such that no value of ``groups`` is in two parts. The distinct values
+    are shuffled (``seed``) and whole groups are added to test until it has >= ``n_test`` rows, then to val until
+    >= ``n_val`` rows; the rest is train.
+    """
+    values, inverse, counts = np.unique(groups, return_inverse=True, return_counts=True)
+    order = np.random.default_rng(seed).permutation(len(values))
+    cum = np.cumsum(counts[order])
+    k_test = int(np.searchsorted(cum, n_test)) + 1
+    k_val = int(np.searchsorted(cum, cum[k_test - 1] + n_val)) + 1
+    part = np.empty(len(values), dtype=int)  # 0 train, 1 val, 2 test
+    part[order] = 0
+    part[order[:k_test]] = 2
+    part[order[k_test:k_val]] = 1
+    row_part = part[inverse]
+    return tuple(np.flatnonzero(row_part == i) for i in (0, 1, 2))
+
+
+def load_grouped_split(
+    data_dir: Path = DATA_DIR, seed: int = 42
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(x, y, train, val, test): all 105,887 rows ([train CSV, test CSV]) and the split by T (same sizes as the default split, +- one group)."""
+    x_tr, y_tr = read_split("train", data_dir)
+    x_te, y_te = read_split("test", data_dir)
+    x, y = np.concatenate([x_tr, x_te]), np.concatenate([y_tr, y_te])
+    n_val = len(x_tr) - int(0.8 * len(x_tr))
+    train, val, test = grouped_split_indices(np.round(y[:, 0], 6), len(x_te), n_val, seed)
+    return x, y, train, val, test
+
+
 @dataclass
 class LabelScaler:
     """StandardScaler equivalent (population variance), float64 statistics."""
@@ -109,16 +145,38 @@ class Dataset:
     scaler: LabelScaler
     train_idx: np.ndarray
     val_idx: np.ndarray
+    test_idx: np.ndarray | None = None  # only split="grouped": rows of [train CSV, test CSV]
+
+
+def _load_grouped(data_dir: Path, n_train: int | None, subset_seed: int, split_seed: int) -> Dataset:
+    """``load_dataset(split="grouped")``; the scaler is fitted on the train + val rows of this split."""
+    x, y, train_idx, val_idx, test_idx = load_grouped_split(data_dir, split_seed)
+    scaler = LabelScaler.fit(y[np.concatenate([train_idx, val_idx])])
+    if n_train is not None and n_train < len(train_idx):
+        rng = np.random.default_rng(subset_seed)
+        train_idx = np.sort(rng.choice(train_idx, size=n_train, replace=False))
+    xs, ys = x.astype(np.float32), scaler.transform(y).astype(np.float32)
+    return Dataset(
+        x_train=xs[train_idx], y_train=ys[train_idx], x_val=xs[val_idx], y_val=ys[val_idx],
+        x_test=xs[test_idx], y_test=ys[test_idx], scaler=scaler,
+        train_idx=train_idx, val_idx=val_idx, test_idx=test_idx,
+    )
 
 
 def load_dataset(
-    data_dir: Path = DATA_DIR, n_train: int | None = None, subset_seed: int = 0
+    data_dir: Path = DATA_DIR, n_train: int | None = None, subset_seed: int = 0,
+    split: str = "random", split_seed: int = 42,
 ) -> Dataset:
     """
     Load train/val/test with the shared split. ``n_train`` (optional) keeps a random subset of the
     training part (seeded by ``subset_seed``; for N_train scans). Validation and test are never
     subsampled, and the scaler always uses all 84,709 rows (as in PyTorch).
+    ``split="grouped"``: split by planet (T value), see ``grouped_split_indices``; ``split_seed`` only applies there.
     """
+    if split == "grouped":
+        return _load_grouped(Path(data_dir), n_train, subset_seed, split_seed)
+    if split != "random":
+        raise ValueError(f"split must be 'random' or 'grouped', got {split!r}")
     x_all, y_all = read_split("train", data_dir)
     assert len(x_all) == N_TRAIN_ROWS, len(x_all)
     x_test, y_test = read_split("test", data_dir)
