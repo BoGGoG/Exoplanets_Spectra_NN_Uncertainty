@@ -1,0 +1,17 @@
+# N_train scan on the grouped split (by planet), β = 0, no dropout, M = 10. Per run (queue.sh / Readme): data.n_train, data.subset_seed,
+# train.seed and the schedule scaled to constant gradient steps (epochs, warmup_epochs, cycle_epochs, eval_every, checkpoint_every).
+[data]
+split = "grouped"
+split_seed = 42
+
+[model]
+dropout = 0.0
+
+[train]
+n_members = 10
+epochs = 123
+batch_size = 32
+lr = 1e-3
+beta = 0.0
+repulsion_space = "loglik"
+seed = 0

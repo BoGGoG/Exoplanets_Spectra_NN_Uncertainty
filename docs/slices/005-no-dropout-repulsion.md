@@ -44,7 +44,7 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - [x] **Step 3: β scan** in loglik space: β = 1e2, 1e3, 1e4, 1e5 (seed 0), then refine and add seeds 1, 2 for the best β.
       μ space only if loglik shows an effect.
 - [x] **Step 4: global head** (`train.global_sigma=true`) without dropout, β = 0: is it still needed, and still 1.1–1.5× too wide?
-- [ ] **Step 5: N_train scan** 1k, 3k, 10k, 30k at β = 0 and the best β. To settle before: constant epochs or
+- [x] **Step 5: N_train scan** 1k, 3k, 10k, 30k at β = 0 and the best β (done 2026-11-26, RESULTS; choices and rules under Criteria). To settle before: constant epochs or
       constant gradient steps (β/N_train also changes with N), and the split: random subsets also change the planet overlap
       between train and test (15 % at 1k, 99 % at 30k; IDEAS, "Data and split").
 - [ ] Notebook, RESULTS, STATE, HANDOFF; correct slide 10 of `docs/slides/repulsive_ensembles` (dropout is no longer only a hypothesis).
@@ -69,6 +69,42 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
   (a) pull widths, σ_stat/σ_syst, stat. pull width. The schedule "changes the picture" (then repeat loglik and μ at β = 1e4 with it) if, in 3 seeds of `cyc5`,
   the validation stat. pull width or σ_stat/σ_syst leaves the range of the 3 β = 0 (123 epochs) seeds for at least 4 of 6 targets, all in the same direction.
   A better NLL alone does not count (it is expected).
+- **Added 2026-11-25 19:59, before the grouped split run (seed 0, β = 0, no dropout; Marco agreed to the run).** `runs/2026_11_25_grouped_split`: train / val / test hold different T values
+  (= planets, inferred), same sizes as the default split, otherwise identical to `beta0_seed0`. Compared on the **same spectra**: rows that are in the grouped test *and* in the original test
+  (about 4,200); the 3 reference seeds saw the planets of these rows, the new run did not. Not used for any selection. Planet recognition **matters** if one of:
+  (A) RMSE ratio (grouped run / mean RMSE of the 3 references) > 1.10 for T or for 2 of the 5 abundances, with the lower end of the 95 % planet bootstrap interval above 1;
+  (B) member pull std on these rows > 1.2 for 3 or more of 6 targets (references on the default validation set: 0.96–1.04).
+  Otherwise: no evidence that the planet overlap matters at full N_train. One seed, so "matters" needs seeds 1 and 2 before it goes into the paper. Reported too, not in the rule: median
+  |error| ratio, spread, coverage, full grouped test set.
+- **Added 2026-11-26 00:40, before step 5 (`runs/2026_11_26_ntrain_scan`) and before the grouped seed 0 result.** Marco asked for ~8 h of runs chosen by Claude; the open
+  choices of step 5 were made as follows (not discussed with Marco, revisit if he disagrees):
+  - *Split:* grouped (by planet). Test and val share no planet with train at every N, so only the number of spectra (and of training planets) changes; with the random split the
+    planet overlap would go from 15 % to 99.5 %. Full-N point: `runs/2026_11_25_grouped_split/out/grouped_seed{0,1,2}` (seeds 1, 2 queued first, also for the rule above).
+  - *Constant gradient steps* (260k, within 2 %): epochs, warmup and cycle scaled by k = 2117 / (steps per epoch at N), validation every round(k/2) epochs (~250 per run, new
+    option `train.eval_every`, default 1 = unchanged). Constant epochs would give 4k steps at N = 1k, mixing data size with under-training. Per-member best-validation selection as before.
+  - *β = 0* at N = 1k, 3k, 10k, 30k, seeds 0 and 1 (`subset_seed` = seed: other subset and other init). *Repulsion* only at N = 1k, seed 0, loglik β = 1e2, 3e2, 1e3,
+    i.e. β/N_train = 0.1, 0.3, 1 (full N: 3e4 = 0.44 was the nearest miss, 1e5 = 1.5 broke members).
+  
+  Criteria (validation unless stated; the test set only for the final table; nothing is selected on the scan):
+  - (S1) *The epistemic part grows as data shrink* if the val σ_stat/σ_syst (rms-based, as in the earlier tables) at N = 1k is ≥ 1.5 × the mean of the 3 full-N grouped seeds
+    for at least 4 of 6 targets, in both seeds.
+  - (S2) *Members are over-confident at N* if the member val pull std is > 1.2 for at least 3 of 6 targets, in both seeds at that N.
+  - (R) *Repulsion helps at N = 1k* (then seeds 1, 2 of that β and N = 3k) if, against `n1k_seed0`: (i) the ensemble (a) val NLL (Gaussian, σ² = mean σ_i² + var μ_i, mean over
+    targets and spectra) is lower by more than |n1k_seed0 − n1k_seed1|, and (ii) no collapse: the largest member val RMSE per target stays below 2 × the largest over the two β = 0 seeds
+    at N = 1k. The member val NLL is reported, not part of the rule (repulsion is expected to cost member NLL).
+  - Reported, not in the rules: test RMSE per target vs N (original units), member and ensemble (a) pulls, coverage and ENCE after one factor per target (a+d, fitted on val),
+    best epochs in steps, spikes.
+  - *Appended 01:40, before any scan result* (runs take ~22 min, not 30–35): seed 2 at every N (`JOBS2` in `jobs.sh`). S1 and S2 stay as written (seeds 0 and 1); seed 2 is reported
+    next to them, and a statement that holds in 0 and 1 but not in 2 is reported as not robust.
+  - *Appended 01:55, after seeing `n1k_seed0`* (so not blind to that run): its members are selected at epochs 164–362 of 8,258 (steps 5k–12k of 264k), i.e. at the lr peak of the
+    inherited schedule; afterwards the val NLL rises to +2e4 (train −35). The constant-steps arm thus mixes "less data" with "selected un-annealed". Control arm
+    `e123_*` (`JOBS3`): the inherited **123-epoch** schedule at every N (seeds 0–2, plus loglik β = 1e2, 3e2, 1e3 at N = 1k seed 0). S1, S2 and R are applied to both arms
+    separately; a statement counts as found only if it holds in both arms; the arms are compared by member val NLL at each N (descriptive).
+  - *Added 04:40, after β = 1e2, 3e2, 1e3 at N = 1k (steps arm) and before any follow-up run:* 1e2 passes R narrowly (ens val NLL gain 0.0049, spread 0.0043; 3e2 and 1e3 are worse
+    by 0.027 and 0.059). Per target its gain is all in T, where the two β = 0 seeds differ by 0.10; it is worse than seed 0 in all 5 abundances. Follow-up as fixed in R (`JOBS4`):
+    seeds 1, 2 and N = 3k at β = 1e2, in both arms. Judged as: **β = 1e2 helps at N = 1k** only if, in each arm, the mean ens (a) val NLL of its seeds 0–2 is lower than the
+    mean of the β = 0 seeds 0–2 by more than the β = 0 range (max − min over seeds 0–2), **and** it is lower for T and for at least 3 of the 5 abundances (per-target means).
+    N = 3k (one seed) reported only.
 
 ## Risks
 - Noise-free data and no dropout: σ may shrink without limit on training spectra (no variance floor), giving over-confidence.
@@ -110,6 +146,18 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - 2026-11-25 17:05: schedule tests done (RESULTS). Test 1: no spikes with lr 3e-4 or warmup 10 (one seed each, weak: spikes are not reproducible), NLL not worse, but RMSE worse.
   Test 2: `cyc5` leaves the β = 0 range in 3 of 6 targets (H2O, CO, NH3), the rule needs 4: the schedule does not change the picture, β = 1e4 is not repeated.
 - 2026-11-25, evening: the split shares planets between train, val and test (RESULTS, IDEAS "Data and split"). Not acted on yet; to be decided before step 5.
+- 2026-11-25 19:59: grouped split run (seed 0) started; **the PC lost power after epoch 35** (~8 min at full load, GPU limit 409 W; Windows Kernel-Power 41). Resumed 2026-11-26
+  00:11 from the checkpoint (Marco: no lower power cap). Then ~8 h queued at Marco's request: grouped seeds 1, 2, then step 5 (`runs/2026_11_26_ntrain_scan`, criteria above).
+  New option `train.eval_every` (test in `tests_jax/test_train.py`; default 1 leaves runs and old checkpoints unchanged).
+- 2026-11-26 09:53: queue finished, no interruption after the restart (00:11–09:53, 39 runs: 3 grouped + 36 scan). Evaluated with `runs/2026_11_25_grouped_split/checks/evaluate.py [seed]`
+  and `runs/2026_11_26_ntrain_scan/checks/evaluate.py` (RESULTS, four entries of 2026-11-26). Grouped split: (A), (B) fail in 3 seeds, the planet overlap does not matter at full N.
+  S1 holds only in the constant-steps arm (artifact of selection at the lr peak) → not found. S2 holds at N ≤ 10k in both arms (members over-confident). R: no β helps at N = 1k
+  (β = 1e2 passed narrowly in one arm, the follow-up fails in both). Constant epochs is the better protocol for N ≤ 3k.
+  Open: notebook section, STATE / HANDOFF (done), slides / notes.
+- 2026-11-26 afternoon: notebook sections 10, 11, 11b; notes Section 11; slides 47 and 61 (backup), 44 and 48 updated.
+- 2026-11-26 evening (Marco's request): explanations and figures for the extra σ network. Notebook: short explanations of coverage (section 5) and ENCE (section 6);
+  new 8.0 (schematic of the two workflows, `head_workflow`), 8a (one spectrum, before vs. head, with controls), 8b (size of the parts; actual / claimed error from easy to hard).
+  Notes Figs. 22–24, slides 45, 46 (main) and 62 (backup). Re-analysis of the existing head runs only (RESULTS 2026-11-26, last entry). Then committed with Marco's OK.
 
 ## Outcome
 (open)

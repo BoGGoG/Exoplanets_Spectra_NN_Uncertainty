@@ -504,9 +504,27 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     "[p:Log-lik.] 10^{2} … 10^{4}: nothing. 3·10^{4}: a little more spread, but the NLL is 0.08 worse. 10^{5}: members break",
     "[b:μ space]: 10^{3} typical spread unchanged; 10^{4} runs away again, as with dropout",
     "Rules were fixed beforehand and [i:no run passes]. One seed per β, so this is “no visible effect”, not a proof",
-    "Possible reading (see toy): compared at the training points, with plenty of data, there is little room. Small N is the next test",
+    "Possible reading (see toy): compared at the training points, with plenty of data, there is little room. But with 1,000 spectra it does not help either (later)",
   ], MX, 5.25, CW, 1.8, { fontSize: 17 });
   s.addNotes("runs/2026_11_24_nodropout/out/beta{100,1000,1e4,3e4,1e5}_loglik_seed0, beta{1000,1e4}_mu_seed0. Rules: docs/slices/005; numbers: RESULTS 2026-11-25.");
+
+  s = slide("Our story", "An extra network for the error bar: the workflow");
+  fig(s, "notes/head_workflow", "Schematic: before, ten networks each give mu_i and sigma_i^2, combined and scaled by a factor; new, an extra network trained on the residual of the ensemble mean gives sigma_head^2, which replaces the mean of the sigma_i^2", { x: MX, y: 1.1, w: 8.9, h: 5.85 });
+  list(s, [
+    "The ten networks are trained as before",
+    "[b:Extra network]: same CNN, trained **at the same time** on the error of **the mean** μ̄ (held fixed: no gradient into the ten)",
+    "Its σ^{2}_{head} replaces the mean of the σ_{i}^{2}; the spread of the μ_{i} is still added",
+    "A factor per target is still fitted on validation",
+  ], MX + 9.15, 1.5, CW - 9.15, 5.2, { fontSize: 17, paraSpaceAfter: 12 });
+  s.addNotes("Bahl et al. 2026, Eqs. 36-37. Implementation: source_jax/train.py (global_sigma = true): slot M of the stacked model, loss weight lambda = M, only its sigma^2 outputs are used. Runs: beta0_gsig_seed0..2 in runs/2026_11_24_nodropout. Figure: docs/notes/make_note_figures.py (head_workflow).");
+
+  s = slide("Our story", "Two ways to build the error bar of the ensemble");
+  fig(s, "notes/head_idea", "One test spectrum, CO: ten networks with their error bars; combined error bar the standard way and with an extra network for the error of the mean", { x: MX, y: 1.05, w: CW, h: 4.95 });
+  list(s, [
+    "[o:Before]: each σ_{i} is the error of **its own** network. The mean of ten is better, so a factor shrinks the variance (here to 0.38)",
+    "[v:New] (Bahl et al. 2026): an extra network learns the error of **the mean**; spread added as before, a smaller factor remains (0.58)",
+  ], MX, 6.05, CW, 1.0, { fontSize: 16 });
+  s.addNotes("beta0_gsig_seed0, test set, CO; the spectrum at the median of the plain ensemble's sigma (picked by rank). For this typical spectrum both give almost the same bar; the differences are statistical (next slide, backup).");
 
   {
     const H = NUM.nd_head;
@@ -536,6 +554,18 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   ], MX, 4.15, CW, 2.6, { fontSize: 18 });
   src("Validation set; RMSE: test set. runs/2026_11_25_lr_schedule, RESULTS 2026-11-25");
 
+  s = slide("Our story", "Fewer training spectra: single networks get over-confident");
+  fig(s, "notes/res_ntrain_talk", "Validation loss during training at N = 1000, validation loss, member pull width and sigma_stat over sigma_syst versus the number of training spectra, two ways of training", { x: MX, y: 1.1, w: 7.4, h: 5.9 });
+  list(s, [
+    "Train on 1k … 30k spectra, 3 seeds, two ways: [o:same number of steps], [b:same number of epochs]. Split by planet (backup)",
+    "Below ~10^{4} spectra the single networks are [y:over-confident]: pull widths 1.1–1.6 (C). They learn their residuals on few training spectra",
+    "The networks disagree more, but only as much as their σ grows (D, [b:blue]). At 1k even the ensemble is too narrow",
+    "Trap: [o:same steps] picks the networks early, at the learning-rate peak (A). They differ more for that reason (D, [o:orange]), not because of less data",
+    "Repulsion at 1k spectra (β/N = 0.1–1): [i:no gain] beyond the seed scatter, in both ways",
+  ], 8.2, 1.2, W - 8.2 - MX, 5.8, { fontSize: 16 });
+  src("Validation set. runs/2026_11_26_ntrain_scan, RESULTS 2026-11-26");
+  s.addNotes("M = 10, beta = 0, no dropout, grouped split, subsets of the training part; full N = runs/2026_11_25_grouped_split. Rules S1, S2, R fixed beforehand in docs/slices/005. Test RMSE T at 1k / 3k / 10k / 30k / all: 86-95 / 70-73 / 58-59 / 54-55 / 54 K (same epochs).");
+
   pres.addSection({ title: "Summary" });
   s = slide("Summary", "To take home");
   text(s, "In general", MX, 1.25, 5.8, 0.4, { fontSize: 20, bold: true });
@@ -551,8 +581,9 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     "Too wide error bars came from dropout",
     "Without: single networks calibrated, RMSE 15–61 % lower",
     "Ensemble: one factor per target fixes the width, the head is slightly better still",
-    "Repulsion: no useful effect at full N_{train}",
-    "Next: N_{train} = 1k–30k; noisy spectra, WASP-39b; paper results (they use dropout!)",
+    "Repulsion: no useful effect, neither at full N_{train} nor with 1k spectra",
+    "Fewer spectra: single networks over-confident; spread grows only with σ",
+    "Next: noisy spectra, WASP-39b; paper results (they use dropout!)",
   ], 7.0, 1.8, 5.7, 4.8);
 
   s = slide("Summary", "If you want to read more");
@@ -648,6 +679,17 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   ], MX, 6.0, CW, 0.9, { fontSize: 17 });
   s.addNotes("Seed 0, test set. The numbers are for (a+d): docs/RESULTS.md 2026-11-25.");
 
+  s = slide("Backup", "What the extra network changes (no dropout)");
+  {
+    const HB = require(path.join(NOTES, "numbers.json")).head_budget, last = (v) => HB[v][HB[v].length - 1].toFixed(2);
+    fig(s, "notes/head_budget", "Parts of the error bar relative to the plain ensemble per target, and actual over claimed error in 15 groups from easy to hard spectra", { x: MX, y: 1.05, w: CW, h: 4.55 });
+    list(s, [
+      "A: the members' σ_{i}^{2} alone are larger than needed. The [b:extra network] alone is about right (not NH_{3}); adding the spread overshoots",
+      `B: both too wide for easy, too narrow for the hardest spectra; the [v:extra network] mainly helps the hardest group (${last("tilt_c+d")} vs ${last("tilt_a+d")})`,
+    ], MX, 5.75, CW, 1.1, { fontSize: 16 });
+    src("Test set, mean over 3 seeds (beta0_gsig_seed0..2, runs/2026_11_24_nodropout). Figure: docs/notes/make_note_figures.py");
+  }
+
   s = slide("Backup", "With dropout: a separate global σ network also calibrates");
   fig(s, "fig_head", "Coverage, reliability for NH3, and ENCE per target for three variants", { x: MX, y: 1.1, w: CW, h: 3.75 });
   list(s, ["Extra network, trained on the residuals of the ensemble mean (Bahl et al. 2026):"], MX, 5.0, CW, 0.4);
@@ -658,6 +700,23 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     "Dropout 0.1, β = 0, one seed. Without dropout: main part",
   ], MX, 5.5, CW, 1.5, { fontSize: 17 });
   s.addNotes("ENCE: mean over 15 equal-count bins of |predicted sigma - RMSE| / predicted sigma. (a) mean of member variances + spread; (d) variance factor fitted on validation; (c) global head.");
+
+  s = slide("Backup", "Test planets in the training data? No effect");
+  {
+    const G = [0, 1, 2].map((i) => JSON.parse(fs.readFileSync(path.join(__dirname, `../../../runs/2026_11_25_grouped_split/out/checks/grouped_seed${i}.json`))));
+    const line = (pt) => ({ type: "solid", pt, color: "000000" }), no = { type: "none" };
+    const rows = [["RMSE ratio, planet unseen / seen", "T", "H₂O", "CO₂", "CH₄", "CO", "NH₃"],
+      ...G.map((g, i) => [`seed ${i}`, ...g.rmse_ratio.map((v, j) => `${v.toFixed(2)} (${g.rmse_ratio_lo[j].toFixed(2)}–${g.rmse_ratio_hi[j].toFixed(2)})`)]),
+      ["member pull width, unseen", ...[0, 1, 2, 3, 4, 5].map((j) => r2([Math.min(...G.map((g) => g.member_pull[j])), Math.max(...G.map((g) => g.member_pull[j]))]))]];
+    s.addTable(rows.map((r, i) => r.map((t, j) => ({ text: t, options: { align: j ? "center" : "left", bold: i === 0, color: "000000", border: [i === 0 ? line(1.5) : no, no, i === 0 ? line(0.75) : i === rows.length - 1 ? line(1.5) : no, no] } }))),
+      { x: MX, y: 1.3, w: CW, colW: [3.25, 1.55, 1.55, 1.55, 1.55, 1.55, 1.55], fontSize: 14, fontFace: "Calibri", margin: [4, 4, 4, 4] });
+    list(s, [
+      `~6,300 planets with many compositions each, split by spectrum: 99.5 % of the test spectra have their planet in training (same T; there is no planet label)`,
+      `New split by planet, same ensemble, 3 seeds. Compared on the same ${G[0].n_rows.toLocaleString("en")} test spectra: [i:no difference] in RMSE or pulls (rule: ratio > 1.10)`,
+      "The N_{train} scan uses this split, so that no test planet is ever in training",
+    ], MX, 3.55, CW, 2.4, { fontSize: 17 });
+    src("Test set; bracket: 95 % bootstrap over planets. runs/2026_11_25_grouped_split, RESULTS 2026-11-26");
+  }
 
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);

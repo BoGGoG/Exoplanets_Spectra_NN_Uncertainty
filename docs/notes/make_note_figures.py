@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import FancyArrowPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from scipy.stats import norm
 
 from source_jax.eval.metrics import calibration_curve, combine, fit_variance_scale, reliability
@@ -267,6 +267,138 @@ a1.set_ylabel("pull width (test set)"); target_axis(a1); a1.legend(loc="upper ri
 a2.set(ylabel="ENCE (0 is perfect)", ylim=(0, 0.2)); target_axis(a2); a2.legend(loc="upper left"); a2.text(5.5, 0.004, "better ↓", ha="right")
 a1.set_title("are the error bars right on average?"); a2.set_title("are they right for easy and hard spectra?"); panels(a1, a2); save(fig, "res_head")
 
+# ---- extra network, what is new (0): the workflow before and with the extra network (schematic, no data) ----
+LB = "#dce8f4"  # light blue
+fig, ax = plt.subplots(figsize=(13.2, 7.9)); ax.set(xlim=(0, 20), ylim=(0, 12.9)); ax.axis("off")
+spec = 0.35 + 0.03 * np.sin(np.linspace(0, 9, 51)) + 0.1 * np.exp(-((np.arange(51) - 25) / 3) ** 2) + 0.18 * np.exp(-((np.arange(51) - 43.5) / 1.0) ** 2)
+
+def wbox(x, y, w, h, txt, fc="white", ec="k", fs=14, col="k", lw=1.3, **kw):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.18", fc=fc, ec=ec, lw=lw))
+    ax.text(x + w / 2, y + h / 2, txt, ha="center", va="center", fontsize=fs, color=col, **kw)
+
+def warrow(a, b, col="k", ls="-", lw=1.6, rad=0.0):
+    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=16, color=col, lw=lw, ls=ls, connectionstyle=f"arc3,rad={rad}", shrinkA=2, shrinkB=2))
+
+def wnets(y0, out_lines):
+    # input spectrum
+    xs = 0.3 + np.arange(51) / 50 * 2.1; ax.plot(xs, y0 + 1.6 + (spec - 0.3) * 7, color="k", lw=1.2)
+    ax.text(1.35, y0 + 1.15, "spectrum $x$\n(51 bins)", ha="center", va="top", fontsize=13)
+    # ten networks: stacked cards
+    for k in range(3, 0, -1):
+        ax.add_patch(FancyBboxPatch((3.6 + 0.16 * k, y0 + 1.3 + 0.16 * k), 2.7, 1.9, boxstyle="round,pad=0.02,rounding_size=0.18", fc="0.93", ec="0.55", lw=1))
+    wbox(3.6, y0 + 1.3, 2.7, 1.9, "network $i$\n(CNN)", fs=15)
+    ax.text(4.95, y0 + 0.95, "×10, different random start", ha="center", va="center", fontsize=12, color="0.3")
+    warrow((2.6, y0 + 2.25), (3.55, y0 + 2.25))
+    warrow((6.85, y0 + 2.45), (7.7, y0 + 2.45))
+    for k, (t, c, strike) in enumerate(out_lines):
+        tt = ax.text(7.8, y0 + 2.75 - 0.6 * k, t, ha="left", va="center", fontsize=16, color=c)
+        if strike:
+            ax.plot([7.75, 8.75], [y0 + 2.75 - 0.6 * k] * 2, color=c, lw=1.6)
+    ax.text(7.75, y0 + 3.35, "(one per target)", ha="left", va="center", fontsize=11, color="0.3")
+
+def wcombine(y0, lines, fac, col_out, lab_out):
+    wbox(10.0, y0 + 1.25, 4.4, 2.0, "", fc="#f4f4f4", ec="0.4")
+    for k, t in enumerate(lines):
+        ax.text(10.2, y0 + 2.75 - 0.55 * k, t, ha="left", va="center", fontsize=14)
+    warrow((9.0, y0 + 2.25), (9.95, y0 + 2.25))
+    wbox(15.0, y0 + 1.45, 2.0, 1.6, fac, fc="white", ec="0.4", fs=13)
+    warrow((14.45, y0 + 2.25), (14.95, y0 + 2.25))
+    wbox(17.6, y0 + 1.6, 2.2, 1.3, lab_out, fc="white", ec=col_out, col=col_out, fs=16, lw=2.2)
+    warrow((17.05, y0 + 2.25), (17.55, y0 + 2.25))
+
+# A: before
+yA, yB = 7.3, 1.6
+ax.text(0.1, 12.75, "A", fontsize=18, fontweight="bold", va="top"); ax.text(0.6, 12.75, "before: each network brings its own error bar", fontsize=17, va="top")
+wnets(yA, [(r"$\mu_i$", "k", False), (r"$\sigma_i^2$", "k", False)])
+for _y in (yA, yB):
+    ax.text(4.95, _y + 4.0, r"training: each network on its own loss $-\log\mathcal{N}(y\,|\,\mu_i,\sigma_i^2)$", ha="center", fontsize=13, color="0.25")
+wcombine(yA, [r"$\bar\mu$ = mean of the $\mu_i$", r"$\sigma^2$ = mean of the $\sigma_i^2$", r"$\quad\ \ +$ spread$^2$ of the $\mu_i$"],
+              "× factor\n(fitted on\nvalidation)", ORANGE, r"$\bar\mu\pm\sigma$  (a+d)")
+ax.plot([0.1, 19.9], [6.9, 6.9], color="0.8", lw=1.2)
+# B: new
+
+ax.text(0.1, 6.7, "B", fontsize=18, fontweight="bold", va="top"); ax.text(0.6, 6.7, "new: an extra network learns the error of the mean (Bahl et al. 2026)", fontsize=17, va="top")
+wnets(yB, [(r"$\mu_i$", "k", False), (r"$\sigma_i^2$", "0.6", True)])
+ax.text(8.25, yB + 1.62, "not used", fontsize=11, color="0.5", va="center", ha="center")
+# extra network
+wbox(3.6, 0.15, 2.7, 1.25, "extra network\n(same CNN)", fc=LB, ec=BLUE, col=BLUE, fs=14, lw=1.8)
+warrow((2.55, yB + 1.7), (3.55, 1.05))
+warrow((6.35, 0.8), (7.7, 0.8), col=BLUE)
+ax.text(7.8, 0.8, r"$\sigma_{head}^2$", fontsize=16, color=BLUE, va="center")
+ax.text(7.75, 0.2, "(one per target)", ha="left", va="center", fontsize=11, color=BLUE)
+warrow((8.9, 0.8), (11.0, yB + 1.2), col=BLUE, rad=0.25)
+wcombine(yB, [r"$\bar\mu$ = mean of the $\mu_i$", r"$\sigma^2$ = $\sigma_{head}^2$", r"$\quad\ \ +$ spread$^2$ of the $\mu_i$"],
+              "× factor\n(fitted on\nvalidation)", PURPLE, r"$\bar\mu\pm\sigma$  (c+d)")
+ax.text(13.0, 0.75, "training, at the same time as the ten:\n" + r"$-\log\mathcal{N}(y\,|\,\bar\mu,\sigma_{head}^2)$, $\bar\mu$ held fixed", fontsize=13, color=BLUE, va="center", ha="left")
+warrow((12.2, yB + 1.2), (12.9, 0.95), col=BLUE, ls="--", lw=1.3, rad=0.3)
+save(fig, "head_workflow")
+
+# ---- extra network, what is new (1): how the error bar is built, one spectrum ----
+# seed 0, CO, the test spectrum at the median of the plain ensemble's sigma (chosen by rank, not by eye)
+J = 4
+z, zv = load(ND / "beta0_gsig_seed0"), load(ND / "beta0_gsig_seed0", "val")
+ka = fit_variance_scale(zv["predictions"], zv["labels"]); kc = fit_variance_scale(zv["predictions"], zv["labels"], s2_syst_global=zv["sigma2_global"])
+s_a = np.sqrt(combine(z["predictions"])["s2_tot"][:, J]); n_ex = int(np.argsort(s_a)[(len(s_a) - 1) // 2])
+mus, sig = z["predictions"][:, n_ex, J, 0], np.sqrt(z["predictions"][:, n_ex, J, 1]); truth = z["labels"][n_ex, J]
+m_, s2stat, s2syst, s2h = mus.mean(), mus.var(), (sig**2).mean(), z["sigma2_global"][n_ex, J]
+fig, axs = plt.subplots(1, 2, figsize=(13.2, 5.6), constrained_layout=True, sharex=True)
+rows = np.arange(10)[::-1] + 4
+for ax, new in zip(axs, (False, True)):
+    ax.axvline(truth, color="k", ls="--", lw=1.2)
+    if new:
+        ax.plot(mus, rows, "o", ms=6, color=GRAY)
+        bars = [(2.6, np.sqrt(s2h), BLUE, "extra network: $\\sigma_{head}$", 1.6),
+                (1.3, np.sqrt(s2h + s2stat), BLUE, r"$\sigma_{head}^2+\sigma_{stat}^2$  (c)", 2.6),
+                (0.0, np.sqrt(kc[J] * (s2h + s2stat)), PURPLE, f"× factor {kc[J]:.2f}  (c+d)", 3.2)]
+    else:
+        ax.errorbar(mus, rows, xerr=sig, fmt="o", ms=6, color=GRAY, capsize=3, lw=1.3)
+        bars = [(1.3, np.sqrt(s2syst + s2stat), GRAY, r"mean of $\sigma_i^2$ + $\sigma_{stat}^2$  (a)", 2.6),
+                (0.0, np.sqrt(ka[J] * (s2syst + s2stat)), ORANGE, f"× factor {ka[J]:.2f}  (a+d)", 3.2)]
+    for yy, w, col, lab, lw in bars:
+        ax.errorbar([m_], [yy], xerr=[w], fmt="s", ms=8, color=col, capsize=5, lw=lw)
+        ax.text(m_ + w + 0.0015, yy, " " + lab, va="center", color=col, fontsize=14)
+    ax.set_yticks([*rows, *[b[0] for b in bars]], [f"network {i + 1}" for i in range(10)] + [""] * len(bars)); ax.tick_params(axis="y", left=False, right=False)
+    ax.axhline(3.4, color="0.85", lw=1); ax.set(ylim=(-0.8, 14.8), xlabel="log CO abundance, one test spectrum")
+    ax.text(truth + 0.0006, 14.3, "true value", ha="left", va="center", fontsize=13)
+axs[0].set_title(r"before: each network brings its own $\sigma_i$"); axs[1].set_title(r"new: an extra network gives $\sigma$ of the mean")
+axs[1].text(0.97, 0.96, r"members' $\sigma_i$ not used", transform=axs[1].transAxes, color=GRAY, fontsize=13, va="top", ha="right")
+axs[1].text(m_ + np.sqrt(s2h) + 0.0015, 2.0, "  trained on the error of the mean", color=BLUE, fontsize=12, va="center")
+w0 = np.sqrt(s2syst + s2stat); axs[0].set_xlim(m_ - 1.9 * w0, m_ + 3.4 * w0)
+panels(*axs); save(fig, "head_idea")
+NUM["head_idea"] = dict(seed=0, target="CO", spectrum=n_ex, truth=float(truth), mean=float(m_), sig_syst=float(np.sqrt(s2syst)), sig_stat=float(np.sqrt(s2stat)),
+                        sig_head=float(np.sqrt(s2h)), ka=float(ka[J]), kc=float(kc[J]))
+
+# ---- extra network, what is new (2): size of the parts, and easy vs. hard spectra (3 seeds, test set) ----
+bud, tilt = [], {"a+d": [], "c+d": []}
+for i in range(3):
+    z, zv = load(ND / f"beta0_gsig_seed{i}"), load(ND / f"beta0_gsig_seed{i}", "val")
+    ka = fit_variance_scale(zv["predictions"], zv["labels"]); kc = fit_variance_scale(zv["predictions"], zv["labels"], s2_syst_global=zv["sigma2_global"])
+    ca = combine(z["predictions"]); nrm = ca["s2_tot"]  # per spectrum: everything relative to the plain ensemble's variance
+    bud.append(dict(syst=(ca["s2_syst"] / nrm).mean(0), stat=(ca["s2_stat"] / nrm).mean(0), head=(z["sigma2_global"] / nrm).mean(0), ka=ka, kc=kc))
+    for v, kw in (("a+d", dict(var_scale=ka)), ("c+d", dict(s2_syst_global=z["sigma2_global"], var_scale=kc))):
+        c = combine(z["predictions"], **kw)
+        tilt[v].append([(lambda q: q["rmse"] / q["rmv"])(reliability(c["mu"][:, j], c["s2_tot"][:, j], z["labels"][:, j])) for j in X6])
+B = {k: np.mean([b[k] for b in bud], 0) for k in bud[0]}  # mean over seeds, per target
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(13.2, 5.0), constrained_layout=True, gridspec_kw=dict(width_ratios=[1, 1.2]))
+w = 0.36
+for k, (lab, bot, cb) in enumerate(((r"before: mean of $\sigma_i^2$", B["syst"], GRAY), (r"new: $\sigma_{head}^2$", B["head"], BLUE))):
+    x = X6 + w * (k - 0.5) * 1.1
+    a1.bar(x, bot, w, color=cb, label=lab); a1.bar(x, B["stat"], w, bottom=bot, color=cb, alpha=0.35, label=r"light: $+\,\sigma_{stat}^2$ (spread)" if k == 0 else None)
+for j in X6:
+    a1.plot([j - 0.45, j + 0.45], [B["ka"][j]] * 2, color="k", lw=2.5, label="needed (from the factor)" if j == 0 else None)
+a1.set(ylim=(0, 1.38), ylabel="variance, relative to before"); target_axis(a1); a1.legend(loc="upper left", ncol=2, fontsize=12, columnspacing=1.0)
+a1.set_title("how big is each part of the error bar?")
+xb = np.arange(1, 16)
+for v, col, mk, lab in (("a+d", ORANGE, "s", "one factor per target (a+d)"), ("c+d", PURPLE, "D", "extra network + factor (c+d)")):
+    t = np.array(tilt[v]).mean(0)  # targets x groups, mean over seeds
+    a2.fill_between(xb, t.min(0), t.max(0), color=col, alpha=0.15, lw=0); a2.plot(xb, t.mean(0), mk + "-", ms=7, color=col, lw=1.5, label=lab)
+a2.axhline(1, color="k", ls="--", lw=1.2)
+a2.set(xlim=(0.5, 15.5), ylim=(0.75, 1.6), xlabel="spectra sorted by their error bar, 15 equal groups: easy → hard", ylabel="actual error / claimed error")
+a2.text(1, 1.56, "error bars too narrow ↑", color=PINK, fontsize=13, va="top"); a2.text(1, 0.78, "too wide ↓", color=BLUE, fontsize=13)
+a2.legend(loc="upper center", bbox_to_anchor=(0.5, 0.9)); a2.set_title("right for easy and hard spectra?")
+panels(a1, a2); save(fig, "head_budget")
+NUM["head_budget"] = {k: v.tolist() for k, v in B.items()} | {f"tilt_{v}": np.array(t).mean((0, 1)).tolist() for v, t in tilt.items()}
+
 # ---- dropout: the symptom ----
 tz = load(TORCH)
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(12.8, 5.0), constrained_layout=True, gridspec_kw=dict(width_ratios=[1, 1.15]))
@@ -338,5 +470,57 @@ for ax, j, u in zip(axs, (0, 5), ("K", "dex")):
         ax.loglog(rel["rmv"], rel["rmse"], "o-", ms=7, lw=1.2, color=col, label=f"{lab}: ENCE {rel['ence']:.2f}")
     li = ax.get_xlim(), ax.get_ylim(); lo, hi = min(li[0][0], li[1][0]), max(li[0][1], li[1][1]); ax.plot((lo, hi), (lo, hi), "k--", lw=1.1); ax.set(xlim=(lo, hi), ylim=(lo, hi), xlabel=f"claimed $\\sigma$ in the bin [{u}]", ylabel=f"actual rms error in the bin [{u}]", title=TARGETS[j]); ax.legend(loc="upper left")
 panels(*axs); save(fig, "drop_reliability")
+
+# ---- fewer training spectra (N_train scan, grouped split; runs/2026_11_26_ntrain_scan, written by its checks/evaluate.py) ----
+SCAN = Path("runs/2026_11_26_ntrain_scan/out")
+S = json.loads((SCAN / "checks/scan_summary.json").read_text())
+NS, NFULL = [1000, 3000, 10000, 30000], 67745
+full = [S["full"][str(s)] for s in range(3)]
+full_ratio = np.mean([f["ratio_val"] for f in full], 0)
+ARMS = (("steps", "same number of steps (260k)", ORANGE, "s", 0.9), ("epochs", "same number of epochs (123)", BLUE, "o", 1.1))
+
+
+def arm_vals(arm, key, f=lambda v: v):
+    """[N, seed, ...] for beta = 0, plus the full-N point (shared by both arms)."""
+    return [np.array([f(np.array(S[arm][f"{n}_{s}_0"][key])) for s in range(3)]) for n in NS]
+
+
+fig, axs = plt.subplots(2, 2, figsize=(13.2, 9.6), constrained_layout=True)
+a1, a2, a3, a4 = axs.flat
+# A: validation loss during training at N = 1k, seed 0, against gradient steps (32 per epoch at N = 1k)
+for arm, run, col in (("steps", "n1k_seed0", ORANGE), ("epochs", "e123_n1k_seed0", BLUE)):
+    h = [json.loads(line) for line in (SCAN / run / "history.jsonl").read_text().splitlines()]
+    st = np.array([(r["epoch"] + 1) * 32 for r in h]); v = np.array([np.mean(r["val_nll"][:10]) for r in h])
+    a1.plot(st, v, "-", lw=1.6, color=col, label={a[0]: a[1] for a in ARMS}[arm])
+    b = int(np.argmin(v)); a1.plot(st[b], v[b], "*", ms=16, color=col, mec="k", mew=0.8, zorder=5)
+a1.set_xscale("log"); a1.set(ylim=(-12.5, 2), xlim=(30, 3e5), xlabel="gradient steps", ylabel="validation loss (mean of 10 networks)", title="1,000 spectra: when is the best network?")
+a1.text(4e3, 0.8, "afterwards: up to +20,000", color=ORANGE, fontsize=13)  # legend: panel B
+# B: member validation loss vs N
+for arm, lab, col, mk, dx in ARMS:
+    vals = arm_vals(arm, "member_val_nll")
+    for n, v in zip(NS, vals):
+        a2.plot([n * dx] * 3, v, mk, ms=8, color=col, alpha=0.85, label=lab if n == NS[0] else None)
+a2.plot([NFULL] * 3, [f["member_val_nll"] for f in full], "D", ms=8, color="k", label="all 67,745 (3 seeds)")
+a2.set_xscale("log"); a2.set(xlabel="training spectra", ylabel="validation loss (mean of 10 networks)", title="fit quality"); a2.legend(loc="upper right", fontsize=12)
+# C: member pull width (validation): marker = mean over targets and seeds, bar = range
+a3.axhspan(0.6, 1, color=BLUE, alpha=0.06, lw=0); a3.axhspan(1, 1.7, color=PINK, alpha=0.06, lw=0); a3.axhline(1, color="k", ls="--", lw=1.2)
+a3.text(0.02, 0.63, "error bars too wide", color=BLUE, fontsize=13, transform=a3.get_yaxis_transform())
+a3.text(0.02, 1.64, "error bars too narrow", color=PINK, fontsize=13, transform=a3.get_yaxis_transform()); a3.set_ylim(0.6, 1.7)
+for arm, lab, col, mk, dx in ARMS:
+    for n, v in zip(NS, arm_vals(arm, "pull_member_val")):
+        a3.errorbar(n * dx, v.mean(), yerr=[[v.mean() - v.min()], [v.max() - v.mean()]], fmt=mk, ms=9, color=col, capsize=4, lw=1.4)
+fv = np.array([f["pull_member_val"] for f in full]); a3.errorbar(NFULL, fv.mean(), yerr=[[fv.mean() - fv.min()], [fv.max() - fv.mean()]], fmt="D", ms=8, color="k", capsize=4, lw=1.4)
+a3.set_xscale("log"); a3.set(xlabel="training spectra", ylabel="pull width of single networks", title="single networks: right error bars?")
+# D: sigma_stat / sigma_syst relative to all data: marker = mean over targets and seeds, bar = range
+a4.axhline(1, color="k", ls="--", lw=1.2); a4.axhline(1.5, color="0.5", ls=":", lw=1.2); a4.text(1.15e3, 1.53, "rule: 1.5", color="0.4", fontsize=12)
+for arm, lab, col, mk, dx in ARMS:
+    for n, v in zip(NS, arm_vals(arm, "ratio_val", lambda r: r / full_ratio)):
+        a4.errorbar(n * dx, v.mean(), yerr=[[v.mean() - v.min()], [v.max() - v.mean()]], fmt=mk, ms=9, color=col, capsize=4, lw=1.4)
+a4.set_xscale("log"); a4.set(ylim=(0, 3.5), xlabel="training spectra", ylabel=r"$\sigma_{stat}/\sigma_{syst}$, relative to all data", title="do the networks disagree more?")
+for ax in (a2, a3, a4):
+    ax.set_xlim(700, 1e5)
+panels(*axs.flat); fig.savefig(OUT / "res_ntrain.png", bbox_inches="tight", pad_inches=0.04)
+fig.set_size_inches(10.4, 7.6); save(fig, "res_ntrain_talk")  # same figure, relatively larger text, for the slides
+NUM["ntrain"] = {arm: {str(n): dict(nll=rng(v)) for n, v in zip(NS, arm_vals(arm, "member_val_nll"))} for arm, *_ in ARMS}
 json.dump(NUM, open(OUT / "numbers.json", "w"), indent=1)
 print(json.dumps(NUM))

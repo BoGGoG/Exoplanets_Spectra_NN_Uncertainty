@@ -507,3 +507,112 @@ Nothing was changed. Open points: IDEAS, section "Data and split"._
 - **`bin_00` is missing from the training data.** `spectra.csv` has 52 bins; `load_spectra` (`source/IO.py`) reads it with `index_col=0`, so `bin_00` becomes the index and is
   not written to the split files (51 bins). WASP-39b inference drops the first bin as well (`x_obs[:, 1:]`), so the two are consistent.
   Correlation of `bin_00` with `bin_01`: 0.99996, median ratio 1.022.
+
+## 2026-11-26: grouped split (by planet), seed 0: no effect of the planet overlap at full N_train
+_Run: `runs/2026_11_25_grouped_split/out/grouped_seed0` (M = 10, β = 0, no dropout, 123 epochs; train / val / test 67,745 / 16,957 / 21,185 rows with disjoint T values, `split_seed` 42).
+Interrupted by a power loss after epoch 35, resumed from the checkpoint. Evaluated with `checks/evaluate.py`, criteria in slice 005 (2026-11-25 19:59). "Same spectra" = the 4,297 rows
+(1,142 planets) in the grouped test set and in the original test set: 99.6 % have their planet in the references' train part, 0 % in the grouped run's. References:
+`runs/2026_11_24_nodropout/out/beta0_seed{0,1,2}`. Ratios = grouped / mean of the references, 95 % interval = planet bootstrap. Targets T, H2O, CO2, CH4, CO, NH3._
+
+| | T | H2O | CO2 | CH4 | CO | NH3 |
+|---|---|---|---|---|---|---|
+| RMSE ratio | 1.02 | 1.00 | 1.03 | 0.93 | 0.91 | 0.99 |
+| 95 % interval | 0.97–1.22 | 0.98–1.03 | 0.98–1.10 | 0.88–0.99 | 0.86–0.96 | 0.97–1.00 |
+| median \|error\| ratio | 0.97 | 0.98 | 0.98 | 1.01 | 1.00 | 0.98 |
+| member pull std, grouped (refs) | 1.06 (1.04–1.05) | 0.99 (0.99–1.01) | 0.97 (0.97–0.98) | 0.99 (0.97–0.99) | 1.02 (1.01–1.04) | 1.03 (1.01–1.03) |
+
+- **(A) and (B) both fail: no evidence that recognizing planets helps our networks at full N_train.** The grouped run is as accurate on these spectra (CH4 and CO even 7–9 % better)
+  and equally calibrated. σ_stat/σ_syst, ensemble (a) pull and stat. pull width are within a few % of `beta0_seed0` on the same rows. One seed; seeds 1, 2 are running.
+- Own validation: best val NLL −27.33 (all members at epoch 122), spikes at epochs 7 and 19 (recovered). Full grouped test set: RMSE T 54.4 K, CO2 0.021, others as above.
+
+## 2026-11-26: grouped split, seed 1: same result as seed 0
+_Run `runs/2026_11_25_grouped_split/out/grouped_seed1`, `checks/evaluate.py 1` (the script now takes the seed), same rows and references as the seed 0 entry._
+- RMSE ratio T 1.00, H2O 1.03, CO2 1.04, CH4 0.95, CO 0.98, NH3 1.00 (95 % upper ends ≤ 1.10); member pull std 0.97–1.08. **(A) and (B) fail again.**
+- Not in the rule: median |error| ratio T 1.10 (1.06–1.13), H2O 1.04 (1.00–1.07), CH4 0.89 (0.86–0.92); seed 0 had T 0.97, CH4 1.01. Small and of changing sign between seeds.
+- Best val NLL −27.24 (best epochs 120–121), no spikes, 27 min.
+
+## 2026-11-26: grouped split, seed 2, and the 3-seed conclusion
+_Run `runs/2026_11_25_grouped_split/out/grouped_seed2`, `checks/evaluate.py 2`._
+- RMSE ratio T 1.00, H2O 1.00, CO2 1.08 (0.98–1.14), CH4 0.96, CO 1.02, NH3 1.00; member pull std 0.97–1.05. (A) and (B) fail. Best val NLL −27.25, no spikes.
+- **3 seeds: (A) and (B) fail in all three. Whether the network has seen the planet makes no measurable difference at full N_train** (RMSE ratios 0.91–1.08 per target and seed,
+  no target above 1.10 in any seed; member pulls unchanged). The median |error| ratio of T is 0.97 / 1.10 / 1.05 (seeds 0 / 1 / 2): at most a few % for typical spectra.
+  Full-N grouped member val NLL: −27.33 / −27.24 / −27.25 (seeds 0–2).
+
+## 2026-11-26: N_train scan, constant-steps arm (β = 0, seeds 0–2) and loglik repulsion at N = 1k (seed 0)
+_Runs: `runs/2026_11_26_ntrain_scan/out/n{1,3,10,30}k_seed{0,1,2}`, `n1k_loglik{1e2,3e2,1e3}_seed0`; full N = `runs/2026_11_25_grouped_split/out/grouped_seed{0,1,2}`.
+Grouped split (by planet; val and test as in the grouped runs, 16,957 / 21,185 rows), subset of the grouped train part (`subset_seed` = seed). M = 10, no dropout, ~260k gradient
+steps at every N (schedule stretched, `jobs.sh`), validation every round(k/2) epochs, per-member best-validation selection. Evaluated with `checks/evaluate.py`; criteria S1, S2, R:
+slice 005, 2026-11-26 00:40 / 01:55 / 04:40. Validation unless stated; RMSE on test, original units. Ranges over seeds 0–2._
+
+| N | member val NLL | best epochs (of) | σ_stat/σ_syst T / CO | member pull std | ens (a) pull std | test RMSE T (K) / H2O / CO |
+|---|---|---|---|---|---|---|
+| 1k | −8.75 … −9.61 | 131–362 (8,258) | 0.63–0.68 / 0.63–0.78 | 1.00–1.49 | 0.43–0.83 | 84–97 / 0.35–0.37 / 0.18–0.19 |
+| 3k | −15.02 … −15.22 | 208–582 (2,813) | 0.55–0.74 / 0.67–0.72 | 1.09–1.40 | 0.54–0.85 | 66–68 / 0.22–0.23 / 0.085–0.088 |
+| 10k | −21.55 … −21.66 | 113–119 (839) | 0.20–0.23 / 0.54–0.55 | 1.15–1.39 | 0.69–0.91 | 58–59 / 0.14–0.15 / 0.041–0.042 |
+| 30k | −25.87 … −25.96 | 165–278 (282) | 0.17–0.21 / 0.62–0.64 | 1.18–1.31 | 0.65–0.88 | 55–57 / 0.10–0.11 / 0.022 |
+| full (67,745) | −27.24 … −27.33 | 119–122 (123) | 0.22 (mean) / 0.58 | 0.97–1.06 (test) | 0.59–0.80 (test) | 54 / 0.09 / 0.015–0.016 |
+
+- **Selection at small N happens at the lr peak.** At 1k and 3k the members' best validation epochs are in the first cycle (~5k–18k of 260k steps); afterwards the val NLL
+  explodes (1k: final val NLL +2e4, train −35; 3k: +600; 10k: +270, best at the end of cycle 1; 30k: val −25.7, hardly over-fits).
+- **S1 holds** (σ_stat/σ_syst at 1k ≥ 1.5 × full N in 5 / 5 / 4 of 6 targets, seeds 0 / 1 / 2). **But** the ratio is flat from full N to 10k and jumps ~3× (T) between 10k and 3k,
+  exactly where selection switches from annealed (end of a cycle) to the lr peak. Possibly an artifact of selecting un-annealed members; the constant-epochs arm decides (rule: a statement
+  counts only if it holds in both arms).
+- **S2 holds at every N** (member val pull std > 1.2 in 3–6 of 6 targets, all seeds): below full N the members are over-confident, also at 30k (1.18–1.31) where selection is annealed.
+  At full N they are calibrated (0.97–1.06). σ shrinks on the training spectra (no variance floor).
+- **Repulsion at N = 1k (loglik, seed 0):** ens (a) val NLL (mean over targets, original units) β = 0 seeds 0 / 1: 0.4268 / 0.4225 (spread 0.0043); β = 1e2 0.4219 (gain +0.0049:
+  **passes R narrowly**), 3e2 0.4540, 1e3 0.4859 (fail); no collapse. Per target, 1e2's gain is all in T (4.84 vs 4.94 / 4.85 for the β = 0 seeds), worse than seed 0 in all 5 abundances:
+  likely noise. Follow-up as fixed in R (seeds 1, 2, N = 3k, both arms) is queued; judging rule fixed 04:40. Member val NLL 1e2 / 3e2 / 1e3: −9.29 / −9.22 / −8.55 (β = 0: −9.47).
+
+## 2026-11-26: N_train scan, constant-epochs arm (control; β = 0 seeds 0–2, loglik at N = 1k seed 0): S1 is an artifact, S2 holds for N ≤ 10k, repulsion does not help
+_Runs: `runs/2026_11_26_ntrain_scan/out/e123_n{1,3,10,30}k_seed{0,1,2}`, `e123_n1k_loglik{100,300,1000}_seed0`: the inherited 123-epoch schedule at every N (3.9k steps at 1k,
+115k at 30k; 1–14 min per run). Otherwise as the constant-steps entry above. Added after seeing `n1k_seed0` (slice 005, 01:55): a statement counts only if it holds in both arms._
+
+| N | member val NLL | best epochs | σ_stat/σ_syst T / CO | member pull std | ens (a) pull std | test RMSE T (K) / H2O / CO | (a+d) test cov68 |
+|---|---|---|---|---|---|---|---|
+| 1k | −11.40 … −11.54 | 39–104 | 0.32–0.33 / 0.33–0.37 | 1.11–1.57 | 0.86–1.33 | 86–95 / 0.36–0.37 / 0.20–0.21 | 0.73–0.79 |
+| 3k | −16.61 … −16.86 | 72–118 | 0.20–0.27 / 0.41–0.43 | 1.09–1.33 | 0.79–1.01 | 70–73 / 0.25 / 0.092–0.098 | 0.72–0.77 |
+| 10k | −21.77 … −21.82 | 115–122 | 0.22–0.25 / 0.53–0.55 | 1.15–1.35 | 0.72–0.92 | 58–59 / 0.15–0.16 / 0.041 | 0.71–0.77 |
+| 30k | −25.28 … −25.34 | 120–122 | 0.21–0.23 / 0.58–0.60 | 1.05–1.14 | 0.62–0.85 | 54–55 / 0.11 / 0.023 | 0.69–0.74 |
+
+Member val NLL, mean over 3 seeds, steps / epochs arm: 1k −9.28 / **−11.47**, 3k −15.10 / **−16.77**, 10k −21.60 / −21.80, 30k **−25.91** / −25.30.
+
+- **S1 does not hold in this arm** (σ_stat/σ_syst at 1k ≥ 1.5 × full N in 0 / 0 / 1 of 6 targets). So **S1 is not found**: the ~3× jump in the constant-steps arm came from selecting
+  members at the lr peak. With annealed members the ratio is roughly independent of N (T 0.20–0.33; CO even falls from 0.58 to 0.35 at 1k). The absolute spread grows as N shrinks,
+  but the members' σ grows with it.
+- **S2 holds at 1k, 3k, 10k in both arms: members are over-confident below ~10k spectra** (pull std 1.1–1.6). At 30k only in the constant-steps arm (1.18–1.31 vs 1.05–1.14 here:
+  the longer training shrinks σ further). At 1k the ensemble (a) is over-confident too for H2O, CH4, CO, NH3 (pull 1.07–1.33), unlike every larger N where it is too wide.
+  One factor per target (a+d, fitted on val) gives 68 % coverage 0.69–0.79 on test: heavy tails, worst at small N.
+- **Constant epochs is the better protocol for N ≤ 3k** (member val NLL better by 1.7–2.2, ens val NLL 0.15–0.17 vs 0.42–0.50 at 1k), equal at 10k, worse at 30k (by 0.6). Test RMSE is
+  about the same in both arms at every N.
+- **Repulsion at N = 1k fails R in this arm for every β** (spread of the two β = 0 seeds 0.020; β = 1e2 gain +0.0045, 3e2 −0.019, 1e3 −0.053; no collapse). Together with the
+  constant-steps arm: **no evidence that repulsion helps at N = 1k.** The pre-registered follow-up of β = 1e2 (seeds 1, 2, N = 3k, both arms) is running and judged by the rule of 04:40.
+
+## 2026-11-26: follow-up of loglik β = 1e2 at N = 1k: does not help
+_Runs `n1k_loglik1e2_seed{1,2}`, `n3k_loglik1e2_seed0`, `e123_n1k_loglik100_seed{1,2}`, `e123_n3k_loglik100_seed0` in `runs/2026_11_26_ntrain_scan/out`. Rule fixed 04:40 (slice 005)._
+
+| ens (a) val NLL at N = 1k | seed 0 | seed 1 | seed 2 | gain of means | β = 0 range | per-target lower (T, 5 abundances) | rule |
+|---|---|---|---|---|---|---|---|
+| steps: β = 0 / 1e2 | 0.427 / 0.422 | 0.422 / 0.408 | 0.498 / 0.470 | +0.016 | 0.076 | no, 5 of 5 | **no** |
+| epochs: β = 0 / 1e2 | 0.149 / 0.145 | 0.169 / 0.168 | 0.159 / 0.171 | −0.002 | 0.020 | no, 3 of 5 | **no** |
+
+- **Repulsion does not help at N = 1k either; together with full N (2026-11-25) it is closed for this setup** (loglik space, median-heuristic bandwidth, on the training batch).
+- Not in the rule: in the steps arm β = 1e2 is lower than β = 0 for each seed (paired gains +0.005, +0.014, +0.028), in the epochs arm not (+0.005, +0.002, −0.012). Member val NLL
+  is slightly worse with repulsion in 5 of 6 pairs; test RMSE T unchanged within the seed spread. N = 3k seed 0 (reported only): steps −0.523 → −0.546, epochs −0.676 → −0.649.
+
+## 2026-11-26: extra σ network (head) without dropout: size of the parts, and easy vs. hard spectra (re-analysis, no new runs)
+_Runs `beta0_gsig_seed{0,1,2}` in `runs/2026_11_24_nodropout/out`, test set (21,178 spectra), factors fitted on validation. Script: `docs/notes/make_note_figures.py`
+(`head_budget`; numbers in `docs/notes/figures/numbers.json`, key `head_budget`). Mean over 3 seeds, targets in the order T, H2O, CO2, CH4, CO, NH3._
+
+| per target, mean over test spectra and seeds | T, H2O, CO2, CH4, CO, NH3 |
+|---|---|
+| mean of σ_i² / σ²_tot(a) | 0.79, 0.72, 0.70, 0.71, 0.70, 0.73 |
+| σ_stat² / σ²_tot(a) | 0.21, 0.28, 0.30, 0.29, 0.30, 0.27 |
+| σ²_head / σ²_tot(a) | 0.52, 0.35, 0.44, 0.35, 0.33, 0.71 |
+| variance factor of (a+d) ("needed") | 0.62, 0.39, 0.36, 0.36, 0.37, 0.46 |
+| variance factor of (c+d) | 0.84, 0.61, 0.57, 0.59, 0.58, 0.71 |
+
+- **The members' σ_i² alone are larger than what calibration asks for; σ²_head alone is close to it** (except NH3, and CO2 somewhat above), so adding σ_stat² overshoots: this is
+  why (c) is too wide and still needs a factor (0.57–0.84 instead of 0.36–0.62).
+- Reliability as actual RMSE / claimed σ in 15 equal-count groups of claimed σ (mean over targets and seeds), easiest to hardest group:
+  (a+d) 0.95, 0.92, 0.90, 0.91, 0.92, 0.94, 0.94, 0.98, 0.98, 1.00, 1.02, 1.06, 1.09, 1.13, 1.42; (c+d) 1.05, 0.97, 0.94, 0.93, 0.92, 0.94, 0.94, 0.96, 0.96, 0.97, 1.00, 1.01, 1.08, 1.13, 1.24. Both slightly too wide for easy and too narrow for the hardest spectra; the head mainly helps
+  the hardest group (1.24 vs 1.42). Consistent with the small ENCE gain of 2026-11-25.

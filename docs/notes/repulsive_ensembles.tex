@@ -47,7 +47,7 @@
 
 \title{How sure is a neural network?\\[0.3em]\large An introduction to uncertainty estimation, and what we found for exoplanet atmospheres}
 \author{Marco Knipfer}
-\date{Notes, status of 25 November 2026}
+\date{Notes, status of 26 November 2026}
 
 \begin{document}
 \maketitle
@@ -63,7 +63,8 @@ The main results of Part~II:
   \item Single networks trained with the Gaussian likelihood have error bars of the right size on our simulated data, \emph{if they are trained without dropout}.
   \item A plain ensemble of ten such networks has error bars that are too wide, because averaging makes the prediction better and the usual formula does not notice.
     One correction factor per target repairs the size.
-  \item Repulsion between the networks had no useful effect on this data set (one seed per setting).
+  \item Repulsion between the networks had no useful effect on this data set, neither with all training spectra nor with only 1,000.
+  \item With fewer than about $10^4$ training spectra the single networks become over-confident. The ensemble's disagreement grows, but only in proportion to the networks' own error bars.
   \item Dropout makes the error bars two to three times too wide. Section~\ref{sec:dropout} explains why.
 \end{itemize}
 
@@ -569,6 +570,28 @@ No setting passed. Too weak to matter up to $\beta=10^4$, harmful above. One see
 
 One factor per target stretches easy and hard spectra by the same amount. Alternative~\cite{bahl26}: train an \emph{extra} network that predicts the variance $\sigma_{\rm head}^2(x)$ of the ensemble mean's residual. Its loss is Eq.~\eqref{eq:nll} with $\mu$ replaced by the (fixed) ensemble mean $\bar\mu$. This is the box of
 Eq.~\eqref{eq:sigmaopt} used on purpose: if we want the error bar of the average, train it on \emph{the residual of the average}. Its output replaces $\sigma_\syst^2$; $\sigma_\stat^2$ is added as before.
+Figure~\ref{fig:headworkflow} shows the two workflows, Fig.~\ref{fig:headidea} both ways for one spectrum.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{head_workflow}
+  \caption{The two ways to get the error bar of the ensemble (schematic). \how left to right: input spectrum, networks, their outputs, combination, one factor per target (fitted on the validation set), result. \textbf{A:} the standard deep ensemble; each of the ten networks is trained on its own loss and brings its own $\sigma_i^2$. \textbf{B:} an 11th network with the same architecture is trained at the same time as the ten, on the residual of their mean $\bar\mu$ (held fixed: no gradient flows into the ten). Its $\sigma^2_{\rm head}$ replaces the mean of the $\sigma_i^2$, which are not used; its own $\mu$ output is not used either. \see the ten networks and $\bar\mu$ are the same in both; only where $\sigma_\syst^2$ comes from changes.}
+  \label{fig:headworkflow}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{head_idea}
+  \caption{How the error bar of the ensemble is built, for one test spectrum (seed 0, CO; the spectrum in the middle when sorted by the plain ensemble's error bar, picked by rank and not by eye). \how rows 1--10: the ten networks; bottom rows: the combined error bar ($\pm1\sigma$, centred on the mean of the ten); dashed: true value. \textbf{A:} before, each network's $\sigma_i$ enters; the factor then shrinks the result to 0.38 of the variance. \textbf{B:} the members' $\sigma_i$ are ignored, the extra network gives $\sigma_{\rm head}$, the spread of the ten is added, and a factor still shrinks it, but less (0.58). \see for this typical spectrum both end up almost equal. The difference is in which spectra get wider or narrower error bars (Fig.~\ref{fig:headbudget}).}
+  \label{fig:headidea}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.97\linewidth]{head_budget}
+  \caption{What the extra network changes, test set, mean over three seeds. \how \textbf{A:} the parts of the error bar as variances, relative to the plain ensemble (grey bars sum to 1). Dark: the mean of the members' $\sigma_i^2$ (grey) or the extra network's $\sigma^2_{\rm head}$ (blue); light: the spread $\sigma_\stat^2$, the same in both. Black: the size the fitted factor asks for. \textbf{B:} the test spectra are sorted by their error bar into 15 equal groups; in each, the actual rms error divided by the claimed $\sigma$ (1 is right; this is the ENCE's diagram as a ratio). Line: mean over targets and seeds; band: range over targets. \see A: the members' $\sigma_i^2$ alone are already larger than needed, since they describe one network's error, not the mean's. The extra network alone is roughly the needed size (NH$_3$ is the exception), so the spread on top makes it too wide again. B: both are a little too wide for easy and too narrow for the hardest spectra; the extra network mainly helps the hardest group (1.24 instead of 1.42).}
+  \label{fig:headbudget}
+\end{figure}
 
 \begin{center}
 \begin{tabular}{lccc}
@@ -590,9 +613,51 @@ extra network and factor & 0.94--1.00 & 0.66--0.73 & \textbf{0.05--0.13} \\
   \label{fig:head}
 \end{figure}
 
-The extra network does not replace the factor (Fig.~\ref{fig:head}): alone it is still 1.1 to 1.4 times too wide. Its output \emph{without} $\sigma_\stat$ is 3 to 17\,\% too narrow. Our reading is that it has already learned the real residual of the mean, and adding the spread on top counts part of it twice. With the factor, it has a lower ENCE than the factor alone in 16 of 18 pairs of seed and target, and a lower test loss in all 18
+The extra network does not replace the factor (Fig.~\ref{fig:head}): alone it is still 1.1 to 1.4 times too wide. Its output \emph{without} $\sigma_\stat$ is 3 to 17\,\% too narrow. Our reading is that it has already learned the real residual of the mean, and adding the spread on top counts part of it twice (Fig.~\ref{fig:headbudget}A). With the factor, it has a lower ENCE than the factor alone in 16 of 18 pairs of seed and target, and a lower test loss in all 18
 (by $0.01$ to $0.03$ per target). A small but consistent gain; the simple factor already does most of the work.
 \FloatBarrier
+
+% ---------------------------------------------------------------------------------------------
+\section{Fewer training spectra}
+\label{sec:ntrain}
+
+Epistemic uncertainty is the part that more data would reduce (Fig.~\ref{fig:moredata}), so the natural test is to take data away. We trained ensembles of ten networks on random subsets of $10^3$, $3\cdot10^3$, $10^4$ and $3\cdot10^4$ spectra, three seeds each (each seed draws its own subset), and always checked them on the same validation and test spectra.
+
+\paragraph{First, a check of the split.} Our data set has about 6,300 planets, each with many random compositions, and the spectra were split at random. So 99.5\,\% of the test spectra have their planet among the training spectra. (There is no planet label in the files; we take ``same equilibrium temperature'' as ``same planet'', which the transit depths support.) Could the networks simply recognize planets? We made a second split in which every planet is in only one of training, validation or test, and trained three ensembles on it. On the 4,297 test spectra that are in both test sets, the RMSE changes by factors of 0.91 to 1.08 per target, and the pull widths do not change. \textbf{Recognizing planets does not help}, at least with all training spectra. The scan below uses the clean split, so that no test planet is ever in the training data.
+
+\paragraph{How long to train?} With fewer spectra, an epoch has fewer steps. We tried both: the \emph{same number of steps} as with all data (260,000, so $8{,}258$ epochs at $N=10^3$), and the \emph{same number of epochs} (123). In both cases each network keeps its best epoch on the validation set.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{res_ntrain}
+  \caption{Ensembles trained on fewer spectra, two ways of training (orange: same number of steps, blue: same number of epochs; black: all spectra). \how \textbf{A:} validation loss during training with $10^3$ spectra, mean of the ten networks, one seed; the stars mark the minimum. \textbf{B:} best validation loss, three seeds per $N$; lower is better. \textbf{C:} pull width of the single networks on the validation set; symbol: mean over targets and seeds, bar: range. \textbf{D:} the networks' disagreement relative to their own error bar, $\sigma_\stat/\sigma_\syst$, divided by its value with all spectra; same symbols. \see A: with the long schedule the loss is best early, while the learning rate is still near its peak, and then explodes; with the short schedule it is best at the end and lower. B: fewer spectra fit much worse, and the short schedule is better below $10^4$. C: with fewer spectra the single networks' error bars are too narrow (pull width above 1), in both ways of training; with all spectra they are right. D: only the long schedule shows more disagreement at small $N$; with the short one the ratio stays near its value for all spectra.}
+  \label{fig:ntrain}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+test RMSE (123 epochs) & $10^3$ & $3\cdot10^3$ & $10^4$ & $3\cdot10^4$ & all \\
+\midrule
+$T$ [K] & 86--95 & 70--73 & 58--59 & 54--55 & 54 \\
+\HtwoO\ [dex] & 0.36--0.37 & 0.25 & 0.15--0.16 & 0.11 & 0.09 \\
+CO [dex] & 0.20--0.21 & 0.09--0.10 & 0.041 & 0.023 & 0.015--0.016 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+What we see (Fig.~\ref{fig:ntrain}; rules fixed before the runs):
+\begin{itemize}
+  \item \textbf{Single networks become over-confident.} Below about $10^4$ spectra the pull widths are 1.1 to 1.6 in both ways of training; with all spectra they are 0.97 to 1.06. Our reading: a network learns the size of \emph{its residuals on the training spectra} (Section~\ref{sec:nll}). With few spectra it fits them better than new ones, so the learned $\sigma$ is too small. Early stopping on the validation loss limits this but does not remove it.
+  \item \textbf{The disagreement grows, but only in proportion.} In absolute terms $\sigma_\stat$ grows as $N$ shrinks, as it should for an epistemic uncertainty. But $\sigma_\syst$ grows with it, so the ratio stays about the same (panel D, blue). With $10^3$ spectra even the ensemble as a whole is over-confident for four of six targets. At larger $N$ it is too wide, as in Section~\ref{sec:ens}.
+  \item \textbf{A trap.} With the long schedule the ratio is two to three times larger at $10^3$ and $3\cdot10^3$ spectra (orange in D). This is not more epistemic uncertainty: the networks were picked at a high learning rate, where they are still noisy, and differ more for that reason. We noticed only because we added the second way of training.
+  \item \textbf{Repulsion does not help here either.} With $10^3$ spectra and log-likelihood repulsion at $\beta=10^2$, $3\cdot10^2$ and $10^3$, the ensemble's validation loss is not better than the scatter between seeds, in both ways of training; the larger $\beta$ make it worse.
+\end{itemize}
+
+\FloatBarrier
+\begin{takeaway}
+Less data makes single networks over-confident, and the ensemble's spread does not make up for it. Repulsion does not help at small $N$ either. When comparing ensembles across settings, check \emph{where} in training the networks were selected.
+\end{takeaway}
 
 % ---------------------------------------------------------------------------------------------
 \section{A pitfall: dropout}
@@ -728,7 +793,7 @@ The networks did nothing wrong. They learned error bars that are right for the n
 \begin{itemize}
   \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout may well help when the spectra are noisy, as real data (WASP-39b) are. So ``no dropout'' is, for now, advice for this data set. The paper results, which use dropout, have to be discussed.
   \item \textbf{Learning rate schedule (tested).} The best epochs are the last ones, so the training is not converged. One more cycle (198 epochs, three seeds) improves the validation loss from $-27.19$, $-27.22$, $-27.20$ to $-27.92$, $-27.84$, $-27.82$, but the networks start to over-fit and become slightly over-confident (pulls $1.04$ to $1.11$ instead of $0.96$ to $1.04$). Our rule, fixed beforehand, was that the schedule changes the picture if, in all three seeds, the statistical pull width or the ratio $\sigma_\stat/\sigma_\syst$ leaves the range of the reference seeds in the same direction for at least four of six targets. It is three (\HtwoO, CO, \NHthree), with shifts of 2 to 6\,\%, so it does not, and the repulsion runs are not repeated. One long cosine (one seed) gives $-27.59$. A lower peak learning rate or a longer warm-up (one seed each) shows no loss spikes and a slightly better loss ($-27.25$, $-27.28$), but a worse RMSE ($T$: 83 and 69\,K instead of 59\,K on the test set). Spikes are not reproducible from run to run, so this is weak evidence. What remains open is whether a better-converged training without the over-fitting exists.
-  \item \textbf{Data size.} Repulsion should matter more when there are few training spectra. A scan from $10^3$ to $3\cdot10^4$ spectra is planned.
+  \item \textbf{Over-confidence with fewer spectra} (Section~\ref{sec:ntrain}). Untested remedies: a lower limit on $\sigma$, early stopping per network on its own pull width, or a factor per target fitted on validation as for the ensemble.
   \item \textbf{Other repulsion.} The pair $(\mu,\log\sigma^2)$ without dropout, a fixed or robust bandwidth, and comparing away from the training data are untested.
   \item \textbf{Heavy tails.} The median error on $T$ is $1.2$ to $1.3$\,K, the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them (Fig.~\ref{fig:tails}).
   \item \textbf{A small bias.} The pulls are shifted by up to $0.3$ of an error bar (Fig.~\ref{fig:pulls}).

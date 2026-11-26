@@ -26,13 +26,15 @@ Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` an
     to show how averaging the member sigma^2 makes the ensemble too wide.
 
 ## Data and split
-Found 2026-11-25, numbers in RESULTS (last entry of that day). Not worked on yet.
+Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point was tested on 2026-11-26 (below); the others are open.
 - **The split is by spectrum, not by planet.** 99.5 % of the test spectra have their T value (most likely: their planet) in train. Test metrics describe new compositions on known planets;
   a network could partly recognize the planet, mainly for T. The size of the effect on our networks is not known. Applies to all results so far (PyTorch, JAX, quantum) and to the paper.
   - Test: second split grouped by T (whole T values held out, for val and test), one β = 0 ensemble without dropout (about 25–30 min), compare RMSE, pulls, σ_stat and σ_stat/σ_syst
     with `2026_11_24_nodropout/out/beta0_seed*`. Keep the current split for comparability. Fix the criteria beforehand.
   - N_train scan: a random subset also changes the planet overlap (15 % of the test spectra have their T in train at N = 1k, 39 % at 3k, 82 % at 10k, 99 % at 30k), so it mixes "fewer spectra" with "fewer planets".
     Do this test, or decide against it, before the scan. Options: grouped test set for all N, or subsets that keep the planets.
+  - *Done 2026-11-26* (RESULTS): grouped split, 3 seeds: no measurable effect at full N_train (RMSE ratio 0.91–1.08, pulls unchanged). The N_train scan used the grouped split.
+    Open: make the grouped split the default for new runs (cleaner, costs nothing measurable), and say it in the paper's Dataset section.
   - Forestano et al. 2025 use a "random subset" of 60,000 with 80/20; whether grouped by planet is not stated in the parts read.
   - WASP-39b: is it one of the simulated planets? Not checked.
 - **`bin_00` is dropped by accident** (`index_col=0` in `source/IO.py`; 0.55 µm, if the bins follow `wavelengths.npy`). Consistent with the WASP-39b inference. A fix changes the input to 52 bins and
@@ -60,6 +62,9 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). Not worked on yet
   - Open: a lower peak lr gives a better NLL but a worse RMSE (3e-4: T 83 vs 59 K); 198 epochs over-fit (member pulls 1.04–1.11).
   - For the N_train scan (slice 005 step 5): cycle lengths and warmup are in epochs, so with fewer spectra the number of gradient steps per cycle shrinks too.
     Decide "constant epochs or constant steps" together with the schedule.
+    *Done 2026-11-26:* both were run. Constant steps selects members at the lr peak for N ≤ 3k and fakes a growing σ_stat/σ_syst; the 123-epoch schedule is better there.
+- **Members over-confident with fewer training spectra** (2026-11-26, N ≤ 10k: member pull width 1.1–1.6). Untested remedies: a variance floor, a per-target factor on the member σ
+  fitted on validation, early stopping on the validation pull width. Low priority while we train on all 67k spectra.
 - Re-run hpopt with validation-based selection (old studies selected on the test set).
 - Decide whether best-trial selection should take the largest or the smallest model in the q-quantile.
 - CNN padding `3*dilation` is independent of kernel size; for a new model version, use proper "same" padding.

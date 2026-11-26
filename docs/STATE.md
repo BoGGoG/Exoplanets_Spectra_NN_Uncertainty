@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-11-25_
+_Last updated: 2026-11-26_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -21,6 +21,10 @@ _Last updated: 2026-11-25_
   The repulsion scan (loglik β = 1e2 to 1e5, seed 0) is **done** (2026-11-25): no β improves the val NLL, 1e5 breaks members; global head (3 seeds): (c+d) slightly but consistently better than (a+d) (test NLL lower in 18/18, ENCE in 16/18).
   loglik β = 3e4 and μ space 1e3 / 1e4 (seed 0) fail the rules fixed beforehand: repulsion at full N_train is closed. The lr schedule tests (2026-11-25) do not change the picture (3 of 6 targets, the rule needs 4). Notebook `notebooks/slice_005_no_dropout_repulsion.py`, notes `docs/notes/repulsive_ensembles.tex`,
   slides `docs/slides/repulsive_ensembles/`.
+- **2026-11-26 (slice 005 step 5, overnight; committed, Marco's review of the choices open):** split by planet (grouped, 3 seeds): the planet overlap makes no measurable difference at full N_train.
+  N_train scan (1k–30k, grouped split, constant steps and constant epochs, 3 seeds): members are over-confident below ~10k spectra (pull std 1.1–1.6); the relative ensemble spread
+  σ_stat/σ_syst does not grow at small N (an apparent growth came from selecting members at the lr peak); loglik repulsion does not help at N = 1k either. Constant epochs is the
+  better protocol at small N. Runs in `runs/2026_11_25_grouped_split`, `runs/2026_11_26_ntrain_scan`; RESULTS 2026-11-26. New option `train.eval_every`.
 - From now on: new code in JAX, one marimo notebook per slice, no commits without approval.
 
 ## Active / next slices
@@ -30,11 +34,11 @@ _Last updated: 2026-11-25_
 | [002 repulsive ensembles (JAX)](slices/002-repulsive-ensembles.md) | in progress: Phase A done; Phase B β × space scan done, superseded by slice 005 (dropout) |
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | planned |
 | [004 paper writeup](slices/004-paper-writeup.md) | planned |
-| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan open |
+| [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | in progress: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan done 2026-11-26 (results above); notebook, notes, slides done; all steps done, committed 2026-11-26; status "done" waits for Marco's review of the choices (HANDOFF) |
 
 ## Known issues / caveats
-- **The train / val / test split is by spectrum, not by planet** (found 2026-11-25): 99.5 % of the test spectra have their T value in train. The effect on our networks is not known. To be
-  settled before the N_train scan. Also: `bin_00` is dropped by accident (51 instead of 52 bins), 599 T values occur only once. See IDEAS, "Data and split", and RESULTS.
+- **The train / val / test split is by spectrum, not by planet** (found 2026-11-25): 99.5 % of the test spectra have their T value in train. Tested 2026-11-26 (3 seeds):
+  no measurable effect at full N_train; the N_train scan uses the grouped split (`[data] split = "grouped"`). Also: `bin_00` is dropped by accident (51 instead of 52 bins), 599 T values occur only once. See IDEAS, "Data and split", and RESULTS.
 - **QGRU bug (fixed 2026-11-11):** before the fix, the QGRU quantum weights were never trained or saved.
   All QNN_05 / QNN_07 results are therefore "random fixed quantum features", and their
   checkpoints give different predictions on every load.
