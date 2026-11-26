@@ -2,6 +2,11 @@
 # beta = 0: plain deep ensemble (baseline); beta > 0: function-space repulsion (override with --set).
 # epochs = 123 = warmup 3 + four complete cosine cycles (15, 22, 33, 50); the single-model run
 # (2026_11_11_jax_single) had its best epoch at 122, the end of cycle 4.
+[data]
+# pinned 2026-11-26 when the defaults changed to split = "grouped", n_bins = 52 (this run used the old ones)
+split = "random"
+n_bins = 51
+
 [train]
 n_members = 10
 epochs = 123

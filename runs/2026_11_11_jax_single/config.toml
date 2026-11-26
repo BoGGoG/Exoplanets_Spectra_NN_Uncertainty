@@ -1,5 +1,10 @@
 # Phase A: single CNNRegressor in JAX, baseline hyperparameters (runs/2025_09_10 ensemble_2 members),
 # no SWA. Compare with the PyTorch members (test RMSE per member) and with each other across seeds.
+[data]
+# pinned 2026-11-26 when the defaults changed to split = "grouped", n_bins = 52 (this run used the old ones)
+split = "random"
+n_bins = 51
+
 [model]
 # defaults of CNNConfig = baseline architecture
 

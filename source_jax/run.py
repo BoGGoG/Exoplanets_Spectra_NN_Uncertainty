@@ -4,8 +4,10 @@ Config-driven training of a (repulsive) ensemble.
     python -m source_jax.run --config runs/<YYYY_MM_DD>_<name>/config.toml [--set train.beta=10 ...]
 
 Config (TOML), all sections optional:
-    [data]   n_train (int, default all 67,768), subset_seed (int), split ("random" default, "grouped" = by planet), split_seed
-    [model]  fields of source_jax.models.cnn.CNNConfig
+    [data]   n_train (int, default all training rows), subset_seed (int), split ("grouped" = by planet, default since
+             2026-11-26; "random" = the old split by spectrum), split_seed, n_bins (52 = with bin_00, default since 2026-11-26;
+             51 = the old input). Configs of runs before 2026-11-26 set split and n_bins explicitly (DATA_DEFAULTS).
+    [model]  fields of source_jax.models.cnn.CNNConfig; in_length defaults to data.n_bins
     [train]  fields of source_jax.train.TrainConfig
     [run]    out_dir (default: <config dir>/out), matmul_precision ("highest" default, or "default"=TF32)
 
@@ -31,6 +33,20 @@ from pathlib import Path
 
 import jax
 import numpy as np
+
+
+# Defaults for new runs (Marco, 2026-11-26). source_jax.data.load_dataset keeps the old ones (random, 51).
+DATA_DEFAULTS = {"split": "grouped", "n_bins": 52}
+
+
+def resolve_data_model(cfg: dict) -> tuple[dict, dict]:
+    """([data] kwargs for load_dataset with DATA_DEFAULTS filled in, [model] dict with in_length = n_bins)."""
+    d = {**DATA_DEFAULTS, **cfg.get("data", {})}
+    m = dict(cfg.get("model", {}))
+    m.setdefault("in_length", d["n_bins"])
+    if m["in_length"] != d["n_bins"]:
+        raise ValueError(f"model.in_length = {m['in_length']} but data.n_bins = {d['n_bins']}")
+    return d, m
 
 
 def _parse_value(v: str):
@@ -75,9 +91,9 @@ def main(argv=None):
     out = Path(args.out or run.get("out_dir") or Path(args.config).parent / "out")
     out.mkdir(parents=True, exist_ok=True)
 
-    d = cfg.get("data", {})
+    d, m = resolve_data_model(cfg)
     data = load_dataset(**d)
-    model_cfg = CNNConfig.from_dict(cfg.get("model", {}))
+    model_cfg = CNNConfig.from_dict(m)
     tnames = {f.name for f in fields(TrainConfig)}
     unknown = set(cfg.get("train", {})) - tnames
     if unknown:
