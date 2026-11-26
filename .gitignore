@@ -11,6 +11,8 @@ runs/**/version_*/
 *.npz
 *.db
 events.out.tfevents.*
+# HTML exports of the notebooks (marimo-to-html): shared, never committed (Marco, 2026-11-26)
+notebooks/*.html
 
 # Writeup: keep LaTeX sources + figures, ignore binaries and LaTeX build output
 Writeup/**/*.pptx

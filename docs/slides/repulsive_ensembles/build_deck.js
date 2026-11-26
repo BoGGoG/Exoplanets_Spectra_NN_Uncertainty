@@ -184,7 +184,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   s = slide("Two kinds", "The names are a mess");
   {
     const line = (pt) => ({ type: "solid", pt, color: "000000" }), no = { type: "none" };
-    const rows = [["", "learned by σ(x)", "spread of the networks"], ["ML people", "aleatoric, data uncertainty", "epistemic, model uncertainty"], ["Heidelberg (Bahl et al.), this talk", "systematic, σ_{syst}", "statistical, σ_{stat}"], ["our paper draft", "aleatoric", "“systematic” (!)"]];
+    const rows = [["", "learned by σ(x)", "spread of the networks"], ["ML people", "aleatoric, data uncertainty", "epistemic, model uncertainty"], ["Heidelberg (Bahl et al.), this talk", "systematic, σ_{syst}", "statistical, σ_{stat}"]];
     s.addTable(rows.map((r, i) => r.map((t, j) => ({ text: rich(t), options: { bold: i === 0, color: i === 0 && j === 1 ? "D9780F" : i === 0 && j === 2 ? "2A6FB0" : "000000", border: [i === 0 ? line(1.5) : no, no, i === 0 ? line(0.75) : i === rows.length - 1 ? line(1.5) : no, no] } }))),
       { x: MX, y: 1.3, w: 11, colW: [4.0, 3.5, 3.5], fontSize: 18, fontFace: "Calibri", margin: [4, 6, 4, 6] });
   }
@@ -477,7 +477,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   list(s, [
     "Only change: dropout = 0. Validation NLL −17.75 → **−27.2** in all 3 seeds, little overfitting",
     "Pulls of single networks: 0.31–0.53 → **0.97–1.04**",
-    "RMSE: T −15 %, NH₃ −31 %, CH₄ −28 %, H₂O −40 %, CO₂ −56 %, CO −61 %",
+    "RMSE: T −15 %, NH₃ −31 %, CH₄ −29 %, H₂O −40 %, CO₂ −56 %, CO −62 % (mean of 3 seeds)",
     "Careful: noise-free spectra. With noise dropout may well help again. Not tested",
   ], MX, 5.15, CW, 1.85);
   s.addNotes("runs/2026_11_24_nodropout/out/beta0_seed0..2, M = 10, 123 epochs, only model.dropout = 0 changed. docs/RESULTS.md 2026-11-24.");
@@ -579,11 +579,11 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   text(s, "For us", 7.0, 1.25, 5.7, 0.4, { fontSize: 20, bold: true });
   list(s, [
     "Too wide error bars came from dropout",
-    "Without: single networks calibrated, RMSE 15–61 % lower",
+    "Without: single networks calibrated, RMSE 15–62 % lower",
     "Ensemble: one factor per target fixes the width, the head is slightly better still",
-    "Repulsion: no useful effect, neither at full N_{train} nor with 1k spectra",
+    "Repulsion: no useful effect on spectra like the training ones (all spectra and 1k). Away from the data: not tested yet",
     "Fewer spectra: single networks over-confident; spread grows only with σ",
-    "Next: noisy spectra, WASP-39b; paper results (they use dropout!)",
+    "Next: noisy spectra (one noise level, then several), WASP-39b; repulsion away from the data",
   ], 7.0, 1.8, 5.7, 4.8);
 
   s = slide("Summary", "If you want to read more");

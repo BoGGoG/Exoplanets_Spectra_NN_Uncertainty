@@ -1,5 +1,5 @@
 # 005: Ensembles and repulsion without dropout
-Status: in progress | Created: 2026-11-24 | Depends on: 002
+Status: done (2026-11-26, Marco's OK) | Created: 2026-11-24 | Depends on: 002
 
 ## Goal
 Train the JAX ensembles without dropout, and repeat the repulsion scan there. Two checks on the trained slice 002 members
@@ -47,7 +47,8 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - [x] **Step 5: N_train scan** 1k, 3k, 10k, 30k at β = 0 and the best β (done 2026-11-26, RESULTS; choices and rules under Criteria). To settle before: constant epochs or
       constant gradient steps (β/N_train also changes with N), and the split: random subsets also change the planet overlap
       between train and test (15 % at 1k, 99 % at 30k; IDEAS, "Data and split").
-- [ ] Notebook, RESULTS, STATE, HANDOFF; correct slide 10 of `docs/slides/repulsive_ensembles` (dropout is no longer only a hypothesis).
+- [x] Notebook, RESULTS, STATE, HANDOFF; correct slide 10 of `docs/slides/repulsive_ensembles` (dropout is no longer only a hypothesis; checked 2026-11-26:
+      no slide calls it a hypothesis; `marimo check` of the notebook clean).
 
 ## Criteria (fixed before seeing the results; validation set only)
 - **Overfits → step 2** if any of: the mean member val NLL is worse than −17.746 in 2 of 3 seeds; the best epoch is before
@@ -158,6 +159,34 @@ and thus the same initial weights) with `model.dropout = 0.0` as the only change
 - 2026-11-26 evening (Marco's request): explanations and figures for the extra σ network. Notebook: short explanations of coverage (section 5) and ENCE (section 6);
   new 8.0 (schematic of the two workflows, `head_workflow`), 8a (one spectrum, before vs. head, with controls), 8b (size of the parts; actual / claimed error from easy to hard).
   Notes Figs. 22–24, slides 45, 46 (main) and 62 (backup). Re-analysis of the existing head runs only (RESULTS 2026-11-26, last entry). Then committed with Marco's OK.
+- 2026-11-26 late evening: **Marco's review** (below). Afterwards, at his request (not part of the slice results): defaults for new runs changed to
+  the split by planet and 52 bins (**bug fix:** `bin_00`, 0.55 µm, was dropped by `index_col=0` in `source/IO.py`; the JAX loader now takes it from
+  `spectra.csv` for `data.n_bins = 52`; old runs and checkpoints keep 51 bins and the random split, pinned in their configs); notes and slides no longer
+  refer to the paper draft; notes: why the loss explodes with the long schedule (Section 11), what "repulsion did not help" means (Section 9).
+
+## Review by Marco (2026-11-26, late evening)
+- Rules fixed before the runs: fair (no strong opinion).
+- Split by planet for the scan: agreed ("probably the best idea").
+- Two training arms, the second added after one run: accepted. Marco: "constant learning rate is probably not the best for finding the best network,
+  but it is the best for finding the effects we are interested in". Neither arm used a constant learning rate (both: warmup + cosine restarts; see the
+  clarification of 2026-11-26 in HANDOFF). **Decided after the clarification:** from now on experiments use a **constant learning rate**, for comparability
+  between runs; a decaying schedule (cosine or similar) only later, when the goal is the best model. A constant-lr control arm of the N_train scan is wanted
+  (IDEAS). Later: check how the loss scales with the learning rate, as in Butter et al. 2026 (IDEAS).
+- Repulsion: **not closed.** Marco does not understand the problem yet; to be worked on later. Note: all rules judged spectra like the training spectra;
+  the test away from the training data is missing (IDEAS).
+- `train.eval_every`: keep. Conclusions of step 5: accepted.
+- Question on Fig. 26 A (notes) "why does the loss explode?": answered in the notes, Section 11 (all seeds at 1k and 3k, weakly at 10k: σ over-fits).
 
 ## Outcome
-(open)
+Closed 2026-11-26 with Marco's OK. Both questions are answered within the scope of the slice (simulated, noise-free spectra; all judged on spectra like the
+training spectra):
+1. **Without dropout the single networks are calibrated** (member pull widths 0.97–1.04, 3 seeds) and **more accurate** (RMSE −15 % for T to −62 % for CO).
+   The plain ensemble (a) is too wide (pull 0.57–0.78) because the members' errors are only partly correlated; one factor per target (a+d) fixes the size
+   (ENCE 0.06–0.15), the extra σ network (c+d) is slightly better still (test NLL lower in 18/18 pairs).
+2. **Repulsion brought no gain on spectra like the training spectra**: loglik β = 1e2 … 1e5 and μ β = 1e3, 1e4 at full N_train (one seed per β; no β looked
+   good enough to need more), loglik β = 1e2, 3e2, 1e3 at N_train = 1k (β = 1e2 with 3 seeds, both training arms). **Repulsion is not closed:** its main promise,
+   a larger spread away from the data, was out of scope here and moves to [slice 006](006-repulsion-hold-out.md) (hold-out test).
+Also found: dropout made σ 2–3× too wide (the reason for the slice); the planet overlap of the old split does not matter at full N_train; with fewer than
+~10k training spectra single networks become over-confident and the ensemble spread grows only in proportion to σ_syst; comparisons across N need networks
+selected at a comparable point of the learning rate schedule (hence the constant-lr decision above).
+Results: RESULTS 2026-11-24 … 26. Notebook `notebooks/slice_005_no_dropout_repulsion.py`; notes `docs/notes/repulsive_ensembles.pdf` (Sections 8–12).

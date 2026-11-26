@@ -63,7 +63,7 @@ The main results of Part~II:
   \item Single networks trained with the Gaussian likelihood have error bars of the right size on our simulated data, \emph{if they are trained without dropout}.
   \item A plain ensemble of ten such networks has error bars that are too wide, because averaging makes the prediction better and the usual formula does not notice.
     One correction factor per target repairs the size.
-  \item Repulsion between the networks had no useful effect on this data set, neither with all training spectra nor with only 1,000.
+  \item Repulsion between the networks had no useful effect on spectra like the training spectra, neither with all training spectra nor with only 1,000. Where it should matter most, away from the training data, it is not tested yet.
   \item With fewer than about $10^4$ training spectra the single networks become over-confident. The ensemble's disagreement grows, but only in proportion to the networks' own error bars.
   \item Dropout makes the error bars two to three times too wide. Section~\ref{sec:dropout} explains why.
 \end{itemize}
@@ -145,7 +145,6 @@ who & the scatter learned by one network, $\sigma(x)$ & the spread between netwo
 \midrule
 machine learning & aleatoric, data, stochastic, irreducible uncertainty & epistemic, model, reducible uncertainty \\
 Bahl et al.~\cite{bahl25,bahl26}, \textbf{these notes} & systematic, $\sigma_\syst$ & statistical, $\sigma_\stat$ \\
-the draft of our paper & aleatoric, $\sigma_\mathrm{A}$ & epistemic, also ``systematic''; $\sigma_\mathrm{E}$ \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -471,7 +470,7 @@ random seeds. \textbf{Unless stated otherwise, the networks are trained without 
   \centering
   \includegraphics[width=0.95\linewidth]{intro_info}
   \caption{Learned uncertainties in the test set. \how spectra are sorted into 15 bins with equally many spectra according to the true \NHthree\ abundance (left) or the true temperature (right); each point is the median of a bin, logarithmic vertical axis. Orange: what the networks say ($\sigma_\syst$). Blue: their disagreement ($\sigma_\stat$). Dashed: the actual error (median of $|\bar\mu-y|$, divided by $0.67$ to make it comparable with a Gaussian $\sigma$).
-  \see both follow the actual error. \NHthree: below about $10^{-8}$ there is hardly any signal left in the spectrum and $\sigma_\syst$ rises from $0.003$ to $0.17$\,dex. $T$: above 2000\,K both parts rise.}
+  \see both follow the actual error. \NHthree: below about $10^{-8}$ there is hardly any signal left in the spectrum and $\sigma_\syst$ rises from $0.003$ to $0.17$\,dex. $T$: above 2000\,K both parts rise. \emph{Careful with the outermost bins:} sorting by the true value of the same quantity that is predicted selects, at the edges, spectra whose prediction is pulled towards the middle of the range, so the actual error there is larger than for a typical spectrum.}
   \label{fig:info}
 \end{figure}
 
@@ -557,6 +556,8 @@ the last three runs ($3\cdot10^4$ and the two with means): the width of the stat
   \item \textbf{Means, $10^3$:} the typical spread does not change. \textbf{Means, $10^4$:} runaway. Some networks predict absurd \CHfour\ and \NHthree\ for some spectra, and the bandwidth $h$ grows to $4\cdot10^7$. Our reading: $h$ is recomputed from the distances at every step, so networks that move away make $h$ larger, the kernel no longer sees the normal spectra, and nothing holds the runaways back.
 \end{itemize}
 
+\paragraph{What ``help'' means here.} All our rules judge the networks on validation spectra, which come from the same distribution as the training spectra: the same ranges of temperature and abundances, densely covered. A better ensemble there means a better loss (better error bars on typical spectra) or a larger spread where the error bars were too narrow. This is not where repulsion is supposed to matter most. Its promise is a larger and more honest spread \emph{away} from the data, where the networks are not pinned down (Fig.~\ref{fig:reptoy}). We have not tested that yet, so ``did not help'' means: not on spectra like the training spectra.
+
 Why so little? A plausible reading, not a proof: with $6.8\cdot10^4$ training spectra the data determine the function well \emph{at the training points}, and these are the points at which we compare (see Fig.~\ref{fig:reptoy}, panel 2).
 
 \FloatBarrier
@@ -627,10 +628,12 @@ Epistemic uncertainty is the part that more data would reduce (Fig.~\ref{fig:mor
 
 \paragraph{How long to train?} With fewer spectra, an epoch has fewer steps. We tried both: the \emph{same number of steps} as with all data (260,000, so $8{,}258$ epochs at $N=10^3$), and the \emph{same number of epochs} (123). In both cases each network keeps its best epoch on the validation set.
 
+\paragraph{Why the loss explodes with the long schedule.} This is not a fluke: it happens in all three seeds at $10^3$ and $3\cdot10^3$ spectra (validation loss up to $+2\cdot10^4$ and $+800$), weakly at $10^4$ (up to $+300$), and not at $3\cdot10^4$. With $8{,}258$ passes over the same $10^3$ spectra the networks learn them by heart. The training loss keeps falling, to $-35$ (with all spectra it ends near $-27$), and the loss rewards a smaller $\sigma$ without limit once the training spectra are fitted almost exactly: there is no noise in the data that would set a floor. On new spectra the \emph{mean} prediction hardly changes (validation RMSE of the ensemble mean $+10\,\%$ at $10^3$), but the error bars become far too narrow, and the loss, which grows like $(\text{error}/\sigma)^2$, explodes. It is the over-fitting of an error bar, the same effect as in the first bullet below, carried to the extreme. We expected it as a risk (no lower limit on $\sigma$, noise-free data); selecting each network at its best validation epoch keeps these networks out of the results.
+
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{res_ntrain}
-  \caption{Ensembles trained on fewer spectra, two ways of training (orange: same number of steps, blue: same number of epochs; black: all spectra). \how \textbf{A:} validation loss during training with $10^3$ spectra, mean of the ten networks, one seed; the stars mark the minimum. \textbf{B:} best validation loss, three seeds per $N$; lower is better. \textbf{C:} pull width of the single networks on the validation set; symbol: mean over targets and seeds, bar: range. \textbf{D:} the networks' disagreement relative to their own error bar, $\sigma_\stat/\sigma_\syst$, divided by its value with all spectra; same symbols. \see A: with the long schedule the loss is best early, while the learning rate is still near its peak, and then explodes; with the short schedule it is best at the end and lower. B: fewer spectra fit much worse, and the short schedule is better below $10^4$. C: with fewer spectra the single networks' error bars are too narrow (pull width above 1), in both ways of training; with all spectra they are right. D: only the long schedule shows more disagreement at small $N$; with the short one the ratio stays near its value for all spectra.}
+  \caption{Ensembles trained on fewer spectra, two ways of training (orange: same number of steps, blue: same number of epochs; black: all spectra). \how \textbf{A:} validation loss during training with $10^3$ spectra, mean of the ten networks, one seed; the stars mark the minimum. \textbf{B:} best validation loss, three seeds per $N$; lower is better. \textbf{C:} pull width of the single networks on the validation set; symbol: mean over targets and seeds, bar: range. \textbf{D:} the networks' disagreement relative to their own error bar, $\sigma_\stat/\sigma_\syst$, divided by its value with all spectra; same symbols. \see A: with the long schedule the loss is best early, while the learning rate is still near its peak, and then explodes (see the text); with the short schedule it is best at the end and lower. B: fewer spectra fit much worse, and the short schedule is better below $10^4$. C: with fewer spectra the single networks' error bars are too narrow (pull width above 1), in both ways of training; with all spectra they are right. D: only the long schedule shows more disagreement at small $N$; with the short one the ratio stays near its value for all spectra.}
   \label{fig:ntrain}
 \end{figure}
 
@@ -651,7 +654,7 @@ What we see (Fig.~\ref{fig:ntrain}; rules fixed before the runs):
   \item \textbf{Single networks become over-confident.} Below about $10^4$ spectra the pull widths are 1.1 to 1.6 in both ways of training; with all spectra they are 0.97 to 1.06. Our reading: a network learns the size of \emph{its residuals on the training spectra} (Section~\ref{sec:nll}). With few spectra it fits them better than new ones, so the learned $\sigma$ is too small. Early stopping on the validation loss limits this but does not remove it.
   \item \textbf{The disagreement grows, but only in proportion.} In absolute terms $\sigma_\stat$ grows as $N$ shrinks, as it should for an epistemic uncertainty. But $\sigma_\syst$ grows with it, so the ratio stays about the same (panel D, blue). With $10^3$ spectra even the ensemble as a whole is over-confident for four of six targets. At larger $N$ it is too wide, as in Section~\ref{sec:ens}.
   \item \textbf{A trap.} With the long schedule the ratio is two to three times larger at $10^3$ and $3\cdot10^3$ spectra (orange in D). This is not more epistemic uncertainty: the networks were picked at a high learning rate, where they are still noisy, and differ more for that reason. We noticed only because we added the second way of training.
-  \item \textbf{Repulsion does not help here either.} With $10^3$ spectra and log-likelihood repulsion at $\beta=10^2$, $3\cdot10^2$ and $10^3$, the ensemble's validation loss is not better than the scatter between seeds, in both ways of training; the larger $\beta$ make it worse.
+  \item \textbf{Repulsion does not help here either} (on validation spectra, as in Section~\ref{sec:rep2}). With $10^3$ spectra and log-likelihood repulsion at $\beta=10^2$, $3\cdot10^2$ and $10^3$, the ensemble's validation loss is not better than the scatter between seeds, in both ways of training; the larger $\beta$ make it worse.
 \end{itemize}
 
 \FloatBarrier
@@ -663,7 +666,7 @@ Less data makes single networks over-confident, and the ensemble's spread does n
 \section{A pitfall: dropout}
 \label{sec:dropout}
 
-Our earlier networks, including those of the paper draft, were trained with dropout. This section shows what went wrong, starting with the symptom in Fig.~\ref{fig:symptom}.
+Our earlier networks were trained with dropout. This section shows what went wrong, starting with the symptom in Fig.~\ref{fig:symptom}.
 
 \subsection{The symptom}
 
@@ -791,10 +794,10 @@ The networks did nothing wrong. They learned error bars that are right for the n
 \section{What we do not know yet}
 
 \begin{itemize}
-  \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout may well help when the spectra are noisy, as real data (WASP-39b) are. So ``no dropout'' is, for now, advice for this data set. The paper results, which use dropout, have to be discussed.
+  \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout may well help when the spectra are noisy, as real data (WASP-39b) are. So ``no dropout'' is, for now, advice for this data set.
   \item \textbf{Learning rate schedule (tested).} The best epochs are the last ones, so the training is not converged. One more cycle (198 epochs, three seeds) improves the validation loss from $-27.19$, $-27.22$, $-27.20$ to $-27.92$, $-27.84$, $-27.82$, but the networks start to over-fit and become slightly over-confident (pulls $1.04$ to $1.11$ instead of $0.96$ to $1.04$). Our rule, fixed beforehand, was that the schedule changes the picture if, in all three seeds, the statistical pull width or the ratio $\sigma_\stat/\sigma_\syst$ leaves the range of the reference seeds in the same direction for at least four of six targets. It is three (\HtwoO, CO, \NHthree), with shifts of 2 to 6\,\%, so it does not, and the repulsion runs are not repeated. One long cosine (one seed) gives $-27.59$. A lower peak learning rate or a longer warm-up (one seed each) shows no loss spikes and a slightly better loss ($-27.25$, $-27.28$), but a worse RMSE ($T$: 83 and 69\,K instead of 59\,K on the test set). Spikes are not reproducible from run to run, so this is weak evidence. What remains open is whether a better-converged training without the over-fitting exists.
   \item \textbf{Over-confidence with fewer spectra} (Section~\ref{sec:ntrain}). Untested remedies: a lower limit on $\sigma$, early stopping per network on its own pull width, or a factor per target fitted on validation as for the ensemble.
-  \item \textbf{Other repulsion.} The pair $(\mu,\log\sigma^2)$ without dropout, a fixed or robust bandwidth, and comparing away from the training data are untested.
+  \item \textbf{Repulsion away from the data.} Our tests only judge spectra like the training spectra (Section~\ref{sec:rep2}). Untested: spectra outside the training ranges (e.g.\ hold out the hottest planets and check whether the spread grows there, with and without repulsion), comparing the networks away from the training data, a fixed or robust bandwidth, and the pair $(\mu,\log\sigma^2)$ without dropout. Repulsion is not closed.
   \item \textbf{Heavy tails.} The median error on $T$ is $1.2$ to $1.3$\,K, the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them (Fig.~\ref{fig:tails}).
   \item \textbf{A small bias.} The pulls are shifted by up to $0.3$ of an error bar (Fig.~\ref{fig:pulls}).
   \item \textbf{One seed with dropout.} The reference with dropout is a single ensemble. The difference ($9.4$ in the loss) is far larger than any scatter between seeds we have seen, but the point stands.

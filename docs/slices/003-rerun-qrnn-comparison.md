@@ -1,5 +1,5 @@
 # 003: Rerun QRNN comparison
-Status: planned | Created: 2026-11-11 | Depends on: 001
+Status: **parked** (Marco, 2026-11-26) | Created: 2026-11-11 | Depends on: 001
 
 ## Goal
 Answer the question of `runs/2025_10_02_QRNNComp`: does the QGRU or the own QRNN beat a classical GRU?

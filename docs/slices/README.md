@@ -20,9 +20,10 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 |---|---|---|
 | 001 | [Refactor v2](001-refactor-v2.md) | done |
 | 002 | [Repulsive ensembles (JAX)](002-repulsive-ensembles.md) | in progress (Phase A, B done; continued in 005) |
-| 003 | [Rerun QRNN comparison](003-rerun-qrnn-comparison.md) | planned |
-| 004 | [Paper writeup](004-paper-writeup.md) | planned |
-| 005 | [Ensembles and repulsion without dropout](005-no-dropout-repulsion.md) | in progress |
+| 003 | [Rerun QRNN comparison](003-rerun-qrnn-comparison.md) | planned (parked) |
+| 004 | [Paper writeup](004-paper-writeup.md) | planned (on hold: draft stale) |
+| 005 | [Ensembles and repulsion without dropout](005-no-dropout-repulsion.md) | done |
+| 006 | [Repulsion away from the training data (hold-out test)](006-repulsion-hold-out.md) | planned |
 
 ## Template
 ```markdown

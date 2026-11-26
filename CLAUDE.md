@@ -15,7 +15,9 @@ Side track: hybrid quantum models (QNN_*, QGRU) and classical ablations.
 - `runs/<date>_<name>/`: one directory per experiment (config `.ini` / train script tracked; outputs ignored).
 - `notebooks/`: analysis notebooks (old: Jupyter, PyTorch; new: one marimo notebook per slice).
 - `references/`: papers (PDFs) + `references/README.md` index.
-- `Writeup/LaTeX/`: paper draft (`main.tex`).
+- `docs/notes/repulsive_ensembles.tex` (+ PDF): **the running document** (introduction + what we did and found). Update it with new findings.
+  `docs/slides/repulsive_ensembles/`: slides as Marco's notes to pick from (not a talk; the number of slides does not matter, each must stand alone).
+- `Writeup/LaTeX/`: old paper draft (`main.tex`). **Stale** (dropout ensembles); do not refer to it in notes or slides. A new paper comes later.
 - `source_jax/` (slice 002): new JAX code (data, Equinox CNN port, repulsion, vmap ensemble trainer, eval). Tests in `tests_jax/`.
 - `data/` (ignored): `data/cleaned_up_version/train_test_split/{spectra,labels}_{train,test}.csv`.
 
@@ -51,16 +53,21 @@ Added 2026-11-13: `pip install vl-convert-python nbformat` (static export of alt
 with the `marimo-to-html` skill, run with this env first on PATH).
 ```bash
 JPY=~/miniconda3/envs/exoplanets-jax/bin/python
-$JPY -m pytest tests_jax -o testpaths=tests_jax                 # JAX tests (~75 s, incl. checkpoint equivalence)
+JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax   # JAX tests (~75 s); on the GPU two bitwise tests fail at random
 $JPY -m source_jax.data --export-split                          # once: train/val indices (needs torch)
 $JPY -m source_jax.run --config runs/<run>/config.toml [--set train.beta=1 ...] [--out DIR]
 $JPY -m source_jax.eval.torch_ensemble --ckpt-dir <.../models/ckpt> --out <dir>   # re-predict PyTorch ensembles
 ```
 The GPU is shared: JAX preallocation is disabled (`XLA_PYTHON_CLIENT_PREALLOCATE=false`, set in code).
+Defaults of `source_jax.run` for new configs (since 2026-11-26): `[data] split = "grouped"` (by planet) and `n_bins = 52` (with `bin_00`);
+configs of older runs pin `split = "random"`, `n_bins = 51`.
 
 ## Rules
 - **Never commit (or push) without Marco's explicit approval.** Prepare changes, show what would be
   committed, and wait for the OK. Approval for one commit does not carry over to the next.
+- **Never close a slice (status "done") without Marco's OK.** When a slice is closed, merge its branch into `main` and push
+  (each step again only with his OK).
+- HTML exports of notebooks (`notebooks/*.html`) are never committed (gitignored).
 - **JAX for all new code** (new package `source_jax/`, see slice 002). The existing PyTorch code in `source/`
   stays PyTorch: keep it working, but do not port or rewrite it unless asked.
 - **Every slice has at least one marimo notebook showing its results**

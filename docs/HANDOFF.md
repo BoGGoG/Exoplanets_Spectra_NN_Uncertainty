@@ -1,68 +1,54 @@
-# Handoff: slice 005 finished and committed; Marco's review of Claude's choices still open
+# Handoff: slice 005 closed; Marco decides in the next session what comes next
 
-_Written 2026-11-26, evening. Overwrite at the end of each session._
+_Written 2026-11-26, late evening. Overwrite at the end of each session._
 
 ## 1. Where we stand
-Nothing is running. **Everything from slice 005 is committed** (Marco's OK of 2026-11-26 evening) in three commits on `v2-refactor-repulsive` (not pushed, no upstream):
-*Add a split by planet to the JAX data loader*, *Add train.eval_every*, *Slice 005 step 5 …* (see `git log`). All 42 JAX tests pass **on CPU** (`JAX_PLATFORMS=cpu`); on the GPU two bitwise tests fail at random (see Gotchas).
-Not committed on purpose: `notebooks/slice_002_jax_runs.html` (stale 4 MB export; delete or keep locally). Run outputs (`runs/*/out/`) are gitignored.
+Nothing is running. **Slice 005 is closed** (Marco's OK, outcome in the slice file). Repulsion is not closed: it continues in **slice 006** (hold-out test, planned,
+draft plan only). Tests: 44 JAX tests pass on CPU (`JAX_PLATFORMS=cpu`), 25 PyTorch tests pass. `marimo check` of the slice 005 notebook is clean.
 
-Slice 005: all plan steps done, notebook / notes / slides / RESULTS / STATE written. Its status stays "in progress" until Marco has looked at the choices in section 2
-(he asked for the commit, not for a verdict on them); then set it to "done" and fill in "Outcome" in the slice file.
+**Not committed.** Marco approved two commits, but the Claude Code permission classifier blocked `git commit` (twice, also with explicit paths). Everything below
+is in the working tree of `v2-refactor-repulsive`. Proposed commits (Marco's OK given for these two; the slice-005 closing and slice 006 go into the second):
+1. *Default new runs to the split by planet and 52 bins (fix bin_00)*: `source_jax/data.py`, `source_jax/run.py`, `tests_jax/test_data.py`, the six `runs/2026_11_*/config.toml`.
+2. *Record Marco's review of slice 005; close it; update notes, slides and docs*: everything else (`git status`). The commit message drafts are in the conversation of
+   2026-11-26; rewrite them if lost (imperative summary + why).
+Then, per CLAUDE.md: **merge `v2-refactor-repulsive` into `main` and push** (slice 005 closed) — ask Marco for each step. The branch has no upstream yet; `main` is at Oct 2025.
+To unblock: Marco adds a permission rule for `git add` / `git commit` (`/permissions`) or commits himself.
 
-History: overnight 2026-11-25/26 the PC lost power once (Kernel-Power 41, 8 min into the grouped run at 409 W); resumed 00:11, then 39 runs until 09:53 without a crash.
-Afternoon: notebook, notes, slides for the results. Evening (Marco's requests): explanations of coverage and ENCE in the notebook, and three figures for the extra σ network.
+## 2. Decisions of 2026-11-26 (late evening)
+- **Constant learning rate from now on** for experiments (comparability between runs). A decaying schedule (cosine or similar) only later, for the best model.
+  Not implemented yet: `source_jax/train.py` has only the cosine-with-restarts schedule (IDEAS, "Models / training").
+- **Constant-lr control arm of the N_train scan** wanted (Marco's option (b)).
+- **Hold-out test for repulsion** wanted → slice 006.
+- Noise: yes, later (fixed level → scan of levels → per-bin). Paper draft stale, not referred to; notes = running document; slides = Marco's notes, count irrelevant.
+- New runs: split by planet, 52 bins (implemented). Hpopt not rerun (next time select by val loss). Slice 003 parked. Small-N over-confidence: very low priority.
+- WASP-39b like a simulated planet: "could, but probably does not". Which ensemble made the old paper figures: unknown.
 
-## 2. Still to review by Marco
-**Choices Claude made without him** (written into `docs/slices/005-no-dropout-repulsion.md`, Criteria, entries 2026-11-26 00:40, 01:55, 04:40, before the runs they judge):
-1. The N_train scan uses the **grouped split** (no test planet in training at any N).
-2. Two ways of training: **constant gradient steps** (260k, schedule stretched; the planned main arm) and **constant epochs** (123, the inherited schedule). The second arm was added
-   at 01:55 **after seeing the first run** (members selected at the lr peak), with the rule "a statement counts only if it holds in both arms". Honest, but not blind to that run.
-3. Repulsion at N = 1k only, loglik β = 1e2, 3e2, 1e3 (β/N_train = 0.1, 0.3, 1). β = 1e2 passed rule R narrowly, so the follow-up fixed in R was run (it fails), adding ~1.5 h.
-4. New option `train.eval_every` (default 1 = unchanged behavior).
+## 3. For Marco to decide next session: what to continue with
+Prerequisite for any new experiment: **A** (and the commits / merge of section 1).
 
-**Where to read** (~30 min):
-1. `docs/RESULTS.md`: the seven entries of 2026-11-26 (grouped seeds 0–2 + conclusion, scan constant steps, scan constant epochs, β = 1e2 follow-up, extra σ network re-analysis).
-2. `docs/slices/005-no-dropout-repulsion.md`: criteria entries of 2026-11-26 and the log.
-3. Notes `docs/notes/repulsive_ensembles.pdf` (30 pages): Section 10 "An extra network for the error bar" with the new Figs. 22–24 (pp. 20–21), Section 11 "Fewer training
-   spectra" (pp. 22–24), the intro bullets (p. 1), "What we do not know yet".
-4. Slides `docs/slides/repulsive_ensembles/repulsive_ensembles.pptx` (64 slides): **45 (workflow schematic), 46 (one spectrum)**, 44 (last bullet), **49 (N_train)**, 50 (summary),
-   backups **62 (extra network: parts and easy vs. hard)**, **64 (grouped split)**.
-5. Notebook `notebooks/slice_005_no_dropout_repulsion.py`: sections 5, 6 (new short explanations of coverage and ENCE), **8.0, 8a, 8b (extra σ network)**, 10, 11, 11b,
-   findings 8–10 (`marimo edit` from the repo root, env `exoplanets-jax`).
+- **A. Constant learning rate: implement and pick the value.** Option `train.lr_schedule = "constant"` (keep a short warmup?), test, default for new configs with the
+  old configs pinned to the cosine schedule (as for split / bins). Then a short scan of the value at full N (e.g. 1e-4, 3e-4, 1e-3; β = 0; ~28 min per ensemble),
+  judged by validation NLL, RMSE, spikes, member pulls. Known: 1e-3 spikes early; 3e-4 with cosine had a better NLL but a worse RMSE (one seed each).
+  Natural to combine with the *loss against learning rate* test of Butter et al. 2026 (IDEAS). Gives the new β = 0 reference (split by planet, 52 bins, constant lr).
+- **B. Constant-lr control arm of the N_train scan.** N = 1k, 3k, 30k (+ all) at the chosen lr, 3 seeds. Question: with no schedule effects, does σ_stat/σ_syst stay flat in N,
+  and are the members still over-confident at small N? Small N runs are cheap (minutes); the full-N runs ~28 min each. Needs A.
+- **C. Slice 006: repulsion away from the data.** First understand what repulsion should do there (toy problem of the notes, Fig. reptoy), then choose the held-out region
+  (e.g. hottest planets), fix criteria, train β = 0 and a few β with the region held out (3 seeds). Needs A for the reference. Several hours of GPU.
+- **D. Noise (new slice).** One fixed noise level, then a scan of levels, then per-bin noise (e.g. WASP-39b error bars); with and without dropout. Needs A.
+- Smaller: a JAX inference for WASP-39b (all 52 bins); `get_best_model_from_trials`; the toy statements of the notes rest on one seed.
 
-**The three figures for the extra σ network** (all from `docs/notes/make_note_figures.py`, no new runs):
-- `head_workflow`: schematic of the two workflows (ten networks → combination → factor; and the 11th network trained on the residual of the mean, σ_i not used, "one per target").
-  Drawn after the code: `source_jax/train.py`, `global_sigma = true` = slot M of the stacked model, same CNN, loss λ·NLL(y | sg(μ̄), σ²_head) with λ = M, only its σ² output is used;
-  one σ²_head per spectrum and target, no covariance between targets.
-- `head_idea`: one test spectrum (seed 0, CO, the median spectrum by the plain ensemble's σ, picked by rank): members with σ_i, (a) → (a+d); members without σ_i, head → (c) → (c+d).
-  For this typical spectrum both give almost the same bar. (Claude looked at the 90th-percentile spectrum first; the median was chosen as the honest default.)
-- `head_budget`: A, variance parts relative to (a) per target; B, actual RMSE / claimed σ in 15 groups from easy to hard. Numbers: RESULTS 2026-11-26 (last entry).
-In the notebook 8.0 shows the PNG; 8a / 8b are altair versions (8a with dropdowns for run and target and a slider for the spectrum).
+Claude's suggestion (not decided): A first (short, needed by all), then B if a quick, clean answer is wanted, C if repulsion is the priority.
 
-## 3. Commits of this session
-Three commits as proposed before, with the evening additions in the third: (1) split by planet (`source_jax/data.py`, `run.py`, `tests_jax/test_data.py`,
-`runs/2026_11_25_grouped_split/`); (2) `train.eval_every` (`source_jax/train.py`, `tests_jax/test_train.py`); (3) results and write-up (`runs/2026_11_26_ntrain_scan/`, docs, notebook,
-notes incl. figures and PDF, slides incl. pptx). `docs/notes/figures/numbers.json`: only new keys (`ntrain`, `head_idea`, `head_budget`); all old numbers identical.
+## 4. Results so far
+See section 8 and the outcome of slice 005 (`docs/slices/005-no-dropout-repulsion.md`). Notes: `docs/notes/repulsive_ensembles.pdf` (Sections 8–12 for our networks).
 
-## 4. Results of this session (simulated, noise-free spectra; criteria fixed before the runs)
-- **Planets shared between train and test do not matter at full N_train** (grouped split, 3 seeds). On the same 4,297 test spectra (1,142 planets): RMSE ratio unseen / seen
-  0.91–1.08 per target and seed, member pulls unchanged. Rules (A), (B) fail in all seeds.
-- **N_train scan** (1k, 3k, 10k, 30k; 3 seeds; grouped split; β = 0):
-  - **Members over-confident below ~10k spectra** (member pull width 1.1–1.6 in both arms; full N 0.97–1.06). At 1k the ensemble (a) too, for H2O, CH4, CO, NH3 (pull 1.07–1.33).
-  - **σ_stat/σ_syst does not grow at small N** (rule S1 holds only with constant steps, ~3× at N ≤ 3k, because members are selected at the lr peak; with 123 epochs the ratio stays at its
-    full-N value). The absolute spread grows, but in proportion to σ_syst.
-  - **The 123-epoch schedule is better for N ≤ 3k** (member val NLL −11.5 vs −9.3 at 1k), equal at 10k, worse at 30k. Test RMSE about equal in both.
-  - Test RMSE (123 epochs), T: 86–95 / 70–73 / 58–59 / 54–55 / 54 K at 1k / 3k / 10k / 30k / all; CO: 0.20 / 0.095 / 0.041 / 0.023 / 0.015 dex.
-- **Repulsion does not help at N = 1k either** (loglik β = 1e2, 3e2, 1e3; β = 1e2 follow-up with 3 seeds fails in both arms). With slice 005 step 3: closed for this setup.
-
-## 5. How to continue (Claude's suggestion, not decided)
-1. **Noisy spectra (new slice 006).** Every result so far is on noise-free simulations. Two open questions depend on noise: whether "train without dropout" holds, and what the
-   paper's WASP-39b error bars mean (the paper ensembles use dropout and are over-conservative: 1σ coverage 93–99.7 %). Add realistic per-bin noise, train β = 0 with and without
-   dropout, check calibration on noisy test spectra; criteria fixed beforehand. ~28 min per ensemble at full N.
-2. **Then the paper (slice 004):** depending on 1, retrain the paper ensembles and redo WASP-39b. Whether to replace the dropout results is Marco's decision.
-3. **Stop work on repulsion.** Untested variants (fixed bandwidth, comparing off the training data) have weak motivation after these results.
-4. Smaller: grouped split as the default; `bin_00` (IDEAS "Data and split"); over-confidence at small N (IDEAS); split the 51-slide main part into two talks; slice 003 (QRNN rerun).
+## 5. Done in this session (2026-11-26, late evening, after the commits of the evening)
+- Marco reviewed slice 005; decisions recorded (slice file "Review by Marco", IDEAS, STATE, CLAUDE.md rules: ask before closing a slice; merge + push on closing).
+- Code: defaults for new runs (split by planet, 52 bins with `bin_00` from `spectra.csv`), old configs pinned, 2 tests; 2-epoch CPU smoke test with 52 bins.
+- Notes: no paper draft; edge-bin caveat (Fig. 16); why the loss explodes with the long schedule (Section 11: σ over-fits; all seeds at 1k and 3k, weakly at 10k);
+  what "repulsion did not help" means (Section 9); repulsion not closed. Slides: names table, RMSE −62 / −29 %, summary (rebuilt, validated, 11 / 41 / 50 rendered).
+- References: Nix & Weigend (DOI, no PDF), Kendall & Gal, Seitzer et al. (PDFs, gitignored). `notebooks/*.html` gitignored; slice 002 notebook re-exported.
+- Slice 005 closed (outcome written), slice 006 created (draft), slices 003 parked / 004 on hold, `docs/slices/README.md` index.
 
 ## 6. Notes and slides
 **Marco's wishes.** Slides: internal group talk, general introduction to uncertainty estimation (NLL and its origin, repulsive ensembles, the kinds of uncertainty with examples),
@@ -91,18 +77,14 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 
 **Open points in them**
 - Slide 8 was changed by a parallel session (`dd49731`): "aleatoric" always means for this input x.
-- Slide 11 says that our paper draft calls the epistemic part "systematic"; it mainly says aleatoric / epistemic (notes are right). Not fixed.
-- RMSE change without dropout: notes figure CO −62 %, CH₄ −29 % (mean over seeds of the ratio); slides and the notes' older text −61 %, −28 %. Make them equal.
-- `intro_info` (slide 10, notes Fig. 16) bins by the *true* value of the same target, which biases the edge bins (see gotchas). The slide (`intro_info2`) says it in the small print,
-  the caption of the notes does not.
 - The toy statements (repulsion at the data points / everywhere, β = 30) are one seed. "Compared at the training points, so little to repel" is a reading, marked as such.
-- Reading list (slide 51): Nix & Weigend, Kendall & Gal, Seitzer et al. are cited from memory, not in `references/`.
-- 51 main slides are too many for one hour; parts 1–3 and 4–5 would make two sessions (suggestion, Marco has not answered).
+- Notes and slides do not refer to the paper draft (Marco, 2026-11-26). Keep it so.
+- Number of slides does not matter (Marco, 2026-11-26): the deck is his notes, from which he picks slides to show people, not a talk. So every slide must stand alone.
 - Slide 49 / notes Fig. `res_ntrain` panel A is one seed (N = 1k, seed 0); the other panels are 3 seeds.
 
 ## 7. Read first (new session)
 1. `CLAUDE.md`: rules (no commits without approval, JAX for new code, one marimo notebook per slice), env, commands.
-2. This file, then `docs/slices/005-no-dropout-repulsion.md` (plan, criteria fixed before the results, log). Slice 002 for the background.
+2. This file (section 3: the decision for the session), then `docs/slices/005-no-dropout-repulsion.md` (outcome, review) and `docs/slices/006-repulsion-hold-out.md`.
 3. `docs/RESULTS.md`, entries 2026-11-24 to 2026-11-26. The notes are the readable version.
 4. `notebooks/slice_005_no_dropout_repulsion.py`: sections 1–8 discover runs in `2026_11_24_nodropout/out`; 9 reads `2026_11_25_lr_schedule/out`; 10 and 11 read the json files of
    `runs/2026_11_25_grouped_split/out/checks/` and `runs/2026_11_26_ntrain_scan/out/checks/` (re-run their `checks/evaluate.py` after new runs).
@@ -113,7 +95,7 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - **Without dropout (β = 0, 3 seeds):** member val NLL −27.19 / −27.22 / −27.20 (dropout −17.75), member pulls 0.97–1.04, RMSE lower by 15 % (T) to about 61 % (CO).
   Plain ensemble (a) too wide (pull 0.57–0.78) because the members' errors are only partly correlated; the formula agrees within ~2 %
   (`runs/2026_11_24_nodropout/checks/correlated_average.py`). One factor per target (a+d): coverage 0.67–0.74, ENCE 0.06–0.15.
-- **Repulsion** fails every rule fixed beforehand: at full N_train (loglik 1e2 … 1e5, μ 1e3 / 1e4, seed 0; 1e5 breaks members, μ 1e4 runs away) and at N = 1k (loglik 1e2 … 1e3, both arms).
+- **Repulsion** (judged on spectra like the training spectra; away from the data untested → slice 006) fails every rule fixed beforehand: at full N_train (loglik 1e2 … 1e5, μ 1e3 / 1e4, seed 0; 1e5 breaks members, μ 1e4 runs away) and at N = 1k (loglik 1e2 … 1e3, both arms).
 - **Extra σ network ("head", β = 0, 3 seeds):** (c+d) ENCE 0.05–0.13 vs (a+d) 0.07–0.14, lower test NLL in 18/18 pairs; (c) alone still 1.1–1.4× too wide, head only 3–17 % too narrow. σ²_head alone is about the size calibration asks for (not NH3), so adding σ_stat² overshoots; the gain is mostly in the hardest 1/15 of the spectra (actual/claimed 1.24 vs 1.42).
 - **Learning rate schedule:** 198 epochs gain 0.62–0.73 in val NLL but over-fit a little (member pulls 1.04–1.11); the spread changes little. Lower peak lr / longer warmup: worse RMSE.
 - **Planet overlap** between train and test: no measurable effect at full N_train (3 seeds).
@@ -132,7 +114,7 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 ## Gotchas
 - **Run the JAX tests on CPU**: `JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax`. On the GPU (default device), `test_checkpoint_resume_equals_uninterrupted`
   and `test_eval_every_same_training_fewer_evaluations` compare weights bitwise and fail at random by 1 ulp (~6e-8), because GPU reductions are not deterministic. Checked
-  2026-11-26: the checkpoint test also fails on GPU at `cd9a312` (before this session's `train.py` change); on CPU both pass every time. The command in CLAUDE.md does not say CPU.
+  2026-11-26: the checkpoint test also fails on GPU at `cd9a312` (before this session's `train.py` change); on CPU both pass every time. CLAUDE.md now says CPU.
 - Naming: our notes and code use syst = aleatoric (members' σ), stat = spread (Bahl). The paper draft says aleatoric / epistemic, and once
   "epistemic (or model or systematic)" (`Writeup/LaTeX/main.tex:27`).
 - **Comparing runs across N_train or schedules: check where the members were selected** (`meta.json` best epochs, val NLL history). With the stretched schedule, small-N members are

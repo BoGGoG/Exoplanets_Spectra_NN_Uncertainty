@@ -8,6 +8,13 @@ Add new papers here with one line on why they matter for this project.
 |---|---|---|
 | `Forestano2025_SupervisedMLUncertaintyExoplanets_2508.04982.pdf` | Forestano, Matchev, Matcheva, Unlu, *Supervised ML Methods with Uncertainty Quantification for Exoplanet Atmospheric Retrievals from Transmission Spectroscopy*, arXiv:2508.04982 | Same data/task; our comparison baseline (binned accuracy/precision plots, WASP-39b). |
 
+## Networks that learn their own error bar (reading list of the slides, added 2026-11-26)
+| File | Paper | Why relevant |
+|---|---|---|
+| (not downloaded: no arXiv version; doi:10.1109/ICNN.1994.374138, checked with Crossref) | Nix, Weigend, *Estimating the mean and variance of the target probability distribution*, Proc. IEEE ICNN 1994, vol. 1, pp. 55–60 | Origin of the heteroscedastic Gaussian NLL: one network predicts mean and variance. Slides, reading list. |
+| `Kendall2017_WhatUncertaintiesBayesianDL_1703.04977.pdf` | Kendall, Gal, *What Uncertainties Do We Need in Bayesian Deep Learning for Computer Vision?*, NeurIPS 2017 | Aleatoric vs. epistemic, with learned variance + MC dropout; the standard reference for the two names. |
+| `Seitzer2022_PitfallsHeteroscedasticUncertainty_2203.09168.pdf` | Seitzer, Tavakoli, Antic, Martius, *On the Pitfalls of Heteroscedastic Uncertainty Estimation with Probabilistic Neural Networks*, ICLR 2022 | What goes wrong when training with the Gaussian NLL (poorly fitted regions get large σ and are neglected); proposes the β-NLL. |
+
 ## Ensembles and repulsive ensembles (slice 002)
 | File | Paper | Why relevant |
 |---|---|---|
