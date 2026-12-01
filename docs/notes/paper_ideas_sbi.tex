@@ -1,0 +1,447 @@
+% Paper ideas on simulation-based inference (SBI) for exoplanet retrieval, written 2026-12-01 from the summaries in references/summaries/
+% and a literature search (arXiv / web search snippets, not full reads; see the box on page 1).
+% Figures: figures/ideas_*.png (make_ideas_figures.py, schematic) and figures/res_holdout.png (make_note_figures.py, slice 006).
+% Build (from docs/notes): latexmk -pdf -auxdir=/tmp/paper_ideas_aux paper_ideas_sbi.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[most]{tcolorbox}
+\usepackage{caption}
+\usepackage{placeins}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{figures/}}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\newtcolorbox{caveat}{colback=orange!4,colframe=orange!60!black,boxrule=0.5pt,arc=1.5pt,title={How sure are these novelty claims?},fonttitle=\bfseries}
+\newtcolorbox{takeaway}{colback=black!4,colframe=black!55,boxrule=0.5pt,arc=1.5pt,title={Take-away},fonttitle=\bfseries}
+\newtcolorbox{plain}{before upper={\setlength{\parskip}{0.45em}},colback=green!3,colframe=green!35!black,boxrule=0.5pt,arc=1.5pt,title={In plain words},fonttitle=\bfseries}
+\newtcolorbox{pitch}[1]{colback=blue!3,colframe=blue!40!black,boxrule=0.5pt,arc=1.5pt,title={#1},fonttitle=\bfseries}
+
+\definecolor{cA}{HTML}{2A6FB0}
+\definecolor{cB}{HTML}{D9780F}
+\definecolor{cG}{HTML}{1BAF7A}
+\newcommand{\stat}{\mathrm{stat}}
+\newcommand{\syst}{\mathrm{syst}}
+\newcommand{\tot}{\mathrm{tot}}
+\newcommand{\Ntrain}{N_{\mathrm{train}}}
+\newcommand{\HtwoO}{H$_2$O}
+\newcommand{\COtwo}{CO$_2$}
+\newcommand{\SOtwo}{SO$_2$}
+
+\title{Paper ideas: simulation-based inference for exoplanet atmospheres\\[0.3em]\large What has been done, what has not, and what fits our project}
+\author{Marco Knipfer}
+\date{Notes, 1 December 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Summary}
+
+Three ideas, in the order I would recommend them:
+\begin{enumerate}
+  \item \textbf{Do amortized retrievals know what they do not know?} (Section~\ref{sec:idea1}, the main proposal.) Every SBI retrieval so far trains
+  \emph{one} posterior network on millions of simulations and checks its calibration on test spectra like the training spectra. In slice 006 (noise-free simulated spectra,
+  no dropout, three seeds; not yet reviewed) we found that when a temperature range is left out of training, the error bars of our Gaussian ensemble on those spectra
+  grow 2.7--6.5 times less than the errors do (all targets for the hot planets, the temperature in the gap; the abundances in the gap are hardly affected), and only 25--48\,\% (hot planets) or 10\,\% (temperature in a gap) of the true values lie inside $\pm1\sigma$. The same test for flow-based posteriors (NPE, flow matching), alone and
+  as (repulsive) ensembles, at realistic simulation budgets, has not been done for exoplanets as far as I can find.
+  \item \textbf{One posterior from several instruments, combined at inference time} (Section~\ref{sec:idea2}). Score-based (diffusion) posteriors can be
+  learned per observation and multiplied afterwards (compositional score modeling). WASP-39b was observed with four JWST instruments. No exoplanet
+  application found; diffusion posteriors have not been used for retrieval either.
+  \item \textbf{Repulsion at the target spectrum} (Section~\ref{sec:idea3}). A smaller, method-level idea that follows directly from slice 006; it could be
+  one section of paper 1.
+\end{enumerate}
+Section~\ref{sec:taken} lists ideas that I checked and found already done or crowded.
+
+\begin{caveat}
+The papers in our \texttt{references/} folder were read in full (summaries in \texttt{references/summaries/}). Everything else, in particular every claim
+``not done for exoplanets'', comes from a web search on 1 December 2026 (titles, abstracts and search snippets, \emph{not} full texts). Before we commit to an
+idea we should (i) download and summarize the closest papers (marked $^\dagger$ in the references) and (ii) check the papers citing Vasist et al.\ 2023 and
+Gebhard et al.\ 2024 for anything newer. Bibliographic details of the $^\dagger$ entries (authors, arXiv numbers) come from the search or from memory and must be checked too.
+\end{caveat}
+
+% ---------------------------------------------------------------------------------------------
+\section{Where the field stands}
+\label{sec:field}
+
+Simulation-based inference (SBI) learns the posterior $p(\theta\,|\,x)$ of the parameters $\theta$ given a spectrum $x$ from simulated pairs $(\theta,x)$,
+without writing down a likelihood. Once trained, it is \emph{amortized}: a new spectrum costs seconds instead of the hours of nested sampling.
+Table~\ref{tab:field} lists the exoplanet papers we have.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{SBI (and near-SBI) retrievals of exoplanet atmospheres. ``Finite-data uncertainty'': does the method account for the fact that the network was trained on
+finitely many spectra (ensemble, Bayesian network)? ``Off the data'': is calibration tested on spectra unlike the training spectra? $^\dagger$\,not read in full.}
+\label{tab:field}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth} >{\raggedright\arraybackslash}p{0.2\linewidth} r
+  >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{0.11\linewidth} >{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
+\toprule
+paper & method & $N_\mathrm{sim}$ & finite-data uncertainty & off the data & real data \\
+\midrule
+Yip 2022 \cite{yip2022} & VI + flow, per spectrum & -- & no (not amortized) & no & HD 209458b \\
+Vasist 2023 \cite{vasist2023} & NPE (flow) & 12\,M & no & no & no \\
+Aubin 2023 \cite{aubin2023} & NPE (spline flows) & 41\,k & 10 best flows per target (for the score) & no & no \\
+Gebhard 2024 \cite{gebhard2024} & FMPE, NPE + IS & 33.5\,M & no (IS flags bad posteriors) & noise level & no \\
+Lueber 2025 \cite{lueber2025} & NRE + model comp. & 1.2\,M & no & no & WASP-39b \\
+Giordano Orsini 2025 \cite{giordano2025} & FMPE & 39\,k & no & no & no \\
+NEXONN 2026$^\dagger$ \cite{nexonn} & transformer NPE & ? & ? & ? & WASP-39b \\
+2610.02245$^\dagger$ \cite{missinglatent} & SBI + OT calibration & ? & ? & real vs sim. & WASP-39b, WASP-96b, \dots \\
+\midrule
+Cobb 2019$^\dagger$ \cite{cobb2019} & ensemble of BNNs (no flow) & ? & yes & ? & WASP-12b \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Four things stand out:
+\begin{itemize}
+  \item \textbf{Large budgets.} The flow papers use $10^6$--$10^7$ spectra (Gebhard et al.\ find that importance-sampling efficiency still grows with $N$ up to 32\,M).
+  The Ariel challenge data and our data have $4\cdot10^4$ and $10^5$.
+  \item \textbf{One network.} None of the flow papers asks how much the posterior would change with another training run or another training set. In general
+  SBI this is a known problem: single NPE/NRE networks can be over-confident, and ensembles or Bayesian networks help, most at small budgets
+  \cite{hermans2022,delaunoy2024,drocnpe}.
+  \item \textbf{Calibration in distribution.} Coverage is checked on test spectra drawn from the training prior. Giordano Orsini et al.\ (our summary) say so explicitly:
+  ``only one test set from the same simulator; no out-of-distribution test''.
+  \item \textbf{Real data means misspecification.} The papers that go to WASP-39b find that the real spectrum is not a typical simulator draw (Lueber et al.\ need
+  $\approx100$\,ppm extra scatter; arXiv:2610.02245 calls a collapse on real spectra ``a missing latent, not a missing simulator'').
+\end{itemize}
+
+Our project has been about the second and third points from the start: how much a network trained on $N$ spectra knows, and whether its error bars hold off the
+training data. That is where I see the gap.
+
+% ---------------------------------------------------------------------------------------------
+\section{Idea 1: do amortized retrievals know what they do not know?}
+\label{sec:idea1}
+
+\begin{plain}
+We want the temperature and the amounts of five gases in a planet's atmosphere from one measured curve: how much starlight the planet blocks at about 50
+wavelengths. A computer model does the forward direction (atmosphere $\to$ curve). We train a neural network on many such simulated pairs to do the inverse, and it
+answers not with one number but with a probability distribution for the parameters, i.e.\ a value and an error bar. Several groups do this; their networks are trained on
+millions of simulations and checked only on test cases that look like the training cases.
+
+The worry is the old one of extrapolating a fit: outside the range of the data a fit still gives a number with a small error bar, and the error bar means nothing.
+We saw exactly this with our own networks. We left all hot planets out of training and then asked about them: the errors grew seven- to elevenfold, the error bars only two-
+to threefold. The usual remedy is to train about ten networks from different random starting points and take their disagreement as the uncertainty of the
+method itself; where the training data pin the answer down they agree, elsewhere they should not. That remedy did not close the gap for us.
+
+\textbf{The task:} run the same test on the more flexible networks the field uses (single networks and groups of ten) and measure how honest their error bars are on
+planets unlike the training planets, when fewer simulations are available, and on the real planet WASP-39b.
+\end{plain}
+
+\begin{pitch}{Pitch}
+Flow-based SBI retrievals (NPE, flow matching) are tested where they were trained. We test them where they were not: held-out regions of parameter space,
+small simulation budgets, and WASP-39b. We compare a single flow, a deep ensemble of flows and a repulsive ensemble of flows with our Gaussian ensemble, and
+measure how much of the error off the data each one admits.
+\end{pitch}
+
+\subsection{Why we expect a problem}
+
+Slice 006 removed a region of temperature from training and predicted it afterwards (Fig.~\ref{fig:holdout}; RESULTS 2026-11-27). On the same held-out
+test spectra we compare an ensemble that never saw the region with one trained on all data (median error and median error bar $\sigma_\tot$, mean of three seeds):
+\begin{itemize}
+  \item \textbf{Hot planets} ($T>2000$\,K): the errors grow 6.6--10.7 times (over the six targets), the error bars 2.0--3.4 times, so the error bars fall behind by a
+  factor 2.7--4.9. Coverage of $\pm1\sigma_\tot$: 0.25--0.48.
+  \item \textbf{Gap} ($1000<T\le1200$\,K, near WASP-39b): for the temperature the error grows 11.7 times, the error bar 1.8 times (factor 6.5); coverage 0.10. In the middle
+  of the gap all networks predict $T$ about 10\,K too high (mean pull $+2.5$): a shared bias that no spread can show. The \emph{abundances} are hardly affected by this cut
+  (errors 1.2--1.5 times, error bars 1.1--1.2 times, coverage 0.87--0.93).
+  \item \textbf{Repulsion} on the training batch (log-likelihood space $\beta=3\cdot10^4$, $\mu$ space $\beta=10^3$, three seeds each) changes none of this beyond the seed
+  scatter. A stronger setting (log-likelihood $\beta=10^5$, one seed, exploratory) widened the temperature error bars somewhat but broke one output on normal
+  spectra and still left the error bars 2.6--4.9 times behind.
+\end{itemize}
+\textbf{How to read these numbers.} ``Falls behind by a factor'' compares growths. It is not the same as ``the error bars are that many times too small'': in distribution
+our $\sigma_\tot$ is \emph{too wide} (pull width 0.57--0.79 on test spectra), so part of the shortfall eats up a margin that was there before. In absolute terms, for the
+temperature, the median error bar on the held-out spectra is roughly 1.8 times (hot) and 4 times (gap) smaller than a calibrated one (rough, from the medians above).
+The coverage numbers are the cleanest absolute measure. All of this is on noise-free simulated spectra, without dropout, and the slice is still waiting for review.
+None of the earlier repulsion results with dropout (slice 002) is used here; they were superseded in slice 005.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{res_holdout}
+  \caption{The starting point (slice 006, from \texttt{repulsive\_ensembles.tex}). \textbf{A, B:} temperature error (solid) and error bar (dashed) of our Gaussian
+  ensemble in bins of the true temperature; the shaded region was held out of training. \textbf{C:} growth of the typical error (dots) and error bar (triangles)
+  on the held-out spectra relative to an ensemble trained on all data. For the hot planets (all targets) and for the temperature in the gap the error bars grow far
+  less than the errors; the abundances in the gap are hardly affected. The question of idea 1: does a flow-based
+  SBI posterior behave any better?}
+  \label{fig:holdout}
+\end{figure}
+
+There is no reason why a flow should do better here. A flow is a more flexible version of our Gaussian head: it learns the shape of $p(\theta\,|\,x)$ where it has
+seen data, and off the data it extrapolates like any network. A flow can be bimodal or skewed, which our Gaussian cannot, but that is aleatoric shape, not
+epistemic width. If the hypothesis holds, the published SBI retrievals of real planets inherit the problem silently, because nothing in their validation would show it.
+
+\subsection{What we would do}
+
+The NPE loss is the negative log-likelihood of the true parameters under the network's posterior,
+\begin{equation}
+  \mathcal L_\mathrm{NPE}(\phi) = -\,\mathbb E_{(\theta,x)}\,\log q_\phi(\theta\,|\,x),
+\end{equation}
+which is our training loss with a flow in place of the Gaussian. So most of our code carries over: the CNN embedding of the spectrum, the vmap ensemble trainer,
+and the repulsion. Log-likelihood-space repulsion carries over as code, because $\log q_m(\theta_\mathrm{true}\,|\,x)$ of each member $m$ is what the flow computes; its $\beta$
+must be scanned again, since the scale of the log-likelihood changes with the head.
+An ensemble of $M$ flows is combined as the equal-weight mixture $\bar q(\theta\,|\,x)=\frac1M\sum_m q_m(\theta\,|\,x)$; its epistemic part is the disagreement
+between the members (e.g.\ the spread of the member means, or the mutual information).
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[node distance=5mm and 5mm, font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+  \node[box] (x) {spectrum $x$\\ + noise draw};
+  \node[box, right=of x] (emb) {CNN embedding\\ (our code)};
+  \node[box, right=of emb, yshift=9mm, draw=cA, text=cA] (g) {Gaussian head\\ $\mu,\sigma$ per target};
+  \node[box, right=of emb, yshift=-9mm, draw=cB, text=cB] (f) {flow head\\ $q_m(\theta\,|\,x)$ (NPE or FM)};
+  \node[box, right=of g, xshift=12mm] (ens) {$\times M$ members\\ $\pm$ repulsion};
+  \node[box] (ens2) at (ens |- f) {$\times M$ members\\ $\pm$ repulsion};
+  \node[box, right=6mm of $(ens.east)!0.5!(ens2.east)$, fill=black!4, anchor=west] (ev) {evaluation:\\ in distribution,\\ held-out regions,\\ $\Ntrain$ scan,\\ WASP-39b};
+  \draw[arr] (x) -- (emb);
+  \draw[arr] (emb) -- (g.west);
+  \draw[arr] (emb) -- (f.west);
+  \draw[arr] (g) -- (ens); \draw[arr] (f) -- (ens2);
+  \draw[arr] (ens.east) -- (ev.west); \draw[arr] (ens2.east) -- (ev.west);
+\end{tikzpicture}
+\caption{Idea 1 in one picture. The only new part is the flow head (orange); embedding, ensemble trainer, repulsion and evaluation exist (slices 002--006).}
+\label{fig:design}
+\end{figure}
+
+\textbf{Models} (all with the same embedding and the same data):
+\begin{enumerate}
+  \item our Gaussian ensemble (exists);
+  \item a single flow (NPE; neural spline or autoregressive flow), the standard of the field;
+  \item a deep ensemble of flows ($M=10$);
+  \item a repulsive ensemble of flows (log-likelihood space; a new $\beta$ scan, using the no-dropout scans of slices 005/006 only as a guide);
+  \item optional: flow matching (FMPE, Gebhard et al.) as single network and ensemble; a Bayesian-network NPE \cite{delaunoy2024} or a conservative
+  NPE \cite{delaunoy2022,drocnpe} as ``calibration-by-method'' baselines.
+\end{enumerate}
+
+\textbf{Tests} (protocols from slices 005 and 006 and from Butter et al.\ \cite{butter2026}):
+\begin{enumerate}
+  \item in distribution, grouped split (the usual numbers);
+  \item the hold-out regions of slice 006 (hot, gap, \COtwo{} cut), same seeds and rules;
+  \item $\Ntrain$ from $10^3$ to $10^5$: does the ensemble's epistemic part grow as $\Ntrain$ shrinks, and does it track the error?
+  \item with noise: one fixed level, then the per-bin error bars of WASP-39b (needs the noise slice first, see below);
+  \item WASP-39b: all models side by side, plus the ``is it in distribution'' checks of IDEAS item 6.
+\end{enumerate}
+
+\textbf{Metrics.} NLL of the true parameters; expected coverage of highest-posterior-density regions, and TARP \cite{lemos2023} (joint, not only marginal);
+pulls and coverage in slices of each label; for the hold-out, the ratio ``growth of the error / growth of the error bar'' of Fig.~\ref{fig:holdout}C.
+
+\textbf{Hypotheses, fixed before the runs} (each outcome is a result):
+\begin{description}
+  \item[H1] A single flow is over-confident off the data about as much as one Gaussian network. (If false, flows bring something the Gaussian does not:
+  interesting and surprising.)
+  \item[H2] Ensembles of flows widen the posterior off the data, but by less than the error grows (as for the Gaussian ensemble in the temperature cuts).
+  \item[H3] The shared bias in the gap is not revealed by any ensemble: all members are wrong together. This would show a limit of the
+  ``ensemble = epistemic'' idea that no SBI paper reports, and motivates idea 3 and per-spectrum checks.
+  \item[H4] At small $\Ntrain$ the single flow is over-confident even in distribution, and the ensemble repairs most of it (expected from \cite{hermans2022,delaunoy2024}).
+\end{description}
+
+\subsection{What it needs}
+
+\begin{itemize}
+  \item \textbf{Noise first.} Our spectra are noise-free. A flow trained on noise-free spectra can make very sharp posteriors, and Aubin et al.\ found such a model
+  badly over-confident once noise is added (log-probability $5.0\to-6.3$). Every published SBI retrieval adds noise during training. So the noise slice (already
+  planned) comes before idea 1, and its noise model (fixed level, then per-bin $\sigma_i$ given as input as in Gebhard et al.) is used here.
+  \item \textbf{A flow in JAX.} \texttt{flowjax} is built on Equinox (our stack), or a flow-matching head in a few hundred lines. The ensemble trainer and the
+  repulsion need a flow log-density per member, nothing more.
+  \item \textbf{No simulator.} Posterior predictive checks and importance sampling need the forward model. We can do without for the main paper (all tests above
+  use labelled simulations), but a TauREx installation would add the predictive checks of Vasist et al.\ for WASP-39b.
+\end{itemize}
+
+\subsection{Why it is a good paper}
+
+It asks a question the SBI exoplanet papers do not, with a test design we already have and a negative result in hand for the Gaussian case
+(simulated, noise-free spectra; temperature cuts; slice 006, pending review). It is useful whether
+H1--H4 hold or not: either flows inherit the problem (a warning for all amortized retrievals of real planets) or they do not (and we learn why). It connects two
+communities: the exoplanet SBI papers and the particle-physics work on ensembles and finite training data (Bahl et al., Butter et al., Benevedes \& Thaler) that
+our notes already build on.
+
+% ---------------------------------------------------------------------------------------------
+\section{Idea 2: one posterior from several instruments}
+\label{sec:idea2}
+
+\begin{plain}
+One planet is usually observed with several instruments, each covering part of the wavelength range. If the measurements are independent, Bayes' theorem says the
+combined probability distribution of the parameters is the product of the distributions from each instrument (divided by the prior, so that it is not counted
+several times). Each instrument alone often leaves an ambiguity, for example ``hotter with less water'' looks like ``cooler with more water''; the other instrument
+sees a different combination, and the product picks out the answer (Fig.~\ref{fig:compose}).
+
+Today one trains a network for each combination of instruments, or stitches the data together by hand. There is a kind of network that learns the gradient of the
+logarithm of the probability; since the logarithm of a product is a sum, the outputs of networks trained on single instruments can simply be added afterwards.
+
+\textbf{The task:} first a test on our own simulations, cut into wavelength pieces that mimic instruments: does the combination of the pieces give the same
+answer as one network that sees everything? Later, with a proper simulator, the real case of WASP-39b, which was observed with four instruments.
+\end{plain}
+
+\begin{pitch}{Pitch}
+Learn the posterior for each wavelength range (instrument) separately, with a score-based (diffusion) model, and combine them at inference time into the joint
+posterior. One network then serves any combination of instruments, including combinations never simulated together.
+\end{pitch}
+
+\subsection{The method}
+
+If two parts $x_A$, $x_B$ of a spectrum are independent given the parameters (true when the noise is independent between bins), Bayes' rule gives
+\begin{align}
+  p(\theta\,|\,x_A,x_B) &\;\propto\;\frac{p(\theta\,|\,x_A)\,p(\theta\,|\,x_B)}{p(\theta)}, \nonumber\\
+  \nabla_\theta\log p(\theta\,|\,x_{1:K}) &= (1-K)\,\nabla_\theta\log p(\theta) + \sum_{k=1}^{K}\nabla_\theta\log p(\theta\,|\,x_k).
+  \label{eq:compose}
+\end{align}
+A diffusion model learns exactly such scores, so the composed posterior can be sampled by adding the learned scores (Geffner et al.\ \cite{geffner2023}; the
+identity holds exactly only at diffusion time $t=0$, and they give corrections for $t>0$). Different instruments constrain different combinations of the
+parameters, so the product can be much sharper than either factor (Fig.~\ref{fig:compose}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{ideas_compose}
+  \caption{Schematic of Eq.~\eqref{eq:compose}. Two wavelength ranges alone each leave a degeneracy between temperature and abundance (1 and 2$\sigma$ contours);
+  combined, the degeneracy is broken. The compositional approach gets the right panel from networks that only ever saw one range at a time. Made-up Gaussians,
+  not a trained model.}
+  \label{fig:compose}
+\end{figure}
+
+\subsection{Why it fits exoplanets}
+
+JWST spectra of one planet come from several instruments: the WASP-39b Early Release Science programme used NIRISS SOSS, NIRCam F322W2, NIRSpec G395H and
+NIRSpec PRISM, and later MIRI LRS. Retrievals today stitch the spectra together and fit offsets between instruments by hand, or train one network per
+combination. Ariel will observe in several channels at once. A compositional posterior would be trained once and combine any set.
+I found no exoplanet application of compositional score modeling (the closest astronomy use is stellar streams \cite{streams2026}), and no diffusion-based
+retrieval at all; the closest are flow matching (Gebhard et al.; hierarchical flow matching at EPSC 2026 \cite{hfmpe}) and a diffusion prior over stellar spectra \cite{postellar}.
+
+\subsection{A first test on our data}
+
+We can try it without a simulator. Split our 52 bins into wavelength groups that resemble the instruments (Fig.~\ref{fig:bins}), add independent noise
+per bin (so that the groups are independent given $\theta$), and train one score network conditioned on a masked spectrum (random subsets of groups during training;
+all groups masked = the prior score that Eq.~\eqref{eq:compose} needs). Then compare the posterior composed from the groups with the posterior of the same network
+given all bins at once, and both with the true parameters (coverage, NLL). The interesting numbers: how much is lost by composing, and when composing breaks
+(more groups, sharper posteriors).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{ideas_bins}
+  \caption{Our 52 bins (bottom), split into three groups, and the approximate ranges of the JWST modes used for WASP-39b (grey). Group C has only 5 bins, so a
+  first test may use A and B only. Our bins are far coarser than any of the instruments; a real paper needs simulations at instrument resolution.}
+  \label{fig:bins}
+\end{figure}
+
+A side benefit of the masked network: it answers ``what does this wavelength range tell us'' directly, e.g.\ the 4.03\,\textmu m bin where WASP-39b shows \SOtwo{},
+which our simulator does not have (IDEAS item 6).
+
+\subsection{Risks}
+
+\begin{itemize}
+  \item \textbf{The prior term.} Our temperature prior is not a box: $T$ follows the planet list (skewed, few hot planets). The prior score must be learned
+  (the fully masked network does that), and errors in it are multiplied by $K-1$.
+  \item \textbf{Many observations are unstable.} Arruda et al.\ (ICLR 2026) report that score composition fails as the number of observations grows and propose a
+  stabilized version. With 2--4 instruments we are at the easy end, but it must be checked.
+  \item \textbf{Real instruments are not independent given $\theta$.} Offsets between instruments, stellar contamination and different epochs add shared nuisance
+  parameters; they would have to enter $\theta$.
+  \item \textbf{Our data are too coarse} for a real application; the second step needs TauREx (or another forward model) at instrument resolution. This makes idea 2
+  a larger project than idea 1.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\section{Idea 3: repulsion at the target spectrum}
+\label{sec:idea3}
+
+\begin{plain}
+When we train our ten networks together we can add a term to the training that pushes them to give different answers, so that their disagreement, our measure of
+the uncertainty of the method, grows. So far this push acts only on the training examples, where the data force all networks to the same answer anyway. It therefore
+changes nothing at the planets we actually want to study.
+
+\textbf{The task:} apply the push at the one spectrum we care about, the measured spectrum of the real planet (we know the measurement, just not the answer), and test
+it first on simulated planets that were left out of training. It cannot help where all networks agree on the same wrong answer; it should help where they are merely
+too sure of themselves.
+\end{plain}
+
+This is IDEAS item 3 (``transductive repulsion''), and the natural next step after slice 006. Our repulsion acts on the training batch, where the networks are
+pinned down by the labels, so it cannot widen the error bars where we predict. Instead add a second set of repulsion points without labels: the spectrum we want to
+retrieve (WASP-39b and noise draws of it), or in the hold-out test the held-out spectra (inputs only). The members are then pushed apart exactly where we predict.
+
+\begin{itemize}
+  \item It needs repulsion between the predictions (the $\mu$ space of our notes, or the flow's samples), since log-likelihood space needs labels; and a fixed or robust
+  kernel bandwidth: in slice 005 (no dropout) $\mu$-space repulsion with the median-heuristic bandwidth had no typical effect at $\beta=10^3$ and collapsed into outlier
+  predictions at $\beta=10^4$ (the same failure as in slice 002 with dropout). A fixed or robust bandwidth is untested.
+  \item It is a legitimate use of the target: its spectrum is known, its labels are not. The idea is related to function-space priors placed at
+  out-of-distribution inputs (e.g.\ noise-contrastive priors \cite{hafner2019}); for SBI retrievals I found nothing similar.
+  \item What it might and might not do (untested): it should be able to widen the error bars where the members are free to disagree (the hot planets). It probably
+  cannot remove a bias that the data force on all members (the gap, H3), because pushing members apart there costs training loss.
+\end{itemize}
+
+Small enough for a slice on the current branch; in paper 1 it would be the ``what helps'' section, for Gaussian and flow ensembles alike.
+
+% ---------------------------------------------------------------------------------------------
+\section{Checked and found taken (or crowded)}
+\label{sec:taken}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.3\linewidth} >{\raggedright\arraybackslash}X@{}}
+\toprule
+idea & status \\
+\midrule
+NPE / FMPE / NRE retrieval & done: Vasist 2023, Gebhard 2024, Giordano Orsini 2025, Lueber 2025 \\
+SBI on WASP-39b & done: Lueber 2025 (NRE, model comparison), NEXONN (transformer NPE, Nov 2026)$^\dagger$, arXiv:2610.02245$^\dagger$ \\
+Misspecification on real JWST spectra & arXiv:2610.02245$^\dagger$ (missing radius latent, OT calibration, CycleGAN; WASP-39b and two more targets). Robust-SBI
+methods \cite{ward2022} on retrieval: not found, but this preprint is close \\
+Conditioning on the noise level & done: Gebhard 2024 (one $\sigma$), Giordano Orsini 2025 (per-bin $\sigma$) \\
+Flow matching on the Ariel challenge data & done, including a hierarchical variant (EPSC 2026 abstract \cite{hfmpe}) \\
+Bayesian model comparison & done: FASTER (Lueber 2025) \\
+Conformal calibration of retrievals & not found; a modest add-on (one section of paper 1), not a paper \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------------------------
+\section{Suggested order}
+
+\begin{enumerate}
+  \item \textbf{Close slice 006}, then \textbf{idea 3} as a small slice inside the hold-out setup (Gaussian ensemble, existing code).
+  \item \textbf{Noise slice} (planned anyway): idea 1 needs it.
+  \item \textbf{Idea 1} as the next paper: flow head in JAX, then the model $\times$ test grid of Section~\ref{sec:idea1}. Download and summarize
+  \cite{hermans2022,delaunoy2024,drocnpe,cobb2019,nexonn,missinglatent} first.
+  \item \textbf{Idea 2} later, as its own project: the first test on our bins is cheap, the real application needs a forward model.
+\end{enumerate}
+
+\begin{takeaway}
+The open question that fits us best is not a new SBI method but a test the field has not done: whether amortized retrievals give honest error bars away from their
+training data and at realistic simulation budgets. We already have the test design and, for Gaussian ensembles on noise-free simulated spectra, a negative answer
+(slice 006, pending review). The new method idea with the most
+upside, combining instruments with compositional diffusion posteriors, is unexplored for exoplanets but needs a forward model to go beyond a proof of concept.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
+\begin{thebibliography}{99}\small
+\bibitem{yip2022} K.~H.~Yip, Q.~Changeat, A.~Al-Refaie, I.~P.~Waldmann, \emph{To sample or not to sample: retrieving exoplanetary spectra with variational inference and normalising flows}, arXiv:2205.07037.
+\bibitem{vasist2023} M.~Vasist, F.~Rozet, O.~Absil, P.~Mollière, E.~Nasedkin, G.~Louppe, \emph{Neural posterior estimation for exoplanetary atmospheric retrieval}, A\&A 672, A147 (2023), arXiv:2301.06575.
+\bibitem{aubin2023} M.~Aubin et al., \emph{Simulation-based inference for exoplanet atmospheric retrieval: insights from winning the Ariel Data Challenge 2023 using normalizing flows}, arXiv:2309.09337.
+\bibitem{gebhard2024} T.~D.~Gebhard et al., \emph{Flow matching for atmospheric retrieval of exoplanets: where reliability meets adaptive noise levels}, arXiv:2410.21477.
+\bibitem{lueber2025} A.~Lueber et al., \emph{Near-instantaneous atmospheric retrievals and model comparison with FASTER}, ApJL 984, L32 (2025), arXiv:2502.18045.
+\bibitem{giordano2025} M.~Giordano Orsini et al., \emph{Flow matching posterior estimation for simulation-based atmospheric retrieval of exoplanets}, IEEE Access 13 (2025), doi:10.1109/ACCESS.2025.3594751.
+\bibitem{nexonn} $^\dagger$\emph{NEXONN: advancing the NEXOTRANS exoplanet atmospheric retrieval framework with transformer-based neural posterior estimation for JWST transmission spectroscopy of WASP-39b}, arXiv:2611.23818 (authors not checked).
+\bibitem{missinglatent} $^\dagger$\emph{A missing latent, not a missing simulator: radius-augmented inference for real JWST retrieval}, arXiv:2610.02245 (authors not checked).
+\bibitem{cobb2019} $^\dagger$A.~D.~Cobb et al., \emph{An ensemble of Bayesian neural networks for exoplanetary atmospheric retrieval}, AJ 158, 33 (2019), arXiv:1905.10659.
+\bibitem{hermans2022} $^\dagger$J.~Hermans, A.~Delaunoy, F.~Rozet, A.~Wehenkel, V.~Begy, G.~Louppe, \emph{A trust crisis in simulation-based inference? Your posterior approximations can be unfaithful}, TMLR (2022), arXiv:2110.06581.
+\bibitem{delaunoy2024} $^\dagger$A.~Delaunoy et al., \emph{Low-budget simulation-based inference with Bayesian neural networks}, arXiv:2408.15136.
+\bibitem{delaunoy2022} $^\dagger$A.~Delaunoy et al., \emph{Towards reliable simulation-based inference with balanced neural ratio estimation}, NeurIPS 2022, arXiv:2208.13624.
+\bibitem{drocnpe} $^\dagger$\emph{Conservative neural posterior estimation via distributionally robust training}, arXiv:2605.28516 (authors not checked).
+\bibitem{lemos2023} $^\dagger$P.~Lemos et al., \emph{Sampling-based accuracy testing of posterior estimators for general inference} (TARP), ICML 2023, arXiv:2302.03026.
+\bibitem{geffner2023} $^\dagger$T.~Geffner, G.~Papamakarios, A.~Mnih, \emph{Compositional score modeling for simulation-based inference}, ICML 2023, arXiv:2209.14249.
+\bibitem{streams2026} $^\dagger$\emph{Hierarchical Bayesian inference with compositional score modeling for stellar streams}, arXiv:2607.20725 (authors not checked).
+\bibitem{hfmpe} $^\dagger$M.~Giordano Orsini, F.~Ostuni, A.~Ferone, L.~Inno, \emph{Hierarchical flow matching posterior estimation} (title approximate), EPSC 2026, abstract EPSC2026-582.
+\bibitem{postellar} $^\dagger$\emph{POSTELLAR: posterior stellar spectrum sampling}, arXiv:2609.05599 (authors not checked).
+\bibitem{ward2022} $^\dagger$D.~Ward, P.~Cannon, M.~Beaumont, M.~Fasiolo, S.~Schmon, \emph{Robust neural posterior estimation and statistical model criticism}, NeurIPS 2022, arXiv:2210.06564.
+\bibitem{hafner2019} $^\dagger$D.~Hafner et al., \emph{Noise contrastive priors for functional uncertainty}, UAI 2019, arXiv:1807.09289.
+\bibitem{butter2026} A.~Butter, S.~Diefenbacher, T.~Plehn, L.~Vogel, \emph{Know what you don't flow}, arXiv:2608.21509.
+\end{thebibliography}
+
+\end{document}
