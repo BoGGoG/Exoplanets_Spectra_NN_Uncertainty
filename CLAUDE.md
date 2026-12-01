@@ -14,7 +14,8 @@ Side track: hybrid quantum models (QNN_*, QGRU) and classical ablations.
 - `source/`: code (see layout below). `tests/`: pytest suite.
 - `runs/<date>_<name>/`: one directory per experiment (config `.ini` / train script tracked; outputs ignored).
 - `notebooks/`: analysis notebooks (old: Jupyter, PyTorch; new: one marimo notebook per slice).
-- `references/`: papers (PDFs) + `references/README.md` index.
+- `references/`: papers (PDFs, gitignored; subfolders `papers/sbi/` = simulation-based inference, `papers/uq/` = uncertainty quantification) + `references/README.md` index + `references/summaries/<pdf name>.md`
+  (one-page summary per paper: read it instead of the PDF; open the PDF only for details).
 - `docs/notes/repulsive_ensembles.tex` (+ PDF): **the running document** (introduction + what we did and found). Update it with new findings.
   `docs/slides/repulsive_ensembles/`: slides as Marco's notes to pick from (not a talk; the number of slides does not matter, each must stand alone).
 - `Writeup/LaTeX/`: old paper draft (`main.tex`). **Stale** (dropout ensembles); do not refer to it in notes or slides. A new paper comes later.
@@ -73,7 +74,7 @@ configs of older runs pin `split = "random"`, `n_bins = 51`.
 - **Every slice has at least one marimo notebook showing its results**
   (`notebooks/slice_<NNN>_<name>.py`; follow the marimo conventions in the global instructions and run
   `marimo check --fix`). A slice is not done without it.
-- Papers go into `references/papers/` and get one line in `references/README.md`.
+- Papers go into `references/papers/` and get one line in `references/README.md`; write a summary in `references/summaries/` when a paper is read.
 - **Checkpoint compatibility:** do not rename model classes, their attributes/submodules, or the
   modules `source.models.{Model01,ModelT,QNN}`. Old checkpoints (in `runs/`) must keep loading.
   If a change alters `state_dict` keys or outputs, say so explicitly and add a load hook/migration.
