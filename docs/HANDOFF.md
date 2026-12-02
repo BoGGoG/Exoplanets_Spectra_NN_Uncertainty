@@ -1,10 +1,27 @@
 # Handoff: slice 007 plan revised after Marco's four points (file names, WASP-39b in the right order, layout shortcut, Gaussian output first); slice 008 runs in a parallel session
 
-_Written 2026-12-03, in the worktree `../Exoplanets_Marco_007` on branch `slice-007-binning-plan`. Section 0000 is this session (slice 007 only); 000 the
+_Written 2026-12-03, in the worktree `../Exoplanets_Marco_007` on branch `slice-007-binning-plan`. Section 00000 is the latest session (2026-12-02 evening: plan summary, worktree rules); 0000 the session before (slice 007 only); 000 the
 previous slice 007 session (network figure). Section 00 is the slice 006 review / slice 008 plan session; 0a/0 the slice 007 sessions of 2026-12-02; 0b
 2026-12-01 (SBI ideas); sections 1–9 the slice 006 handoff of 2026-11-27 (still valid except where marked). **A parallel session works on slice 008** in the
 main checkout and keeps its own handoff on `slice-008-repulsion-unlabeled`; when the branches are merged, merge both handoffs by hand. Overwrite at the
 end of each session._
+
+## 00000. Session of 2026-12-02 evening (run from the main checkout): short summary of the plan, worktree rules
+**Committed** (Marco's OK each time; nothing pushed): `9c8c88b`, `914283a`.
+- **`docs/plans/BinningIndependent_summary.{tex,pdf}`** (5 pages; build from `docs/plans`: `latexmk -pdf -auxdir=/tmp/binning_summary_aux BinningIndependent_summary.tex`).
+  Marco: the plan without big paragraphs, mostly what we want to do, the important figures. Contents: goal box, Fig. 1 (concept), WASP-39b and bin-width
+  figures with bullets, measurement model + tokens + pipeline diagram, Fig. 5 (network), the network as bullets, the layout shortcut + diversity scan, a
+  roadmap diagram of Stages 0a–3, Stage 2 held-out layouts as a table, Q1/Q2 table, decision rule, open decisions. Glossary, literature, the bin-order
+  diagnostic and the appendix are left out. **When the plan changes, update the summary too.**
+- The summary was first written from the outdated plan on `slice-008-repulsion-unlabeled` (the session started in the main checkout) and then rewritten here
+  against `0e4d215`. Hence the new `CLAUDE.md` section "Parallel slices and worktrees" (`914283a`, same diff as `dfa8f09` on 008).
+- Marco asked what "the Ariel planet table" is: the per-spectrum R_p, R_⋆, M_p of our 105,887 spectra (`labels.csv` has only the six targets), needed only
+  for Stage 1's check against our data; Stages 2–3 need only the simulator. Our data is *modelled after* the Ariel Big Challenge database (Forestano et al.), so
+  the parameters may only exist with whoever generated the spectra. The summary says "per-spectrum planet parameters" now; **the full plan still says "the
+  planet table of the Ariel Big Challenge database"** (Sec. 2, Stage 1, Sec. 7): align it in the next plan revision.
+- **Open for Marco (new):** who generated our 105,887 spectra, and do the per-spectrum R_p, R_⋆, M_p still exist?
+- Slice 008 got its first commits on its own branch the same evening (see that branch's handoff); the plan of record for merging: rebase 008 onto the tip of
+  007 when no queue runs, then close 006 → 007 → 008.
 
 ## 0000. This session (2026-12-03): Marco's four points on the plan; one CPU run of the old ensembles (no GPU used)
 **Setup:** as in 000: worktree `../Exoplanets_Marco_007` (branch `slice-007-binning-plan`), `data` is an untracked symlink to the main checkout's
