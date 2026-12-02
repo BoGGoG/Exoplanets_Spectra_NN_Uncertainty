@@ -64,7 +64,7 @@ conventional fit would give for exactly those bins? And, our own angle: does its
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.9\linewidth]{binning_concept}
-  \caption{\textbf{The idea in one picture} (an exact toy, the model of Stage~0, Sec.~\ref{sec:toy}).
+  \caption{\textbf{The idea in one picture} (an exact toy, the model of Stage~0a, Sec.~\ref{sec:toy}).
   \textbf{a:} one simulated atmosphere: a continuum at level $r$ plus two absorption bands of strength $a$, with line structure no instrument resolves.
   \textbf{b:} fine binning, 20 narrow bins (bars: exact bin averages; points: one noisy observation; error bars as for photon noise at equal exposure).
   \textbf{c:} coarse binning of the same spectrum, four wide bins of unequal width; every bin mixes band and continuum.
@@ -89,9 +89,11 @@ predictions by up to 4.5~dex (Sec.~\ref{sec:why}).
 of bins is then a cheap matrix multiplication, so the network can see a fresh set of bins every time it sees an atmosphere, and a conventional
 retrieval (which calls the simulator for every trial parameter) can serve as the reference.
 
-\textbf{Order of work} (Sec.~\ref{sec:exp}). \textbf{Stage 0:} an exact toy (Fig.~\ref{fig:toy}) where the right answer is a formula.
-\textbf{Stage 1:} set up the simulator, reproduce our existing data set with it, store high-resolution spectra. \textbf{Stage 2:} train on many sets of
-bins, test on held-out ones, compare with reference retrievals. \textbf{Stage 3:} real data (WASP-39b) on its native bins.
+\textbf{Order of work} (Sec.~\ref{sec:exp}). \textbf{Stage 0, a prototype on spectra we generate ourselves} (no simulator needed):
+0a an exact toy (Fig.~\ref{fig:toy}) where the right answer is a formula; 0b a cheap nonlinear spectrum generator with several absorbers, where a
+reference retrieval takes seconds, so the whole protocol of Stage~2 can be rehearsed. \textbf{Stage 1:} set up the simulator, reproduce our existing
+data set with it, store high-resolution spectra. \textbf{Stage 2:} train on many sets of bins, test on held-out ones, compare with reference
+retrievals. \textbf{Stage 3:} real data (WASP-39b) on its native bins.
 
 \textbf{The first result worth obtaining.} Freeze the trained network, hand it a set of bins it never saw, and compare its posterior with a reference
 retrieval that used exactly the same prior, bins and noise. Start with one instrument mode and one class of planets; success there earns the
@@ -120,6 +122,10 @@ parameters $\theta$ & What we want to learn. Our six \emph{targets}: temperature
   CH$_4$, CO, NH$_3$. Abundance differences are quoted in \textbf{dex} (1 dex = a factor 10). \\
 nuisance parameter & A parameter that affects the data but is not of interest (for us: planet radius $R_p$, stellar radius $R_\star$, planet mass $M_p$).
   The answer for the targets has to be averaged (``marginalized'') over the possible values of the nuisance parameters. \\
+context & Quantities known from other measurements (e.g.\ $R_\star$, $M_p$) that are given to the network as extra inputs and fixed in the reference
+  retrieval, instead of being inferred or marginalized. \\
+sufficient statistic & A summary of the data from which the posterior can be computed exactly; nothing else in the data matters. Example: for the
+  mean of Gaussian data with known errors, the error-weighted sum. \\
 prior $p(\theta)$ & The distribution of parameter values we consider plausible before looking at the data. For a network, effectively the distribution
   of the training set. \\
 likelihood $p(y\,|\,\theta)$ & The probability of observing data $y$ if the parameters were $\theta$. For Gaussian noise:
@@ -159,6 +165,8 @@ coverage, calibration & Take many simulated observations with known truth. A 68\
 binomial standard error & The statistical uncertainty of a measured coverage. For $n$ independent test cases and coverage $c$:
   $\sqrt{c(1-c)/n}$; for $n=500$ and $c=0.8$ this is 1.8 percentage points. \\
 log density at the truth & $\log q(\theta_\mathrm{true}\,|\,y)$, averaged over test cases: rewards posteriors that are both narrow and right. \\
+KL divergence & $\mathrm{KL}(p\,\|\,q)=\mathbb E_p[\log p-\log q]\ge0$: how far a distribution $q$ (the network's posterior) is from $p$ (the exact one),
+  in nats; zero only if they are equal. For two Gaussians it is a closed formula in their means and covariances. \\
 hold-out, out of distribution & Test cases from a region the network never saw in training (slice 006: a temperature range; here: a new set of bins). \\
 importance sampling, ESS & A check of a network posterior when the likelihood can be computed: draw samples $\theta_j$ from the network, give each the
   weight $w_j\propto p(y\,|\,\theta_j)\,p(\theta_j)/q(\theta_j\,|\,y)$ (true posterior over network posterior, up to a constant). If the network is
@@ -187,7 +195,11 @@ rebinning & Converting a spectrum from one set of bins to another (by interpolat
 token & In the network: one element of the input, here one bin: (wavelength, width, depth, error bar). \\
 set encoder (Deep Sets) & A network that reads an unordered set of tokens of any length: the same small network $\phi$ encodes each token, the codes
   are \emph{summed}, a second network $\rho$ maps the sum to a summary, $h=\rho\big(\sum_i\phi(t_i)\big)$. Like summing a one-particle observable
-  over the particles of a gas: the result does not depend on their order or labels. \\
+  over the particles of a gas: the result does not depend on their order or labels. The codes are \emph{summed}, not averaged, so that information
+  adds up with the number of bins. \\
+positional encoding & Feeding a coordinate (here $\log\lambda$) to a network not as one number but as $\sin$ and $\cos$ of it at several frequencies,
+  like the first terms of a Fourier series. A plain network fed one number learns smooth functions of it first and has trouble placing sharp features
+  (band edges) at the right wavelength. \\
 attention, Transformer & A more flexible encoder: the code of each token is updated by a weighted average of the codes of all other tokens, with
   weights computed from each pair. Lets the network compare distant bins directly (e.g.\ the continuum on both sides of a band). \\
 \bottomrule
@@ -312,24 +324,37 @@ Our data (modelled after the Ariel Big Challenge database: TauREx3, 5900 Ariel-c
 Forestano et al.\ \cite{forestano}) come on one Ariel-like grid of 52 bins, 0.55--7.28\,\textmu m (Fig.~\ref{fig:grid}). The files store \emph{centres
 only}; with edges at the geometric midpoints the grid has three photometric points ($R\approx4$), $R\approx10$ at 1.1--1.9\,\textmu m, a constant $R=50$ at
 2.0--3.7\,\textmu m, a gap and $R\approx15$ at 3.9--7.3\,\textmu m. The Ariel Data Challenge 2023 \cite{aubin} uses the same 52 bins. WASP-39b as published
-is 2--20 times finer than our grid almost everywhere (judged from the point spacing; its true bin widths are not in our file).
+is finer than our grid in most places, but by very different factors (Fig.~\ref{fig:grid}B): 20--22 published points fall into each of our
+broad bands below 0.8\,\textmu m and 9--16 into each of our bins at 3.9--5.3\,\textmu m, but only 1--4 into each $R=50$ bin at 2--3.7\,\textmu m, where
+our grid is about as fine as the published spectrum. 16 MIRI points beyond 7.5\,\textmu m fall outside our grid (judged from the point spacing; the
+true bin widths are not in our file).
 
 \textbf{Consequences for the plan.}
 (i) Our 105\,887 spectra exist only on these 52 bins; new layouts need the simulator. They remain useful as a check: with the same parameters, the
-simulator set up for this project must reproduce them (Stage~1).
+simulator set up for this project must reproduce them (Stage~1). \textbf{But our files do not hold all parameters:} \texttt{labels.csv} stores only the
+six targets. $R_p$, $R_\star$ and $M_p$ of each spectrum are not stored locally (the ``planets'' of our grouped split are inferred from equal values of
+$T$). Rerunning the simulator on the same parameters needs the planet table of the Ariel Big Challenge database (Stage~1).
 (ii) Bin edges must be recorded with every binned spectrum, and marked as inferred where they are (as for our own data).
-(iii) Our network normalizes every spectrum by its own mean and standard deviation over the bins (\texttt{source\_jax/models/cnn.py}). That is \emph{not}
-binning independent: the plain mean over bins counts the 33 $R=50$ bins far more than the 9 long-wavelength bins. Weighting by bin width helps but the
-normalization \emph{still} changes when the wavelength coverage changes (drop a band and the mean and spread change). So we need a version with
-\emph{fixed scaling} (one offset and one scale for all depths, taken from the training set), which keeps the absolute transit depth. Whether the network then
-copes with $R_p/R_\star$ varying between our planets (not a target) is one of the things to measure.
+(iii) Our network normalizes every spectrum by its own mean and standard deviation over the bins (\texttt{source\_jax/models/cnn.py}) and does not
+pass these two numbers on. The problem is not that the normalization depends on the bins (the new network sees the bins), but that it
+\emph{throws information away}: the absolute depth, i.e.\ the continuum level and with it the radius. Two lossless options, to be compared:
+(a) normalize each spectrum (e.g.\ by its width-weighted mean and spread over the bins) and give both numbers to the network as extra inputs; this
+keeps the inputs of order one although $(R_p/R_\star)^2$ varies a lot between our planets; (b) one fixed offset and scale for all depths, taken from
+the training set.
 \end{ours}
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{binning_grid}
-  \caption{Resolving power $R=\lambda/\Delta\lambda$ of our 52 bins (blue bars span the bin; edges inferred) and of the published WASP-39b spectrum (grey;
-  from the spacing of neighbouring points, so only approximate). Our grid throws away most of the resolution of the observation below 5.3\,\textmu m.}
+  \caption{How finely the two spectra are binned. The figure shows bin \emph{widths}, not depths: two different instruments, each with its own binning.
+  \textbf{A:} resolving power $R=\lambda/\Delta\lambda$ (high = narrow bins). Blue bars: our 52 bins (Ariel-like grid of the simulated data; each bar spans
+  one bin; edges inferred from the centres). Grey: the published WASP-39b spectrum, JWST NIRSpec PRISM (dots) and MIRI LRS (diamonds), $R$ from the
+  spacing of neighbouring points of the same instrument (the files carry no bin widths, so this assumes that neighbouring bins touch). The smooth rise
+  of the PRISM points from 1.2 to 4.5\,\textmu m follows the prism's dispersion; the jumps (near 0.75, 1.75, 4.57 and 5.0\,\textmu m) are changes of
+  binning in the published reduction, for reasons not recorded in our files. MIRI LRS has 0.25\,\textmu m bins, so its $R$ grows with $\lambda$.
+  \textbf{B:} number of published points whose wavelength lies in each of our bins (at least 1, at most 22, median 2). Rebinning onto our grid
+  averages away most of the published detail below 0.8\,\textmu m and at 3.9--5.3\,\textmu m, little at 2--3.7\,\textmu m, and drops the 16 points
+  beyond 7.5\,\textmu m (shaded). Script: \texttt{docs/plans/make\_binning\_figures.py}.}
   \label{fig:grid}
 \end{figure}
 
@@ -426,7 +451,7 @@ Let $d_\theta(\lambda)$ be the transit depth at high resolution for parameters $
 inside the bin, 0 outside), the noise-free binned depth is the weighted average
 \begin{equation}
  \mu_i(\theta)=\frac{\int K_i(\lambda)\,d_\theta(\lambda)\,d\lambda}{\int K_i(\lambda)\,d\lambda},
- \qquad\text{and the observed binned spectrum is}\qquad
+ \quad\text{and the observed spectrum is}\quad
  y=A_G\,d_\theta+\epsilon,\quad \epsilon\sim\mathcal N(0,\,C_G).
  \label{eq:meas}
 \end{equation}
@@ -440,8 +465,21 @@ own resolution are different quantities.
 \begin{ours}
 \textbf{Our parameters.} Our targets are $T$ (the planet's equilibrium temperature; not sampled freely, so few hot planets) and $\log X$ of \HtwoO, \COtwo,
 CH$_4$, CO, NH$_3$. $R_p$, $R_\star$ and $M_p$ vary from planet to planet and are not targets: they are nuisance parameters, which the network marginalizes
-implicitly (it learns to give an answer averaged over them). With the simulator, the same prior is used for the network's training set and for the
-reference retrieval; later, clouds and other gases can enter as further nuisance parameters.
+implicitly (it learns to give an answer averaged over them).
+
+\textbf{The prior has to be redefined for a reference retrieval.} Our training set takes $R_p$, $R_\star$, $M_p$ and $T$ from a list of 5900 planets
+(one $T$ per planet) and draws the $\log X$ uniformly. A network can learn such a prior from examples, but a reference retrieval needs a prior
+\emph{density}, and a list of planets has none. Moreover, a real retrieval does not marginalize over $R_\star$ and $M_p$: they are measured
+independently and fixed or given narrow priors. Marginalizing over them, as our networks do, answers a different question. For the new simulations
+(Stage~2) therefore:
+\begin{itemize}
+  \item an explicit prior with a density (e.g.\ uniform in $T$ and in the $\log X$ over our ranges), used for the training set and in the reference;
+  \item the known quantities ($R_\star$, $M_p$) given to the network as \emph{context} (extra inputs) and fixed to the same values in the reference;
+  \item $R_p$ at a fixed reference pressure free, and an \textbf{output} of the network, next to the six targets. It is the parameter that is
+  degenerate with the abundances: without it as output, joint contours such as $R_p$ vs \HtwoO{} cannot be compared with the reference
+  (Stage~0 has the same structure: the continuum level $r$ is an output).
+\end{itemize}
+Later, clouds and other gases can enter as further nuisance parameters.
 \end{ours}
 
 \subsection{Three checks before training}
@@ -486,13 +524,13 @@ distribution for the parameters. To check it, we run a slow conventional retriev
   \node[box, right=25mm of a] (b) {observation design $G$\\ edges, response, noise};
   \node[box, fill=black!4] (c) at ($(a)!0.5!(b)+(0,-1.9)$) {binned noisy spectrum\\ $y=A_G d_\theta+\epsilon$};
   \node[box, draw=cA, text=cA] (d) at ($(c)+(-2.6,-2.0)$) {one token per bin $\to$ encoder\\ $\to$ posterior\\ ($\times M$ members)};
-  \node[box, draw=cB, text=cB] (e) at ($(c)+(2.6,-2.0)$) {reference: exact formula\\ (toy) or simulator\\ + nested sampling};
+  \node[box, draw=cB, text=cB] (e) at ($(c)+(2.6,-2.0)$) {reference: exact formula\\ (toy 0a) or nested\\ sampling (0b, Stage 2)};
   \node[align=center] (f) at ($(d)!0.5!(e)+(0,-1.55)$) {compare joint posteriors and coverage on held-out layouts};
   \draw[arr] (a) -- (c); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d); \draw[arr] (c) -- (e);
   \draw[arr,black!50] (d) -- (f); \draw[arr,black!50] (e) -- (f);
 \end{tikzpicture}
 \caption{Both branches receive the same noisy binned spectrum. The reference retrieval calls the simulator at every proposed parameter value, bins the result with
-that spectrum's $A_G$ and evaluates the likelihood with its $C_G$; in the toy (Stage~0) the reference is a formula. A network trained on one layout alone is a
+that spectrum's $A_G$ and evaluates the likelihood with its $C_G$; in the linear toy (Stage~0a) the reference is a formula; for our own nonlinear spectra (0b) it is nested sampling with our generator in place of the simulator. A network trained on one layout alone is a
 \emph{performance} comparator, not a reference: it is itself an approximation (Sec.~\ref{sec:benchmark}).}
 \label{fig:pipeline}
 \end{figure}
@@ -502,7 +540,9 @@ that spectrum's $A_G$ and evaluates the likelihood with its $C_G$; in the toy (S
 t_i=\Big(\log\frac{\lambda_i}{\lambda_0},\ \ \log\frac{\Delta\lambda_i}{\lambda_i},\ \ y_i,\ \ \log\frac{\sigma_i}{\sigma_0}\Big),
 \]
 i.e.\ position, width ($\log(\Delta\lambda/\lambda)=-\log R$), depth and error bar, in fixed units with fixed scales $\lambda_0$, $\sigma_0$ from the
-training set. For independent Gaussian errors these inputs contain everything the binned spectrum says. For correlated errors they do not; in a second step the
+training set (for the depth $y_i$ see the normalization options in Sec.~\ref{sec:why}). The position enters through a \emph{positional encoding}
+(Sec.~\ref{sec:words}): $\sin$ and $\cos$ of $2\pi k\log(\lambda_i/\lambda_0)/L$ for several frequencies $k$ ($L$ the covered range in $\log\lambda$),
+fine enough to resolve band edges at $R\sim10^3$. For independent Gaussian errors these inputs contain everything the binned spectrum says. For correlated errors they do not; in a second step the
 network can be given parameters of the covariance, or an offset between instrument segments can be simulated as a nuisance parameter.
 
 \textbf{Encoder and loss.} Start with Deep Sets (Sec.~\ref{sec:words}) and a normalizing flow as output, trained by minimizing
@@ -511,9 +551,23 @@ network can be given parameters of the covariance, or an offset between instrume
 \end{equation}
 the average over simulated triples (parameters $\theta$, layout $G$, binned spectrum $y$) of minus the log probability that the network assigns to the true
 parameters. This is the standard loss of neural posterior estimation; for a flexible enough network and enough simulations its minimum is the true
-posterior. Parameters are drawn from the prior and layouts independently of them. Layouts are drawn from recorded instrument templates and perturbations of
+posterior. Layouts are drawn from recorded instrument templates and perturbations of
 them (widths, gaps, exposure levels); the noise must scale like photon noise when the bin size changes; every time an atmosphere is shown again it gets a
 fresh layout and a fresh noise draw.
+
+\textbf{Why a sum over bins.} For independent Gaussian errors the log-likelihood is itself a sum over bins,
+$\log p(y\,|\,\theta,G)=-\tfrac12\sum_i\big(y_i-\mu_i(\theta)\big)^2/\sigma_i^2+\text{const}$: every bin adds one term, a function of $\theta$. A summed
+encoder has the same structure: each token contributes a code $\phi(t_i)$, and the sum $\sum_i\phi(t_i)$ has to describe this function of $\theta$ well
+enough for the flow to turn it into a posterior; the length of the code sets how finely it can. Averaging instead of summing would make two
+independent observations of the same bins look like one, so the codes are summed. Consequence: the size of the sum grows with the number of bins, and
+the network has to learn that splitting a bin into $k$ narrower bins with $\sqrt k$ larger errors leaves the information unchanged
+(held-out layouts (d) in Sec.~\ref{sec:benchmark} test this).
+
+\textbf{Layouts and noise independent of all parameters.} Draw the layout and the noise level independently of \emph{every} parameter the network has
+to infer, nuisances included. Then the network's target $p(\theta\,|\,y,G)$ is the same whatever the distribution of layouts in training; that
+distribution only decides where the network is accurate. If the error bars depended on a parameter (e.g.\ on $R_p$ through a photon-noise model), they
+would carry information about it that real error bars do not, and the network would learn a false shortcut. (A dependence on context such as
+$R_\star$, which the network is given anyway, is harmless.)
 
 \textbf{Alternatives.} (1) A Transformer (attention) encoder with the same output, simulations and budget; to test whether the width input is used, compare
 on binnings with the same centres and different widths. (2) Instead of the width, give each bin its overlap with a fixed set of smooth basis functions
@@ -526,11 +580,14 @@ only the emulator must be validated (after binning).
 \begin{itemize}
   \item \textbf{Ensembles, not one network.} $M=10$ members with the vmap ensemble trainer of \texttt{source\_jax/}; the set encoder replaces the CNN, the
   rest (outputs, repulsion, evaluation, hold-out) is reused. Whether the member spread flags unfamiliar binnings is tested, not assumed (Sec.~\ref{sec:questions}).
-  \item \textbf{Output.} Start with our Gaussian head (fast, existing code, single-parameter error bars), then a flow (\texttt{flowjax}, built on Equinox
-  like our code) for the joint degeneracies this plan is about; the flow is also idea~1's main piece of new code.
+  \item \textbf{Output.} Parameters: the six targets plus $R_p$ at a reference pressure (Sec.~\ref{sec:model}). Start with a Gaussian head with a
+  \emph{full} covariance (mean and a Cholesky factor; our current head has only variances), which is exact for the linear toy of Stage~0a and already shows
+  correlations; then a flow (\texttt{flowjax}, built on Equinox like our code) for curved and one-sided posteriors (upper limits); the flow is also
+  idea~1's main piece of new code.
   \item \textbf{A ``fixed-slot'' baseline that exists already:} our CNN on a fixed 52-slot input with two extra channels per slot (bin present? merged
   width), so subsets and merges of our grid can be fed in. It cannot read foreign grids, but it tells us what the set encoder costs on our own grid.
-  \item \textbf{Normalization:} include a version with fixed training-set scaling that keeps the absolute depth (Sec.~\ref{sec:why}).
+  \item \textbf{Normalization:} never drop the absolute depth; compare per-spectrum normalization with its two numbers passed on as inputs against
+  one fixed training-set scaling (Sec.~\ref{sec:why}).
 \end{itemize}
 \end{ours}
 
@@ -539,20 +596,72 @@ only the emulator must be validated (after binning).
 \label{sec:exp}
 
 \begin{plain}
-First a toy where the right answer is a formula, to make sure the machinery works. Then the simulator is set up and checked against our existing data.
-Then the real test: train on many layouts, test on layouts the network never saw, and compare with conventional retrievals. Real observations come last.
+First a prototype on spectra we generate ourselves, before we have the simulator: a toy where the right answer is a formula, then a cheap but
+nonlinear spectrum generator where a conventional retrieval takes seconds. Then the simulator is set up and checked against our existing data. Then the
+real test: train on many layouts, test on layouts the network never saw, and compare with conventional retrievals. Real observations come last.
 \end{plain}
 
-\subsection{Stage 0: the exact toy}
+\subsection{Stage 0: a prototype on our own synthetic spectra}
+Stage~0 needs no simulator and no access to anyone's code: we write the spectrum generator ourselves (in JAX, in \texttt{source\_jax/}, with tests).
+The spectra need not be realistic; what matters is that they have what makes the real problem hard (bands, unresolved structure, saturation,
+degeneracies) and that the correct posterior can be computed independently.
+
+\subsubsection*{0a: the exact linear toy}
 \label{sec:toy}
-Before any radiative transfer, use $d(\lambda)=r+a\,f(\lambda)$: a continuum level $r$ plus a known band template $f$ with strength $a$, on a fine grid
+Use $d(\lambda)=r+a\,f(\lambda)$: a continuum level $r$ plus a known band template $f$ with strength $a$, on a fine grid
 (Fig.~\ref{fig:toy}). With a Gaussian prior and Gaussian noise the posterior of $(r,a)$ is Gaussian and known exactly: with the design matrix
 $H=[\mathbf 1,\ A_Gf]$ (columns: how each bin responds to $r$ and to $a$) and prior covariance $S$, the posterior covariance is
 $\big(S^{-1}+H^\top C_G^{-1}H\big)^{-1}$; this is the usual least-squares error propagation, with the prior added as extra information. Merge all bins
 into one and the data only constrain the combination $r+a\bar f$ ($\bar f$ = the bin average of $f$): the ellipse becomes infinitely long, cut off only by
-the prior (Fig.~\ref{fig:toy}d shows the milder case of four wide bins). Compare the learned posteriors with the formula as bins disappear, merge or shift. This catches false precision even when
-the network's spectra look convincing, and it is cheap: no simulator, minutes of training. More parameters (several bands, a slope) keep the model linear
-and the answer exact.
+the prior (Fig.~\ref{fig:toy}d shows the milder case of four wide bins). More parameters (several bands, a slope) keep the model linear and the answer exact.
+
+\textbf{Compare with the formula directly}, not only through coverage: per test spectrum the KL divergence between exact and network posterior (closed
+form for two Gaussians), the ratio of the standard deviations and the error of the correlation coefficient, as bins disappear, merge or shift. Coverage
+with its binomial error is a much weaker test here. The output is a Gaussian with full covariance (Sec.~\ref{sec:net}), which contains the exact answer,
+so 0a needs no flow.
+
+\textbf{Necessary, not sufficient.} Written out, the exact posterior is
+$P=\big(S^{-1}+\sum_i h_ih_i^\top/\sigma_i^2\big)^{-1}$, mean $=P\big(S^{-1}m_0+\sum_ih_iy_i/\sigma_i^2\big)$, with $h_i=(1,\bar f_i)$ and $m_0$ the prior
+mean: it depends on the data only through two \emph{sums over bins} (a sufficient statistic of five numbers). That is exactly what a summed encoder computes,
+and the covariance does not even depend on $y$. So passing 0a shows that the machinery works (binning operator, noise, tokens, training); it says little
+about whether the architecture is good enough. Failing it would be decisive. Cheap: minutes of training.
+
+\subsubsection*{0b: nonlinear synthetic spectra with several absorbers}
+\label{sec:proto}
+A generator of our own that behaves like a transmission spectrum without being one. On a fine logarithmic wavelength grid,
+\begin{equation}
+ d_\theta(\lambda)=r+h\,\ln\!\Big(\kappa_c(\lambda)+\sum_{k=1}^{3}10^{\,x_k}\,\kappa_k(\lambda)\Big),\qquad \theta=(r,h,x_1,x_2,x_3),
+ \label{eq:proto}
+\end{equation}
+with a fixed smooth continuum opacity $\kappa_c$ (e.g.\ a $\lambda^{-4}$ slope, as for scattering) and three fixed synthetic ``cross sections''
+$\kappa_k$, each with two or three bands (smooth envelopes filled with unresolved lines, as in Fig.~\ref{fig:toy}a), frozen by a random seed; some bands of
+different absorbers overlap. $r$ plays the role of the radius (continuum level), $h$ of the scale height (temperature), $x_k$ of the log abundances.
+The logarithm is the reason for the form: in a real atmosphere the apparent radius grows with the log of the opacity, times the scale height. It
+gives the nonlinear behaviour the linear toy lacks:
+\begin{itemize}
+  \item \emph{saturation}: when one absorber dominates everywhere, raising its abundance only lifts the whole spectrum, which $r$ can do as well (the
+  radius--abundance degeneracy of real retrievals);
+  \item \emph{amplitude degeneracy}: feature size $\propto h$, so $h$ and the abundances trade off when few bins resolve the band shapes;
+  \item \emph{upper limits}: for small $x_k$ an absorber is invisible below the others, and its posterior is one-sided;
+  \item \emph{blending}: overlapping bands of different absorbers merge in wide bins.
+\end{itemize}
+\textbf{Data.} A uniform prior on $\theta$ with ranges chosen so that features go from undetectable to saturated. A fixed pool of atmospheres (size
+like a realistic simulator budget, e.g.\ $10^5$, so that the network does not get unlimited data), each with a fresh layout and noise draw every time it is
+shown. Generation is a vectorized formula plus one matrix multiplication, so spectra can be made on the fly.
+
+\textbf{Layouts.} A handful of synthetic ``instruments'' (a broad low-resolution mode, a narrow high-resolution mode, a few broad photometric bands, a
+mode at long wavelengths; each with gaps and a throughput curve) and the perturbations of Stage~2; noise like photon noise, exposure drawn independently
+of $\theta$.
+
+\textbf{Reference.} The likelihood is exact and one call costs microseconds, so a nested-sampling run per test spectrum takes seconds to minutes and
+thousands of reference retrievals are affordable. The sampler itself is checked by simulation-based calibration (for prior draws, the rank of the true
+value among the posterior samples must be uniform) and by two samplers or seeds agreeing.
+
+\textbf{What 0b tests.} The full protocol of Stage~2 at no simulator cost: training on many layouts; held-out layouts (a)--(d); Q1 and Q2
+(Sec.~\ref{sec:questions}); summed encoder vs attention; positional encoding; normalization; the flow output; the joint contour of $r$ against an
+abundance. The code carries over to Stage~2 with the simulator in place of Eq.~\eqref{eq:proto}. \textbf{What it cannot test:} real opacities, our real
+prior, real instrument modes; whether the conclusions carry over is checked in Stage~2. Later the generator can also serve the appendix: two versions
+with slightly different $\kappa_k$ are two ``simulators''.
 
 \subsection{Stage 1: the simulator, checked against our data}
 \label{sec:sim}
@@ -560,6 +669,10 @@ and the answer exact.
 \item \textbf{Reproduce our data set.} For a few hundred of our 105\,887 parameter sets, run the simulator and bin the result onto our 52 bins.
 The binned spectra must agree with the stored ones far below the typical feature size of 80\,ppm. This confirms that opacities, settings and binning are
 the ones our data were made with; without it, a network trained on new simulations would not be comparable with any of our earlier results.
+\textbf{Prerequisite:} our files store only the six targets per spectrum, not $R_p$, $R_\star$, $M_p$ (Sec.~\ref{sec:why}). Needed: the planet table of
+the Ariel Big Challenge database, the TauREx version, the opacity data and the settings. \emph{Fallback} if the table cannot be found: fix the six targets of
+a stored spectrum, fit only the few nuisance parameters with the simulator, and require the residual to be far below 80\,ppm; a weaker check, but still one
+spectrum by spectrum.
 \item \textbf{Settle the WASP-39b binner question.} Run TauREx's two binners on the published WASP-39b points and compare with the historical files, in
 both orders (Sec.~\ref{sec:why}).
 \item \textbf{Fine grid and storage.} Fix the stored resolution by check~2 of Sec.~\ref{sec:model}. Rough size: at $R\approx3000$ over
@@ -574,7 +687,8 @@ with $y'=By$, $C'=BCB^\top$ from one noise draw). It tests the code and the fixe
 \subsection{Stage 2: the benchmark}
 \label{sec:benchmark}
 
-\textbf{Data and split.} New simulated atmospheres from the prior of our data, stored at high resolution. \emph{Split by planet first} (as in slice 006);
+\textbf{Data and split.} New simulated atmospheres, stored at high resolution, drawn from an explicit prior with a density (ranges as in our data);
+$R_\star$ and $M_p$ given as context, $R_p$ free and an output (Sec.~\ref{sec:model}). \emph{Split by planet first} (as in slice 006);
 only then draw layouts and noise for each split, so that no planet, layout draw or noise draw is shared between training, validation and test.
 
 \textbf{Training layouts.} Templates of real instrument modes (our Ariel-like 52 bins; JWST NIRSpec PRISM, NIRSpec G395H, NIRISS SOSS and MIRI LRS at
@@ -584,19 +698,24 @@ exposure (noise level).
 \textbf{Held-out layouts}, from easy to hard:
 (a) familiar templates with new noise;
 (b) perturbations stronger than in training (e.g.\ merging three bins where training merged at most two);
-(c) a template never seen in training (e.g.\ MIRI LRS withheld);
-(d) bins finer than anything seen in training;
+(c) a template never seen in training \emph{whose wavelength range the training templates cover} (e.g.\ NIRSpec G395H withheld, while PRISM covers
+3--5\,\textmu m at lower resolution);
+(d) bins finer than anything seen in training: this also tests whether the summed encoder handles many more tokens (Sec.~\ref{sec:net}); if it fails,
+try dividing the sum by the total weight and passing the number of bins, or attention pooling;
 (e) the slice 006 temperature hold-out on top of (c), to see whether two kinds of unfamiliarity add up.
+Withholding the \emph{only} template at some wavelengths (e.g.\ MIRI LRS, the only one beyond $\approx$\,5.3\,\textmu m) is a different question:
+the network would never have seen a token at those wavelengths, so it tests extrapolation in wavelength, not a new binning. If run at all, report it
+separately as (f).
 
-\textbf{Models.} The set encoder (ensemble of $M=10$); the fixed-slot CNN where the layout allows it; both with per-spectrum and with fixed training-set
-scaling; later a Transformer encoder.
+\textbf{Models.} The set encoder (ensemble of $M=10$); the fixed-slot CNN where the layout allows it; both with the two normalizations of
+Sec.~\ref{sec:why} (per spectrum with the numbers passed on; fixed); later a Transformer encoder.
 
 \textbf{Comparators, with different roles.} \emph{Reference retrievals} (simulator + nested sampling) on a subset of test spectra judge whether the
 posterior is right (fidelity); their number is set by the timing of Stage~1 (e.g.\ 100 atmospheres $\times$ 5 layouts). A network of the same size
 trained only on the test layout measures what the flexibility costs (the amortization gap); it is itself an approximation and therefore not a reference.
 
 \textbf{Metrics, per layout family.} 50, 80 and 95\,\% coverage of each target with its binomial standard error; interval width; log density at the truth;
-selected two-parameter contours (e.g.\ radius vs \HtwoO) against the reference. Include a \emph{prior-only predictor}: it passes population coverage
+selected two-parameter contours (e.g.\ $R_p$ vs \HtwoO, possible because $R_p$ is an output) against the reference. Include a \emph{prior-only predictor}: it passes population coverage
 without learning anything, so coverage must always be read together with the width. Bootstrap by atmosphere for paired layouts. Losing a band should
 change the constraints as the reference says; a single realized interval need not widen. Report coverage also in slices of each target (slice 006 showed
 that an overall coverage can hide a region with 10\,\% coverage).
@@ -626,17 +745,22 @@ The width of the true posterior (what the data allow) and the error of the netwo
 and the plan asks about them separately.
 \begin{enumerate}[label=\textbf{Q\arabic*.}]
   \item \textbf{Does the network's posterior have the right width and shape on each layout?} Coverage together with interval width, log density at the
-  truth and selected joint contours, against the exact formula (Stage~0) or the reference retrieval (Stage~2). Coverage alone is not enough: the prior
+  truth and selected joint contours, against the exact formula (Stage~0a) or the reference retrieval (Stages~0b and 2). Coverage alone is not enough: the prior
   passes it.
   \item \textbf{Does disagreement among ensemble members predict where the network's posterior differs from the reference on held-out layouts?} This is
   an empirical question, not an assumption. Members can agree on a broad, correct posterior (no disagreement, nothing wrong), and they can share a bias
   (no disagreement, something wrong; slice 006 found such a shared bias in the held-out temperature band). Measure it as the rank correlation, over
-  held-out spectra and binnings, between the member spread and the distance between network and reference posterior (e.g.\ in mean and in width).
+  held-out spectra and binnings, between the member spread and the distance between network and reference posterior, \emph{both in units of the
+  reference posterior's width}: spread$/\sigma_\mathrm{ref}$ against $|\bar\theta_\mathrm{net}-\bar\theta_\mathrm{ref}|/\sigma_\mathrm{ref}$ and
+  $|\log(\sigma_\mathrm{net}/\sigma_\mathrm{ref})|$. In absolute units both grow simply because the posterior is broad (coarse bins), which gives a
+  correlation without any warning value.
 \end{enumerate}
 
 \begin{decision}
-\textbf{After Stage 0:} continue if the learned posteriors match the formula (coverage within its binomial standard error; width and log density within
-thresholds fixed before the runs). \textbf{After Stage 2:} move on to new instruments and real data if the encoder reproduces the reference's
+\textbf{After Stage 0a:} continue if the learned posteriors match the formula (median KL divergence, ratio of standard deviations and error of the
+correlation within thresholds fixed before the runs; coverage within its binomial standard error). \textbf{After Stage 0b:} the same criteria as after
+Stage~2, against the nested-sampling reference. If the encoder fails on our own spectra, fix that first: it would fail with the simulator too.
+\textbf{After Stage 2:} move on to new instruments and real data if the encoder reproduces the reference's
 degeneracies and coverage within sampling uncertainty on held-out layouts (Q1). If attention buys little, keep the summed encoder. If both encoders fail
 while the conventional retrieval works, use the emulator route (Sec.~\ref{sec:net}) and publish the failure regime together with the successful tests.
 Report Q2 whatever its answer: it decides whether the ensemble spread can be used as a warning on real spectra, not whether the method works.
@@ -650,16 +774,21 @@ Report Q2 whatever its answer: it decides whether the ensemble spread can be use
 \begin{enumerate}
   \item \textbf{Scope.} A paper of its own, the ``instruments'' part of idea 1/2 (\texttt{paper\_ideas\_sbi.pdf}), or later work? The transfer between
   simulators (Appendix~\ref{app:cross}) is a further direction; making it a separate paper is optional, and Stages 0--3 do not depend on it.
+  \item \textbf{Stage 0 can start now.} It needs no simulator: our own generator (Sec.~\ref{sec:proto}) and a nested-sampling package for its reference
+  (e.g.\ \texttt{dynesty}; not yet installed in \texttt{exoplanets-jax}).
   \item \textbf{Simulator setup.} Which simulator(s) and versions, which opacity data, where they run (our GPU machine or a cluster), and the compute
-  budget for reference retrievals (Stage~1 timing). The first check is that the setup reproduces our 105\,887 spectra.
+  budget for reference retrievals (Stage~1 timing). The first check is that the setup reproduces our 105\,887 spectra; for that we need the planet table
+  of the Ariel Big Challenge database ($R_p$, $R_\star$, $M_p$ per spectrum), which our files lack.
+  \item \textbf{Prior and context for Stage 2} (Sec.~\ref{sec:model}): an explicit prior instead of the list of 5900 planets; $R_\star$, $M_p$ as context;
+  $R_p$ as an output. This changes the question from the one our current networks answer (they marginalize over everything except the six targets).
   \item \textbf{Noise.} The tokens carry $\sigma_i$; a network trained without noise cannot learn what an error bar means, and our 2025 networks jumped by
   dex under input changes of a few tens of ppm (Table~\ref{tab:wasp}). Either the planned noise slice comes first (noise on our fixed grid), or noise
-  enters directly here through an instrument noise model per layout. Which order?
+  enters directly here through an instrument noise model per layout. Which order? (Stage~0 has noise in any case; it is part of our own generator.)
   \item \textbf{WASP-39b data.} Identify the source data products (Rustamkulov et al.\ 2023, Powell et al.\ 2024) and recover bin widths and published
   uncertainties; settle the TauREx binner question (Stage~1); the historical files stay untouched.
   \item \textbf{Sensitivity control.} Apply perturbations like the linear-vs-top-hat differences to held-out simulated spectra and compare the shifts of the
   current JAX ensemble with those on WASP-39b, before reading anything into the 3.9-dex CO shift.
-  \item \textbf{A flow output in JAX} (shared with idea~1). Stage~0 can start with the Gaussian head.
+  \item \textbf{A flow output in JAX} (shared with idea~1). Stage~0a needs only a Gaussian head with full covariance; Stage~0b needs the flow.
   \item \textbf{Literature check} of the $^\dagger$ references, and a search for set or Transformer encoders on variable-length spectra in exoplanet
   retrieval (e.g.\ the Transformer-based NEXONN, arXiv:2611.23818, noted in the ideas note).
 \end{enumerate}

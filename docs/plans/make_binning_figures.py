@@ -228,24 +228,76 @@ def fig_wasp39b(plt, wl, obs, hist, th):
     plt.close(fig)
 
 
+def split_instruments(x):
+    """Boolean mask of the MIRI LRS points in the combined WASP-39b file: they sit on a 0.25 um grid starting at 5.125 um
+    (checked by eye on the file: 26 points 5.125 ... 11.375); everything else is NIRSpec PRISM (0.53 ... 5.34 um).
+    The two segments overlap at 5.125-5.34 um, so a resolving power from the spacing of neighbours must be computed per instrument."""
+    k = (x - 5.125) / 0.25
+    return (x >= 5.12) & (np.abs(k - np.round(k)) < 1e-6)
+
+
+def resolving_power_from_spacing(x):
+    """R = x / dx with dx the spacing of neighbouring points (central difference; one-sided at the ends).
+    Assumes adjacent bins touch: the files carry no bin widths."""
+    dx = np.gradient(x)
+    return x / dx
+
+
 def fig_grid(plt, wl, obs):
+    from matplotlib.ticker import FixedLocator, NullFormatter, NullLocator
+
+    x = obs[:, 0]
+    miri = split_instruments(x)
     e = edges_from_centres(wl)
     R = wl / np.diff(e)
-    R_obs = obs[1:-1, 0] / (0.5 * (obs[2:, 0] - obs[:-2, 0]))
-    fig, ax = plt.subplots(figsize=(11, 3.7))
-    ax.plot(obs[1:-1, 0], R_obs, "o", ms=3.2, color=GRAY, alpha=0.6, label="WASP-39b, as published (from point spacing)")
+    n_inside = np.array([np.sum((x >= a) & (x < b)) for a, b in zip(e[:-1], e[1:])])
+    n_beyond = int(np.sum(x >= e[-1]))
+    print(f"grid figure: PRISM {np.sum(~miri)} points, MIRI {np.sum(miri)}; points per our bin min {n_inside.min()} "
+          f"median {np.median(n_inside):.0f} max {n_inside.max()}; {n_beyond} points beyond {e[-1]:.2f} um")
+
+    fig, (ax, bx) = plt.subplots(2, 1, figsize=(11, 6.2), sharex=True, gridspec_kw=dict(height_ratios=[2.3, 1], hspace=0.12))
+    INST = "#5a5a5a"
+
+    # A: resolving power of both binnings
+    for m, mk, lab in [(~miri, "o", "JWST NIRSpec PRISM"), (miri, "D", "JWST MIRI LRS")]:
+        ax.plot(x[m], resolving_power_from_spacing(x[m]), mk, ms=3.4 if mk == "o" else 4.2, color=INST if mk == "D" else GRAY,
+                alpha=0.75, mec="none", label=f"WASP-39b as published, {lab}")
     for a, b, r in zip(e[:-1], e[1:], R):
-        ax.plot([a, b], [r, r], color=BLUE, lw=3.2, solid_capstyle="butt")
-        ax.plot([b, b], [r * 0.93, r * 1.07], color="white", lw=2.2)  # visible gap between adjacent bins
-    ax.plot([], [], color=BLUE, lw=3.2, label="our 52 bins (edges inferred from the centres)")
-    for x, y, txt in [(0.92, 2.4, "photometry"), (1.5, 6.0, "R ≈ 10"), (2.85, 70, "R ≈ 50"), (5.6, 9.5, "R ≈ 15")]:
-        ax.text(x, y, txt, ha="center", va="center", fontsize=12.5, color="#333333")
+        ax.plot([a, b], [r, r], color=BLUE, lw=3.4, solid_capstyle="butt")
+        ax.plot([b, b], [r * 0.92, r * 1.08], color="white", lw=2.0)  # visible gap between adjacent bins
+    ax.plot([], [], color=BLUE, lw=3.4, label="our 52 bins (Ariel-like grid)")
+    for xt, yt, txt in [(0.72, 2.45, "3 broad bands"), (1.45, 6.6, "R ≈ 10"), (2.75, 36, "R = 50"), (5.6, 10.3, "R ≈ 15")]:
+        ax.text(xt, yt, txt, ha="center", va="center", fontsize=12.5, color=BLUE)
+    # which instrument covers what (WASP-39b): brackets at the top
+    for lo, hi, yb, txt in [(x[~miri].min(), x[~miri].max(), 900, "JWST NIRSpec PRISM"),
+                            (x[miri].min(), x[miri].max(), 2000, "JWST MIRI LRS (0.25 µm bins)")]:
+        ax.plot([lo, hi], [yb, yb], color=INST, lw=1.2)
+        for xe in (lo, hi):
+            ax.plot([xe, xe], [yb / 1.15, yb], color=INST, lw=1.2)
+        ax.text(np.sqrt(lo * hi), yb * 1.18, txt, ha="center", va="bottom", fontsize=11.5, color=INST)
+    ax.axvspan(e[-1], 12.2, color="#f2f2f2", zorder=0)
+    ax.text(9.4, 3.0, "beyond our grid:\nnot used", ha="center", va="center", fontsize=11.5, color="#777777")
     ax.set_yscale("log")
-    ax.set_xlim(0.45, 7.6)
-    ax.set_ylim(1.2, 600)
-    ax.set_xlabel("wavelength [µm]")
-    ax.set_ylabel(r"resolving power $\lambda/\Delta\lambda$")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
+    ax.set_ylim(1.5, 4000)
+    ax.set_ylabel(r"resolving power $\lambda/\Delta\lambda$" + "\n(higher = narrower bins)")
+    handles, labels = ax.get_legend_handles_labels()
+    ax.text(0.005, 0.97, "A", transform=ax.transAxes, ha="left", va="top", fontsize=18, fontweight="bold")
+
+    # B: how many published points end up in each of our bins
+    for a, b, n in zip(e[:-1], e[1:], n_inside):
+        bx.bar(np.sqrt(a * b), n, width=(b - a) * 0.9, color=BLUE, alpha=0.75)
+    bx.axvspan(e[-1], 12.2, color="#f2f2f2", zorder=0)
+    bx.text(9.4, 0.62 * n_inside.max(), f"{n_beyond} points", ha="center", va="center", fontsize=11.5, color="#777777")
+    bx.set_ylabel("published points\nper bin of ours")
+    bx.set_xscale("log")
+    bx.set_xlim(0.45, 12.2)
+    bx.xaxis.set_major_locator(FixedLocator([0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7, 10]))
+    bx.xaxis.set_major_formatter(lambda v, _: f"{v:g}")
+    bx.xaxis.set_minor_locator(NullLocator())
+    bx.xaxis.set_minor_formatter(NullFormatter())
+    bx.set_xlabel("wavelength [µm] (log scale)")
+    bx.text(0.005, 0.95, "B", transform=bx.transAxes, ha="left", va="top", fontsize=18, fontweight="bold")
+    bx.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, -0.5), ncol=3, frameon=False, fontsize=11, columnspacing=1.2)
     fig.savefig(OUT / "binning_grid.png", bbox_inches="tight", pad_inches=0.04)
     plt.close(fig)
 

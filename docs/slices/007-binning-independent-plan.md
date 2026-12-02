@@ -18,12 +18,14 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
 - [x] WASP-39b rebinning diagnostic with one operator for average and range check, coverage per bin, regression test (2026-12-02, after review).
 - [x] Revise success criteria (native vs coarse; posterior fidelity vs ensemble disagreement), pilot scope, Part II framing (2026-12-02, after review).
 - [x] Rewrite for Marco's first comments: simulator(s) assumed available, no history of the draft, glossary for non-statisticians, new Figure 1 (2026-12-02).
+- [x] Review by Claude (10 points) worked into the plan; Stage 0 extended by an own-data prototype (0b) at Marco's request (2026-12-02).
 - [ ] Marco reviews the plan (PDF).
 - [ ] Provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges).
 - [ ] Identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024); bin widths and published uncertainties.
 - [ ] Sensitivity control: perturbations like linear-vs-top-hat on held-out simulated spectra, current JAX ensemble.
 - [ ] Literature: download and summarize the † references; search for set / transformer encoders on variable-length spectra.
-- [ ] Decisions (plan Sec. 6): scope (own paper or part of idea 1/2), simulator yes/no, order relative to the noise slice.
+- [ ] Ariel Big Challenge planet table (R_p, R_star, M_p per spectrum; not in our files) for the Stage 1 reproduction.
+- [ ] Decisions (plan Sec. 7): scope (own paper or part of idea 1/2), simulator yes/no, order relative to the noise slice.
 - [ ] marimo notebook `notebooks/slice_007_binning_plan.py` with the rebinning diagnostic (and the Stage 0 toy, if it is done in this slice).
 
 ## Definition of done
@@ -49,6 +51,23 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   Then (Marco): panel c with 4 bins instead of 2, and no tuned equal bin heights: band 2 has a fixed height (half of band 1), table 2 = 4 uneven
   bins [0.5, 2.2, 4.0, 6.0, 9.5]; posterior sd 4x larger than table 1, corr(r, a) = -0.97. Bin averages cross-checked with a second quadrature.
   Then (Marco): no "table" for data; figure panels say fine/coarse binning; the plan text says binned spectrum / binning / set of bins.
+- 2026-12-02 (evening): review by Claude; Marco: work points 1-10 into the plan, and as a very first prototype generate our own
+  (not necessarily exoplanet) spectra until the simulators are available. Plan changes: (1) Stage 1 prerequisite: `labels.csv` has only the six targets,
+  no R_p / R_star / M_p -> need the ABC planet table (fallback: fit the nuisances per stored spectrum); (2) Stage 2 uses an explicit prior with a density,
+  R_star and M_p as context inputs; (3) R_p (reference pressure) is an output; (4) Stage 0a: exact posterior depends on two sums over bins, so it is
+  necessary but weak for a summed encoder; compare with the formula directly (KL, sd ratio, correlation); full-covariance Gaussian head;
+  (5) held-out (c) = unseen template inside the covered range (G395H), MIRI-only wavelengths = separate (f); (6) (d) also tests sum pooling with many
+  tokens; (7) layouts and noise independent of all inferred parameters, nuisances included; (8) normalization: keep the absolute depth (per-spectrum
+  normalization with the numbers passed on, vs fixed); (9) positional encoding of log lambda; (10) Q2 in units of the reference width.
+  New Stage 0b: d = r + h ln(kappa_c + sum_k 10^x_k kappa_k) with three synthetic absorbers (saturation, h-x degeneracy, upper limits, blending),
+  synthetic instruments, nested-sampling reference (dynesty, not installed yet) checked by SBC. Glossary: context, sufficient statistic, KL, positional
+  encoding. Not added: reference-cost caching (review point 11), the page-1 "4.5 dex" wording. PDF 25 pages.
+- 2026-12-02 (evening): Marco did not understand Fig. 3 (resolving power). Redrawn (`make_binning_figures.py`, `fig_grid`): panel A with the
+  two JWST instruments separated (MIRI LRS points sit on a 0.25 um grid from 5.125 um; the former spike at 5.12 um was a PRISM and a MIRI point 0.0002 um
+  apart), log wavelength axis to 11.4 um, shaded "beyond our grid"; new panel B: published points per bin of ours (1-22, median 2). Corrected an
+  overstatement in the plan ("2-20 times finer almost everywhere", "throws away most of the resolution below 5.3 um"): at 2-3.7 um our R = 50 bins are
+  about as fine as the published points (1-4 per bin); the loss is below 0.8 um (20-22 per bin) and at 3.9-5.3 um (9-16). The jumps in the PRISM
+  spacing (0.75, 1.75, 4.57, 5.0 um) are binning changes in the reduction, cause unknown. Numbers JSON/CSV unchanged (byte-identical).
 
 ## Outcome
 (filled in when done)

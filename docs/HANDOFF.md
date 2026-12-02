@@ -8,6 +8,14 @@ sections 1–9 are the slice 006 handoff of 2026-11-27 (still valid). Overwrite 
   `notebooks/slice_006_repulsion_hold_out.py`; RESULTS 2026-11-26/27). **Do not close slice 006 before he has.**
 - Review the plan `docs/plans/BinningIndependent.pdf` (slice 007) and take the decisions in its Sec. 7.
 
+## 0a. Latest (2026-12-02, evening): Claude's review worked into the plan (uncommitted)
+Marco asked for a review; Claude's points 1–10 are now in `docs/plans/BinningIndependent.tex` (+ PDF, 25 pages); list in the slice 007 log.
+Main changes: our labels lack R_p/R_star/M_p (Stage 1 needs the Ariel Big Challenge planet table); explicit prior + context inputs + R_p as output
+for Stage 2; summed encoder justified (log-likelihood is a sum over bins); positional encoding; held-out (c) redefined; Q2 in units of the reference width.
+**New Stage 0b at Marco's request:** a prototype on our own synthetic spectra before simulator access: d = r + h ln(κ_c + Σ 10^x_k κ_k), three
+synthetic absorbers, synthetic instruments, nested-sampling reference (needs `dynesty`, not installed). Next step if Marco agrees: implement Stage 0
+(generator, binning operator, layouts in `source_jax/`, with tests). Nothing committed yet.
+
 ## 0. Slice 007: plan for a binning-independent model (sessions of 2026-12-02)
 **Goal of the slice:** a reviewed plan for one network that reads a transmission spectrum on the bins it was published with (any binning, with per-bin
 errors) and returns the posterior a reference retrieval would give for exactly those bins; plus whether its ensemble spread flags unfamiliar binnings.
