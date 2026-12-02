@@ -1,21 +1,62 @@
-# Handoff: paper ideas on SBI written (2026-12-01); slice 006 still waits for Marco's review
+# Handoff: slice 007 (binning-independent plan) rewritten after Marco's first comments; slice 006 still waits for his review
 
-_Written 2026-12-01 afternoon. Sections 1–9 below are the slice 006 handoff of 2026-11-27 ≈ 05:40 (still valid: nothing of slice 006 changed since).
-Overwrite at the end of each session._
+_Written 2026-12-02 late evening, on branch `slice-007-binning-plan`. Section 0 is this session (slice 007); 0b is the 2026-12-01 session (SBI ideas);
+sections 1–9 are the slice 006 handoff of 2026-11-27 (still valid). Overwrite at the end of each session._
 
 ## Marco's own to-do (noted 2026-12-02, at his request)
-- **Marco still has to look at the latest runs** (slice 006: `runs/2026_11_26_hold_out`, `runs/2026_11_26_lr_decay`, `runs/2026_11_26_constant_lr`;
-  notebook `notebooks/slice_006_repulsion_hold_out.py`, RESULTS 2026-11-26/27). Slice 006 stays open until he has.
-- Plan for binning-independent models (Codex draft, reviewed and extended 2026-12-02): `docs/plans/BinningIndependent.tex` (+ PDF);
-  the Codex original is kept as `docs/plans/BinningIndependent_codex_original.tex`. Not started; no decision yet.
-- **Found while extending the plan (revised 2026-12-02 after a review):** the two TauREx-binned WASP-39b files
-  (`data/wasp_39b_rebinning/obs_wasp39b_rebinned_taurex_{flux,simple}.npy`) are reproduced by standard binning operators **only with their 52 values in
-  reversed order** (ascending wavenumber; flux file vs overlap-weighted average: median 0.9 ppm, max 60; simple file vs mean of points inside: median 0.0,
-  max 12). The notebooks paired them with ascending wavelengths, so the 2025 TauREx-row predictions very probably had values on the wrong bins. Not proven
-  (the original call is unknown); historical files left untouched. Linear interpolation ("emilie" = "leonardo") and Spectres agree with the top-hat
-  average to ≈ 20 ppm. Script `docs/plans/make_binning_figures.py`, test `tests_jax/test_binning_diagnostic.py`, outputs `docs/plans/figures/binning_*_2026_12_02.*`.
+- **Look at the latest slice 006 runs** (`runs/2026_11_26_hold_out`, `runs/2026_11_26_lr_decay`, `runs/2026_11_26_constant_lr`; notebook
+  `notebooks/slice_006_repulsion_hold_out.py`; RESULTS 2026-11-26/27). **Do not close slice 006 before he has.**
+- Review the plan `docs/plans/BinningIndependent.pdf` (slice 007) and take the decisions in its Sec. 7.
 
-## 0. This session (2026-12-01): paper ideas on simulation-based inference
+## 0. Slice 007: plan for a binning-independent model (sessions of 2026-12-02)
+**Goal of the slice:** a reviewed plan for one network that reads a transmission spectrum on the bins it was published with (any binning, with per-bin
+errors) and returns the posterior a reference retrieval would give for exactly those bins; plus whether its ensemble spread flags unfamiliar binnings.
+Planning only; no training yet. Slice file: `docs/slices/007-binning-independent-plan.md` (plan, log, open to-dos).
+
+**Git (all local, nothing pushed):** `main` = `origin/main` = `7f89d1a` (up to slice 005). `slice-006-hold-out` = `db1deae` (slice 006 + SBI-ideas files;
+committed, not closed, not merged). `slice-007-binning-plan` branched from `db1deae`: `bc221ce` (first plan version) + the commit of this session
+(rewritten plan, Figure 1, handoff, STATE). If slice 006 changes after Marco's review, rebase 007 onto it.
+
+**The plan** (`docs/plans/BinningIndependent.tex` + PDF, 22 pages; build from `docs/plans`: `latexmk -pdf -auxdir=/tmp/binning_plan_aux BinningIndependent.tex`).
+Rewritten this session after Marco's comments: (1) **we will have access to the simulator(s)**; (2) no mention of Codex or of how the plan grew;
+(3) accessible for a theoretical physicist who is not a statistician; (4) a fancier Figure 1; then (5) no tuned toy, and (6) no "table" for data.
+- Structure: "In plain words" box, Figure 1, "The plan on one page" box; Sec. 1 glossary (inference; uncertainty and its checks; spectra and bins;
+  symbols); Sec. 2 why it matters (WASP-39b rebinning, Table 1 of old predictions, our 52 bins); 3 literature († = not in `references/`, unverified);
+  4 measurement model (y = A_G d + ε, merges y' = By, C' = BCBᵀ); 5 network (tokens per bin, Deep Sets + flow, ensemble, fixed-slot CNN baseline,
+  fixed scaling); 6 experiments; 7 needs and decisions; Appendix: transfer between simulators. Every section opens with an "In plain words" box.
+- **Stages:** 0 exact linear-Gaussian toy (posterior is a formula) → 1 simulator set up and checked: reproduce a few hundred of our 105 887 spectra on
+  the 52 bins; run TauREx's binners on WASP-39b (settles the order question below); fix the stored resolution (rough: R ≈ 3000, ~10⁴ points, 10⁵ spectra
+  ≈ 4 GB); time one simulator call and one reference retrieval. A 52-bin subset/merge run without simulator is only a code shakedown in parallel →
+  2 benchmark: split by planet first; training binnings = instrument templates (Ariel-like 52, NIRSpec PRISM/G395H, NIRISS SOSS, MIRI LRS) + perturbations;
+  held-out (a) familiar + new noise, (b) stronger perturbations, (c) unseen template, (d) finer than training, (e) + slice 006 temperature hold-out;
+  reference retrievals (nested sampling) on a subset (number set by the Stage 1 timing); per-binning network = performance comparator only →
+  3 real data (native vs coarse: does the network reproduce the *effect* of binning). Q1 posterior fidelity, Q2 does ensemble spread predict
+  network-vs-reference discrepancies. Decision rule fixed before runs.
+- **Figure 1** (`docs/plans/make_concept_figure.py` → `figures/binning_concept.{pdf,png}`; run from the repo root with the exoplanets-jax python):
+  exact toy d = r + a f(λ), two bands with line structure; (a) high-res spectrum, (b) fine binning (20 bins), (c) coarse binning (4 uneven bins
+  [0.5, 2.2, 4.0, 6.0, 9.5]), arrows through "one trained network", (d) exact posterior ellipses with prior and truth. Nothing tuned (Marco disliked an
+  earlier version where band 2 and the edges were tuned to make all coarse bins equally deep); coarse sd ≈ 4× fine, corr(r, a) = −0.97. Bin averages
+  cross-checked with a second quadrature. In the PDF at 0.9 \linewidth so it stays on page 1.
+
+**WASP-39b rebinning finding** (unchanged; `docs/plans/make_binning_figures.py`, outputs `figures/binning_{wasp39b,grid}.png`,
+`binning_summary_2026_12_02.json`, `binning_wasp39b_diagnostic_2026_12_02.csv`, `binning_spectres_check_2026_12_02.json`; test
+`tests_jax/test_binning_diagnostic.py`): the two TauREx-binned files match standard bin averages **only with their 52 values reversed** (ascending
+wavenumber): flux file vs overlap-weighted average median 0.9 ppm, simple file vs mean of points inside median 0.0 ppm. The notebooks paired them with
+ascending wavelengths (37/38 of 52 bins outside their contributing range; CO₂ bin 2.14 % instead of 2.23 %). **Not proven** (no record of the original
+call); historical files untouched. Linear interpolation and Spectres agree with the top-hat average to ≈ 20 / 0.6 ppm (median). The 3.9-dex CO shift between
+two consistent rebinnings (old dropout-era ensemble) shows sensitivity only; needs a control on held-out simulated spectra. Local
+`data/observation_wasp39b.npy` has no uncertainties and no bin widths.
+
+### For Marco to decide (slice 007; plan Sec. 7)
+1. Review the plan PDF. Scope: own paper, the "instruments" part of SBI idea 1/2, or later?
+2. Simulator setup: which simulator(s), versions, opacity data, where they run, compute budget for reference retrievals.
+3. Noise: noise slice first, or noise directly here via an instrument noise model per binning?
+4. Who made the TauREx-binned WASP-39b files, and how? (Or settle it in Stage 1 by rerunning the binners.)
+5. Delete `docs/plans/BinningIndependent_codex_original.tex` (the original draft; no longer referenced by the plan)? Not done without his OK.
+6. Open to-dos in the slice file: source data products (widths, uncertainties), sensitivity control, literature check of the † references,
+   the slice notebook `notebooks/slice_007_binning_plan.py` (required before the slice can be done; not written yet).
+
+## 0b. Session of 2026-12-01: paper ideas on simulation-based inference
 Earlier on 2026-12-01 (other session, committed in `fbfdbf9`): one-page summaries of all reference papers, papers sorted into `references/papers/{sbi,uq}/`.
 This session: Marco asked for an SBI method not yet used for exoplanets, or another good paper idea, based on the SBI summaries.
 
@@ -39,17 +80,15 @@ This session: Marco asked for an SBI method not yet used for exoplanets, or anot
   below. Not changed (slice 006 is under review); Claude offered to fix them, no answer yet.
 - New figures: `docs/notes/make_ideas_figures.py` → `docs/notes/figures/ideas_bins.png`, `ideas_compose.png` (schematic; bins from `data/cleaned_up_version/wavelengths.npy`;
   run from the repo root with the `exoplanets-jax` python). The note also uses `res_holdout.png` (slice 006).
-- **Committed (Marco's request): only `docs/notes/paper_ideas_sbi.tex` and this file.** Not committed: `make_ideas_figures.py`, `figures/ideas_*.png`, `paper_ideas_sbi.pdf`,
-  and `figures/res_holdout.png` (slice 006), so the note does not build from a clean checkout yet. This file also carries the (uncommitted) slice 006 state.
+- Committed: the note in `785cbf3`; its figure script, figures and PDF (and `res_holdout.png`) on 2026-12-02 in `db1deae`. It now builds from a clean checkout.
 
 ### For Marco to decide (new)
 - Which paper idea (Claude: idea 1, after closing slice 006, idea 3 and the noise slice).
 - Fix the "2–7× too small" wording in RESULTS / STATE / IDEAS / notes Section 12?
-- Commit the figure script, the two `ideas_*.png` and the PDF of the ideas note (and `res_holdout.png` with slice 006)?
 
 ## 1. Where we stand
-Nothing is running. Branch `slice-006-hold-out` (from `main` = `origin/main` `7f89d1a`), **nothing committed**: all of slice 006 is uncommitted and waits for Marco's OK
-(rule: show what would be committed, wait). Tests: 54 JAX tests pass on CPU. `marimo check` of `notebooks/slice_006_repulsion_hold_out.py` is clean; the notebook runs
+Nothing is running. Branch `slice-006-hold-out` (from `main` = `origin/main` `7f89d1a`); **committed 2026-12-02 as `db1deae`** (not merged, not pushed,
+slice not closed). Tests: 54 JAX tests pass on CPU. `marimo check` of `notebooks/slice_006_repulsion_hold_out.py` is clean; the notebook runs
 end to end (charts rendered and looked at). Notes PDF rebuilt (32 pages, no undefined references).
 
 Marco's last instructions (2026-11-26 18:20): "go ahead [with the 12 h plan], don't ask me again for the next 12 h; generate a marimo notebook with nice plots and explanations for this slice."
@@ -68,8 +107,7 @@ Earlier: A, B, probably C on this branch; noise (D) is a new slice; plan ahead a
 
 ## 3. For Marco to decide
 1. **Review slice 006** (outcome draft in `docs/slices/006-repulsion-hold-out.md`; notebook; notes Section 12). Close it? (Then merge into `main` and push, each step with his OK.)
-2. **Commit** the slice-006 work (show the diff summary first). Includes: `source_jax/{train,run,data}.py`, `source_jax/eval/holdout.py`, tests, run dirs (configs, queues, checks,
-   Readmes; outputs are gitignored), docs, notes (+ PDF, figure), notebook, CLAUDE.md.
+2. ~~Commit the slice-006 work~~ done 2026-12-02 (`db1deae`).
 3. **Default schedule for new configs:** the code default is `constant_decay` (since 2026-11-26), but the experiment kept cosine. Set the default back to `cosine_restarts`?
    (CLAUDE.md describes the current default.)
 4. **Two rule designs that did not work as intended** (kept as fixed, reported honestly): O0's "≥ 4 of 6 targets" (corrected before results to "the held-out label") and O0's
@@ -80,7 +118,8 @@ Earlier: A, B, probably C on this branch; noise (D) is a new slice; plan ahead a
    Claude's suggestion: (a) is the direct follow-up of this slice; (b) is needed for WASP-39b regardless.
 
 ## 4. Read first (new session)
-0. For the paper ideas: `docs/notes/paper_ideas_sbi.pdf` (section 0 above).
+0. For slice 007: `docs/slices/007-binning-independent-plan.md`, then `docs/plans/BinningIndependent.pdf` (section 0 above; Sec. 1 of the PDF is a glossary). For the paper ideas:
+   `docs/notes/paper_ideas_sbi.pdf` (section 0b).
 1. `CLAUDE.md`, then this file, then `docs/slices/006-repulsion-hold-out.md` (plan, rules, log, outcome draft).
 2. `docs/RESULTS.md`, entries 2026-11-26 (constant lr, constant_decay, schedule decision, T RMSE by range) and 2026-11-27 (hold-out, stage 6).
 3. `notebooks/slice_006_repulsion_hold_out.py` (re-run `runs/2026_11_26_hold_out/checks/evaluate.py` after new runs: sections 2, 4b, rules and 6b read its json).
@@ -151,6 +190,10 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - `runs/2026_11_26_*` of slice 006: see section 5.
 
 ## Gotchas
+- **Rebinning WASP-39b:** record bin order, edges and operator with any rebinned array. TauREx binners work in wavenumber (descending wavelength); the
+  2025 TauREx files are very probably in that order (section 0). A range check must use the same contributing cells as the average.
+- The `3.10` conda env has Spectres but not the Carlito font; run `docs/plans/make_binning_figures.py` with `exoplanets-jax` for figures and with `3.10`
+  plus `--numbers-only` for the Spectres cross-check (separate JSON, so the main run does not drop it).
 - **Run the JAX tests on CPU**: `JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax`. On the GPU (default device), `test_checkpoint_resume_equals_uninterrupted`
   and `test_eval_every_same_training_fewer_evaluations` compare weights bitwise and fail at random by 1 ulp (~6e-8), because GPU reductions are not deterministic. Checked
   2026-11-26: the checkpoint test also fails on GPU at `cd9a312` (before this session's `train.py` change); on CPU both pass every time. CLAUDE.md now says CPU.
