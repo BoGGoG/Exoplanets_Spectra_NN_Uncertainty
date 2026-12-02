@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-12-02 late evening (slice 006 committed, waits for Marco's review; slice 007 = plan for a binning-independent model, rewritten after Marco's first comments)_
+_Last updated: 2026-12-03 (slice 007: network figure Fig. 5 and "Which encoder" paragraph added to the plan, in the worktree `../Exoplanets_Marco_007`; slice 008 in a parallel session; earlier: slice 006 committed, waits for Marco's review)_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -60,7 +60,7 @@ _Last updated: 2026-12-02 late evening (slice 006 committed, waits for Marco's r
 | [004 paper writeup](slices/004-paper-writeup.md) | on hold: draft stale (dropout ensembles); new paper later |
 | [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | **done** 2026-11-26. History: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan done 2026-11-26 (results above); notebook, notes, slides done; all steps done, committed 2026-11-26; **done** 2026-11-26 (Marco's OK); repulsion away from the data → 006 |
 | [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **done** 2026-12-07 (reviewed by Marco): A: schedule stays cosine (default for new configs again); B not needed; C: off the data a typical error bar is ≈ 2× too small (hot, every target) and ≈ 4× for T (band); repulsion on the training batch does not help (→ slice 008) |
-| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress (planning)**: plan with glossary and computed Figure 1, assumes access to the simulator(s) (2026-12-02); WASP-39b rebinning diagnostic; waiting for Marco's review and decisions |
+| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress (planning)**: plan with glossary and computed Figure 1, assumes access to the simulator(s) (2026-12-02); WASP-39b rebinning diagnostic; network figure (Fig. 5: tokens, encoder variants Deep Sets / Transformer / RNN) added 2026-12-03; waiting for Marco's review and decisions |
 | [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **planned** (2026-12-02): repulsion at unlabeled held-out spectra vs at the training batch, per-spectrum kernel with fixed bandwidth, bootstrap / random-prior controls; β may slightly hurt validation (Marco); rules fixed; waiting for Marco's OK |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
@@ -88,4 +88,4 @@ _Last updated: 2026-12-02 late evening (slice 006 committed, waits for Marco's r
 - `main` (= `origin/main`): up to slice 005 (`7f89d1a`); fast-forwarded from `v2-refactor-repulsive` and pushed 2026-11-26.
 - `v2-refactor-repulsive`: equal to `main` (no upstream); done, no new work on it.
 - `slice-006-hold-out`: slice 006 (A schedule, B N_train control arm, C hold-out test). Created 2026-11-26 from `main`; committed 2026-12-02 (`db1deae`, incl. the SBI-ideas files); not merged, not pushed; slice open.
-- `slice-007-binning-plan`: slice 007 (plan for a binning-independent model). Created 2026-12-02 from `db1deae`; `bc221ce` + plan rewrite (2026-12-02); not pushed.
+- `slice-007-binning-plan`: slice 007 (plan for a binning-independent model). Created 2026-12-02 from `db1deae`; `bc221ce` + plan rewrite (2026-12-02); network figure `4d07ecc`, `fc85690` (2026-12-03, in the worktree `../Exoplanets_Marco_007`); not pushed. `slice-008-repulsion-unlabeled` does not have the two figure commits.

@@ -1,7 +1,52 @@
-# Handoff: Marco's review of slice 006 started (notebook redrawn, per-spectrum re-analysis, slides); slice 008 planned; slice 007 waits for his review
+# Handoff: slice 007 network figure (Fig. 5) added and committed; slice 008 runs in a parallel session
 
-_Written 2026-12-02 night, on branch `slice-007-binning-plan`. Section 00 is the latest session (slice 006 review, slice 008 plan); 0a/0 are the slice 007
-sessions of the same day; 0b is 2026-12-01 (SBI ideas); sections 1–9 are the slice 006 handoff of 2026-11-27 (still valid except where marked). Overwrite at the end of each session._
+_Written 2026-12-03, in the worktree `../Exoplanets_Marco_007` on branch `slice-007-binning-plan`. Section 000 is this session (slice 007 only).
+Section 00 is the previous session (slice 006 review, slice 008 plan); 0a/0 the slice 007 sessions of 2026-12-02; 0b 2026-12-01 (SBI ideas); sections 1–9
+the slice 006 handoff of 2026-11-27 (still valid except where marked). **A parallel session works on slice 008** in the main checkout and keeps its own
+handoff on `slice-008-repulsion-unlabeled`; when the branches are merged, merge both handoffs by hand. Overwrite at the end of each session._
+
+## 000. This session (2026-12-02/03): slice 007, network figure; no runs (GPU used by the slice 008 session)
+**Setup:** the main checkout (`Exoplanets_Marco/`) is on `slice-008-repulsion-unlabeled` with the other session's uncommitted work, so this session used a
+**git worktree** `../Exoplanets_Marco_007` on `slice-007-binning-plan` (created with `git worktree add`). `data` there is a symlink to the main checkout's
+`data/`; it shows as untracked and **must not be committed**. The plan PDF with the new figure is only in the worktree until 007 is merged
+(Marco first opened the old PDF in the main checkout).
+
+**Committed** (Marco's OK each time; nothing pushed):
+- `4d07ecc` "Slice 007: add a figure of the network to the plan"
+- `fc85690` "Slice 007: redraw the Transformer variant of the network figure"
+`slice-008-repulsion-unlabeled` branched from `6105e2b` and does **not** have these two commits.
+
+**What changed in the plan** (`docs/plans/BinningIndependent.tex` + PDF, now 27 pages):
+- **New Fig. 5** in Sec. 5 (`docs/plans/make_network_figure.py` -> `figures/binning_network.{pdf,png}`; imports `make_concept_figure.py`; run from the repo
+  root with the exoplanets-jax python). Top: a the two toy binnings of Fig. 1 (fine 20 bins, coarse 4 bins) -> b one token per bin as a row
+  (log lambda, log dlambda/lambda, y, log sigma) -> c the encoder as a funnel ("20 tokens in, 8 numbers out" / "4 tokens in, 8 numbers out") -> d summary h
+  (column of 8) -> e output q (Gaussian with full covariance in Stage 0a, later a flow) -> f posterior (the exact one of Fig. 1d, "trained to match").
+  Bottom strip, three ways to build the encoder: c1 Deep Sets (phi per token -> code -> sum -> rho -> h; "the plan starts here"), c2 Transformer drawn as
+  BERT / ViT (tokens -> embed + positional encoding -> learned summary token S joins -> encoder block x L (self-attention + MLP) -> only the output of S is h;
+  "comparison"), c3 GRU/LSTM (cells in wavelength order, last state is h; "not planned"). h goes to the same q in all three (the counterpart of ViT's MLP head;
+  c2 needs no rho). Tokens and the vectors inside the networks are rows; only h is a column (stated in the caption). Colours of h come from an untrained random phi.
+- **New paragraph "Which encoder"** in Sec. 5 (replaces "Alternatives (1)"; the other alternatives renumbered): what each option can and cannot do
+  (Deep Sets exact only if the code is as long as the largest set; mean / max pooling; Transformer cost ~n^2, Perceiver for long lists; RNN order-dependent,
+  sequential, long memory). Plan unchanged: Deep Sets first, Transformer as the comparison, a hybrid (attention layers + sum) in between.
+- **Notation fix:** the weights of q were also called phi (glossary NPE entry, symbol table, loss); they are now psi.
+- **New dagger references** (from memory, not in `references/`, unverified): Wagstaff 2019, Set Transformer (Lee 2019), Perceiver (Jaegle 2021),
+  BERT (Devlin 2019), ViT (Dosovitskiy 2021). Add them to the literature check to-do.
+
+**Marco's questions answered in the session** (no plan change beyond the above): summing the codes is the standard Deep Sets choice and fits the
+sum-over-bins likelihood; any sequence-to-fixed-size encoder works in principle (Transformer yes, RNN possible but not recommended); the Transformer
+needs no extra head beyond q.
+
+### For Marco to decide (new)
+1. Draw h as a row too (fully consistent with the tokens)? Needs the funnels in c redrawn; offered, not done.
+2. When to merge slice 007 commits into slice 008 / main (both branches now diverge from `6105e2b`); remove the worktree afterwards
+   (`git worktree remove ../Exoplanets_Marco_007`, after deleting the `data` symlink).
+3. Still open from before: everything in section 0 "For Marco to decide (slice 007; plan Sec. 7)", incl. the slice notebook
+   `notebooks/slice_007_binning_plan.py` (not written; required to close the slice).
+
+### Next steps that need no GPU
+- Slice notebook `notebooks/slice_007_binning_plan.py` (rebinning diagnostic; could also show Fig. 1 and Fig. 5).
+- Stage 0a code in `source_jax/` (generator, binning operator, layouts, full-covariance Gaussian head, Deep Sets encoder) with tests; training is minutes on CPU.
+- Literature check of all dagger references (now including the five new ones).
 
 ## Marco's own to-do (noted 2026-12-02, at his request)
 - **Slice 006 review: started 2026-12-02** (section 00). He has looked at the notebook (HTML export) and asked for the changes below; he has not said yet whether
