@@ -1,12 +1,54 @@
-# Handoff: slice 007 (binning-independent plan) rewritten after Marco's first comments; slice 006 still waits for his review
+# Handoff: Marco's review of slice 006 started (notebook redrawn, per-spectrum re-analysis, slides); slice 008 planned; slice 007 waits for his review
 
-_Written 2026-12-02 late evening, on branch `slice-007-binning-plan`. Section 0 is this session (slice 007); 0b is the 2026-12-01 session (SBI ideas);
-sections 1–9 are the slice 006 handoff of 2026-11-27 (still valid). Overwrite at the end of each session._
+_Written 2026-12-02 night, on branch `slice-007-binning-plan`. Section 00 is the latest session (slice 006 review, slice 008 plan); 0a/0 are the slice 007
+sessions of the same day; 0b is 2026-12-01 (SBI ideas); sections 1–9 are the slice 006 handoff of 2026-11-27 (still valid except where marked). Overwrite at the end of each session._
 
 ## Marco's own to-do (noted 2026-12-02, at his request)
-- **Look at the latest slice 006 runs** (`runs/2026_11_26_hold_out`, `runs/2026_11_26_lr_decay`, `runs/2026_11_26_constant_lr`; notebook
-  `notebooks/slice_006_repulsion_hold_out.py`; RESULTS 2026-11-26/27). **Do not close slice 006 before he has.**
+- **Slice 006 review: started 2026-12-02** (section 00). He has looked at the notebook (HTML export) and asked for the changes below; he has not said yet whether
+  to close the slice. **Do not close slice 006 without his OK.**
 - Review the plan `docs/plans/BinningIndependent.pdf` (slice 007) and take the decisions in its Sec. 7.
+- Give the OK (or changes) for the slice 008 plan, its rules and its branch (section 00).
+
+## 00. Latest session (2026-12-02, night): slice 006 review, re-analysis, slides, slice 008 plan
+**Committed** (Marco's OK): `f2fb135` "Slice 006: per-spectrum hold-out analysis, notebook plots, slides; plan slice 008", on `slice-007-binning-plan`
+(the current branch, which already contains all of slice 006). `slice-006-hold-out` itself does **not** have it: if Marco wants slice 006 closed from its own branch,
+cherry-pick `f2fb135` (offered, no answer). Nothing pushed. This handoff is committed separately.
+
+**What happened, in order (Marco's requests):**
+1. Read the handoff; suggested what to look at for the slice 006 review.
+2. Exported the notebook to HTML (`marimo-to-html` skill, `--no-code`; `notebooks/slice_006_repulsion_hold_out.html`, gitignored, 23 charts).
+3. Notebook changes (`notebooks/slice_006_repulsion_hold_out.py`, `marimo check` clean, HTML re-exported and every new section looked at in a headless-Chromium screenshot):
+   - section 1: lr schedule plots stacked and larger;
+   - section 3 redrawn: per region a top panel (β = 0: error black, claimed σ_tot purple, σ_stat light purple dashed, **error of the all-data ensemble grey dotted**)
+     and a bottom panel (typical over-confidence for all three ensembles); text explains the different averages and the relation to r ≈ 10 of section 4;
+   - new 3a (T, three ensembles side by side), 3b (all six targets along T: absolute values + over-confidence), 3c (single spectra with ±1σ bars and pulls),
+     3d (pull quantile bands along T, all targets). A shared data cell holds `curve_df`, `ratio_df`, `spec` (per-spectrum ensemble predictions of every hold-out run,
+     key (region, variant label, seed)) and the helpers `abs_panel`, `ratio_panel`, `shade`, `x_T`.
+4. **Measurement problem found and fixed:** off the data σ_tot is very uneven (hot T: median 33 K, 1 % above 1,830 K; CO2: median 0.018 dex, 99th pct 4 dex), so bin
+   averages mislead: RMSE / *median* σ made the abundances look 10–20× over-confident even on validation spectra; RMSE / *RMS* σ says "too wide" for hot CO2 (0.21)
+   while most spectra are over-confident. Curves now use RMS σ (honest ⇒ black = purple), and the over-confidence is measured **per spectrum: w = median |pull| / 0.6745**.
+5. **Findings (RESULTS 2026-12-02, no new runs; also in the slice 006 outcome draft):** held out, w ≈ 2 for *every* target in hot (T 1.8, H2O 2.1, CO2 1.8, CH4 2.0,
+   CO 3.1, NH3 2.1; validation 0.54–0.78), and 3.8 for T in the band (abundances unaffected). **Repulsion barely acts at all at these β**: σ_stat with / without on
+   validation ×1.02–1.04 (loglik 3e4), ×0.99–1.02 (μ 1e3); held out within the seed scatter. Reasons written into the outcome (training points only, β small, batch kernel
+   with adaptive bandwidth). Corrected on the way: loglik 1e5 made σ_stat **2.4×** larger (59 vs 24 K), not "doubled".
+6. **Slides** (`docs/slides/repulsive_ensembles/`, now 72 slides): main slides 50–54 (hold-out design; T in both regions; every target in hot; shared bias in the gap;
+   why repulsion did not help + slice 008), backup 70–72 (band per target, hot pull bands, hot single spectra); "To take home" bullets updated. Figures from the new
+   `make_holdout_figures.py` (runs the notebook with `app.run()`, reuses its data and helpers, renders with vl_convert in Calibri from `/mnt/c/Windows/Fonts`;
+   writes `assets/ho_*.png`, tracked). Rendered in PowerPoint and looked at (50–55, 70–72). Before the rebuild: deck unchanged since its build, only an empty
+   presentation open in PowerPoint.
+7. **Slice 008 planned** (`docs/slices/008-repulsion-unlabeled.md`, status planned, in the slice index and STATE). Marco: "**let's allow β to slightly hurt validation**".
+   Arms: A = repulsion at the unlabeled `ood_val` inputs (μ space, kernel per spectrum, fixed bandwidth h ∈ {1, 10, 100} × h₀, h₀ = β = 0 spread on val), A0 = the same
+   at the training batch (control: does the place matter?), B = bootstrap and random-prior networks at β = 0. β from a gradient-ratio calibration (1 / 10 / 100 % of the NLL
+   gradient). Rules fixed: V1 member val NLL ≤ β = 0 + 0.3, V2 val RMSE ≤ 1.15× every target, V3 no broken member; P1 σ_stat up beyond the seed range, P2 |log w| ≤ 0.7×
+   β = 0, P3 ood RMSE ≤ 1.2×, on more than half of the hard targets (hot: all six, band: T); judged on `ood_test` (A trains on the `ood_val` inputs).
+   Stages: code + tests (β = 0 path bitwise unchanged) → calibration → hot seed 0 (~10 runs, ~6 h) → band seed 0 (~4) → seeds 1, 2 (~12, ~7 h).
+
+### For Marco to decide (new)
+1. Slice 008: OK for the plan and rules? Branch `slice-008-repulsion-unlabeled` from `slice-006-hold-out` (needs the hold-out code; `main` does not have it)?
+2. Cherry-pick `f2fb135` onto `slice-006-hold-out`, or merge 006 + 007 in order from `slice-007-binning-plan`?
+3. Close slice 006 (then merge into `main` and push, each step with his OK)?
+4. Still open from before: the "2–7× too small" wording in the RESULTS 2026-11-27 heading, STATE, IDEAS item 3 and notes Section 12 (section 0b). The per-spectrum numbers
+   (≈ 2× hot, ≈ 4× band for T) are now the ones to quote. Notes Section 12 does not have the new plots / numbers yet.
 
 ## 0a. Latest (2026-12-02, evening): Claude's review worked into the plan (uncommitted)
 Marco asked for a review; Claude's points 1–10 are now in `docs/plans/BinningIndependent.tex` (+ PDF, 25 pages); list in the slice 007 log.
@@ -128,8 +170,8 @@ Earlier: A, B, probably C on this branch; noise (D) is a new slice; plan ahead a
 ## 4. Read first (new session)
 0. For slice 007: `docs/slices/007-binning-independent-plan.md`, then `docs/plans/BinningIndependent.pdf` (section 0 above; Sec. 1 of the PDF is a glossary). For the paper ideas:
    `docs/notes/paper_ideas_sbi.pdf` (section 0b).
-1. `CLAUDE.md`, then this file, then `docs/slices/006-repulsion-hold-out.md` (plan, rules, log, outcome draft).
-2. `docs/RESULTS.md`, entries 2026-11-26 (constant lr, constant_decay, schedule decision, T RMSE by range) and 2026-11-27 (hold-out, stage 6).
+1. `CLAUDE.md`, then this file, then `docs/slices/006-repulsion-hold-out.md` (plan, rules, log, outcome draft), then `docs/slices/008-repulsion-unlabeled.md` (next slice, planned).
+2. `docs/RESULTS.md`, entries 2026-11-26 (constant lr, constant_decay, schedule decision, T RMSE by range), 2026-11-27 (hold-out, stage 6) and 2026-12-02 (per spectrum).
 3. `notebooks/slice_006_repulsion_hold_out.py` (re-run `runs/2026_11_26_hold_out/checks/evaluate.py` after new runs: sections 2, 4b, rules and 6b read its json).
 4. `docs/IDEAS.md`, section "Towards WASP-39b with good error bars" (items 1–11).
 
@@ -157,7 +199,7 @@ subsection-like part), intuitive explanations, captions that say how to read a f
   Section 12 = away from the training data (hold-out, new 2026-11-27, Fig. `res_holdout`), Section 13 = dropout. Build from `docs/notes`: `latexmk -pdf -auxdir=/tmp/repulsive_ensembles_aux repulsive_ensembles.tex`.
   Figures: `docs/notes/make_note_figures.py` -> `docs/notes/figures/` (CPU, ~10 s) plus `intro_*.png` of the slides. `res_ntrain` reads
   `runs/2026_11_26_ntrain_scan/out/checks/scan_summary.json` (from that run's `checks/evaluate.py`) and two `history.jsonl`; `res_ntrain_talk` is the same figure, smaller, for slide 49. `head_workflow`, `head_idea`, `head_budget` (extra σ network) are used by slides 45, 46 and 62; the notebook shows `head_workflow.png`.
-- **Slides** `docs/slides/repulsive_ensembles/repulsive_ensembles.pptx` (64 slides: 51 main, 13 backup; Marco's PowerPoint edits of 2026-11-25 16:26 are ported into `build_deck.js`, his file:
+- **Slides** `docs/slides/repulsive_ensembles/repulsive_ensembles.pptx` (72 slides since 2026-12-02: 56 main, 16 backup; hold-out slides 50–54 and 70–72 from `make_holdout_figures.py`, run it before `build_deck.js` if the notebook changes; Marco's PowerPoint edits of 2026-11-25 16:26 are ported into `build_deck.js`, his file:
   `~/.cache/pptx_build/backup/`). Order: `toy_models.py` (CPU, 10 min, writes the gitignored `assets/toy.npz`), `make_intro_figures.py` (needs pdflatex), `make_figures.py` (needs
   `dropout_pulls.npz` and `dropout_demo.npz` in `runs/2026_11_24_nodropout/out/checks/`, made by `checks/dropout_modes.py`, `checks/dropout_demo.py`), `docs/notes/make_note_figures.py`
   (the deck uses `forces_1d`, `check_*`, `res_ntrain_talk`, `head_workflow`, `head_idea`, `head_budget` and the notes' `numbers.json`), then `build_deck.js` (slide 64 reads `runs/2026_11_25_grouped_split/out/checks/grouped_seed{0,1,2}.json`):
@@ -183,7 +225,7 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - Everything of the previous handoff still holds (dropout made σ too wide; without dropout members calibrated; plain ensemble too wide, one factor per target fixes it
   on normal spectra; repulsion no gain on normal spectra; head slightly better; fewer spectra → over-confident members). See RESULTS and the slice 005 outcome.
 - **New (slice 006):** cosine with restarts is the best schedule we have (constant lr does not converge; one decay trades NLL vs RMSE). 52 bins: NLL −0.29.
-  **Off the training data the error bars grow 2.7–6.5× less than the errors (not "2–7× too small", see section 0); a gap can hide a shared bias; repulsion on the training batch does not help; a val-fitted factor makes it worse.**
+  **Off the training data a typical error bar is ≈ 2× too small for every target (hot) and ≈ 4× for T in the band gap (per spectrum, RESULTS 2026-12-02); a gap can hide a shared bias; repulsion on the training batch barely acts at all (σ_stat ×0.99–1.04 even on validation); a val-fitted factor makes it worse.**
   T RMSE over all spectra is a poor summary (set by T > 3000 K).
 
 ## 9. Files
@@ -240,4 +282,7 @@ subsection-like part), intuitive explanations, captions that say how to read a f
 - `marimo check --fix` rewrites cell signatures (arguments sorted): edit cell bodies only and let it fix the signatures.
 - Altair: a layered chart can only be faceted if all layers share the data: build the layers with `alt.Chart()` and pass `data=` to `alt.layer(...)`.
 - Hold-out rules: the RMSE of T is dominated by T > 3000 K spectra; region-wise comparisons need median-based measures or the same spectra with a full-data model.
+- **Off the data, never compare a bin average of the error with a bin average of σ** (σ is very uneven there): use per-spectrum pulls (w = median |pull| / 0.6745). If curves are needed, compare RMSE with RMS σ, not with the median σ.
+- Reusing a notebook's data in a script: `spec_from_file_location(...)`, `exec_module`, then `_, defs = mod.app.run()` gives every non-underscore name (≈ 12 s for slice 006). vl_convert: `register_font_directory('/mnt/c/Windows/Fonts')` for Calibri.
+- The exported notebook HTML puts all paragraphs of one `mo.md` inside `mo.vstack` into one paragraph (section 3 intro of slice 006 reads as one block); split into several `mo.md` if that matters.
 - Notes build: `latexmk -pdf` in `docs/notes` leaves `.aux/.fls/.out/.toc/.fdb_latexmk` (not gitignored): run `latexmk -c` afterwards, or use `-auxdir=/tmp/...` as before.
