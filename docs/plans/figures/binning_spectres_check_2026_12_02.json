@@ -1,0 +1,12 @@
+{
+ "vs_tophat": {
+  "median_ppm": 0.6,
+  "max_ppm": 38.2,
+  "n": 51
+ },
+ "vs_linear": {
+  "median_ppm": 21.4,
+  "max_ppm": 267.2,
+  "n": 51
+ }
+}

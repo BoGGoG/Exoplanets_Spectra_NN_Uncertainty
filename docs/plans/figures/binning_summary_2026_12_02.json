@@ -1,0 +1,137 @@
+{
+ "assumptions": {
+  "target_edges": "geometric midpoints of the 52 centres",
+  "gap_ratio": 3.0,
+  "source_cells": "half-way to neighbours, capped at gaps/joins"
+ },
+ "source": {
+  "n_points": 233,
+  "range_um": [
+   0.53146,
+   11.375
+  ],
+  "capped_points_um": [
+   5.1248,
+   5.125,
+   5.375
+  ],
+  "has_uncertainties": false,
+  "has_bin_widths": false
+ },
+ "coverage": {
+  "bins_partially_covered": [
+   {
+    "bin": 0,
+    "centre_um": 0.55,
+    "covered": 0.698
+   },
+   {
+    "bin": 46,
+    "centre_um": 5.242,
+    "covered": 0.837
+   },
+   {
+    "bin": 47,
+    "centre_um": 5.597,
+    "covered": 0.772
+   }
+  ],
+  "bins_with_one_contributing_cell": 0,
+  "min_contributing_cells": 2
+ },
+ "tophat_outside_contributing_cell_range": 0,
+ "linear_vs_tophat": {
+  "median_ppm": 23.1,
+  "max_ppm": 270.7,
+  "n": 52,
+  "argmax_um": 4.032
+ },
+ "linear_outside_contributing_cell_range": 1,
+ "emilie_equals_leonardo": true,
+ "linear_file_vs_np_interp_at_centres": {
+  "median_ppm": 0.0,
+  "max_ppm": 0.0,
+  "n": 52
+ },
+ "taurex_flux": {
+  "stored_order_vs_tophat": {
+   "median_ppm": 246.5,
+   "max_ppm": 916.2,
+   "n": 52
+  },
+  "reversed_order_vs_tophat": {
+   "median_ppm": 0.9,
+   "max_ppm": 60.0,
+   "n": 52
+  },
+  "stored_order_vs_mean_of_points_inside": {
+   "median_ppm": 250.2,
+   "max_ppm": 924.7,
+   "n": 52
+  },
+  "reversed_order_vs_mean_of_points_inside": {
+   "median_ppm": 10.6,
+   "max_ppm": 124.9,
+   "n": 52
+  },
+  "stored_order_outside_contributing_cell_range": 37,
+  "reversed_order_outside_contributing_cell_range": 1,
+  "reversed_vs_tophat_largest_um": [
+   5.242,
+   1.97,
+   3.723,
+   1.884
+  ]
+ },
+ "taurex_simple": {
+  "stored_order_vs_tophat": {
+   "median_ppm": 251.1,
+   "max_ppm": 932.4,
+   "n": 52
+  },
+  "reversed_order_vs_tophat": {
+   "median_ppm": 10.5,
+   "max_ppm": 122.2,
+   "n": 52
+  },
+  "stored_order_vs_mean_of_points_inside": {
+   "median_ppm": 247.9,
+   "max_ppm": 915.8,
+   "n": 52
+  },
+  "reversed_order_vs_mean_of_points_inside": {
+   "median_ppm": 0.0,
+   "max_ppm": 11.8,
+   "n": 52
+  },
+  "stored_order_outside_contributing_cell_range": 38,
+  "reversed_order_outside_contributing_cell_range": 0,
+  "reversed_vs_tophat_largest_um": [
+   2.009,
+   2.05,
+   2.708,
+   2.091
+  ]
+ },
+ "taurex_flux_vs_taurex_simple": {
+  "median_ppm": 10.8,
+  "max_ppm": 124.9,
+  "n": 52
+ },
+ "tophat_vs_mean_of_points_inside": {
+  "median_ppm": 10.3,
+  "max_ppm": 122.2,
+  "n": 52
+ },
+ "spectres": null,
+ "simulated_feature_size_ppm": {
+  "median_std_over_bins": 79.6,
+  "n_spectra": 105887
+ },
+ "co2_bin_4p3um_percent": {
+  "tophat": 2.229,
+  "linear": 2.251,
+  "taurex_flux_stored": 2.14,
+  "taurex_flux_reversed": 2.228
+ }
+}
