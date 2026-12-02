@@ -5,11 +5,53 @@ _Merged 2026-12-02/03 by the rebase of `slice-008-repulsion-unlabeled` onto `sli
 ## Worktrees and branches (2026-12-02 evening)
 | directory | branch | slice | note |
 |---|---|---|---|
-| `Exoplanets_Marco/` (main checkout) | `slice-008-repulsion-unlabeled` | 008 | **the training queue runs from here: frozen** (no code edits, checkout, stash, rebase) until it ends |
+| `Exoplanets_Marco/` (main checkout) | `slice-008-repulsion-unlabeled` | 008 | no queue runs since 16:59 (section 008); while one runs from here it is frozen (no code edits, checkout, stash, rebase) |
 | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | 007 | plan, summary; `data` is an untracked symlink, never commit it |
 
-History is one line that forks at `6105e2b`: `main` `7f89d1a` ← 006 `db1deae` ← early 007 (`bc221ce` … `b7a85ba`) ← `f2fb135`, `6105e2b`, then
-008: `37f067e`, `dfa8f09`, `8c5a681`, `01c2d23` (+ this handoff) and 007: `4d07ecc` … `0e4d215`, `9c8c88b`, `914283a`. Nothing pushed.
+History is one line (since the rebase of 2026-12-03): `main` `7f89d1a` ← 006 `db1deae` ← 007 (`bc221ce` … `6105e2b` … `9c8c88b`, `914283a`, `1db9efb`) ← 008 (slice 008 code, slides, handoffs; its copy of the worktree rules was dropped as already in 007). Backup of the pre-rebase 008 tip: branch `backup/slice-008-pre-rebase` (delete once the rebased branch is confirmed). Nothing pushed.
+
+## 008. Slice 008 science session (2026-12-02, 13:30–17:30): code, calibration, first five runs; night queue ready, not started
+_Written by the slice 008 session at its end. Supersedes "Running now" in section 000h. Details and all numbers: the log in `docs/slices/008-repulsion-unlabeled.md`._
+
+**Nothing is running.** Marco: the night runs start in a **new session**. Everything of this session is committed (this handoff's commit; code in `37f067e`).
+
+**Done:**
+- Stage 0 (code, `37f067e`): per-spectrum μ-space kernel with fixed bandwidth (`train.repulsion_kernel`, `train.bandwidth`), repulsion at unlabeled `ood_val` inputs
+  or at the training batch (`train.repulsion_points` unlabeled | batch; separate inference-mode forward pass, own RNG stream), bootstrap (`train.bootstrap`), random prior
+  nets (`model.prior_scale`, `PriorNet`); w, hard targets and the V / P rules in `source_jax/eval/holdout.py`. Default path bitwise unchanged (checked against the old code);
+  79 JAX tests pass on CPU.
+- Stage 1 (no training): h₀ = 6.94e-4 (hot), 9.88e-4 (band); β from the gradient ratio on the **trained** slice 006 β = 0 ensemble (plan deviation: at init the fixed-bandwidth
+  force is exactly 0): 3e4 / 3e5 / 3e6 ≈ 1 / 10 / 100 % (hot, A, 10 h₀). Files `runs/2026_12_02_repulsion_unlabeled/out/checks/{reference,calibration_*}.json`.
+- Runs (hot, seed 0; `checks/evaluate.py` → `out/checks/evaluate.json`; β = 0 ood_test w = 1.72, 1.85, 1.55, 1.91, 2.92, 1.90):
+  | run | V (val) | ood_test w (T, H2O, CO2, CH4, CO, NH3) | note |
+  |---|---|---|---|
+  | `hot_B2_s3` | fails (NLL +15) | 2.08, 0.47, 0.54, 0.63, 1.07, 0.63 | prior too big to cancel |
+  | `hot_A_b3e5_h10` | fails (NLL +0.47) | 0.13, 1.36, 0.17, 0.05, 0.09, 1.36 | spread ×2–60 off the data, val spread ×1.02–1.08 |
+  | `hot_A_b3e6_h10` | fails (NLL +0.49) | 0.06–0.36 | same, stronger |
+  | `hot_A_b3e4_h1` | **passes** (NLL +0.07, RMSE ×0.97–1.00) | 0.41, 1.73, 1.44, 1.60, 0.79, 0.38 | P1, P3 pass; P2 fails (1 of 6) |
+- **Findings so far (one seed):** repulsion at unlabeled held-out spectra does act there (unlike slice 006), stays there (validation spread unchanged) and transfers to other
+  held-out planets. Strong pushes overshoot badly; the weak one is safe but uneven: T, NH3 too wide, CO near honest, H2O/CO2/CH4 unchanged. The repulsion term keeps
+  growing to the last epoch (no restoring force at unlabeled points). Idea (not planned): one kernel per target.
+- Run times: 37 min alone on the GPU for A (β = 0: 25 min); 3 parallel jobs + a foreign process: ≈ 100 min each.
+
+**Next session (night queue), each step with Marco's OK:**
+1. Stage `night` of `runs/2026_12_02_repulsion_unlabeled/queue.sh` = 7 new runs (A 3e4 / 10 h₀, A 1e4 / h₀, A0 3e5 / 10 h₀, A0 3e4 / h₀, B1, B2 s = 1, B2 s = 0.3); the four done
+   runs are skipped. ≈ 4.3 h in one lane (suggested, power losses under load) or ≈ 3 h with `PARALLEL=2`.
+2. Run it from a detached worktree (CLAUDE.md rule), checked this session that training reads only config, code and `data/` (split indices and caches live in
+   `data/cleaned_up_version/`; slice 006 outputs are read only by the check scripts):
+   ```bash
+   git worktree add --detach ../Exoplanets_Marco_run008 <this commit>
+   cd ../Exoplanets_Marco_run008 && ln -s ../Exoplanets_Marco/data data
+   rm -r runs/2026_12_02_repulsion_unlabeled/out 2>/dev/null; ln -s ../../../Exoplanets_Marco/runs/2026_12_02_repulsion_unlabeled/out runs/2026_12_02_repulsion_unlabeled/out
+   cp runs/2026_12_02_repulsion_unlabeled/queue.sh /tmp/s008/queue_night.sh   # never run the tracked script
+   nohup bash /tmp/s008/queue_night.sh night >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &
+   ```
+   (`/tmp` is cleared by a WSL restart: recreate `/tmp/s008/`.) Evaluate from the main checkout: `JAX_PLATFORMS=cpu PYTHONPATH=. $JPY runs/2026_12_02_repulsion_unlabeled/checks/evaluate.py`.
+3. After the night: apply the choice rule at seed 0 (slice file), then stage 2b (band) and stage 3 (seeds 1, 2); consider the per-target kernel.
+4. Housekeeping: rebase onto 007 done 2026-12-03 (Marco's OK); Readme stage names fixed (`now`/`night`). Still open: close 006 → 007 → 008 into `main` (dependency order, each step with OK).
+5. Not yet written: RESULTS entry, notebook `notebooks/slice_008_repulsion_unlabeled.py`, notes section (after the seed-0 grid is complete).
+
+**Gotcha learned:** editing a queue script while bash runs it executes garbled lines (happened at the end of `today`, harmless). Run queues from a copy.
 
 ## 000h. Session of 2026-12-02 evening (main checkout): housekeeping across slices 007 and 008
 **What happened, in order (Marco's requests):**

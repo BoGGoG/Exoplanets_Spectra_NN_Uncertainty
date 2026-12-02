@@ -171,5 +171,15 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   A0 at 3e5 / 10 h₀ and 3e4 / h₀ as controls of the A runs; B1; B2 s = 1, 0.3; the plan's A at 100 h₀ dropped). The running copy is `/tmp/s008/queue_running.sh`
   (the tracked script may be edited while it runs).
 
+- 2026-12-02 16:59: **hot_A_b3e4_h1_seed0** done (37 min alone on the GPU). **First setting that passes V and P3:** member val NLL +0.066, val RMSE ×0.97–1.00;
+  ood RMSE ×0.90–1.13. P1 passes (5 of 6), **P2 fails (1 of 6)**; mean |log w| 0.579 (β = 0: 0.659). The push lands unevenly across targets:
+  σ_stat ×13 (T), ×3.5 (CO), ×7.8 (NH3), but ×1.0–1.17 for H2O, CO2, CH4. w = 0.41, 1.73, 1.44, 1.60, 0.79, 0.38: T and NH3 now too wide, CO near honest (2.92 → 0.79),
+  H2O / CO2 / CH4 almost unchanged. Shared bias stays (mean pull −0.6 to −1.1 for H2O, CO2, CH4). The repulsion term grows all through training (rep 0.01 → 0.10,
+  σ_stat at the repulsion points 0.10 → 0.34 standardized), with no plateau: consistent with "nothing pulls the members back at unlabeled points".
+  Reading: the kernel sums |μ_i − μ_j|² over the six targets, so the members spread along the cheapest directions (T, NH3, CO) and not where the data pin them
+  (H2O, CO2, CH4 have strong features). Idea (not planned): a kernel per target, so every target gets its share of the push.
+
+- 2026-12-02 17:10: Marco OK'd swapping A 3e3 / 10 h₀ in the `night` stage for **A 1e4 / h₀** (neighbour of the 16:59 run).
+
 ## Outcome
 (filled in when done)

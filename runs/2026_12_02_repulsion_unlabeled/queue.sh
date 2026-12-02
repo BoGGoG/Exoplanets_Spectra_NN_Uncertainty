@@ -42,7 +42,8 @@ jobs_night() {  # stage 2a, hot, seed 0, revised 2026-12-02 after A at 3e5 / 3e6
   jobs_now
   # A: weaker pushes (the plan's 100 h0 is dropped: a larger bandwidth only pushes further)
   echo "hot_A_b3e4_h10_seed0 $HOT train.beta=3e4 train.repulsion_points=unlabeled train.bandwidth=$(h 10) train.seed=0"
-  echo "hot_A_b3e3_h10_seed0 $HOT train.beta=3e3 train.repulsion_points=unlabeled train.bandwidth=$(h 10) train.seed=0"
+  # 2026-12-02 17:10 (Marco's OK): A 3e3 / 10 h0 swapped for a neighbour of hot_A_b3e4_h1 (the first setting passing V and P3)
+  echo "hot_A_b1e4_h1_seed0 $HOT train.beta=1e4 train.repulsion_points=unlabeled train.bandwidth=$(h 1) train.seed=0"
   # A0: same kernel, beta, h at the training batch (control: does the place matter?)
   echo "hot_A0_b3e5_h10_seed0 $HOT train.beta=3e5 train.repulsion_points=batch train.bandwidth=$(h 10) train.seed=0"
   echo "hot_A0_b3e4_h1_seed0 $HOT train.beta=3e4 train.repulsion_points=batch train.bandwidth=$(h 1) train.seed=0"
