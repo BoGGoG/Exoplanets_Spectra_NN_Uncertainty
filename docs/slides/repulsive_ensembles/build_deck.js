@@ -36,12 +36,12 @@ pres.defineSlideMaster({ title: "CONTENT", background: { color: C.background1 },
   slideNumber: { x: W - MX - 0.6, y: 7.05, w: 0.6, h: 0.3, fontSize: 12, color: C.text2, align: "right", margin: 0 } });
 
 const INK = { o: C.accent4, b: C.accent1, p: C.accent2, g: C.accent6, v: C.accent5, k: C.accent3 }; // text in the color of the curve it describes
-function rich(str) { // _{..} subscript, ^{..} superscript, **bold**, [i:..] italic (key statement), [y:..] yellow (the question of the talk), [o:..] etc. color; B = bold + color: [oB:..]
-  return str.split(/(_\{[^}]*\}|\^\{[^}]*\}|\*\*[^*]*\*\*|\[[iyobpgvk]B?:[^\]]*\])/).filter(Boolean).flatMap((p) => {
-    const m = p.match(/^\[([iyobpgvk])(B?):([^\]]*)\]$/);
+function rich(str) { // _{..} subscript, ^{..} superscript, **bold**, [i:..] italic (key statement), [y:..] yellow (the question of the talk), [o:..] etc. color; modifiers B = bold, Y = yellow highlight: [oB:..], [iY:..]
+  return str.split(/(_\{[^}]*\}|\^\{[^}]*\}|\*\*[^*]*\*\*|\[[iyobpgvk]B?Y?:[^\]]*\])/).filter(Boolean).flatMap((p) => {
+    const m = p.match(/^\[([iyobpgvk])(B?)(Y?):([^\]]*)\]$/);
     if (m) {
-      const o = { ...(m[1] === "i" ? { italic: true } : m[1] === "y" ? { highlight: "FFFF00" } : { color: INK[m[1]] }), ...(m[2] ? { bold: true } : {}) };
-      return rich(m[3]).map((r) => ({ text: r.text, options: { ...r.options, ...o } }));
+      const o = { ...(m[1] === "i" ? { italic: true } : m[1] === "y" ? { highlight: "FFFF00" } : { color: INK[m[1]] }), ...(m[2] ? { bold: true } : {}), ...(m[3] ? { highlight: "FFFF00" } : {}) };
+      return rich(m[4]).map((r) => ({ text: r.text, options: { ...r.options, ...o } }));
     }
     return p.startsWith("_{") ? { text: p.slice(2, -1), options: { subscript: true } }
       : p.startsWith("^{") ? { text: p.slice(2, -1), options: { superscript: true } }
@@ -588,7 +588,7 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   list(s, [
     "[k:Grey dotted]: an ensemble that saw these planets. Without them the error is **7–12× larger**, the error bar only 2–3× (hot) or 1.8× (band)",
     "Bottom: a typical error bar is [y:1.8× too small] in hot and [y:3.8× too small] in the gap; on normal spectra 0.6–0.8 (too wide)",
-    "The three ensembles lie on top of each other: [i:repulsion changes nothing here]",
+    "The three ensembles lie on top of each other: [iY:repulsion changes nothing here]",
   ], MX, 5.65, CW, 1.4, { fontSize: 16, paraSpaceAfter: 3 });
   src("T; top: β = 0, 3 seeds; bottom: median |pull| / 0.674 (1 = honest). runs/2026_11_26_hold_out, RESULTS 2026-11-27, 2026-12-02");
   s.addNotes("Top: bins of true T, validation + held-out spectra together; error and error bars both as RMS over the spectra of a bin (honest: black = purple). Growth factors: median |error| and median sigma_tot on the held-out test spectra against the all-data ensemble on the same spectra (RESULTS 2026-11-27). Bottom: per spectrum, robust to the few spectra with huge error bars (hot T: median sigma_tot 33 K, 1 % above 1800 K). RESULTS 2026-12-02.");
