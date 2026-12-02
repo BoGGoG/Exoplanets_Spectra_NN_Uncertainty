@@ -87,3 +87,21 @@ to 2026-12-07 the default was `"constant_decay"` (warmup, constant lr, linear de
 - Targets are standardized during training; report metrics in original units unless stated otherwise.
 - Add new models to `source/models/registry.py`; add tests in `tests/` for new code.
 - Commit messages: imperative summary + body explaining why (only after approval, see above).
+
+## Parallel slices and worktrees
+- **One git worktree per active slice**, created together with its branch, from the branch the slice actually depends on
+  (not from whatever is checked out): `git worktree add ../Exoplanets_Marco_<NNN> -b slice-<NNN>-<name> <base>`, then
+  `ln -s ../Exoplanets_Marco/data data` inside it (`data/` is gitignored). `git worktree list` is the list of active slices.
+- **At the start of a session** run `git worktree list` and `git branch --show-current`. If the task belongs to a slice whose
+  worktree is not the current directory, say so and work in that worktree (read *its* `docs/HANDOFF.md` and files):
+  the other branches have outdated copies of the docs.
+- **A worktree a training queue runs from is frozen:** no code edits, checkout, stash, rebase or merge there until the queue
+  ends (every new run of the queue imports the current `source_jax/`). Better: commit the code (with OK) and run long queues
+  from a separate detached worktree, `git worktree add --detach ../Exoplanets_Marco_run<NNN> <commit>`, with its
+  `runs/<run>/out` symlinked to the slice worktree's `runs/<run>/out`. Never edit a running queue script
+  (bash reads it while running); edit a copy.
+- **Shared docs** while slices run in parallel: progress goes into the slice's own `docs/slices/<NNN>-*.md` log;
+  `docs/HANDOFF.md` has one section per active slice and each branch edits only its own section; `docs/RESULTS.md` and
+  `docs/STATE.md` get new entries appended, not rewritten. Then merges have trivial conflicts.
+- **Merging:** close slices into `main` in dependency order. If a slice branch was based on another unfinished slice,
+  rebase it onto that slice's final tip before closing (only when nothing runs from its worktree; each step with OK).
