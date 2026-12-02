@@ -76,6 +76,12 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   number of tokens in, fixed size out) with three variants below (c1 Deep Sets, c2 Transformer with attention pooling, c3 GRU/LSTM); new paragraph
   "Which encoder" in Sec. 5 (pros and cons; plan unchanged: c1 first, c2 as comparison, c3 not planned); new dagger references Wagstaff 2019,
   Set Transformer, Perceiver (from memory, not in references/). PDF 27 pages.
+  Then (Marco: is the Transformer picture right? tokens should be rows as in b): c2 lacked the embedding step (attention acts on embedded
+  vectors, not on the 4 raw numbers) and its learned query was labelled "Q" (clash with the output q); both fixed. Tokens in c1-c3 are now rows of
+  4 cells with the values of five fine bins; codes, embeddings and the query are rows too.
+  Then (Marco: still not what people expect a Transformer to look like): c2 redrawn in the usual BERT / ViT form, bottom to top: tokens ->
+  embed + positional encoding -> a learned summary token S joins -> "Transformer encoder block x L" (self-attention + MLP) -> outputs; only
+  the output of S is h. Text: summary token as the default, attention pooling (Set Transformer) as the variant; dagger refs BERT, ViT added.
 
 ## Outcome
 (filled in when done)

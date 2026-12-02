@@ -547,11 +547,14 @@ that spectrum's $A_G$ and evaluates the likelihood with its $C_G$; in the linear
   \textbf{d:} the summary $h$, the same size for both binnings.
   \textbf{e:} the output $q$ turns $h$ into a posterior (a Gaussian with full covariance in Stage~0a, a normalizing flow later).
   \textbf{f:} the posterior. The network is trained so that this matches the exact posterior, shown here (as in Fig.~\ref{fig:toy}d).
-  \textbf{c1--c3:} three standard ways to build the encoder (text below). \textbf{c1}, Deep Sets: the same small network $\phi$ (positional
-  encoding of $\log\lambda$, then a few layers) codes each token on its own, the codes are summed, and $\rho$ maps the sum to $h$.
-  \textbf{c2}, Transformer: in each of $L$ attention layers every token is updated with information from all others; then a learned query token
-  collects them into $h$ (attention pooling). \textbf{c3}, recurrent network: a cell reads the tokens one by one in wavelength order and carries
-  a state; the state after the last token is $h$. The colours of $h$ in d are the Deep Sets summary of an untrained, randomly initialized $\phi$
+  \textbf{c1--c3:} three standard ways to build the encoder (text below); every token is a row of four numbers as in b, and the vectors inside
+  the networks are drawn as rows as well (only the summary $h$ is drawn as a column, as in d). \textbf{c1}, Deep Sets: the same small network $\phi$ (positional
+  encoding of $\log\lambda$, then a few layers) turns each token on its own into a code, the codes are summed, and $\rho$ maps the sum to $h$.
+  \textbf{c2}, Transformer encoder, drawn as for BERT and ViT: the tokens are embedded (a small network, with the positional encoding), a learned
+  summary token $S$ joins the list, and $L$ encoder blocks follow (self-attention, in which every token takes information from all tokens, then an
+  MLP on each token); the output of $S$ is $h$, the other outputs are not used. \textbf{c3}, recurrent network: a cell reads the tokens one by one in wavelength order and carries
+  a state; the state after the last token is $h$. In c1--c3, $h$ goes to the same output $q$ (e), which plays the role of the MLP head of ViT; c2 needs no $\rho$,
+  because the output of $S$ has already passed through the MLP of the last block. The colours of $h$ in d are the Deep Sets summary of an untrained, randomly initialized $\phi$
   (illustration only). Script: \texttt{make\_network\_figure.py}.}
   \label{fig:network}
 \end{figure}
@@ -598,9 +601,11 @@ $R_\star$, which the network is given anyway, is harmless.)
   setting to tune. Its structure matches the likelihood (above), the cost grows like $n$, and in Stage~0a the exact answer depends only on two sums over
   bins. Other poolings exist: the mean loses the number of bins (see above), the maximum keeps only the largest value of each code entry, so information
   does not add up.
-  \item \emph{Attention (Transformer, c2).} Before pooling, attention layers let every token take information from every other one; a learned
-  query token then collects them into $h$ (attention pooling, as in the Set Transformer$^\dagger$ \cite{settf}), or a special class token does.
-  Without an extra order signal it is order-free as well; the position enters through the positional encoding inside each token. It can use relations
+  \item \emph{Attention (Transformer, c2).} Each token is first embedded by a small network (with the positional encoding); a learned summary token
+  joins the list (the class token of BERT$^\dagger$ \cite{bert} and ViT$^\dagger$ \cite{vit}); $L$ encoder blocks then let every token take
+  information from every other one (self-attention) and process each token on its own (MLP); the output of the summary token is $h$. Instead
+  of the summary token, a learned query can attend to the outputs of the last block (attention pooling, as in the Set Transformer$^\dagger$
+  \cite{settf}). Without an extra order signal it is order-free as well; the position enters through the positional encoding inside each token. It can use relations
   between bins that a sum sees only through $\rho$: band shapes spread over neighbouring bins, overlapping instruments, correlated noise. The cost grows
   like $n^2$ per layer, which is fine for $10^2$--$10^3$ bins; for much longer lists a fixed set of latent vectors that attends to the tokens
   (Perceiver$^\dagger$ \cite{perceiver}) costs $\propto n$.
@@ -955,6 +960,10 @@ using normalizing flows}, \href{https://arxiv.org/abs/2309.09337}{arXiv:2309.093
   ICML 2019, \href{https://arxiv.org/abs/1901.09006}{arXiv:1901.09006}.
 \bibitem{settf} $^\dagger$J.~Lee et al., \emph{Set Transformer: a framework for attention-based permutation-invariant neural networks}, ICML 2019,
   \href{https://arxiv.org/abs/1810.00825}{arXiv:1810.00825}.
+\bibitem{bert} $^\dagger$J.~Devlin et al., \emph{BERT: pre-training of deep bidirectional Transformers for language understanding},
+  NAACL 2019, \href{https://arxiv.org/abs/1810.04805}{arXiv:1810.04805}.
+\bibitem{vit} $^\dagger$A.~Dosovitskiy et al., \emph{An image is worth 16x16 words: Transformers for image recognition at scale}, ICLR 2021,
+  \href{https://arxiv.org/abs/2010.11929}{arXiv:2010.11929}.
 \bibitem{perceiver} $^\dagger$A.~Jaegle et al., \emph{Perceiver: general perception with iterative attention}, ICML 2021,
   \href{https://arxiv.org/abs/2103.03206}{arXiv:2103.03206}.
 \bibitem{cross} $^\dagger$J.~K.~Barstow et al., \emph{A comparison of exoplanet spectroscopic retrieval tools}, MNRAS (2020),

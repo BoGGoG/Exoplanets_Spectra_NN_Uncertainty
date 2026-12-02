@@ -5,7 +5,8 @@ How one network reads a binned spectrum of any length (Sec. "One network for all
   a  the two binnings of Figure 1 (same toy atmosphere, same noise draw),
   b  one token per bin, t_i = (log lambda_i, log dlambda_i/lambda_i, y_i, log sigma_i),
   c  the encoder: a list of any length in, a fixed number of numbers (the summary h) out; three ways to build it below:
-     c1 sum over bins (Deep Sets, h = rho(sum_i phi(t_i))), c2 attention (Transformer, pooled by a learned query),
+     c1 sum over bins (Deep Sets, h = rho(sum_i phi(t_i))), c2 attention (Transformer encoder as in BERT / ViT: embed the tokens,
+     add a learned summary token S, L blocks of self-attention + MLP, the output of S is h),
      c3 recurrent (GRU / LSTM, reads the bins in wavelength order),
   d  the summary h: D numbers for both binnings,
   e  the output q turns h into a posterior (Gaussian with full covariance, later a flow),
@@ -117,13 +118,15 @@ def small_box(ax, x, y, w, h, text, fc="white", fontsize=10.5, ec=INK):
     ax.text(x, y, text, ha="center", va="center", fontsize=fontsize, color=INK, zorder=6)
 
 
-def token_cells(ax, xs, ys, vals, w=2.0, h=1.4):
-    """Small token squares (one colour per token) at the given centres."""
+def vec_row(ax, x_left, y, vals, cw=0.8, h=1.3, fc=None):
+    """One vector drawn as a row of cells (as the tokens in b); vals in [0, 1]; fc overrides the colour."""
     from matplotlib.patches import Rectangle
 
     cm = cmap()
-    for x, y, v in zip(xs, ys, vals):
-        ax.add_patch(Rectangle((x - w / 2, y - h / 2), w, h, fc=cm(0.15 + 0.7 * v), ec=INK, lw=0.8, zorder=5))
+    for j, v in enumerate(vals):
+        ax.add_patch(Rectangle((x_left + j * cw, y - h / 2), cw, h, fc=fc or cm(0.08 + 0.84 * v), ec="white", lw=0.4, zorder=5))
+    ax.add_patch(Rectangle((x_left, y - h / 2), len(vals) * cw, h, fc="none", ec=INK, lw=0.8, zorder=6))
+    return x_left + len(vals) * cw
 
 
 def h_bar(ax, x, yc, vals, w=1.6, cell=0.85):
@@ -137,73 +140,96 @@ def h_bar(ax, x, yc, vals, w=1.6, cell=0.85):
     ax.add_patch(Rectangle((x - w / 2, top - len(vals) * cell), w, len(vals) * cell, fc="none", ec=INK, lw=1.0, zorder=6))
 
 
-def variants(ax, y_top, h01):
-    """Bottom strip: three ways to build the encoder."""
+def variants(ax, y_top, h01, tok01, code01):
+    """Bottom strip: three ways to build the encoder. tok01: 5 tokens (rows of 4 numbers), code01: 5 vectors of width 6, in [0, 1]."""
     from matplotlib.patches import Circle, FancyBboxPatch
 
     note = dict(fontsize=12, color="#444444", linespacing=1.15, ha="left", va="top")
-    tok_v = np.array([0.2, 0.75, 0.45, 0.9, 0.3])
     panels = [(3.0, "c1", "sum over bins (Deep Sets)"), (52.0, "c2", "attention (Transformer)"), (101.0, "c3", "recurrent (GRU, LSTM)")]
-    pw, ph = 46.0, 30.5
+    pw, ph = 46.0, 34.5
     for x0, tag, title in panels:
         ax.add_patch(FancyBboxPatch((x0, y_top - ph), pw, ph, boxstyle="round,pad=0,rounding_size=1.0", fc="#fafbfd", ec="#b9c2d6",
                                     lw=1.0, zorder=1))
         ax.text(x0 + 1.5, y_top - 1.2, rf"$\mathbf{{{tag}}}$  {title}", ha="left", va="top", fontsize=13.5, color=INK)
-    ys = np.linspace(y_top - 6.5, y_top - 18.5, 5)
+    ys = np.linspace(y_top - 7.5, y_top - 21.0, 5)
     ym = ys.mean()
+    TW, EW = 0.8, 0.65                  # cell width of a token (4 numbers) and of an inner vector (6 numbers)
 
-    # c1: phi on each token, sum, rho
+    def h_out(x0):
+        h_bar(ax, x0 + 37.5, ym, h01)
+        ax.text(x0 + 39.5, ym, r"$h$", ha="left", va="center", fontsize=13, color=INK)
+
+    # c1: phi on each token -> code -> sum -> rho
     x0 = panels[0][0]
-    token_cells(ax, np.full(5, x0 + 4), ys, tok_v)
-    for y in ys:
-        arrow(ax, (x0 + 5.2, y), (x0 + 8.6, y), INK, lw=1.0, ms=8)
-        small_box(ax, x0 + 10.5, y, 3.4, 1.7, r"$\phi$")
-        ax.plot([x0 + 12.3, x0 + 21.2], [y, ym + 0.45 * (y - ym) / 6], color=INK, lw=0.9, zorder=4)
-    ax.add_patch(Circle((x0 + 22.8, ym), 1.6, fc="white", ec=INK, lw=1.1, zorder=5))
-    ax.text(x0 + 22.8, ym, "+", ha="center", va="center", fontsize=15, color=INK, zorder=6)
-    arrow(ax, (x0 + 24.5, ym), (x0 + 27.4, ym), INK, lw=1.0, ms=8)
-    small_box(ax, x0 + 29.5, ym, 3.6, 2.2, r"$\rho$", fontsize=12)
-    arrow(ax, (x0 + 31.4, ym), (x0 + 34.6, ym), INK, lw=1.0, ms=8)
-    h_bar(ax, x0 + 36.0, ym, h01)
-    ax.text(x0 + 38.0, ym, r"$h$", ha="left", va="center", fontsize=13, color=INK)
-    ax.text(x0 + 1.5, y_top - 21.5, "a code per bin, then the sum: information\nadds up like the log-likelihood; order-free;\n"
+    for k, y in enumerate(ys):
+        xe = vec_row(ax, x0 + 1.5, y, tok01[k], TW)
+        arrow(ax, (xe + 0.3, y), (x0 + 7.0, y), INK, lw=1.0, ms=7)
+        small_box(ax, x0 + 8.7, y, 3.2, 1.7, r"$\phi$")
+        arrow(ax, (x0 + 10.4, y), (x0 + 11.7, y), INK, lw=1.0, ms=7)
+        xe = vec_row(ax, x0 + 11.9, y, code01[k], EW)
+        ax.plot([xe + 0.2, x0 + 22.0], [y, ym + 0.45 * (y - ym) / 6], color=INK, lw=0.9, zorder=4)
+    ax.text(x0 + 13.85, ys[0] + 1.1, "code", ha="center", va="bottom", fontsize=10.5, color="#444444")
+    ax.add_patch(Circle((x0 + 23.6, ym), 1.6, fc="white", ec=INK, lw=1.1, zorder=5))
+    ax.text(x0 + 23.6, ym, "+", ha="center", va="center", fontsize=15, color=INK, zorder=6)
+    arrow(ax, (x0 + 25.3, ym), (x0 + 28.3, ym), INK, lw=1.0, ms=8)
+    small_box(ax, x0 + 30.4, ym, 3.6, 2.2, r"$\rho$", fontsize=12)
+    arrow(ax, (x0 + 32.3, ym), (x0 + 36.1, ym), INK, lw=1.0, ms=8)
+    h_out(x0)
+    ax.text(x0 + 1.5, y_top - 25.0, "a code per bin, then the sum: information\nadds up like the log-likelihood; order-free;\n"
             "cost grows like " r"$n$" ".  The plan starts here.", **note)
 
-    # c2: self-attention between tokens, then attention pooling with a learned query
+    # c2: Transformer encoder as usually drawn (BERT / ViT): tokens at the bottom, embedding + positional encoding,
+    #     a learned summary token S joins the list, L encoder blocks (self-attention + MLP), the output of S is h
     x0 = panels[1][0]
-    xa, xb, xq = x0 + 4, x0 + 16, x0 + 28
-    for ya in ys:
-        for yb in ys:
-            ax.plot([xa + 1.0, xb - 1.0], [ya, yb], color="#9fb0cf", lw=0.7, zorder=3)
-    token_cells(ax, np.full(5, xa), ys, tok_v)
-    token_cells(ax, np.full(5, xb), ys, np.clip(0.25 + 0.5 * tok_v[::-1], 0, 1))
-    ax.text(0.5 * (xa + xb), ys[0] + 1.3, r"$\times L$ layers", ha="center", va="bottom", fontsize=11, color="#444444")
-    for yb in ys:
-        ax.plot([xb + 1.0, xq - 1.3], [yb, ym], color="#9fb0cf", lw=0.9, zorder=3)
-    small_box(ax, xq, ym, 2.6, 2.2, "Q", fc="#e9f6ef", fontsize=11.5, ec=INK)
-    ax.text(xq, ym + 1.6, "learned\nquery", ha="center", va="bottom", fontsize=10.5, color="#444444", linespacing=1.0)
-    arrow(ax, (xq + 1.4, ym), (x0 + 34.6, ym), INK, lw=1.0, ms=8)
-    h_bar(ax, x0 + 36.0, ym, h01)
-    ax.text(x0 + 38.0, ym, r"$h$", ha="left", va="center", fontsize=13, color=INK)
-    ax.text(x0 + 1.5, y_top - 21.5, "every bin looks at every other bin, then a learned\nquery collects them; sees shapes, overlaps,\n"
-            "correlated noise; cost grows like " r"$n^2$" ".  Comparison.", **note)
+    from matplotlib.patches import FancyBboxPatch as FBP
+    cx = x0 + 3.6 + 4.5 * np.arange(6)            # slot centres; slot 5 is the summary token S
+    y_raw, y_emb_bar, y_emb, y_box0, y_box1, y_out = (y_top - 22.2, y_top - 19.5, y_top - 16.8, y_top - 15.1, y_top - 7.6,
+                                                      y_top - 5.7)
+    vw = 5 * 0.62                                  # an embedded vector: a row of 5 cells
+    for k in range(5):
+        vec_row(ax, cx[k] - 2 * TW, y_raw, tok01[k], TW, h=1.1)
+        ax.plot([cx[k], cx[k]], [y_raw + 0.55, y_emb_bar - 0.9], color=INK, lw=0.9, zorder=4)
+        ax.plot([cx[k], cx[k]], [y_emb_bar + 0.9, y_emb - 0.55], color=INK, lw=0.9, zorder=4)
+        vec_row(ax, cx[k] - vw / 2, y_emb, code01[k][:5], 0.62, h=1.1)
+    ax.add_patch(FBP((cx[0] - 2.2, y_emb_bar - 0.9), cx[4] - cx[0] + 4.4, 1.8, boxstyle="round,pad=0,rounding_size=0.3",
+                     fc="white", ec=INK, lw=0.9, zorder=5))
+    ax.text(0.5 * (cx[0] + cx[4]), y_emb_bar, "embed + positional encoding", ha="center", va="center", fontsize=10, color=INK,
+            zorder=6)
+    vec_row(ax, cx[5] - vw / 2, y_emb, np.zeros(5), 0.62, h=1.1, fc="#cdebdc")
+    ax.text(cx[5] + vw / 2 + 0.6, y_emb - 0.4, "learned\nsummary\ntoken " r"$S$", ha="left", va="center", fontsize=10,
+            color="#444444", linespacing=0.95)
+    ax.add_patch(FBP((cx[0] - 2.4, y_box0), cx[5] - cx[0] + 4.8, y_box1 - y_box0, boxstyle="round,pad=0,rounding_size=0.6",
+                     fc="#eef1f8", ec=INK, lw=1.1, zorder=4))
+    ax.text(0.5 * (cx[0] + cx[5]), 0.5 * (y_box0 + y_box1), "Transformer encoder block   " r"$\times L$" "\n"
+            "self-attention: every token sees all\n+ MLP on each token", ha="center", va="center", fontsize=10.5, color=INK,
+            linespacing=1.15, zorder=6)
+    for k in range(6):
+        ax.plot([cx[k], cx[k]], [y_emb + 0.55, y_box0], color=INK, lw=0.9, zorder=4)
+        ax.plot([cx[k], cx[k]], [y_box1, y_out - 0.55], color=INK if k == 5 else "#b9c2d6", lw=0.9, zorder=4)
+        if k < 5:
+            vec_row(ax, cx[k] - vw / 2, y_out, np.zeros(5), 0.62, h=1.1, fc="#e8ebf2")
+    vec_row(ax, cx[5] - vw / 2, y_out, np.clip(0.2 + 0.7 * h01[:5], 0, 1), 0.62, h=1.1)
+    arrow(ax, (cx[5] + vw / 2 + 0.3, y_out), (x0 + 36.1, ym + 1.0), INK, lw=1.0, ms=8, rad=-0.25)
+    h_out(x0)
+    ax.text(x0 + 1.5, y_top - 25.0, "embed the tokens, add a learned summary token " r"$S$" ";\n"
+            r"$L$" " blocks of self-attention and MLP; the output of\n" r"$S$" " is " r"$h$" ".  Cost " r"$\propto n^2$" ".  Comparison.",
+            **note)
 
     # c3: recurrent cells in wavelength order
     x0 = panels[2][0]
-    xs = x0 + 4 + 6.2 * np.arange(5)
-    yt, yc_ = y_top - 16.0, y_top - 9.0
-    token_cells(ax, xs, np.full(5, yt), tok_v)
-    for i, x in enumerate(xs):
+    xs = x0 + 4 + 6.4 * np.arange(5)
+    yt, yc_ = y_top - 19.0, y_top - 10.5
+    for k, x in enumerate(xs):
+        vec_row(ax, x - 2 * TW, yt, tok01[k], TW)
         arrow(ax, (x, yt + 0.8), (x, yc_ - 1.1), INK, lw=1.0, ms=8)
         small_box(ax, x, yc_, 3.6, 2.0, "cell", fontsize=10)
-        if i < 4:
-            arrow(ax, (x + 1.85, yc_), (xs[i + 1] - 1.85, yc_), INK, lw=1.0, ms=8)
-    arrow(ax, (xs[-1] + 1.85, yc_), (x0 + 34.6, ym), INK, lw=1.0, ms=8)
-    h_bar(ax, x0 + 36.0, ym, h01)
-    ax.text(x0 + 38.0, ym, r"$h$", ha="left", va="center", fontsize=13, color=INK)
-    arrow(ax, (xs[0] - 1.0, yt - 2.0), (xs[-1] + 1.0, yt - 2.0), "#888888", lw=0.9, ms=8)
-    ax.text(xs[2], yt - 2.4, r"wavelength order", ha="center", va="top", fontsize=10.5, color="#666666")
-    ax.text(x0 + 1.5, y_top - 21.5, "reads the bins one by one, sorted by wavelength;\nthe last state is " r"$h$" "; not parallel, and must carry\n"
+        if k < 4:
+            arrow(ax, (x + 1.85, yc_), (xs[k + 1] - 1.85, yc_), INK, lw=1.0, ms=8)
+    arrow(ax, (xs[-1] + 1.85, yc_), (x0 + 36.1, ym), INK, lw=1.0, ms=8)
+    h_out(x0)
+    arrow(ax, (xs[0] - 1.6, yt - 1.8), (xs[-1] + 1.6, yt - 1.8), "#888888", lw=0.9, ms=8)
+    ax.text(xs[2], yt - 2.2, r"wavelength order", ha="center", va="top", fontsize=10.5, color="#666666")
+    ax.text(x0 + 1.5, y_top - 25.0, "reads the bins one by one, sorted by wavelength;\nthe last state is " r"$h$" "; not parallel, and must carry\n"
             "everything through 10" r"$^3$" " steps.  Not planned.", **note)
 
 
@@ -224,7 +250,7 @@ def main():
     h01 = {k: 0.5 + 0.5 * v / np.abs(v).max() for k, v in latent.items()}
     post = {k: posterior(t) for k, t in spec.items()}
 
-    W, YLO, YHI = 150.0, -36.0, 68.0
+    W, YLO, YHI = 150.0, -40.0, 68.0
     H = YHI - YLO
     fig = plt.figure(figsize=(13.0, 13.0 * H / W))
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, W); ax.set_ylim(YLO, YHI); ax.axis("off")
@@ -334,7 +360,11 @@ def main():
             va="top", **note)
 
     # c1 to c3
-    variants(ax, -2.5, h01["fine"])
+    pick = [2, 5, 8, 11, 14]                                          # five fine-binning tokens for c1 to c3
+    tok01 = (tok["fine"][pick] - tmin) / (tmax - tmin)
+    code5 = phi(tok["fine"][pick], (both.mean(0), both.std(0) + 1e-9))[:, :6]
+    code01 = 0.5 + 0.5 * code5 / np.abs(code5).max()
+    variants(ax, -2.5, h01["fine"], tok01, code01)
 
     OUT.mkdir(exist_ok=True)
     for ext in ("pdf", "png"):
