@@ -41,6 +41,7 @@ class CNNConfig:
     dropout: float = 0.1
     bn_eps: float = 1e-5
     bn_momentum: float = 0.1  # PyTorch convention: new = (1-m)*old + m*batch
+    prior_scale: float = 0.0  # > 0: add a frozen random prior network (``PriorNet``, slice 008); 0 = plain CNNRegressor
 
     @classmethod
     def from_dict(cls, d: dict) -> "CNNConfig":
@@ -193,5 +194,52 @@ class CNNRegressor(eqx.Module):
         return (jnp.stack(mus, axis=1), jnp.stack(s2, axis=1)), state
 
 
+class PriorNet(eqx.Module):
+    """
+    Random prior network (Osband et al. 2018; slice 008): mu(x) = g(x) + s * (p(x) - prior_mean) / prior_std, sigma^2 from g alone.
+    ``p`` is a randomly initialised CNNRegressor that is never trained (excluded from the optimizer by ``trainable_filter``; its output
+    is under stop-gradient) and always runs in inference mode (BatchNorm with its initial statistics). ``prior_mean`` / ``prior_std``
+    (per target) standardize p on the training spectra (``standardize_priors``), so ``scale`` is in standardized label units.
+    """
+
+    net: CNNRegressor
+    prior: CNNRegressor
+    prior_mean: jax.Array
+    prior_std: jax.Array
+    scale: float = eqx.field(static=True)
+
+    def __init__(self, cfg: CNNConfig, *, key):
+        self.net = CNNRegressor(cfg, key=key)  # same init as without prior
+        self.prior = CNNRegressor(cfg, key=jax.random.fold_in(key, 1))
+        self.prior_mean = jnp.zeros(cfg.n_out_features)
+        self.prior_std = jnp.ones(cfg.n_out_features)
+        self.scale = float(cfg.prior_scale)
+
+    def prior_raw(self, x, state):
+        (p, _), _ = self.prior(x, state, inference=True)
+        return p
+
+    def __call__(self, x, state: eqx.nn.State, *, key=None, inference: bool = False):
+        (mu, s2), state = self.net(x, state, key=key, inference=inference)
+        p = jax.lax.stop_gradient((self.prior_raw(x, state) - self.prior_mean) / self.prior_std)
+        return (mu + self.scale * p, s2), state
+
+
+def make_model(cfg: CNNConfig, *, key):
+    """CNNRegressor, or PriorNet if ``cfg.prior_scale > 0``."""
+    return PriorNet(cfg, key=key) if cfg.prior_scale > 0 else CNNRegressor(cfg, key=key)
+
+
+def trainable_filter(models):
+    """Filter spec for ``eqx.partition``: inexact arrays, except the frozen prior parts of a PriorNet."""
+    spec = jax.tree_util.tree_map(eqx.is_inexact_array, models)
+    if isinstance(models, PriorNet):
+        frozen = lambda t: jax.tree_util.tree_map(lambda _: False, t)  # noqa: E731
+        spec = eqx.tree_at(lambda m: (m.prior, m.prior_mean, m.prior_std), spec,
+                           (frozen(models.prior), False, False))
+    return spec
+
+
 def n_params(model) -> int:
-    return sum(a.size for a in jax.tree_util.tree_leaves(eqx.filter(model, eqx.is_inexact_array)))
+    """Trainable parameters (a PriorNet's frozen prior is not counted)."""
+    return sum(a.size for a in jax.tree_util.tree_leaves(eqx.filter(model, trainable_filter(model))))

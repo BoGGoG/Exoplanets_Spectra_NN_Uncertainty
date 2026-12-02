@@ -1,5 +1,5 @@
 # 008: Repulsion at unlabeled points off the data (and diversity controls)
-Status: planned | Created: 2026-12-02 | Depends on: 006 (hold-out code and β = 0 references) | Branch: to be created from `slice-006-hold-out` (with Marco's OK)
+Status: in progress | Created: 2026-12-02 | Depends on: 006 (hold-out code and β = 0 references) | Branch: `slice-008-repulsion-unlabeled` (from `slice-007-binning-plan` at `6105e2b`, which contains all of slice 006 incl. `f2fb135` and this plan)
 
 ## Goal
 Slice 006 found that repulsion does not widen the error bars off the training data. Re-analysis (RESULTS 2026-12-02) showed that at the β used it barely acts at all
@@ -75,7 +75,7 @@ A setting **helps** if P1–P4 hold. **"The place matters"** if A helps and A0 (
 If no A setting passes V, the result is "A cannot be tuned within the tolerance", and that is reported.
 
 ## Plan
-- [ ] **Stage 0: code** (JAX, tests on CPU).
+- [x] **Stage 0: code** (JAX, tests on CPU). Done 2026-12-02, see log.
   - `train.repulsion_points ∈ {"batch", "unlabeled"}` (unlabeled = `ood_val` inputs of the hold-out region);
   - `train.repulsion_kernel ∈ {"batch", "per_spectrum"}`;
   - `train.bandwidth ∈ {"median", <float>}`;
@@ -84,7 +84,7 @@ If no A setting passes V, the result is "A cannot be tuned within the tolerance"
   - w and hard targets in `source_jax/eval/holdout.py`, and an evaluation script with V and P.
   - Tests: defaults reproduce the β = 0 path bitwise; kernel gradient against finite differences; unlabeled batches come only from `ood_val` inputs; bootstrap weights
     have mean ≈ 1 and are fixed per seed; the prior gets no gradient; old checkpoints / configs still load.
-- [ ] **Stage 1: calibration, no judged runs.** h₀ from the slice 006 β = 0 predictions (val, standardized); β₁…β₃ from the gradient-ratio runs (5 epochs, hot,
+- [x] **Stage 1: calibration, no judged runs.** Done 2026-12-02 (no training; deviation in the log). h₀ from the slice 006 β = 0 predictions (val, standardized); β₁…β₃ from the gradient-ratio runs (5 epochs, hot,
   seed 0). Write h₀ and the β values into this file before stage 2.
 - [ ] **Stage 2a: hot, seed 0** (≈ 10 runs, ≈ 35 min each with the extra batch, ≈ 6 h):
   - A at β₁, β₂, β₃ (h = 10 h₀);
@@ -110,6 +110,66 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
 ## Log
 - 2026-12-02: created after the slice 006 re-analysis (Marco: write up slice 008; β may slightly hurt validation). Status planned; waiting for Marco's OK on the plan,
   the rules and the branch.
+
+- 2026-12-02 (session 2): Marco: create the branch, start with the code, ask before training, ≤ 1–2 h of training this session (longer runs at night).
+  Branch `slice-008-repulsion-unlabeled` from `slice-007-binning-plan` (`6105e2b`): `slice-006-hold-out` lacks `f2fb135` (this plan, the per-spectrum analysis);
+  007 adds only planning documents, so merging 006 → 007 → 008 stays linear.
+  **Stage 0 (code), done:**
+  - `source_jax/repulsion.py`: `per_spectrum_repulsion(mus, h)` (kernel per spectrum in μ space; fixed h or per-spectrum median; **mean** over the spectra of the
+    batch, like the batch-mean NLL; the plan said "summed": only a factor B = 32 in β, which is calibrated anyway).
+  - `source_jax/train.py`: `TrainConfig.repulsion_kernel` (batch | per_spectrum), `repulsion_points` (batch | unlabeled), `bandwidth` ("median" | float), `bootstrap`.
+    With a slice 008 repulsion option the features come from a separate **inference-mode** forward pass (BatchNorm running statistics, not updated by these spectra),
+    on the unlabeled batch (A) or on the same training batch (A0), so A and A0 differ only in the place. Unlabeled batches: one index per training spectrum per epoch,
+    from `fold_in(seed, 8008, epoch)` (own stream; resume-safe). Bootstrap: Poisson(1) weights [M, N_train] from `fold_in(seed, 9009)`, NLL_i = (1/B) Σ_b w_ib l_ib;
+    BatchNorm still sees the whole batch. `gradient_norms` for the calibration. `_ckpt_cfg` leaves the new keys out at their defaults (old checkpoints resume).
+  - `source_jax/models/cnn.py`: `CNNConfig.prior_scale`, `PriorNet` (net + frozen prior, prior always in inference mode, standardized per target on the first 4096
+    training spectra, under stop-gradient), `make_model`, `trainable_filter` (prior excluded from the optimizer, so weight decay does not touch it).
+    The net of a PriorNet has the same init as without prior.
+  - `source_jax/eval/holdout.py`: `typical_factor` (w; also in `ensemble_stats` as `w`), `HARD_TARGETS`, `validation_rules` (V1–V3), `help_rules` (P1–P4).
+  - Tests: `tests_jax/test_slice008.py` (19) + 2 in `test_eval_holdout.py`; all 79 JAX tests pass on CPU. **Bitwise check against the code before this session**
+    (tiny ensemble, CPU, β = 0, μ 1e2 and loglik 1e2 with the batch kernel, 4 epochs; script `/tmp/s008/ref.py`, not kept): all 138 arrays equal. A test keeps that the
+    slice 008 options are inert at β = 0 (same training bitwise), and the slice 006 `hot_b0_seed0` ensemble still loads.
+  - CPU smoke test of `source_jax.run` for A, A0, B1, B2 (tiny model, 256 spectra, 2 epochs): all outputs written.
+  **Stage 1 (no training), done:** `runs/2026_12_02_repulsion_unlabeled/checks/reference.py` → `out/checks/reference.json`;
+  `checks/calibrate_beta.py` → `out/checks/calibration_{hot,band}.json`.
+  - **h₀** (median over val spectra of the mean pairwise |μ_i − μ_j|², standardized, 6 targets; slice 006 β = 0, 3 seeds): **hot 6.94e-4** (seeds 6.9–7.0e-4),
+    **band 9.88e-4** (9.6–10.2e-4). I.e. members differ by ≈ 0.01 label standard deviations per target on validation spectra.
+  - β = 0 reference on `ood_test` (mean of 3 seeds): hot w = 1.72, 1.85, 1.55, 1.91, 2.92, 1.90 (mean |log w| 0.659); band w(T) = 3.82. Validation w reproduces RESULTS 2026-12-02.
+  - **Deviation from the plan (β calibration):** the plan said "gradient ratio at the start of training (5 epochs)". With a fixed bandwidth the force is
+    ∝ exp(−d²/h): at init the members are far apart and the repulsion gradient is **exactly 0** for h ≤ 10 h₀ (1e-5 at 100 h₀), so that calibration gives β = ∞.
+    Measured instead on the **trained slice 006 β = 0 ensemble** (seed 0; the spread at which the force acts), 20 batches, no training:
+    q = |∇R| / (N_train |∇NLL|) (global norm per member, before clipping; median), β = target / q.
+
+    | hot, β for 1 / 10 / 100 % | h₀ | 10 h₀ | 100 h₀ |
+    |---|---|---|---|
+    | A (unlabeled) | 2.5e4 / 2.5e5 / 2.5e6 | 2.9e4 / 2.9e5 / 2.9e6 | 5.6e4 / 5.6e5 / 5.6e6 |
+    | A0 (batch) | 1.0e4 / 1.0e5 / 1.0e6 | 2.4e4 / 2.4e5 / 2.4e6 | 1.1e5 / 1.1e6 / 1.1e7 |
+
+    Band: A 1.1e4 / 2.4e4 / 1.0e5 (1 %, h₀ / 10 h₀ / 100 h₀), A0 9.4e3 / 2.3e4 / 1.1e5. |∇NLL| per member ≈ 3–4e3 (clipping to 1 is always active).
+    **Chosen: β₁, β₂, β₃ = 3e4, 3e5, 3e6** (hot, A, h = 10 h₀; A0 uses the same β as the plan says). Since the force is off early in training, the ratio during
+    training is below these values until the members have converged.
+  - Smoke test: after 2 epochs `rep` = 0 for A and A0 (members still far apart compared with h), consistent with the above.
+
+- 2026-12-02 14:24: Marco OK'd three hot seed-0 runs in parallel (`queue.sh today`, PARALLEL=3): A β = 3e5 and 3e6 (h = 10 h₀), B2 s = 3. With three jobs plus a foreign
+  process on the GPU, A took ≈ 82 s/epoch (B2 ≈ 26 s); on CPU an A step costs 1.5× a β = 0 step, so the slowdown is contention. Marco: let all three run.
+- 2026-12-02 15:24: **hot_B2_s3_seed0** done (58 min). Fails V and P3: member val NLL +15.4 over β = 0; val RMSE ×5.35 (T), ×1.4–3.4 (abundances); ood_test w =
+  2.08, 0.47, 0.54, 0.63, 1.07, 0.63 (β = 0: 1.72, 1.85, 1.55, 1.91, 2.92, 1.90); σ_stat ×2.9–11; ood RMSE ×0.77–1.37. The networks cannot cancel a prior of 3 label
+  standard deviations; off the data the abundances become too wide, T is not helped. Marco OK'd adding **B2 s = 0.3** to the overnight queue (stage 2a), beyond the plan's {1, 3}.
+
+- 2026-12-02 16:12: **hot_A_b3e5_h10_seed0** (98 min) and **hot_A_b3e6_h10_seed0** (107 min) done (`checks/evaluate.py`, one seed, vs β = 0 3 seeds).
+  **Repulsion at unlabeled spectra acts, and far too strongly:** on ood_test σ_stat ×1.7–60 (3e5) and ×21–77 (3e6); T σ_stat 580 / 1380 K (β = 0: 20 K; ood RMSE ≈ 370 K).
+  w = 0.13, 1.36, 0.17, 0.05, 0.09, 1.36 (3e5) and 0.06–0.36 (3e6): now far too wide, 68 % coverage ≈ 1. On validation spectra the spread barely moves
+  (σ_stat ×1.02–1.08, coverage unchanged), so the push stays where it was applied; it also transfers from the ood_val planets to the ood_test planets.
+  Price: member val NLL +0.47 / +0.49 (V1 allows 0.3), val RMSE ×1.08–1.63 (V2 fails: CO2 ×1.63 at 3e5), ood RMSE up to ×4–7 for some abundances (P3 fails).
+  Reading (not tested yet): at unlabeled points nothing pulls the members back (no labels), so the spread ratchets up during training while the kernel fades
+  (rep at the last epoch 0.009 / 0.0003). The 1 % β (3e4, in stage 2a) and a smaller bandwidth are the relevant next settings.
+- Gotcha: `queue.sh` was edited while it ran (adding B2 s = 0.3); bash reads scripts incrementally and ran garbled lines after the last job (harmless here: all
+  three runs were complete). Never edit a running queue script; copy it or add a new stage file.
+
+- 2026-12-02 16:22: Marco: one more run now with a weaker push, and plan the evening. Started **hot_A_b3e4_h1_seed0** (β = 3e4 ≈ 1 % gradient ratio, h = h₀: the push
+  fades once members differ by more than about the validation spread). `queue.sh` stages revised: `now` (this run) and `night` (stage 2a revised: A 3e4 and 3e3 at 10 h₀;
+  A0 at 3e5 / 10 h₀ and 3e4 / h₀ as controls of the A runs; B1; B2 s = 1, 0.3; the plan's A at 100 h₀ dropped). The running copy is `/tmp/s008/queue_running.sh`
+  (the tracked script may be edited while it runs).
 
 ## Outcome
 (filled in when done)

@@ -70,3 +70,35 @@ def repulsion_term(f, h=None):
     h = jax.lax.stop_gradient(h)
     d2 = pairwise_sq_dists(f, jax.lax.stop_gradient(f))
     return jnp.sum(jax.nn.logsumexp(-d2 / h, axis=1)), h
+
+
+# ----------------------------------------------------------------------------- per-spectrum kernel (slice 008)
+REPULSION_KERNELS = ("batch", "per_spectrum")
+REPULSION_POINTS = ("batch", "unlabeled")
+
+
+def per_spectrum_repulsion(mus, h="median"):
+    """
+    Kernel per spectrum (slice 008): mean over the spectra b of the batch of
+
+        sum_i logsumexp_j(-|mu_i(b) - sg mu_j(b)|^2 / h),     mu_i(b) in R^T (standardized units),
+
+    i.e. the members are asked to disagree on each single spectrum (the ``batch`` kernel of ``repulsion_term`` sees the whole
+    batch as one vector). The mean over spectra matches the batch mean of the NLL. mus: [M, B, T].
+    ``h``: a fixed bandwidth (float, the target spread; the push fades once |mu_i - mu_j|^2 >> h) or "median" (median heuristic
+    per spectrum, as ``median_bandwidth``). Returns (value, mean h over the batch).
+    """
+    m = mus.shape[0]
+    if m < 2:
+        return jnp.zeros((), mus.dtype), jnp.ones((), mus.dtype)
+    f = jnp.swapaxes(mus, 0, 1)  # [B, M, T]
+    if isinstance(h, str):
+        if h != "median":
+            raise ValueError(f"bandwidth must be a float or 'median', got {h!r}")
+        hs = jax.vmap(lambda g: median_bandwidth(pairwise_sq_dists(g, g)))(jax.lax.stop_gradient(f))  # [B]
+    else:
+        hs = jnp.full(f.shape[0], float(h), f.dtype)
+    hs = jax.lax.stop_gradient(hs)
+    d2 = jax.vmap(lambda g: pairwise_sq_dists(g, jax.lax.stop_gradient(g)))(f)  # [B, M, M]
+    val = jnp.sum(jax.nn.logsumexp(-d2 / hs[:, None, None], axis=2), axis=1)  # [B]
+    return val.mean(), hs.mean()

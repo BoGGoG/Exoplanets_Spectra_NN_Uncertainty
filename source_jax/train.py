@@ -29,6 +29,17 @@ Optional global sigma_syst head (Bahl et al. 2026, Eqs. 36-37; ``global_sigma = 
     lambda_sigma * NLL(sg(mu_bar), sigma2_global, y),   mu_bar = mean of the M members' mu,
 
 lambda_sigma = M by default. It is excluded from the repulsion, the ensemble mean and sigma_stat.
+
+Slice 008 (all off by default; the defaults run exactly the code path of before, checked bitwise by a test):
+- ``repulsion_kernel = "per_spectrum"``: the kernel of ``source_jax.repulsion.per_spectrum_repulsion`` (mu space only).
+- ``repulsion_points = "unlabeled"``: the repulsion is evaluated on a batch of unlabeled spectra (``data.x_ood_val``, inputs only)
+  drawn each step from its own RNG stream (fold_in of the seed and the epoch), so the batches of the NLL stay the same.
+  With either option the repulsion features come from a separate *inference-mode* forward pass (BatchNorm running statistics; the
+  running statistics are not updated by these spectra), on the unlabeled batch or on the same training batch (the control A0).
+- ``bandwidth``: "median" (heuristic) or a fixed float (standardized units squared).
+- ``bootstrap = true``: member i weights training spectrum n by a fixed Poisson(1) count w_in (drawn once from the seed):
+  NLL_i = (1/B) sum_b w_ib l_ib. BatchNorm still sees every spectrum of the batch.
+- ``model.prior_scale > 0``: random prior networks (``source_jax.models.cnn.PriorNet``), never trained.
 """
 
 from __future__ import annotations
@@ -48,8 +59,14 @@ import optax
 
 from source_jax.data import Dataset
 from source_jax.losses import gaussian_nll
-from source_jax.models.cnn import CNNConfig, CNNRegressor
-from source_jax.repulsion import repulsion_features, repulsion_term
+from source_jax.models.cnn import CNNConfig, make_model, trainable_filter
+from source_jax.repulsion import (
+    REPULSION_KERNELS,
+    REPULSION_POINTS,
+    per_spectrum_repulsion,
+    repulsion_features,
+    repulsion_term,
+)
 
 
 @dataclass
@@ -70,6 +87,10 @@ class TrainConfig:
     decay_frac: float = 0.25  # constant_decay: fraction of the epochs with the final linear decay
     beta: float = 0.0  # repulsion strength; 0 = plain (jointly trained) deep ensemble
     repulsion_space: str = "mu"
+    repulsion_kernel: str = "batch"  # or "per_spectrum" (slice 008)
+    repulsion_points: str = "batch"  # or "unlabeled" (data.x_ood_val inputs; slice 008)
+    bandwidth: str | float = "median"  # or a fixed float (slice 008)
+    bootstrap: bool = False  # Poisson(1) weights per member and training spectrum (slice 008)
     selection: str = "per_member"  # "per_member" (best val epoch per member) or "last"
     global_sigma: bool = False  # train a global sigma_syst head (extra slot M of the stack)
     lambda_sigma: float | None = None  # None -> n_members
@@ -133,7 +154,7 @@ def lr_for_epoch(cfg: TrainConfig, epoch: int) -> float:
 def init_ensemble(model_cfg: CNNConfig, n_members: int, key):
     """Stacked (models, states) with a leading member axis."""
     keys = jax.random.split(key, n_members)
-    make = lambda k: eqx.nn.make_with_state(CNNRegressor)(model_cfg, key=k)  # noqa: E731
+    make = lambda k: eqx.nn.make_with_state(make_model)(model_cfg, key=k)  # noqa: E731
     return eqx.filter_vmap(make)(keys)
 
 
@@ -169,17 +190,66 @@ def n_slots(cfg: TrainConfig) -> int:
     return cfg.n_members + int(cfg.global_sigma)
 
 
-def loss_fn(params, static, states, x, y, keys, cfg: TrainConfig, n_train: int):
+def uses_rep_forward(cfg: TrainConfig) -> bool:
+    """Slice 008 options that evaluate the repulsion on a separate inference-mode forward pass."""
+    return cfg.repulsion_kernel != "batch" or cfg.repulsion_points != "batch"
+
+
+def check_config(cfg: TrainConfig):
+    if cfg.repulsion_kernel not in REPULSION_KERNELS:
+        raise ValueError(f"unknown train.repulsion_kernel {cfg.repulsion_kernel!r}; one of {REPULSION_KERNELS}")
+    if cfg.repulsion_points not in REPULSION_POINTS:
+        raise ValueError(f"unknown train.repulsion_points {cfg.repulsion_points!r}; one of {REPULSION_POINTS}")
+    if isinstance(cfg.bandwidth, str) and cfg.bandwidth != "median":
+        raise ValueError(f"train.bandwidth must be a float or 'median', got {cfg.bandwidth!r}")
+    if uses_rep_forward(cfg) and cfg.repulsion_space == "loglik":
+        raise ValueError("loglik repulsion needs labels: not with repulsion_kernel=per_spectrum or repulsion_points=unlabeled")
+    if cfg.repulsion_kernel == "per_spectrum" and cfg.repulsion_space != "mu":
+        raise ValueError("repulsion_kernel=per_spectrum works in mu space only")
+
+
+def repulsion_value(models, states, x, y, mu, s2, cfg: TrainConfig, x_rep=None):
+    """
+    (R, h, sigma_stat at the repulsion points) without the beta / N_train factor. mu, s2: the members' outputs on the training batch
+    (used by the default path). With a slice 008 option, ``x_rep`` (the unlabeled batch, or None = the training batch x) goes through
+    an inference-mode forward pass.
+    """
+    m = cfg.n_members
+    h_fixed = None if isinstance(cfg.bandwidth, str) else cfg.bandwidth
+    if not uses_rep_forward(cfg):
+        feats = repulsion_features(mu, s2, y, cfg.repulsion_space)
+        rep, h = repulsion_term(feats, h_fixed)
+        return rep, h, jnp.std(mu, axis=0).mean()
+    xr = x if x_rep is None else x_rep
+    mu_r, s2_r, _ = ensemble_forward(models, states, xr, inference=True)  # running statistics stay untouched
+    mu_r, s2_r = mu_r[:m], s2_r[:m]
+    if cfg.repulsion_kernel == "per_spectrum":
+        rep, h = per_spectrum_repulsion(mu_r, cfg.bandwidth)
+    else:
+        rep, h = repulsion_term(repulsion_features(mu_r, s2_r, None, cfg.repulsion_space), h_fixed)
+    return rep, h, jnp.std(mu_r, axis=0).mean()
+
+
+def member_nll(mu, s2, y, cfg: TrainConfig, w=None):
+    """[M] batch NLL per member; with bootstrap weights w [M, B]: (1/B) sum_b w_ib l_ib."""
+    if w is None:
+        return jax.vmap(lambda a, b: gaussian_nll(a, b, y, alpha=cfg.alpha))(mu, s2)
+    per = jax.vmap(lambda a, b: gaussian_nll(a, b, y, alpha=cfg.alpha, reduction="per_sample"))(mu, s2)  # [M, B]
+    return (w * per).mean(axis=1)
+
+
+def loss_fn(params, static, states, x, y, keys, cfg: TrainConfig, n_train: int, x_rep=None, w=None):
     models = eqx.combine(params, static)
-    mu_all, s2_all, states = ensemble_forward(models, states, x, keys)
+    mu_all, s2_all, new_states = ensemble_forward(models, states, x, keys)
     m = cfg.n_members
     mu, s2 = mu_all[:m], s2_all[:m]
-    nll = jax.vmap(lambda a, b: gaussian_nll(a, b, y, alpha=cfg.alpha))(mu, s2)  # [M]
+    nll = member_nll(mu, s2, y, cfg, w)  # [M]
+    sig_rep = None
     if cfg.beta > 0 and m > 1:
-        feats = repulsion_features(mu, s2, y, cfg.repulsion_space)
-        rep, h = repulsion_term(feats)
+        rep, h, sig_rep = repulsion_value(models, states, x, y, mu, s2, cfg, x_rep)
     else:
         rep, h = jnp.zeros(()), jnp.ones(())
+    states = new_states
     loss = nll.sum() + cfg.beta / n_train * rep
     if cfg.global_sigma:
         lam = cfg.lambda_sigma if cfg.lambda_sigma is not None else float(m)
@@ -188,45 +258,84 @@ def loss_fn(params, static, states, x, y, keys, cfg: TrainConfig, n_train: int):
         loss = loss + lam * l_sig
         nll = jnp.concatenate([nll, l_sig[None]])  # logged as the last entry
     aux = dict(nll=nll, rep=rep, h=h, sigma_stat=jnp.std(mu, axis=0).mean(), states=states)
+    if sig_rep is not None and uses_rep_forward(cfg):
+        aux["sigma_stat_rep"] = sig_rep
     return loss, aux
 
 
-def make_train_epoch(cfg: TrainConfig, static, optimizer, n_train: int):
-    """jit-compiled function running one epoch (scan over the full batches, then the remainder)."""
+def gradient_norms(params, static, states, x, y, keys, cfg: TrainConfig, x_rep=None, w=None):
+    """
+    Calibration of beta (slice 008): per member, the global norm of the gradient of its NLL and of the repulsion term R
+    (without beta / N_train), before clipping. Returns (nll_norm [M], rep_norm [M]).
+    """
+    m = cfg.n_members
 
-    def step(carry, idx, x_all, y_all):
+    def nll_part(p):
+        models = eqx.combine(p, static)
+        mu, s2, _ = ensemble_forward(models, states, x, keys)
+        return member_nll(mu[:m], s2[:m], y, cfg, w).sum()
+
+    def rep_part(p):
+        models = eqx.combine(p, static)
+        mu, s2, _ = ensemble_forward(models, states, x, keys)
+        return repulsion_value(models, states, x, y, mu[:m], s2[:m], cfg, x_rep)[0]
+
+    norm = lambda g: jax.vmap(optax.global_norm)(g)[:m]  # noqa: E731
+    return norm(jax.grad(nll_part)(params)), norm(jax.grad(rep_part)(params))
+
+
+def make_train_epoch(cfg: TrainConfig, static, optimizer, n_train: int):
+    """
+    jit-compiled function running one epoch (scan over the full batches, then the remainder).
+    ``extra`` (slice 008) = (x_unlabeled or None, bootstrap weights [M, N_train] or None); with unlabeled points, each batch entry is
+    (idx, rep_idx) instead of idx.
+    """
+
+    def step(carry, idx, x_all, y_all, extra=(None, None)):
         params, states, opt_state, key = carry
         key, sub = jax.random.split(key)
         keys = jax.random.split(sub, n_slots(cfg))
+        x_unl, w_all = extra
+        x_rep = None
+        if x_unl is not None:
+            idx, rep_idx = idx
+            x_rep = x_unl[rep_idx]
+        w = None if w_all is None else w_all[:, idx]
         x, y = x_all[idx], y_all[idx]
         (loss, aux), grads = jax.value_and_grad(
-            lambda p: loss_fn(p, static, states, x, y, keys, cfg, n_train), has_aux=True
+            lambda p: loss_fn(p, static, states, x, y, keys, cfg, n_train, x_rep, w), has_aux=True
         )(params)
         grads, gnorm = _clip_per_member(grads, cfg.clip_norm)
         updates, opt_state = optimizer.update(grads, opt_state, params)
         params = optax.apply_updates(params, updates)
         metrics = dict(loss=loss, nll=aux["nll"], rep=aux["rep"], h=aux["h"],
                        sigma_stat=aux["sigma_stat"], gnorm=gnorm)
+        if "sigma_stat_rep" in aux:
+            metrics["sigma_stat_rep"] = aux["sigma_stat_rep"]
         return (params, aux["states"], opt_state, key), metrics
 
     @eqx.filter_jit
-    def run_full(params, states, opt_state, key, batch_idx, x_all, y_all):
+    def run_full(params, states, opt_state, key, batch_idx, x_all, y_all, extra):
         carry, metrics = jax.lax.scan(
-            lambda c, i: step(c, i, x_all, y_all), (params, states, opt_state, key), batch_idx
+            lambda c, i: step(c, i, x_all, y_all, extra), (params, states, opt_state, key), batch_idx
         )
         return carry, jax.tree_util.tree_map(lambda a: a.mean(0), metrics)
 
     @eqx.filter_jit
-    def run_one(params, states, opt_state, key, idx, x_all, y_all):
-        return step((params, states, opt_state, key), idx, x_all, y_all)
+    def run_one(params, states, opt_state, key, idx, x_all, y_all, extra):
+        return step((params, states, opt_state, key), idx, x_all, y_all, extra)
 
-    def epoch(params, states, opt_state, key, perm, x_all, y_all):
+    def epoch(params, states, opt_state, key, perm, x_all, y_all, extra=(None, None), rep_idx=None):
+        """``rep_idx`` [len(perm)]: indices into the unlabeled spectra, one per training spectrum (only with unlabeled points)."""
         n_full = len(perm) // cfg.batch_size
         full = perm[: n_full * cfg.batch_size].reshape(n_full, cfg.batch_size)
-        carry, metrics = run_full(params, states, opt_state, key, full, x_all, y_all)
         rest = perm[n_full * cfg.batch_size :]
-        if len(rest) > 1:  # drop_last=False as in PyTorch (a batch of 1 would break BatchNorm)
-            carry, _ = run_one(*carry, rest, x_all, y_all)
+        if rep_idx is not None:
+            full = (full, rep_idx[: n_full * cfg.batch_size].reshape(n_full, cfg.batch_size))
+            rest = (rest, rep_idx[n_full * cfg.batch_size :])
+        carry, metrics = run_full(params, states, opt_state, key, full, x_all, y_all, extra)
+        if len(perm) - n_full * cfg.batch_size > 1:  # drop_last=False as in PyTorch (a batch of 1 would break BatchNorm)
+            carry, _ = run_one(*carry, rest, x_all, y_all, extra)
         return carry, metrics
 
     return epoch
@@ -273,6 +382,29 @@ def _select(mask, new, old):
     return jax.tree_util.tree_map(sel, new, old)
 
 
+# ----------------------------------------------------------------------------- slice 008 helpers
+def unlabeled_indices(cfg: TrainConfig, epoch: int, n_train: int, n_unlabeled: int):
+    """Indices of the unlabeled spectra for one epoch (one per training spectrum, i.e. a batch of the same size per step).
+    Own RNG stream from (seed, epoch): the key chain of the training batches is untouched, and a resumed run draws the same."""
+    k = jax.random.fold_in(jax.random.fold_in(jax.random.PRNGKey(cfg.seed), 8008), epoch)
+    return jax.random.randint(k, (n_train,), 0, n_unlabeled)
+
+
+def bootstrap_weights(cfg: TrainConfig, n_train: int) -> np.ndarray:
+    """Fixed Poisson(1) count per member and training spectrum, [n_members, n_train] float32, from the seed alone."""
+    k = jax.random.fold_in(jax.random.PRNGKey(cfg.seed), 9009)
+    return np.asarray(jax.random.poisson(k, 1.0, (cfg.n_members, n_train))).astype(np.float32)
+
+
+def standardize_priors(models, states, x: np.ndarray, n: int = 4096):
+    """Set prior_mean / prior_std of stacked PriorNets to the per-target mean / std of the raw prior output on (up to) the
+    first ``n`` spectra of ``x`` (inference mode)."""
+    xs = jnp.asarray(x[:n])
+    raw = eqx.filter_vmap(lambda mdl, st: mdl.prior_raw(xs, st))(models, states)  # [M, n, T]
+    return eqx.tree_at(lambda mdl: (mdl.prior_mean, mdl.prior_std), models,
+                       (raw.mean(axis=1), raw.std(axis=1) + 1e-6))
+
+
 # ----------------------------------------------------------------------------- driver
 @dataclass
 class TrainResult:
@@ -299,16 +431,26 @@ def train(
     ``stop_after`` (testing only) returns after that many epochs in total, as if the process had died.
     """
     lr_for_epoch(cfg, 0)  # fails early on an unknown lr_schedule
+    check_config(cfg)
     key = jax.random.PRNGKey(cfg.seed)
     k_init, k_train = jax.random.split(key)
     models, states = init_ensemble(model_cfg, n_slots(cfg), k_init)
-    params, static = eqx.partition(models, eqx.is_inexact_array)
+    if model_cfg.prior_scale > 0:
+        models = standardize_priors(models, states, data.x_train)
+    params, static = eqx.partition(models, trainable_filter(models))
     optimizer = make_optimizer(cfg)
     opt_state = optimizer.init(params)
 
     x_tr, y_tr = jnp.asarray(data.x_train), jnp.asarray(data.y_train)
     n_train = len(data.x_train)
     epoch_fn = make_train_epoch(cfg, static, optimizer, n_train)
+    x_unl = None
+    if cfg.beta > 0 and cfg.repulsion_points == "unlabeled":
+        if data.x_ood_val is None:
+            raise ValueError("repulsion_points=unlabeled needs a holdout (data.x_ood_val)")
+        x_unl = jnp.asarray(data.x_ood_val)
+    w_boot = bootstrap_weights(cfg, n_train) if cfg.bootstrap else None
+    extra = (x_unl, None if w_boot is None else jnp.asarray(w_boot))
 
     best_params, best_states = params, states
     best_val = np.full(n_slots(cfg), np.inf)
@@ -340,8 +482,9 @@ def train(
         opt_state.hyperparams["learning_rate"] = jnp.asarray(lr)
         k_train, k_perm, k_ep = jax.random.split(k_train, 3)
         perm = jax.random.permutation(k_perm, n_train)
+        rep_idx = None if x_unl is None else unlabeled_indices(cfg, ep, n_train, len(x_unl))
         (params, states, opt_state, _), m = epoch_fn(
-            params, states, opt_state, k_ep, perm, x_tr, y_tr
+            params, states, opt_state, k_ep, perm, x_tr, y_tr, extra, rep_idx
         )
         if (ep + 1) % cfg.eval_every != 0 and ep + 1 < cfg.epochs:
             _maybe_checkpoint(ckpt_dir, cfg, ep, params, states, opt_state, best_params, best_states, k_train,
@@ -366,6 +509,8 @@ def train(
             val_nll=val_nll.tolist(), val_rmse_ensmean=ens_rmse.tolist(),
             val_sigma_stat=float(mu_v.std(0).mean()),
         )
+        if "sigma_stat_rep" in m:
+            rec["sigma_stat_rep"] = float(m["sigma_stat_rep"])
         history.append(rec)
         if log_f:
             log_f.write(json.dumps(rec) + "\n")
@@ -428,6 +573,10 @@ def _ckpt_cfg(cfg: TrainConfig) -> dict:
         d.pop("lr_schedule")
     if d.get("lr_schedule") != "constant_decay":
         d.pop("decay_frac")  # unused by the other schedules; keeps checkpoints written before it existed resumable
+    for k, default in (("repulsion_kernel", "batch"), ("repulsion_points", "batch"), ("bandwidth", "median"),
+                       ("bootstrap", False)):  # slice 008: at their defaults, older checkpoints still resume
+        if d[k] == default:
+            d.pop(k)
     return d
 
 

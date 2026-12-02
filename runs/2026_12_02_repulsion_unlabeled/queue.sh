@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Slice 008 queue. Run from the repo root:  nohup bash runs/2026_12_02_repulsion_unlabeled/queue.sh <stage> >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &
+# Stages: "today" (first look, 2026-12-02), "now" (one weaker A run), "night" (stage 2a revised: hot, seed 0). Restartable: complete runs ("saved to" in train.log) are skipped,
+# interrupted ones resume from their checkpoint. One job at a time (GPU shared) unless PARALLEL=n is set (jobs of one stage in n lanes).
+# beta from checks/calibrate_beta.py on the trained slice 006 beta = 0 ensemble (hot, h = 10 h0, gradient ratio 1 / 10 / 100 %): 3e4, 3e5, 3e6.
+# h0 = 6.94e-4 (hot), 9.88e-4 (band): out/checks/reference.json.
+set -u
+PY=~/miniconda3/envs/exoplanets-jax/bin/python
+D=runs/2026_12_02_repulsion_unlabeled
+HOT='data.holdout={"label":"planet_temp","low":2000,"high":1e9}'
+BAND='data.holdout={"label":"planet_temp","low":1000,"high":1200}'
+H0_HOT=6.94e-4
+
+run_job() {  # run_job <out name> <overrides...>
+  local out=$D/out/$1; shift
+  if grep -q "^saved to" "$out/train.log" 2>/dev/null; then echo "skip $out"; return; fi
+  mkdir -p "$out"
+  for attempt in $(seq 1 20); do
+    echo "start $out attempt $attempt $(date)"
+    $PY -m source_jax.run --config $D/config.toml --out "$out" --set "$@" > "$out/train.log" 2>&1
+    rc=$?
+    echo "done $out exit $rc $(date)"
+    # WSL intermittently blocks GPU access for new processes: retry
+    if [ $rc -ne 0 ] && grep -q "Unable to initialize backend 'cuda'\|no supported devices found" "$out/train.log"; then sleep 60; continue; fi
+    break
+  done
+}
+
+h() { $PY -c "print($1 * $H0_HOT)"; }  # h = multiple of h0 (hot)
+
+# job lines: <name> <overrides...>
+jobs_today() {
+  echo "hot_A_b3e5_h10_seed0 $HOT train.beta=3e5 train.repulsion_points=unlabeled train.bandwidth=$(h 10) train.seed=0"
+  echo "hot_A_b3e6_h10_seed0 $HOT train.beta=3e6 train.repulsion_points=unlabeled train.bandwidth=$(h 10) train.seed=0"
+  echo "hot_B2_s3_seed0 $HOT model.prior_scale=3.0 train.seed=0"
+}
+jobs_now() {  # 2026-12-02 16:30 (Marco: one more run now, a weaker push): 1 % gradient ratio and the shortest range (h = h0)
+  echo "hot_A_b3e4_h1_seed0 $HOT train.beta=3e4 train.repulsion_points=unlabeled train.bandwidth=$(h 1) train.seed=0"
+}
+jobs_night() {  # stage 2a, hot, seed 0, revised 2026-12-02 after A at 3e5 / 3e6 overshot (w 0.05-0.36); runs of "today" and "now" are skipped
+  jobs_today
+  jobs_now
+  # A: weaker pushes (the plan's 100 h0 is dropped: a larger bandwidth only pushes further)
+  echo "hot_A_b3e4_h10_seed0 $HOT train.beta=3e4 train.repulsion_points=unlabeled train.bandwidth=$(h 10) train.seed=0"
+  echo "hot_A_b3e3_h10_seed0 $HOT train.beta=3e3 train.repulsion_points=unlabeled train.bandwidth=$(h 10) train.seed=0"
+  # A0: same kernel, beta, h at the training batch (control: does the place matter?)
+  echo "hot_A0_b3e5_h10_seed0 $HOT train.beta=3e5 train.repulsion_points=batch train.bandwidth=$(h 10) train.seed=0"
+  echo "hot_A0_b3e4_h1_seed0 $HOT train.beta=3e4 train.repulsion_points=batch train.bandwidth=$(h 1) train.seed=0"
+  # B: diversity without repulsion
+  echo "hot_B1_seed0 $HOT train.bootstrap=true train.seed=0"
+  echo "hot_B2_s1_seed0 $HOT model.prior_scale=1.0 train.seed=0"
+  # added 2026-12-02 15:35 (Marco's OK) after hot_B2_s3 hurt validation badly (val NLL +15): a smaller prior
+  echo "hot_B2_s0.3_seed0 $HOT model.prior_scale=0.3 train.seed=0"
+}
+
+stage=${1:?stage}
+echo "=== queue $stage start $(date)"
+lanes=${PARALLEL:-1}
+mapfile -t JOBS < <(jobs_$stage)
+for lane in $(seq 0 $((lanes - 1))); do
+  (
+    for i in "${!JOBS[@]}"; do
+      [ $((i % lanes)) -eq $lane ] || continue
+      # word-split the job line on purpose (bash): name + overrides
+      run_job ${JOBS[$i]}
+    done
+  ) &
+done
+wait
+echo "=== queue $stage end $(date)"

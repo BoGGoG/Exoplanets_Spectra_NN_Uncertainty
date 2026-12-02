@@ -41,7 +41,60 @@ def ensemble_stats(pred: np.ndarray, y: np.ndarray) -> dict[str, np.ndarray]:
         cov68=cov[0.683],
         cov95=cov[0.954],
         rho_stat_err=rho,
+        w=typical_factor(pred, y),
     )
+
+
+# ----------------------------------------------------------------------------- slice 008
+MAD_GAUSS = 0.6745  # median |z| of a standard normal
+
+# Hard targets of the slice 008 rules (fixed 2026-12-02 from slice 006 beta = 0 on ood_val, w >= 1.3): indices into the 6 targets.
+HARD_TARGETS = {"hot": [0, 1, 2, 3, 4, 5], "band": [0]}
+
+
+def typical_factor(pred: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """
+    Per target: w = median over spectra of |pull| / 0.6745, pull = (mu - y) / sigma_tot (moment matching). w = 1: honest error bars;
+    w = 2: a typical error bar is half the right size; w < 1: too wide. Per spectrum, so not set by the few spectra with huge sigma.
+    """
+    c = combine(pred)
+    pull = (c["mu"] - np.asarray(y, dtype=np.float64)) / np.sqrt(c["s2_tot"])
+    return np.median(np.abs(pull), 0) / MAD_GAUSS
+
+
+def validation_rules(val_nll_mean: float, val_nll_ref: float, rmse: np.ndarray, rmse_ref: np.ndarray,
+                     member_rmse: np.ndarray, member_rmse_ref_median: np.ndarray) -> dict:
+    """
+    Slice 008 rules V (validation may be slightly hurt), against beta = 0 of the same region:
+    V1 mean member val NLL <= ref + 0.3; V2 ensemble-mean val RMSE <= 1.15 x ref on every target;
+    V3 every member's val RMSE <= 2 x the median beta = 0 member, per target. ``member_rmse`` [M, D] (or [seeds * M, D]).
+    """
+    v1 = bool(val_nll_mean <= val_nll_ref + 0.3)
+    v2 = bool(np.all(rmse <= 1.15 * rmse_ref))
+    v3 = bool(np.all(member_rmse <= 2 * member_rmse_ref_median[None]))
+    return dict(V1=v1, V2=v2, V3=v3, V=v1 and v2 and v3, dnll=float(val_nll_mean - val_nll_ref),
+                rmse_ratio=(rmse / rmse_ref).tolist(),
+                worst_member_ratio=(member_rmse / member_rmse_ref_median[None]).max(0).tolist())
+
+
+def help_rules(region: str, sig_stat, sig_stat_ref, sig_stat_ref_range, w, w_ref, rmse, rmse_ref, v_ok: bool) -> dict:
+    """
+    Slice 008 rules P on ood_test, against beta = 0 of the same region (all per target, [D]; values = mean over the seeds present):
+    P1 median sigma_stat above the beta = 0 mean by more than the beta = 0 seed range (max - min), on more than half of the hard targets;
+    P2 |log w| <= 0.7 |log w_ref| on more than half of the hard targets; P3 ood RMSE <= 1.2 x ref on every hard target; P4 = V.
+    """
+    hard = HARD_TARGETS[region]
+    sig_stat, sig_stat_ref, rng = (np.asarray(a, dtype=float)[hard] for a in (sig_stat, sig_stat_ref, sig_stat_ref_range))
+    w, w_ref, rmse, rmse_ref = (np.asarray(a, dtype=float)[hard] for a in (w, w_ref, rmse, rmse_ref))
+    half = len(hard) / 2
+    p1 = (sig_stat - sig_stat_ref) > rng
+    p2 = np.abs(np.log(w)) <= 0.7 * np.abs(np.log(w_ref))
+    p3 = rmse <= 1.2 * rmse_ref
+    out = dict(P1=bool(p1.sum() > half), P2=bool(p2.sum() > half), P3=bool(p3.all()), P4=bool(v_ok),
+               n_p1=int(p1.sum()), n_p2=int(p2.sum()), mean_abs_log_w=float(np.abs(np.log(w)).mean()),
+               mean_abs_log_w_ref=float(np.abs(np.log(w_ref)).mean()))
+    out["helps"] = out["P1"] and out["P2"] and out["P3"] and out["P4"]
+    return out
 
 
 def growth_ratio(ood: dict, val: dict) -> np.ndarray:

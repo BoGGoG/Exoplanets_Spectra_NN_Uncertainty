@@ -69,3 +69,37 @@ def test_against_full_data():
     np.testing.assert_allclose(out["keep_pace"], 2.0, rtol=0.05)
     yy = np.zeros((3, 6)); yy[:, 0] = [500, 1100, 2500]
     np.testing.assert_array_equal(region_rows(yy, {"label": "planet_temp", "low": 1000, "high": 1200}), [False, True, False])
+
+
+# ----------------------------------------------------------------------------- slice 008
+def test_typical_factor_honest_and_too_small():
+    from source_jax.eval.holdout import typical_factor
+
+    rng = np.random.default_rng(0)
+    n, sig = 200000, 0.5
+    y = rng.standard_normal((n, 2))
+    mu = y + sig * rng.standard_normal((n, 2))
+    # one member, sigma^2 honest for target 0 and half the right sigma for target 1
+    s2 = np.stack([np.full(n, sig**2), np.full(n, (sig / 2) ** 2)], 1)
+    pred = np.stack([mu, s2], -1)[None]
+    w = typical_factor(pred, y)
+    np.testing.assert_allclose(w, [1.0, 2.0], rtol=0.01)
+
+
+def test_rules_v_and_p():
+    from source_jax.eval.holdout import help_rules, validation_rules
+
+    v = validation_rules(-27.3, -27.5, np.array([1.1, 1.0]), np.array([1.0, 1.0]), np.array([[1.5, 1.0]]), np.array([1.0, 1.0]))
+    assert v["V1"] and v["V2"] and v["V3"] and v["V"]
+    v = validation_rules(-27.1, -27.5, np.array([1.2, 1.0]), np.array([1.0, 1.0]), np.array([[2.5, 1.0]]), np.array([1.0, 1.0]))
+    assert not (v["V1"] or v["V2"] or v["V3"])
+    ones = np.ones(6)
+    p = help_rules("band", sig_stat=2 * ones, sig_stat_ref=ones, sig_stat_ref_range=0.5 * ones, w=1.4 * ones, w_ref=3.8 * ones,
+                   rmse=1.1 * ones, rmse_ref=ones, v_ok=True)
+    assert p["P1"] and p["P2"] and p["P3"] and p["helps"]
+    # hot: P2 needs more than half of the six targets (4 of 6), and w < 1 counts by |log w|
+    w = np.array([1.2, 1.2, 1.2, 0.7, 2.0, 2.0])
+    p = help_rules("hot", 2 * ones, ones, 0.5 * ones, w, 2 * ones, ones, ones, True)
+    assert p["n_p2"] == 4 and p["P2"]
+    p = help_rules("hot", 2 * ones, ones, 0.5 * ones, w, 2 * ones, 1.3 * ones, ones, True)
+    assert not p["P3"] and not p["helps"]
