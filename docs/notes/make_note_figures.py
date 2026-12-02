@@ -524,3 +524,50 @@ fig.set_size_inches(10.4, 7.6); save(fig, "res_ntrain_talk")  # same figure, rel
 NUM["ntrain"] = {arm: {str(n): dict(nll=rng(v)) for n, v in zip(NS, arm_vals(arm, "member_val_nll"))} for arm, *_ in ARMS}
 json.dump(NUM, open(OUT / "numbers.json", "w"), indent=1)
 print(json.dumps(NUM))
+
+# ---- away from the training data: the hold-out test (slice 006; runs/2026_11_26_hold_out, evaluated by its checks/evaluate.py) ----
+from source_jax.eval.holdout import binned as ho_binned  # noqa: E402
+
+HO = Path("runs/2026_11_26_hold_out/out")
+HO_EDGES = {"hot": np.r_[np.linspace(100, 2000, 11)[:-1], [2000, 2250, 2500, 2800, 3200, 3800, 5500]],
+            "band": np.r_[np.linspace(500, 1000, 6)[:-1], [1000, 1050, 1100, 1150, 1200], np.linspace(1300, 1800, 6)]}
+HO_SHADE = {"hot": (2000, 5500), "band": (1000, 1200)}
+
+
+def ho_curve(region, variant):
+    """Seed mean of median |error| and median sigma_tot for T in bins of the true T (validation + held-out validation spectra)."""
+    rows = []
+    for s in (0, 1, 2):
+        d = HO / f"{region}_{variant}_seed{s}"
+        (pv, yv), (po, yo) = ((z["predictions"], z["labels"]) for z in (load(d, "val"), load(d, "ood_val")))
+        rows.append(ho_binned(np.concatenate([pv, po], 1), np.concatenate([yv, yo]), 0, HO_EDGES[region]))
+    t = np.array([(r["lo"] + r["hi"]) / 2 for r in rows[0]])
+    err = np.mean([[r["med_abs_err"][0] for r in rr] for rr in rows], 0)
+    bar = np.mean([[r["sig_tot"][0] for r in rr] for rr in rows], 0)
+    return t, err, bar
+
+
+ho_json = json.loads((HO / "checks" / "hold_out.json").read_text())
+fig, axs = plt.subplots(1, 3, figsize=(18, 4.8), gridspec_kw=dict(width_ratios=[1.15, 1.0, 1.25], wspace=0.32))
+for ax, region in zip(axs[:2], ("hot", "band")):
+    ax.axvspan(*HO_SHADE[region], color=PURPLE, alpha=0.10, lw=0)
+    for variant, col, lab in (("b0", BLUE, "no repulsion"), ("loglik3e4", PINK, r"repulsion, $\beta=3\cdot10^4$")):
+        t, err, bar = ho_curve(region, variant)
+        ax.plot(t, err, "-o", color=col, ms=5, label=f"error, {lab}")
+        ax.plot(t, bar, "--", color=col, label=f"error bar, {lab}")
+    ax.set_yscale("log"); ax.set_xlabel("true $T$ [K]"); ax.set_ylabel(r"$T$: median |error|, median $\sigma_\mathrm{tot}$ [K]")
+    ax.set_title({"hot": "held out: $T>2000$ K", "band": r"held out: $1000<T\leq1200$ K"}[region], fontsize=15)
+axs[0].legend(loc="upper left", fontsize=11.5)
+ax = axs[2]
+for k, (region, col) in enumerate((("hot", ORANGE), ("band", PURPLE))):
+    a = [ho_json["against_full_data"][f"{region}_b0_seed{s}"] for s in (0, 1, 2)]
+    e, b = np.mean([x["error_growth"] for x in a], 0), np.mean([x["errorbar_growth"] for x in a], 0)
+    x = X6 + (k - 0.5) * 0.3
+    ax.vlines(x, b, e, color=col, lw=2.5)
+    ax.plot(x, e, "o", color=col, ms=9, label=f"{region}: error")
+    ax.plot(x, b, "v", color=col, ms=9, mfc="white", label=f"{region}: error bar")
+    NUM.setdefault("holdout", {})[region] = dict(error_growth=e.round(2).tolist(), errorbar_growth=b.round(2).tolist())
+ax.axhline(1, color="k", ls="--", lw=1); ax.set_yscale("log"); ax.set_ylim(0.8, 60); target_axis(ax)
+ax.set_ylabel("growth (× all-data ensemble)"); ax.legend(loc="upper center", fontsize=11.5, ncol=2)
+panels(*axs); save(fig, "res_holdout")
+(OUT / "numbers.json").write_text(json.dumps(NUM, indent=1))

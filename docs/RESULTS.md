@@ -616,3 +616,135 @@ _Runs `beta0_gsig_seed{0,1,2}` in `runs/2026_11_24_nodropout/out`, test set (21,
 - Reliability as actual RMSE / claimed σ in 15 equal-count groups of claimed σ (mean over targets and seeds), easiest to hardest group:
   (a+d) 0.95, 0.92, 0.90, 0.91, 0.92, 0.94, 0.94, 0.98, 0.98, 1.00, 1.02, 1.06, 1.09, 1.13, 1.42; (c+d) 1.05, 0.97, 0.94, 0.93, 0.92, 0.94, 0.94, 0.96, 0.96, 0.97, 1.00, 1.01, 1.08, 1.13, 1.24. Both slightly too wide for easy and too narrow for the hardest spectra; the head mainly helps
   the hardest group (1.24 vs 1.42). Consistent with the small ENCE gain of 2026-11-25.
+
+## 2026-11-26: constant learning rate scan (slice 006 A): no value passes; at constant lr the networks stay far from the cosine result
+_Runs `lr{3e-5,1e-4,3e-4,1e-3}_seed0` in `runs/2026_11_26_constant_lr/out` (M = 10, β = 0, no dropout, 150 epochs, constant lr after a 3-epoch warmup, split by planet,
+**52 bins**, n_train as the grouped split). Reference: `runs/2026_11_25_grouped_split/out/grouped_seed{0,1,2}` (cosine with restarts, 123 epochs, split by planet, **51 bins**).
+Script `checks/evaluate.py` → `out/checks/lr_scan.json`. Rules fixed beforehand in `docs/slices/006-repulsion-hold-out.md` (step A). One seed each. Targets T, H2O, CO2, CH4, CO, NH3._
+
+| lr | member val NLL (std. units) | val RMSE (T [K], 5 log X) | member pull std, val | best epochs ≥ 140 | rules |
+|---|---|---|---|---|---|
+| 3e-5 | −22.63 | 82.5, 0.140, 0.044, 0.144, 0.030, 0.216 | 0.84–0.91 | 8 / 10 | R1, R2, R4 fail |
+| 1e-4 | **−22.85** | 76.7, 0.134, 0.034, 0.128, 0.021, 0.200 | 0.80–0.88 | 2 / 10 | R1, R2 fail |
+| 3e-4 | −21.72 | 67.2, 0.132, 0.033, 0.121, 0.027, 0.214 | 0.80–0.89 | 5 / 10 | R1, R2 fail |
+| 1e-3 | −15.97 (member spread 1.39) | 56.8, 0.173, 0.037, 0.143, 0.048, 0.256 | 0.78–0.86 | 2 / 10 | R1, R2, R4 fail |
+| ref. cosine, 3 seeds | −27.33 / −27.24 / −27.25 | 49.4–50.5, 0.094–0.096, 0.020–0.022, 0.091–0.093, 0.015–0.017, 0.163–0.165 | 0.96–1.07 | — | — |
+
+- **No lr passes the rules.** R2: all members too wide (pull std 0.78–0.91). R1 flags every run: at constant lr the member val NLL jumps by > 1 between epochs hundreds of times
+  (264 at 3e-5 … 932 at 1e-3), so the spike rule (threshold 1.0) does not separate the values; 1e-3 is clearly unstable (member spread of the best val NLL 1.4).
+- **The gap to the cosine reference (−22.8 vs −27.3, RMSE T 77 vs 50 K) is the missing decay, not the constant lr value:** in the cosine reference the member val NLL is
+  −21.1 at lr ≈ 2e-4 (epoch 80), −22.4 at 1.2e-4 (epoch 60), −23.6 at 9e-5 (epoch 100) and reaches −27.3 only at lr ≈ 2e-7 (epoch 122); the same values as the constant runs.
+  Not separated from the 52nd bin (the reference has 51 bins): a cosine run with 52 bins would settle it.
+- **Butter et al. test** (0.1 quantile of member σ_syst on test against η): local log-log slope ≈ 0 from 3e-5 to 1e-4, 0.17–0.32 from 1e-4 to 3e-4, 0.56–1.05 from 3e-4 to 1e-3
+  (√η predicts 0.5). The learned σ floor follows the lr noise at large η; below 1e-4 it does not shrink (3e-5 is also not converged: best epochs at the end).
+
+## 2026-11-26: constant_decay schedule (slice 006 A, second scan): matches cosine in member NLL, not in RMSE; the 52nd bin helps the NLL
+_Runs `wsd1e-4_seed0`, `wsd3e-4_seed0` (`lr_schedule = "constant_decay"`: warmup 3, constant, linear decay over epochs 112–149 to lr/39, 150 epochs) and `cos52_seed0`
+(cosine with restarts, lr 1e-3, 123 epochs) in `runs/2026_11_26_lr_decay/out`. All: M = 10, β = 0, no dropout, split by planet, 52 bins, one seed. Script `checks/evaluate.py`
+→ `out/checks/lr_decay.json`. Rules W1–W4 and the bins check fixed beforehand in `docs/slices/006-repulsion-hold-out.md`. Validation set; targets T, H2O, CO2, CH4, CO, NH3._
+
+| run | member val NLL | worst − median member | val RMSE (T [K], 5 log X) | member pull std, val | σ_stat/σ_syst T, val |
+|---|---|---|---|---|---|
+| constant_decay 1e-4 | **−27.66** | 0.12 | 76.5, 0.122, 0.037, 0.138, 0.017, 0.184 | 0.98–1.05 | 0.05 |
+| constant_decay 3e-4 | −27.44 | 0.27 | 68.3, 0.100, 0.034, 0.109, 0.016, 0.170 | 0.97–1.03 | 0.08 |
+| cosine, 52 bins (`cos52`) | −27.63 | 0.07 | 49.4, 0.094, 0.021, 0.093, 0.015, 0.161 | 0.97–1.04 | 0.21 |
+| cosine, 51 bins, 3 seeds | −27.33 / −27.24 / −27.25 | 0.07–0.17 | 49.4–50.5, 0.094–0.096, 0.020–0.022, 0.091–0.093, 0.015–0.017, 0.163–0.165 | 0.96–1.07 | 0.20–0.23 |
+| constant 1e-4 (no decay) | −22.85 | 0.20 | 76.7, 0.134, 0.034, 0.128, 0.021, 0.200 | 0.80–0.88 | 0.07 |
+
+- **Rules:** both lrs pass W1 (stable) and W2 (members calibrated). W3: 1e-4 has the lower NLL, but its RMSE is > 10 % worse than 3e-4 on 3 targets (T, H2O, CH4), so the guard
+  picks **3e-4**. W4 passes: 3e-4 is 0.18 above `cos52` (limit 0.5). Best epochs are the last epoch for nearly all members (as for cosine: the decay ends there).
+- **The final decay closes the NLL gap** (−22.8 → −27.7 at lr 1e-4) and fixes the member calibration (pull std 0.80–0.88 → 0.98–1.05).
+- **It does not close the RMSE gap:** the ensemble-mean val RMSE of 3e-4 is 1.38 (T), 1.06, 1.62 (CO2), 1.17, 1.07, 1.06 × `cos52`. The members also disagree less
+  (σ_stat/σ_syst for T 0.08 vs 0.21). The per-member NLL is reached by narrower σ around worse means relative to the cosine run, not by better means.
+- **Bins check fails:** `cos52` is 0.35 better than the mean of the three 51-bin seeds (limit 0.3; seed spread 0.05) with the same RMSE (ratio 0.94–1.02). The 52nd bin
+  (`bin_00`) carries some information on σ. Comparisons with the new defaults must use 52-bin references.
+- σ_syst 0.1 quantile (test, T): 3.10 K at constant 1e-4, 1.31 K after the decay to 1e-4/39 (√39 ≈ 6.2 would predict 0.50 K): the floor drops, but less than √η.
+
+## 2026-11-26: schedule decision (slice 006 A, stage 0 of the 12 h queue): no decay peak matches cosine, the queue keeps cosine with restarts
+_Runs `wsd6e-4_seed0`, `wsd1e-3_seed0` in `runs/2026_11_26_lr_decay/out` (constant_decay, 150 epochs, otherwise as the entry above). Rule fixed beforehand
+(slice 006, "Rule of stage 0"), applied by `checks/decide.py` → `out/checks/schedule.json`. Validation set, seed 0. Targets T, H2O, CO2, CH4, CO, NH3._
+
+| run | member val NLL | worst − median member | val RMSE (T [K], 5 log X) | member pull std | RMSE / cos52 within 10 % | passes |
+|---|---|---|---|---|---|---|
+| constant_decay 6e-4 | −26.84 | 0.23 | 57.2, 0.106, 0.031, 0.106, 0.019, 0.175 | 0.96–1.01 | 1 of 6 | no (RMSE, NLL gap 0.79) |
+| constant_decay 1e-3 | −25.40 | 1.34 | 53.5, 0.103, 0.024, 0.100, 0.019, 0.177 | 0.87–0.96 | 4 of 6 | no (W1, W2, NLL gap 2.23) |
+| cosine, 52 bins (`cos52`) | −27.63 | 0.07 | 49.4, 0.094, 0.021, 0.093, 0.015, 0.161 | 0.97–1.04 | — | reference |
+
+- **Trade-off with one decay:** a higher peak lr gives a better ensemble mean (T RMSE 76.5 → 68.3 → 57.2 → 53.5 K from 1e-4 to 1e-3) but a worse NLL and, at 1e-3,
+  unstable, over-wide members (loss spikes in 11 epochs after warmup; final member val NLL −24.2 … −26.3). Cosine with restarts gets both (best RMSE *and* NLL).
+  Plausible reason: the high-lr phases find good means, each restart's decay settles σ; one decay at the end does only one of the two well.
+- **Decision (automatic, by the rule): `cosine_restarts`, 123 epochs, peak 1e-3, 52 bins** for the hold-out test and the new reference; B (N_train with a new
+  schedule) is not needed (cosine was scanned in slice 005). The default for new configs stays `constant_decay` in the code for now (decision for Marco:
+  set the default back to cosine?).
+
+## 2026-11-26: the temperature RMSE is set by the hottest 2 % of the spectra (re-analysis of `cos52_seed0`, no new run)
+_`runs/2026_11_26_lr_decay/out/cos52_seed0/predictions_val.npz` (cosine, 52 bins, split by planet, β = 0, M = 10), validation set (16,957 spectra), ensemble mean,
+σ_tot of combination (a). Found while checking the first hold-out runs._
+
+| true T [K] | spectra | RMSE T [K] | median σ_tot T [K] | RMSE log X_CO2 |
+|---|---|---|---|---|
+| ≤ 1000 | 7,656 | 2.5 | 2.2 | 0.008 |
+| 1000–2000 | 7,429 | 2.0 | 2.1 | 0.011 |
+| 2000–3000 | 1,537 | 5.6 | 6.7 | 0.035 |
+| > 3000 | 335 | **351** | 369 | 0.111 |
+| all | 16,957 | 49.4 | | 0.021 |
+
+- **The quoted T RMSE (≈ 50 K, all JAX tables so far) is almost entirely the 2 % of spectra above 3000 K.** Below 2000 K the error is about 2 K, and the error bar follows
+  it in every range (σ_tot ≈ RMSE), also above 3000 K. Abundances show the same pattern, weaker (CO2: 0.008–0.011 below 2000 K, 0.11 above 3000 K).
+- Consequence for reporting: RMSE over all spectra is a poor summary; report it in T ranges (or the median absolute error). For WASP-39b (T ≈ 1100–1200 K)
+  the relevant range is the 1000–2000 K row (noise-free simulated spectra only).
+
+## 2026-11-27: hold-out test (slice 006 C): off the training data the error bars grow 2–7× too little; repulsion does not change it
+_Runs `runs/2026_11_26_hold_out/out/{hot,band}_{b0,loglik3e4,mu1e3}_seed{0,1,2}` (18 runs, 2026-11-26 19:41 – 2026-11-27 03:10, no crash). Cosine with restarts
+(stage 0), 123 epochs, lr 1e-3, M = 10, no dropout, split by planet, 52 bins. Regions removed from train, val and test (`data.holdout`): **hot** T > 2000 K
+(n_train 61,034, n_val 15,085, ood_val 8,583, ood_test 2,175); **band** 1000 < T ≤ 1200 K (58,943 / 14,874 / 10,885 / 2,638). Full-data reference: `cos52_seed0`,
+`full_b0_seed{1,2}` (same split). Scripts `checks/evaluate.py` (→ `out/checks/hold_out.json`, log `evaluate.log`) and `checks/spread_factor.py`. Rules O0–O2 fixed
+beforehand (O0, O2 corrected before any result, slice log). Error = median |error|, error bar = median σ_tot (combination (a)). Mean over 3 seeds; targets T, H2O, CO2, CH4, CO, NH3._
+
+**Same held-out test spectra, ensemble trained without the region ÷ full-data ensemble** (reported analysis):
+
+| region, ensemble | error grows × | error bar grows × | 68 % coverage (held-out test) |
+|---|---|---|---|
+| hot, β = 0 | 8.5, 10.1, 6.6, 10.5, 10.7, 8.9 | 3.2, 2.8, 2.0, 3.4, 2.2, 2.6 | 0.44, 0.42, 0.48, 0.41, 0.25, 0.42 |
+| hot, loglik 3e4 | 8.9, 10.2, 6.4, 10.3, 10.5, 8.6 | 3.1, 2.8, 2.0, 3.2, 2.2, 2.9 | 0.41, 0.42, 0.48, 0.42, 0.27, 0.44 |
+| hot, μ 1e3 | 8.3, 10.0, 6.6, 10.2, 10.6, 8.4 | 3.1, 2.9, 2.0, 3.3, 2.2, 3.0 | 0.43, 0.44, 0.48, 0.43, 0.27, 0.44 |
+| band, β = 0 | **11.7**, 1.5, 1.3, 1.2, 1.5, 1.3 | **1.8**, 1.2, 1.2, 1.2, 1.2, 1.2 | **0.10**, 0.87, 0.93, 0.93, 0.91, 0.91 |
+| band, loglik 3e4 | 11.8, 1.5, 1.2, 1.2, 1.6, 1.3 | 1.7, 1.1, 1.1, 1.1, 1.1, 1.1 | 0.09, 0.86, 0.92, 0.93, 0.89, 0.90 |
+| band, μ 1e3 | 12.2, 1.5, 1.3, 1.3, 1.6, 1.3 | 1.7, 1.2, 1.1, 1.2, 1.2, 1.2 | 0.09, 0.87, 0.92, 0.92, 0.91, 0.91 |
+
+Full-data ensemble on the same spectra: hot error 3.5 K (T), error bar 7.7 K, coverage 0.82–0.91; band 0.66 K, 1.57 K, 0.90–0.96.
+
+- **The ensemble notices the missing data, but far too little.** Off the data the spread σ_stat grows (hot: 4–28× vs. validation spectra, band: T 2.3×) and ranks the errors
+  well (rank correlation of σ_stat with |error| on ood_val 0.74–0.83 in hot), but the error bars grow 2–3.5× (hot) or 1.8× (band, T) while the errors grow 7–12×.
+  Coverage of ±1 σ_tot drops from 0.8–0.95 to 0.25–0.48 (hot) and to **0.10 for T in the band gap**.
+- **In the gap the error is a bias shared by all networks:** T is predicted ≈ 10 K too high in the middle of the band (mean pull on ood_val +2.5, std ≈ 1.1); the networks
+  agree on the wrong value, so the spread cannot show it. For hot planets T is predicted too low (mean pull −1.2) on top of a wide scatter. The band is close
+  to the training spectra in input space (nearest-neighbour distance median 0.54 vs. 0.46 for validation; hot: 0.70).
+- **Repulsion: no effect off the data** (both regions, both spaces, all 6 targets within the seed spread). Rules: O2 fails for loglik 3e4 and μ 1e3 in hot
+  ((a) σ_stat on ood_val not larger beyond the seed range on any target; loglik also (c): val NLL +0.17). In band O0 fails (the RMSE-based rule: the val RMSE is set by
+  the T > 3000 K spectra, 53 K vs. 8 K in the band), so band is reported, not judged; O2 would fail there too ((a) 0 of 1). Expected in hindsight: the repulsion acts on
+  the training batch only, where the members are pinned down.
+- **A variance factor fitted on validation spectra makes it worse off the data** (k = 0.33–0.67 shrinks σ; pull width on ood_val 2–7 in hot).
+- **Spread factor fitted on a held-out region** (`spread_factor.py`, exploratory): σ_tot² = σ_syst² + c σ_stat², c fitted on ood_val. For T, √c ≈ 3.3–3.6 in *both* regions and
+  transfers: fitted on hot → band T coverage 0.10 → 0.66; fitted on band → hot T coverage 0.44 → 0.81. For abundances it does not transfer (band gives c at the lower
+  bound 0.1), and on normal spectra the error bars get wider (coverage 0.94–1.00).
+- **New β = 0 reference (full data, cosine, 52 bins, 3 seeds):** member val NLL −27.63 / −27.48 / −27.59 (51 bins: −27.33 / −27.24 / −27.25: the 52nd bin gains 0.29);
+  val RMSE 49.7, 0.094, 0.020, 0.094, 0.015, 0.163 (same as 51 bins); member pull 0.97–1.07; σ_tot pull on test 0.57–0.79.
+
+## 2026-11-27: hold-out stage 6 (exploratory, seed 0, reported only): strong repulsion and an abundance cut
+_Runs `runs/2026_11_26_hold_out/out/{hot_loglik1e5,co2_b0,co2_loglik3e4}_seed0` (04:04–05:20, no crash), same setup as the entry above. Region **co2**: log X_CO2 > −4.5
+(n_train 60,970, ood_val 8,488, ood_test 2,073). `checks/evaluate.py` (log `out/checks/evaluate.log`). One seed: no claims._
+
+| run | val member NLL | error grows × (held-out test vs full-data) | error bar grows × | 68 % coverage (held-out test) |
+|---|---|---|---|---|
+| hot, β = 0 (3 seeds, above) | −27.79 | 8.5, 10.1, 6.6, 10.5, 10.7, 8.9 | 3.2, 2.8, 2.0, 3.4, 2.2, 2.6 | 0.44, 0.42, 0.48, 0.41, 0.25, 0.42 |
+| hot, loglik 1e5 | −26.72 | 11.6, 10.6, 10.0, 13.3, 11.2, 10.1 | 4.4, 2.5, 2.6, 2.7, 2.6, 2.3 | 0.61, 0.39, 0.51, 0.31, 0.47, 0.33 |
+| co2, β = 0 | −27.36 | 1.5, 3.0, 3.0, 3.1, 2.5, 2.8 | 1.2, 1.5, 1.6, 1.5, 1.5, 1.3 | 0.64, 0.67, 0.69, 0.58, 0.68, 0.63 |
+| co2, loglik 3e4 | −27.26 | 1.5, 3.0, 3.5, 3.3, 2.5, 2.9 | 1.2, 1.5, 1.6, 1.5, 1.4, 1.4 | 0.62, 0.67, 0.61, 0.57, 0.69, 0.64 |
+
+- **Strong repulsion (loglik 1e5) in hot:** σ_stat for T on ood_val 2.4× larger (59 vs 24 K) and T coverage 0.42 → 0.61, but the price is as in slice 005: val NLL +1.07,
+  one broken output on normal spectra (val RMSE CO 2.06 dex instead of 0.014), and larger errors off the data (T ×11.6 instead of ×8.5). The error bars are still
+  2.6–4.9× too small. Not a fix.
+- **Abundance cut (co2):** milder than the T cuts. All targets get harder off the data (errors ×1.5–3.1; the held-out abundance itself ×3.0), error bars grow ×1.2–1.6, so they
+  are 1.3–2.1× too small; coverage 0.58–0.69 instead of 0.77–0.91. Rule O0 (RMSE-based) marks the held-out label as not hard (val RMSE 0.022 vs 0.016 on ood_val; the
+  per-spectrum comparison above says ×3). Repulsion: no effect. Input distance of the held-out spectra to the training spectra: median 0.58 vs 0.46 (hot 0.70, band 0.54).

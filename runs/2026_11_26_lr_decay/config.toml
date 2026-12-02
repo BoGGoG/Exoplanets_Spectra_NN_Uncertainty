@@ -1,0 +1,14 @@
+# Slice 006 step A, second scan: one fixed schedule with a final decay (lr_schedule = "constant_decay", the default for new configs since
+# 2026-11-26: warmup 3, constant lr, linear decay over the last 25 % of the epochs). New defaults (split by planet, 52 bins), no dropout,
+# beta = 0, M = 10, 150 epochs. Per run via --set: train.lr, train.seed; the bins check sets the cosine schedule (see Readme).
+[model]
+dropout = 0.0
+
+[train]
+n_members = 10
+epochs = 150
+batch_size = 32
+lr = 1e-4
+beta = 0.0
+repulsion_space = "loglik"
+seed = 0

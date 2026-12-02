@@ -61,7 +61,8 @@ $JPY -m source_jax.eval.torch_ensemble --ckpt-dir <.../models/ckpt> --out <dir> 
 ```
 The GPU is shared: JAX preallocation is disabled (`XLA_PYTHON_CLIENT_PREALLOCATE=false`, set in code).
 Defaults of `source_jax.run` for new configs (since 2026-11-26): `[data] split = "grouped"` (by planet) and `n_bins = 52` (with `bin_00`);
-configs of older runs pin `split = "random"`, `n_bins = 51`.
+configs of older runs pin `split = "random"`, `n_bins = 51`. Also since 2026-11-26: `[train] lr_schedule = "constant_decay"` (warmup, constant lr, linear decay over the last
+`decay_frac` = 25 % of the epochs); older configs pin `lr_schedule = "cosine_restarts"` (or `"constant"`).
 
 ## Rules
 - **Never commit (or push) without Marco's explicit approval.** Prepare changes, show what would be

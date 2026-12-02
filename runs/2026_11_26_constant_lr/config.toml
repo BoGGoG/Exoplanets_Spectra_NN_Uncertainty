@@ -1,0 +1,16 @@
+# Slice 006 step A: choice of the constant learning rate. New defaults (split by planet, 52 bins, filled in by source_jax.run;
+# lr_schedule = "constant" was the default when these ran), no dropout, beta = 0, M = 10. Per run via --set: train.lr, train.seed.
+# 150 epochs (123 with the cosine schedule): no decay at the end, so a little longer; warmup 3 epochs as before.
+[model]
+dropout = 0.0
+
+[train]
+# pinned 2026-11-26 when the default changed to lr_schedule = "constant_decay"
+lr_schedule = "constant"
+n_members = 10
+epochs = 150
+batch_size = 32
+lr = 3e-4
+beta = 0.0
+repulsion_space = "loglik"
+seed = 0

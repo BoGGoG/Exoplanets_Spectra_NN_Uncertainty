@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-11-26 (late evening)_
+_Last updated: 2026-11-27 morning (slice 006: 12 h queue done, results written, waiting for Marco's review)_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -30,6 +30,25 @@ _Last updated: 2026-11-26 (late evening)_
   are the running document. New runs default to the split by planet and **52 bins** (`bin_00` bug fixed for new runs; old runs pinned to 51 bins / random split).
   **Slice 005 closed** (2026-11-26, Marco's OK); repulsion away from the data continues in slice 006 (hold-out test, planned). From now on experiments use a
   **constant learning rate** (comparability; not yet implemented). Next: Marco decides in the next session (HANDOFF).
+- **2026-11-26, slice 006 started** on branch `slice-006-hold-out` (Marco: A, B and probably C on this branch; D, noise, becomes a new slice).
+  **A:** `train.lr_schedule = "constant"` implemented; the scan `runs/2026_11_26_constant_lr` (lr 3e-5 … 1e-3, seed 0, split by planet, 52 bins) found **no usable
+  constant lr**: without a final decay the member val NLL stays at −22.8 at best vs −27.3 with the cosine schedule, members 10–20 % too wide (RESULTS 2026-11-26).
+  Marco agreed to one fixed schedule with a final decay: **`lr_schedule = "constant_decay"`** (warmup 3, constant, linear decay over the last 25 % of the epochs) is the
+  default for new configs (`source_jax.run`, `TRAIN_DEFAULTS`); earlier configs pin their schedule, old checkpoints still resume. Second scan running:
+  `runs/2026_11_26_lr_decay` (lr 1e-4, 3e-4; plus the cosine schedule with 52 bins as a bins check). Next: choose the lr, seeds 1 and 2 (new β = 0 reference),
+  then B (N_train control arm with the fixed schedule), then C (hold-out test).
+- **2026-11-26 evening (slice 006):** second scan done: constant_decay at 1e-4 / 3e-4 reaches the cosine member NLL but not its RMSE (T 38 %, CO2 62 % worse);
+  the 52nd bin improves the NLL by 0.35 (RESULTS 2026-11-26). Marco approved a **12 h queue** (no questions for 12 h; slice notebook with plots):
+  `runs/2026_11_26_hold_out/queue12h.sh` (started 18:32): stage 0 constant_decay at 1e-3 / 6e-4 with an automatic schedule rule (else cosine), then the
+  **hold-out test** (regions `hot` T > 2000 K and `band` 1000–1200 K; β = 0, loglik 3e4, μ 1e3; 3 seeds), the new full-data β = 0 reference, and B (N_train) if the
+  decay schedule wins. New: `data.holdout` (removes a label region from train/val/test, predicts it as `ood_val` / `ood_test`), `source_jax/eval/holdout.py`,
+  notebook `notebooks/slice_006_repulsion_hold_out.py`. Roadmap to WASP-39b and the Butter et al. tests written down in IDEAS ("Towards WASP-39b").
+- **2026-11-27 (slice 006, overnight queue done; 25 runs, no crash):** stage 0 kept **cosine with restarts** (one final decay trades NLL against RMSE); new β = 0
+  reference with 52 bins (3 seeds, val NLL −27.56). **Hold-out test (3 seeds):** off the training data the ensemble's error bars grow 2–3.5× (T > 2000 K) or 1.8× (gap
+  1000–1200 K, T) while the errors grow 7–12×; coverage of ±1σ drops to 0.25–0.48 (hot) and 0.10 (T in the gap, where WASP-39b is); in the gap all networks share a
+  bias (T ≈ 10 K too high). **Repulsion (loglik 3e4, μ 1e3) has no effect off the data**; loglik 1e5 widens T but breaks a member (exploratory). An abundance cut (CO2) is
+  milder (error bars 1.3–2.1× too small). The T RMSE of ≈ 50 K quoted so far is set by the 2 % of spectra above 3000 K (≈ 2 K below 2000 K). RESULTS 2026-11-26/27,
+  notes section "Away from the training data", notebook `notebooks/slice_006_repulsion_hold_out.py`. Slice outcome drafted; open until Marco's OK.
 - From now on: new code in JAX, one marimo notebook per slice, no commits, pushes or slice closures without approval.
 
 ## Active / next slices
@@ -40,7 +59,9 @@ _Last updated: 2026-11-26 (late evening)_
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | parked (Marco, 2026-11-26) |
 | [004 paper writeup](slices/004-paper-writeup.md) | on hold: draft stale (dropout ensembles); new paper later |
 | [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | **done** 2026-11-26. History: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan done 2026-11-26 (results above); notebook, notes, slides done; all steps done, committed 2026-11-26; **done** 2026-11-26 (Marco's OK); repulsion away from the data → 006 |
-| [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | planned |
+| [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **in progress, all steps done; waiting for Marco's review** (branch `slice-006-hold-out`): A: schedule stays cosine (rule); B not needed; C: error bars 2–7× too small off the data, repulsion no effect; notebook, notes, RESULTS done |
+| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress (planning)**: plan reviewed/extended and revised after review (2026-12-02); WASP-39b rebinning diagnostic; waiting for Marco's review and decisions |
+| noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats
 - **The train / val / test split is by spectrum, not by planet** (found 2026-11-25): 99.5 % of the test spectra have their T value in train. Tested 2026-11-26 (3 seeds):
@@ -51,7 +72,7 @@ _Last updated: 2026-11-26 (late evening)_
 - Optuna studies before 2026-11-11 selected trials by **test** loss (fixed: validation loss now).
 - `get_best_model_from_trials` picks the LARGEST model in the best-q quantile (code always did this;
   old printout said "lowest"). Marco: from playing around; not rerun now, next time select by validation loss.
-- Training is not converged with the inherited cosine-restart schedule (last cycle still gains 0.7–1.05 in val NLL, seed spread 0.04); see IDEAS
+- (Old runs) Training is not converged with the inherited cosine-restart schedule (last cycle still gains 0.7–1.05 in val NLL, seed spread 0.04); see IDEAS
   (2026-11-25). The β comparisons share the schedule, so they stay valid for it. Tested 2026-11-25: 198 epochs gain 0.62–0.73 but over-fit (member pulls 1.04–1.11); spread and stat. pull hardly change (RESULTS).
 - The PC loses power (Kernel-Power 41, no bugcheck) after ≥ 30 min of full RTX 4090 load (3× on 2026-11-11);
   suspected PSU / power connector. Runs resume from checkpoints; check Windows events after an interruption.
@@ -63,5 +84,6 @@ _Last updated: 2026-11-26 (late evening)_
   (no tanh*pi input mapping; QNN_07_NoQ has no q-noise). See `source/models/quantum.py` docstring.
 
 ## Branches
-- `main`: state of Oct 2025.
-- `v2-refactor-repulsive`: pending-work commit, cleanup, refactor, docs (not merged yet).
+- `main` (= `origin/main`): up to slice 005 (`7f89d1a`); fast-forwarded from `v2-refactor-repulsive` and pushed 2026-11-26.
+- `v2-refactor-repulsive`: equal to `main` (no upstream); done, no new work on it.
+- `slice-006-hold-out`: slice 006 (A schedule, B N_train control arm, C hold-out test). Created 2026-11-26 from `main`; nothing committed yet (all changes uncommitted, waiting for Marco); not pushed.

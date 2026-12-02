@@ -8,7 +8,8 @@ Config (TOML), all sections optional:
              2026-11-26; "random" = the old split by spectrum), split_seed, n_bins (52 = with bin_00, default since 2026-11-26;
              51 = the old input). Configs of runs before 2026-11-26 set split and n_bins explicitly (DATA_DEFAULTS).
     [model]  fields of source_jax.models.cnn.CNNConfig; in_length defaults to data.n_bins
-    [train]  fields of source_jax.train.TrainConfig
+    [train]  fields of source_jax.train.TrainConfig; lr_schedule defaults to "constant_decay" since 2026-11-26 (TRAIN_DEFAULTS;
+             TrainConfig itself keeps "cosine_restarts"). Configs of earlier runs pin their schedule.
     [run]    out_dir (default: <config dir>/out), matmul_precision ("highest" default, or "default"=TF32)
 
 Outputs in out_dir: ensemble.eqx + meta.json, history.jsonl, config_resolved.json,
@@ -37,6 +38,9 @@ import numpy as np
 
 # Defaults for new runs (Marco, 2026-11-26). source_jax.data.load_dataset keeps the old ones (random, 51).
 DATA_DEFAULTS = {"split": "grouped", "n_bins": 52}
+# One fixed schedule for all new runs (Marco, 2026-11-26: comparability between runs; slice 006): warmup, constant lr, linear decay
+# over the last decay_frac of the epochs. A pure constant lr stays far from converged (RESULTS 2026-11-26).
+TRAIN_DEFAULTS = {"lr_schedule": "constant_decay"}
 
 
 def resolve_data_model(cfg: dict) -> tuple[dict, dict]:
@@ -47,6 +51,11 @@ def resolve_data_model(cfg: dict) -> tuple[dict, dict]:
     if m["in_length"] != d["n_bins"]:
         raise ValueError(f"model.in_length = {m['in_length']} but data.n_bins = {d['n_bins']}")
     return d, m
+
+
+def resolve_train(cfg: dict) -> dict:
+    """[train] kwargs for TrainConfig with TRAIN_DEFAULTS filled in."""
+    return {**TRAIN_DEFAULTS, **cfg.get("train", {})}
 
 
 def _parse_value(v: str):
@@ -98,9 +107,10 @@ def main(argv=None):
     unknown = set(cfg.get("train", {})) - tnames
     if unknown:
         raise ValueError(f"unknown [train] keys: {unknown}")
-    train_cfg = TrainConfig(**cfg.get("train", {}))
+    train_cfg = TrainConfig(**resolve_train(cfg))
     resolved = dict(data=d, model=asdict(model_cfg), train=asdict(train_cfg), run=run,
-                    n_train=len(data.x_train), devices=[str(x) for x in jax.devices()])
+                    n_train=len(data.x_train), n_eval={k: len(v[0]) for k, v in data.eval_splits().items()},
+                    devices=[str(x) for x in jax.devices()])
     (out / "config_resolved.json").write_text(json.dumps(resolved, indent=2))
     print(json.dumps(resolved, indent=2))
 
@@ -110,7 +120,7 @@ def main(argv=None):
     print(f"best epochs: {res.best_epoch.tolist()}, train time {res.train_seconds:.0f}s")
     save_ensemble(out, res, model_cfg, train_cfg)
 
-    for split, x, y in (("val", data.x_val, data.y_val), ("test", data.x_test, data.y_test)):
+    for split, (x, y) in data.eval_splits().items():  # val, test (+ ood_val, ood_test with a holdout)
         mu, s2 = predict(res.models, res.states, x, train_cfg.eval_batch_size)
         m = train_cfg.n_members
         extra = {}
@@ -123,7 +133,7 @@ def main(argv=None):
             **extra,
         )
     fsync_paths(out / "config_resolved.json", out / "history.jsonl",
-                out / "predictions_val.npz", out / "predictions_test.npz")
+                *(out / f"predictions_{split}.npz" for split in data.eval_splits()))
     remove_checkpoint(ckpt)  # only now: all outputs are on disk
     print(f"saved to {out}")
 

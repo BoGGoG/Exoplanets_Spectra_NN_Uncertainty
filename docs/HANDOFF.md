@@ -3,6 +3,18 @@
 _Written 2026-12-01 afternoon. Sections 1–9 below are the slice 006 handoff of 2026-11-27 ≈ 05:40 (still valid: nothing of slice 006 changed since).
 Overwrite at the end of each session._
 
+## Marco's own to-do (noted 2026-12-02, at his request)
+- **Marco still has to look at the latest runs** (slice 006: `runs/2026_11_26_hold_out`, `runs/2026_11_26_lr_decay`, `runs/2026_11_26_constant_lr`;
+  notebook `notebooks/slice_006_repulsion_hold_out.py`, RESULTS 2026-11-26/27). Slice 006 stays open until he has.
+- Plan for binning-independent models (Codex draft, reviewed and extended 2026-12-02): `docs/plans/BinningIndependent.tex` (+ PDF);
+  the Codex original is kept as `docs/plans/BinningIndependent_codex_original.tex`. Not started; no decision yet.
+- **Found while extending the plan (revised 2026-12-02 after a review):** the two TauREx-binned WASP-39b files
+  (`data/wasp_39b_rebinning/obs_wasp39b_rebinned_taurex_{flux,simple}.npy`) are reproduced by standard binning operators **only with their 52 values in
+  reversed order** (ascending wavenumber; flux file vs overlap-weighted average: median 0.9 ppm, max 60; simple file vs mean of points inside: median 0.0,
+  max 12). The notebooks paired them with ascending wavelengths, so the 2025 TauREx-row predictions very probably had values on the wrong bins. Not proven
+  (the original call is unknown); historical files left untouched. Linear interpolation ("emilie" = "leonardo") and Spectres agree with the top-hat
+  average to ≈ 20 ppm. Script `docs/plans/make_binning_figures.py`, test `tests_jax/test_binning_diagnostic.py`, outputs `docs/plans/figures/binning_*_2026_12_02.*`.
+
 ## 0. This session (2026-12-01): paper ideas on simulation-based inference
 Earlier on 2026-12-01 (other session, committed in `fbfdbf9`): one-page summaries of all reference papers, papers sorted into `references/papers/{sbi,uq}/`.
 This session: Marco asked for an SBI method not yet used for exoplanets, or another good paper idea, based on the SBI summaries.

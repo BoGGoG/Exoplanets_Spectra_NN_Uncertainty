@@ -663,6 +663,37 @@ Less data makes single networks over-confident, and the ensemble's spread does n
 \end{takeaway}
 
 % ---------------------------------------------------------------------------------------------
+\section{Away from the training data}
+\label{sec:holdout}
+
+So far every check used spectra like the training spectra. The real planet may not be one of them, and this is where an ensemble is supposed to earn its keep: where the data do not pin the networks down, they should disagree, and repulsion should make them disagree more (Fig.~\ref{fig:reptoy}). We tested this directly. The labels of the simulated spectra are drawn independently of each other, so we can cut out a region of one label cleanly; we cut on the temperature, which also removes whole planets. Two regions: all planets with $T>2000$\,K (10\,\% of the spectra; \emph{extrapolation}), and $1000<T\leq1200$\,K (13\,\%; a \emph{gap} with training data on both sides, at about the temperature of WASP-39b). The held-out spectra are removed from training and validation. We trained ensembles without repulsion and with repulsion in log-likelihood space ($\beta=3\cdot10^4$) and between the means ($\beta=10^3$), three seeds each, and predicted the held-out spectra afterwards.
+
+The cleanest comparison uses the same spectra twice: the held-out test spectra, predicted by an ensemble that never saw the region, and by an ensemble trained on all data, which did see planets like them. If the error bars are honest, they grow by the same factor as the errors.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{res_holdout}
+  \caption{Error bars away from the training data. \how \textbf{A, B:} temperature error (median $|\text{error}|$, solid) and error bar (median $\sigma_\tot$, dashed) of the ensemble, in bins of the true temperature, validation spectra and held-out spectra together; the shaded region was not in the training data. Blue: no repulsion; pink: repulsion in log-likelihood space. Mean of three seeds. For a Gaussian, a calibrated error bar lies at $1/0.67\approx1.5$ times the median error. \textbf{C:} on the held-out test spectra, how much larger the typical error (dots) and the typical error bar (triangles) are than those of an ensemble trained on all data, per target, no repulsion; the length of the line is the factor by which the error bars are too small. \see A: beyond 2000\,K both grow by two to three orders of magnitude, but above 3000\,K the error overtakes the error bar. B: in the gap the error jumps by a factor of ten, the error bar by less than two. Blue and pink lie on top of each other: repulsion changes nothing. C: errors grow 7 to 12 times, error bars 2 to 3.5 times (hot) or 1.2 to 1.8 times (gap).}
+  \label{fig:holdout}
+\end{figure}
+
+What we see (Fig.~\ref{fig:holdout}; rules fixed before the runs):
+\begin{itemize}
+  \item \textbf{The ensemble notices, but far too little.} Away from the data the networks do disagree more: $\sigma_\stat$ grows 4 to 28 times for the hot planets, and it ranks the errors well (rank correlation with $|\text{error}|$ about 0.8). But the error bars grow only 2 to 3.5 times while the errors grow 7 to 11 times. The share of truths inside $\pm1\sigma_\tot$ drops from 0.8--0.95 to 0.25--0.48.
+  \item \textbf{In the gap the networks agree on the wrong answer.} For the temperatures they never saw, between 1000 and 1200\,K, all networks put $T$ about 10\,K too high (on average 2.5 error bars). They are wrong together, so their disagreement cannot show it: the error grows twelve-fold, the error bar less than two-fold, and only 10\,\% of the true temperatures lie inside $\pm1\sigma_\tot$. The abundances are hardly affected by this cut. The spectra in the gap are not even far from the training spectra (as the networks see them, their distance to the nearest training spectrum is only 20\,\% larger than for validation spectra).
+  \item \textbf{Repulsion does nothing here either.} Neither kind changes the error bars on the held-out spectra beyond the scatter between seeds. In hindsight this is expected: the repulsion is computed on the training batch, where the networks are pinned down, and the held-out region is never in the batch.
+  \item \textbf{Calibrating on normal spectra makes it worse.} The factor per target fitted on validation spectra (Section~\ref{sec:ens}) shrinks the error bars, which is right there and wrong away from the data.
+  \item \textbf{A possible fix, not yet a method.} Since $\sigma_\stat$ points at the right spectra but is too small, we tried a larger weight for it, $\sigma_\tot^2=\sigma_\syst^2+c\,\sigma_\stat^2$, with $c$ fitted on the held-out spectra of one region (validation part) and tested on the other region. For the temperature, $\sqrt c\approx3.5$ in both regions and it carries over (coverage in the gap from 0.10 to 0.66, for the hot planets from 0.44 to 0.81). For the abundances it does not, and on normal spectra the error bars become even wider.
+\end{itemize}
+
+A side result: the RMSE of the temperature over all spectra (about 50\,K in all tables so far) is set almost entirely by the 2\,\% of spectra above 3000\,K (RMSE 350\,K there). Below 2000\,K the temperature error is about 2\,K, and the error bar follows it in every range.
+
+\FloatBarrier
+\begin{takeaway}
+Where there were no training spectra, the error bars of our ensemble are 2 to 7 times too small, and in a gap the networks can share a bias that no spread reveals. Repulsion on the training batch cannot help there. For WASP-39b this is the main risk: if the real spectrum is unlike the simulated ones, our error bars will be far too small.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
 \section{A pitfall: dropout}
 \label{sec:dropout}
 
@@ -795,9 +826,10 @@ The networks did nothing wrong. They learned error bars that are right for the n
 
 \begin{itemize}
   \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout may well help when the spectra are noisy, as real data (WASP-39b) are. So ``no dropout'' is, for now, advice for this data set.
-  \item \textbf{Learning rate schedule (tested).} The best epochs are the last ones, so the training is not converged. One more cycle (198 epochs, three seeds) improves the validation loss from $-27.19$, $-27.22$, $-27.20$ to $-27.92$, $-27.84$, $-27.82$, but the networks start to over-fit and become slightly over-confident (pulls $1.04$ to $1.11$ instead of $0.96$ to $1.04$). Our rule, fixed beforehand, was that the schedule changes the picture if, in all three seeds, the statistical pull width or the ratio $\sigma_\stat/\sigma_\syst$ leaves the range of the reference seeds in the same direction for at least four of six targets. It is three (\HtwoO, CO, \NHthree), with shifts of 2 to 6\,\%, so it does not, and the repulsion runs are not repeated. One long cosine (one seed) gives $-27.59$. A lower peak learning rate or a longer warm-up (one seed each) shows no loss spikes and a slightly better loss ($-27.25$, $-27.28$), but a worse RMSE ($T$: 83 and 69\,K instead of 59\,K on the test set). Spikes are not reproducible from run to run, so this is weak evidence. What remains open is whether a better-converged training without the over-fitting exists.
+  \item \textbf{Learning rate schedule (tested).} The best epochs are the last ones, so the training is not converged. One more cycle (198 epochs, three seeds) improves the validation loss from $-27.19$, $-27.22$, $-27.20$ to $-27.92$, $-27.84$, $-27.82$, but the networks start to over-fit and become slightly over-confident (pulls $1.04$ to $1.11$ instead of $0.96$ to $1.04$). Our rule, fixed beforehand, was that the schedule changes the picture if, in all three seeds, the statistical pull width or the ratio $\sigma_\stat/\sigma_\syst$ leaves the range of the reference seeds in the same direction for at least four of six targets. It is three (\HtwoO, CO, \NHthree), with shifts of 2 to 6\,\%, so it does not, and the repulsion runs are not repeated. One long cosine (one seed) gives $-27.59$. A lower peak learning rate or a longer warm-up (one seed each) shows no loss spikes and a slightly better loss ($-27.25$, $-27.28$), but a worse RMSE ($T$: 83 and 69\,K instead of 59\,K on the test set). Spikes are not reproducible from run to run, so this is weak evidence. What remains open is whether a better-converged training without the over-fitting exists. Later we tried simpler schedules, for comparability between runs: a constant learning rate never gets below a loss of about $-23$ (the optimizer noise keeps the networks from settling), and a constant rate followed by one linear decay reaches the loss of the cosine schedule only with a low peak, and then with a 15 to 60\,\% worse mean prediction (a high peak gives a good mean but unstable networks). The cosine schedule with restarts gets both, so we kept it.
   \item \textbf{Over-confidence with fewer spectra} (Section~\ref{sec:ntrain}). Untested remedies: a lower limit on $\sigma$, early stopping per network on its own pull width, or a factor per target fitted on validation as for the ensemble.
-  \item \textbf{Repulsion away from the data.} Our tests only judge spectra like the training spectra (Section~\ref{sec:rep2}). Untested: spectra outside the training ranges (e.g.\ hold out the hottest planets and check whether the spread grows there, with and without repulsion), comparing the networks away from the training data, a fixed or robust bandwidth, and the pair $(\mu,\log\sigma^2)$ without dropout. Repulsion is not closed.
+  \item \textbf{Repulsion away from the data (tested, Section~\ref{sec:holdout}).} With the repulsion computed on the training batch it does not help on held-out regions either. Untested: repulsion computed also at \emph{unlabeled} spectra away from the data (the held-out inputs, or later the WASP-39b spectrum itself), a fixed or robust bandwidth, and a stronger $\beta$ off the data. Repulsion is not closed, but its current form is.
+  \item \textbf{Error bars off the data.} How to make them honest is open: a larger weight for $\sigma_\stat$ works for the temperature only; a shared bias of all networks is invisible to any ensemble.
   \item \textbf{Heavy tails.} The median error on $T$ is $1.2$ to $1.3$\,K, the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them (Fig.~\ref{fig:tails}).
   \item \textbf{A small bias.} The pulls are shifted by up to $0.3$ of an error bar (Fig.~\ref{fig:pulls}).
   \item \textbf{One seed with dropout.} The reference with dropout is a single ensemble. The difference ($9.4$ in the loss) is far larger than any scatter between seeds we have seen, but the point stands.
@@ -810,6 +842,7 @@ The networks did nothing wrong. They learned error bars that are right for the n
   \item When you average predictors, the error bar depends on the \emph{correlation} of their errors: Eqs.~\eqref{eq:corr} and~\eqref{eq:pull}.
   \item Check calibration with pulls, coverage and bins of $\sigma$, \emph{for single networks and for the ensemble}. They can fail for different reasons.
   \item Before you tune a method, ask what it actually sees. Our repulsion saw noise.
+  \item Calibrated on spectra like the training spectra does not mean calibrated elsewhere. Test it by holding data out.
 \end{enumerate}
 
 \section*{Small glossary}

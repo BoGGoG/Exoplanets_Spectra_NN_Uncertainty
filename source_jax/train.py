@@ -15,6 +15,10 @@ AdamW(lr, wd=0.01), learning rate set per EPOCH by the cosine-with-restarts sche
 (warmup 3, cycle 15, stretch 1.5, decay 0.6). Note: as in PyTorch, epoch 0 has lr = 0 (warmup
 factor 0/3), so the first epoch only updates the BatchNorm running statistics.
 No SWA (slice 002 decision); the schedule runs over ``schedule_epochs`` (default: all epochs).
+``lr_schedule = "constant"`` (slice 006): the same linear warmup, then lr constant (cycle_* and schedule_epochs unused).
+``lr_schedule = "constant_decay"`` (slice 006; warmup-stable-decay): warmup, constant, then a linear decay over the last
+``round(decay_frac * epochs)`` epochs towards 0 (last epoch: lr / (D + 1)). TrainConfig keeps the cosine default;
+``source_jax.run`` makes "constant_decay" the default for new configs (a pure constant lr stays far from converged: RESULTS 2026-11-26).
 
 Model selection uses the validation loss: by default each member keeps its own best epoch
 (as each PyTorch member kept its best checkpoint).
@@ -62,6 +66,8 @@ class TrainConfig:
     cycle_stretch: float = 1.5
     cycle_decay: float = 0.6
     schedule_epochs: int | None = None  # None -> epochs
+    lr_schedule: str = "cosine_restarts"  # or "constant", "constant_decay" (default for new configs in source_jax.run)
+    decay_frac: float = 0.25  # constant_decay: fraction of the epochs with the final linear decay
     beta: float = 0.0  # repulsion strength; 0 = plain (jointly trained) deep ensemble
     repulsion_space: str = "mu"
     selection: str = "per_member"  # "per_member" (best val epoch per member) or "last"
@@ -92,11 +98,35 @@ def cosine_decay_factor(
     return max(min_lr, cos * decay**cycle)
 
 
+LR_SCHEDULES = ("cosine_restarts", "constant", "constant_decay")
+
+
+def constant_factor(step: int, warmup: int) -> float:
+    """Linear warmup as in ``cosine_decay_factor`` (epoch 0 -> 0), then 1."""
+    return step / warmup if step < warmup else 1.0
+
+
+def constant_decay_factor(step: int, warmup: int, total: int, decay_epochs: int) -> float:
+    """Warmup, 1, then linear decay over the last ``decay_epochs`` epochs: (total - step) / (decay_epochs + 1)."""
+    if step < warmup:
+        return step / warmup
+    start = total - decay_epochs
+    if step < start:
+        return 1.0
+    return max(0.0, (total - step) / (decay_epochs + 1))
+
+
 def lr_for_epoch(cfg: TrainConfig, epoch: int) -> float:
-    return cfg.lr * cosine_decay_factor(
-        epoch, cfg.warmup_epochs, cfg.schedule_epochs or cfg.epochs, cfg.cycle_epochs,
-        cfg.cycle_stretch, cfg.cycle_decay,
-    )
+    if cfg.lr_schedule == "constant":
+        return cfg.lr * constant_factor(epoch, cfg.warmup_epochs)
+    if cfg.lr_schedule == "constant_decay":
+        return cfg.lr * constant_decay_factor(epoch, cfg.warmup_epochs, cfg.epochs, round(cfg.decay_frac * cfg.epochs))
+    if cfg.lr_schedule == "cosine_restarts":
+        return cfg.lr * cosine_decay_factor(
+            epoch, cfg.warmup_epochs, cfg.schedule_epochs or cfg.epochs, cfg.cycle_epochs,
+            cfg.cycle_stretch, cfg.cycle_decay,
+        )
+    raise ValueError(f"unknown train.lr_schedule {cfg.lr_schedule!r}; one of {LR_SCHEDULES}")
 
 
 # ----------------------------------------------------------------------------- ensemble
@@ -268,6 +298,7 @@ def train(
     existing checkpoint is resumed from (same result as an uninterrupted run: the RNG key is part of the state).
     ``stop_after`` (testing only) returns after that many epochs in total, as if the process had died.
     """
+    lr_for_epoch(cfg, 0)  # fails early on an unknown lr_schedule
     key = jax.random.PRNGKey(cfg.seed)
     k_init, k_train = jax.random.split(key)
     models, states = init_ensemble(model_cfg, n_slots(cfg), k_init)
@@ -386,12 +417,17 @@ class TrainState(eqx.Module):
 
 def _ckpt_cfg(cfg: TrainConfig) -> dict:
     """Config fields that must match for a resume (checkpoint_every / eval_batch_size may change).
-    eval_every is left out at its default 1, so checkpoints written before it existed still resume."""
+    eval_every (at its default 1) and lr_schedule (at "cosine_restarts") are left out, so checkpoints written before
+    they existed still resume."""
     d = asdict(cfg)
     d.pop("checkpoint_every")
     d.pop("eval_batch_size")
     if d["eval_every"] == 1:
         d.pop("eval_every")
+    if d["lr_schedule"] == "cosine_restarts":
+        d.pop("lr_schedule")
+    if d.get("lr_schedule") != "constant_decay":
+        d.pop("decay_frac")  # unused by the other schedules; keeps checkpoints written before it existed resumable
     return d
 
 

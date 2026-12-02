@@ -15,6 +15,10 @@ Data for the JAX code: same split and label standardization as the PyTorch code.
   It is taken from ``data/cleaned_up_version/spectra.csv``: the split CSVs are sklearn ``train_test_split(test_size=0.2,
   random_state=42)`` of its rows (checked against bins 01-51 and the labels on first use, then cached).
   The library default stays 51 (old runs and checkpoints); ``source_jax.run`` uses 52 for configs that do not set it.
+- ``holdout={"label": name, "low": a, "high": b}`` (only with ``split="grouped"``; slice 006): rows with a < label <= b are removed
+  from train, val and test before anything else (the scaler is fitted on the remaining train + val). They are returned as
+  ``x_ood_val`` (held-out rows of the train + val parts) and ``x_ood_test`` (held-out rows of the test part). A cut on T holds out
+  whole planets, so the split by planet is kept.
 """
 
 from __future__ import annotations
@@ -175,37 +179,76 @@ class Dataset:
     train_idx: np.ndarray
     val_idx: np.ndarray
     test_idx: np.ndarray | None = None  # only split="grouped": rows of [train CSV, test CSV]
+    # only with a holdout: held-out rows of the train + val parts (ood_val) and of the test part (ood_test), same row numbering
+    x_ood_val: np.ndarray | None = None
+    y_ood_val: np.ndarray | None = None
+    x_ood_test: np.ndarray | None = None
+    y_ood_test: np.ndarray | None = None
+    ood_val_idx: np.ndarray | None = None
+    ood_test_idx: np.ndarray | None = None
+
+    def eval_splits(self) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+        """{name: (x, y)} of the splits to predict after training: val, test and, with a holdout, ood_val and ood_test."""
+        out = {"val": (self.x_val, self.y_val), "test": (self.x_test, self.y_test)}
+        if self.x_ood_val is not None:
+            out |= {"ood_val": (self.x_ood_val, self.y_ood_val), "ood_test": (self.x_ood_test, self.y_ood_test)}
+        return out
 
 
-def _load_grouped(data_dir: Path, n_train: int | None, subset_seed: int, split_seed: int, n_bins: int) -> Dataset:
-    """``load_dataset(split="grouped")``; the scaler is fitted on the train + val rows of this split."""
+def holdout_mask(y: np.ndarray, holdout: dict) -> np.ndarray:
+    """Rows of labels ``y`` [n, 6] (original units) inside the held-out region ``low < y[label] <= high``."""
+    unknown = set(holdout) - {"label", "low", "high"}
+    if unknown or "label" not in holdout:
+        raise ValueError(f"holdout needs keys label, low, high; got {sorted(holdout)}")
+    j = LABEL_NAMES.index(holdout["label"])
+    low, high = float(holdout.get("low", -np.inf)), float(holdout.get("high", np.inf))
+    if not low < high:
+        raise ValueError(f"holdout: need low < high, got {low}, {high}")
+    return (y[:, j] > low) & (y[:, j] <= high)
+
+
+def _load_grouped(
+    data_dir: Path, n_train: int | None, subset_seed: int, split_seed: int, n_bins: int, holdout: dict | None = None
+) -> Dataset:
+    """``load_dataset(split="grouped")``; the scaler is fitted on the train + val rows of this split (without held-out rows)."""
     x, y, train_idx, val_idx, test_idx = load_grouped_split(data_dir, split_seed, n_bins)
+    ood = {}
+    if holdout is not None:
+        out = holdout_mask(y, holdout)
+        ood_val_idx = np.sort(np.concatenate([train_idx[out[train_idx]], val_idx[out[val_idx]]]))
+        ood_test_idx = test_idx[out[test_idx]]
+        train_idx, val_idx, test_idx = (i[~out[i]] for i in (train_idx, val_idx, test_idx))
     scaler = LabelScaler.fit(y[np.concatenate([train_idx, val_idx])])
     if n_train is not None and n_train < len(train_idx):
         rng = np.random.default_rng(subset_seed)
         train_idx = np.sort(rng.choice(train_idx, size=n_train, replace=False))
     xs, ys = x.astype(np.float32), scaler.transform(y).astype(np.float32)
+    if holdout is not None:
+        ood = dict(x_ood_val=xs[ood_val_idx], y_ood_val=ys[ood_val_idx], x_ood_test=xs[ood_test_idx], y_ood_test=ys[ood_test_idx],
+                   ood_val_idx=ood_val_idx, ood_test_idx=ood_test_idx)
     return Dataset(
         x_train=xs[train_idx], y_train=ys[train_idx], x_val=xs[val_idx], y_val=ys[val_idx],
         x_test=xs[test_idx], y_test=ys[test_idx], scaler=scaler,
-        train_idx=train_idx, val_idx=val_idx, test_idx=test_idx,
+        train_idx=train_idx, val_idx=val_idx, test_idx=test_idx, **ood,
     )
 
 
 def load_dataset(
     data_dir: Path = DATA_DIR, n_train: int | None = None, subset_seed: int = 0,
-    split: str = "random", split_seed: int = 42, n_bins: int = 51,
+    split: str = "random", split_seed: int = 42, n_bins: int = 51, holdout: dict | None = None,
 ) -> Dataset:
     """
     Load train/val/test with the shared split. ``n_train`` (optional) keeps a random subset of the
     training part (seeded by ``subset_seed``; for N_train scans). Validation and test are never
     subsampled, and the scaler always uses all 84,709 rows (as in PyTorch).
     ``split="grouped"``: split by planet (T value), see ``grouped_split_indices``; ``split_seed`` only applies there.
-    ``n_bins=52``: with ``bin_00`` (see module docstring). The defaults are those of the old runs; new runs get
+    ``n_bins=52``: with ``bin_00`` (see module docstring). ``holdout``: region removed from training (module docstring). The defaults are those of the old runs; new runs get
     ``split="grouped"``, ``n_bins=52`` from ``source_jax.run`` (``DATA_DEFAULTS``).
     """
     if split == "grouped":
-        return _load_grouped(Path(data_dir), n_train, subset_seed, split_seed, n_bins)
+        return _load_grouped(Path(data_dir), n_train, subset_seed, split_seed, n_bins, holdout)
+    if holdout is not None:
+        raise ValueError("holdout needs split='grouped'")
     if split != "random":
         raise ValueError(f"split must be 'random' or 'grouped', got {split!r}")
     x_all, y_all = read_split("train", data_dir, n_bins)

@@ -207,3 +207,53 @@ def test_eval_every_same_training_fewer_evaluations(tmp_path):
 
     # checkpoints written before eval_every existed (no such key) still resume at the default
     assert "eval_every" not in _ckpt_cfg(TrainConfig(**base)) and _ckpt_cfg(every)["eval_every"] == 3
+
+
+def test_constant_lr_schedule(tmp_path):
+    """lr_schedule = "constant": the cosine warmup (epoch 0 -> 0), then lr. The cosine default is unchanged, old checkpoints
+    (no lr_schedule key) still resume, a cosine checkpoint does not resume a constant run, and an unknown name fails before training."""
+    import pytest
+
+    from source_jax.train import _ckpt_cfg, lr_for_epoch
+
+    const = TrainConfig(lr=3e-4, warmup_epochs=3, epochs=50, lr_schedule="constant")
+    assert [lr_for_epoch(const, e) for e in range(6)] == pytest.approx([0.0, 1e-4, 2e-4, 3e-4, 3e-4, 3e-4])
+    assert lr_for_epoch(const, 49) == 3e-4
+    cos = TrainConfig(lr=1e-3, epochs=130)
+    assert cos.lr_schedule == "cosine_restarts"
+    for e in range(140):
+        assert lr_for_epoch(cos, e) == 1e-3 * cosine_decay_factor(e, 3, 130, 15, 1.5, 0.6)
+
+    assert "lr_schedule" not in _ckpt_cfg(cos) and _ckpt_cfg(const)["lr_schedule"] == "constant"
+    data = _toy_dataset()
+    base = dict(n_members=2, epochs=4, batch_size=32, warmup_epochs=1, checkpoint_every=1)
+    train(data, SMALL, TrainConfig(**base), verbose=False, ckpt_dir=tmp_path / "ck", stop_after=2)
+    with pytest.raises(ValueError, match="different train config"):
+        train(data, SMALL, TrainConfig(**base, lr_schedule="constant"), verbose=False, ckpt_dir=tmp_path / "ck")
+    with pytest.raises(ValueError, match="lr_schedule"):
+        train(data, SMALL, TrainConfig(**base, lr_schedule="cosine"), verbose=False)
+
+
+def test_constant_lr_run_learns():
+    data = _toy_dataset()
+    cfg = TrainConfig(n_members=2, epochs=6, batch_size=32, warmup_epochs=1, lr_schedule="constant", selection="last")
+    res = train(data, SMALL, cfg, verbose=False)
+    assert [r["lr"] for r in res.history] == [0.0] + [cfg.lr] * 5
+    assert np.mean(res.history[-1]["val_nll"]) < np.mean(res.history[0]["val_nll"])
+
+
+def test_constant_decay_schedule():
+    """Warmup, constant, then linear decay over round(decay_frac * epochs) epochs to lr / (D + 1) at the last epoch."""
+    import pytest
+
+    from source_jax.train import _ckpt_cfg, lr_for_epoch
+
+    cfg = TrainConfig(lr=1e-4, warmup_epochs=3, epochs=150, lr_schedule="constant_decay", decay_frac=0.25)  # D = 38: decay from epoch 112
+    lrs = np.array([lr_for_epoch(cfg, e) for e in range(150)])
+    np.testing.assert_allclose(lrs[:3], [0.0, 1e-4 / 3, 2e-4 / 3])
+    np.testing.assert_allclose(lrs[3:112], 1e-4)
+    np.testing.assert_allclose(lrs[112:], 1e-4 * np.arange(38, 0, -1) / 39)
+    assert np.all(np.diff(lrs[111:]) < 0) and lrs[-1] == pytest.approx(1e-4 / 39)
+    assert _ckpt_cfg(cfg)["decay_frac"] == 0.25
+    assert "decay_frac" not in _ckpt_cfg(TrainConfig(lr_schedule="constant", decay_frac=0.1))
+    assert "decay_frac" not in _ckpt_cfg(TrainConfig())

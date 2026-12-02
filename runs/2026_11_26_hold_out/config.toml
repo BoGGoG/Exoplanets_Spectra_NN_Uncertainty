@@ -1,0 +1,14 @@
+# Slice 006 C: hold-out test. New defaults (split by planet, 52 bins), no dropout, M = 10. Per run via --set (queue12h.sh):
+# data.holdout (region), the schedule chosen in stage 0 (runs/2026_11_26_lr_decay/out/checks/schedule.json), train.beta,
+# train.repulsion_space, train.seed. Without --set this is the constant_decay schedule at lr 1e-3, 150 epochs, beta = 0.
+[model]
+dropout = 0.0
+
+[train]
+n_members = 10
+epochs = 150
+batch_size = 32
+lr = 1e-3
+beta = 0.0
+repulsion_space = "loglik"
+seed = 0

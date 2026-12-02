@@ -3,7 +3,7 @@
 Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` and link it here.
 
 ## Uncertainty
-- **Repulsion away from the training data (not closed, Marco 2026-11-26).** Every rule so far judged validation spectra, which are like the training spectra.
+- **Repulsion away from the training data (hold-out test done 2026-11-27, slice 006: repulsion on the training batch has no effect off the data; error bars 2–7× too small there; next: repulsion at unlabeled points, item 3 of "Towards WASP-39b").** Every rule so far judged validation spectra, which are like the training spectra.
   Repulsion should matter most where the networks are not pinned down. **To do (Marco, 2026-11-26): the hold-out test.** Hold out a region of parameter space
   (e.g. the hottest planets, or the highest abundances) from training, train with and without repulsion, and check on the held-out spectra whether σ_stat grows
   there and whether the error bars there are right (pulls, coverage). Criteria fixed beforehand. -> [slice 006](slices/006-repulsion-hold-out.md) Also: compare the networks at points away from the
@@ -31,6 +31,41 @@ Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` an
     pulls against chi^2 with 6 dof. Strong correlations -> consider a full-covariance (Cholesky) head.
   - Members vs ensemble: calibration curves of each member alone (thin lines) next to the combined ensemble,
     to show how averaging the member sigma^2 makes the ensemble too wide.
+
+## Towards WASP-39b with good error bars (written 2026-11-26, slice 006 planning; order = proposed priority)
+What we still need between "calibrated on simulated validation spectra" and "honest numbers for WASP-39b":
+1. **Training schedule settled** (slice 006 A, stage 0 of the 12 h queue).
+2. **Error bars off the training data** (slice 006 C, hold-out test). Includes: does a σ factor fitted on val still hold off the data?
+3. **Transductive repulsion.** Repulsion now acts only on the training batch, where the members are pinned down by the data. Add a second set of *unlabeled*
+   repulsion points: in the hold-out test the held-out spectra (inputs only), for the real application the WASP-39b observation and noise draws of it. Then the
+   members are pushed apart exactly where we predict. Needs μ space (loglik space needs labels) and probably a fixed or robust bandwidth (μ 1e4 with the median
+   heuristic collapsed in slice 005). A legitimate use of the target: its spectrum is known, its labels are not. Test inside the hold-out setup first.
+4. **Butter et al. tests, done properly** (*Know What You Don't Flow*):
+   - Evaluation module for all runs: pulls globally and in slices (each label's quantiles, the 1 % / 5 % extremes), coverage c_γ and calibration curves.
+   - Injected *label* noise of known size (Sec. 3.1 analogue): add Gaussian noise σ_inj ∈ {0.02, 0.05, 0.1, 0.2, 0.5} (standardized) to the training labels; expect
+     σ_syst² ≈ σ_syst,0² + σ_inj² and unit pulls against noisy test labels. A calibration test of the NLL head with a known answer. Cheap (one option in the loader).
+     First step of the noise slice.
+   - Learning rate (Sec. 3.2 / Eq. 33): start every η from the same converged ensemble, continue at constant η ∈ {1e-6 … 1e-3} for ~20 epochs, 0.1 quantile of
+     σ_syst against √η with the η → 0 baseline subtracted. Our first attempt trained from scratch at constant lr and was not converged at small η. Needs an "init from" option.
+   - N_train (Sec. 3.3): σ_stat ∝ 1/√N and σ_syst flat (done with cosine in slice 005; slice 006 B repeats it with the fixed schedule).
+5. **Noise like the observation** (noise slice): spectral noise resampled every epoch with the per-bin error bars of WASP-39b; check calibration on noisy test
+   spectra with the same noise. Without it, the noise-free networks see WASP-39b as out of distribution.
+6. **Is WASP-39b in distribution?** Distance of the observation to the nearest training spectra (normalized), compared with the distances of test spectra;
+   σ_stat of the observation compared with the test distribution. Features the simulator lacks: SO₂ at 4.05 µm (bin at 4.03 µm), clouds/hazes.
+   Sensitivity test: mask the 4.03 µm bin (or retrain without it) and see whether the predictions move.
+7. **Local calibration around the answer:** pulls and coverage on test spectra whose labels lie near the WASP-39b prediction, with the observation's noise added.
+   The global calibration says little about this one corner.
+8. **Which error bar we report:** σ_tot is too wide in distribution (pull 0.57–0.80), the global head or a val-fitted factor fixes that there; the choice should be the one that
+   also holds off the data (point 2) and in the neighbourhood of the answer (point 7). Joint calibration of the 6 targets (χ² of the pulls) before reporting intervals.
+9. JAX WASP-39b inference with all 52 bins; compare with Forestano et al. 2025 and published retrievals.
+   **Rebinning (2026-12-02):** the historical TauREx-binned WASP-39b files match standard bin averages only in reversed (wavenumber) order, but the notebooks
+   paired them with ascending wavelengths (`docs/plans/BinningIndependent.pdf`, Sec. 1; provenance unknown, files kept). For a new inference record bin order,
+   edges and operator with the array; recover the published uncertainties and bin widths of the source spectra (Rustamkulov 2023, Powell 2024).
+10. **Calibrate the spread on a simulated hold-out** (from the first hold-out runs, 2026-11-26): off the data σ_stat ranks the errors well (rank correlation
+    with |error| ≈ 0.8) but is 2–8× too small. Fit one factor c per target in σ_tot² = σ_syst² + c σ_stat² on one held-out region (ood_val) and test on another
+    region's ood_test (hot → band, band → hot, → co2). If c transfers, it is a cheap fix for the epistemic part; if not, the scale of the spread depends on the shift.
+    Post-hoc on existing predictions, no new runs. Note: a factor fitted on normal validation spectra makes it worse off the data (it shrinks σ).
+11. **Report errors in T ranges** (2026-11-26): the T RMSE over all spectra is set by the 2 % above 3000 K (RESULTS); use per-range numbers or the median |error|.
 
 ## Data and split
 Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point was tested on 2026-11-26 (below); the others are open.
@@ -75,6 +110,7 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   goal is the best model. Needs: a `train.lr_schedule = "constant"` option in `source_jax/train.py` (today only cosine with restarts) and a choice of the value
   (1e-3 showed loss spikes early on; 3e-4 had no spikes and a better NLL but a worse RMSE with the cosine schedule, one seed each: RESULTS 2026-11-25).
   Older configs must then pin the cosine schedule if the default changes.
+  *Implemented 2026-11-26 (slice 006 A):* `train.lr_schedule = "constant"`, default for new configs, old configs pinned; value scan in `runs/2026_11_26_constant_lr`.
   - **Constant-lr control arm of the N_train scan** (Marco's choice (b)): e.g. N = 1k, 3k, 30k (and all) at one or two learning rates, 3 seeds; does
     σ_stat/σ_syst stay flat in N, are members still over-confident at small N? Could be combined with the next item.
 - **Loss against learning rate** (Marco, 2026-11-26): check how the loss scales with the learning rate, as in Butter et al. 2026 (*Know What You Don't Flow*,

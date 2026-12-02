@@ -69,7 +69,7 @@ def test_n_bins_52_adds_bin00_in_front():
 def test_run_defaults_for_new_configs_and_pinned_old_ones():
     from pathlib import Path
 
-    from source_jax.run import load_config, resolve_data_model
+    from source_jax.run import load_config, resolve_data_model, resolve_train
 
     d, m = resolve_data_model({})
     assert d["split"] == "grouped" and d["n_bins"] == 52 and m["in_length"] == 52
@@ -78,6 +78,72 @@ def test_run_defaults_for_new_configs_and_pinned_old_ones():
     with pytest.raises(ValueError, match="in_length"):
         resolve_data_model({"data": {"n_bins": 52}, "model": {"in_length": 51}})
     # runs before 2026-11-26 must reproduce: their configs pin the old input
-    for cfg in sorted(Path("runs").glob("2026_11_2[0-6]*/config.toml")) + sorted(Path("runs").glob("2026_11_1*/config.toml")):
+    old = ["2026_11_24_nodropout", "2026_11_25_grouped_split", "2026_11_25_lr_schedule", "2026_11_26_ntrain_scan"]
+    for cfg in [Path("runs") / r / "config.toml" for r in old] + sorted(Path("runs").glob("2026_11_1*/config.toml")):
         d, m = resolve_data_model(load_config(cfg))
         assert d["n_bins"] == 51 and m["in_length"] == 51, cfg
+        assert resolve_train(load_config(cfg))["lr_schedule"] == "cosine_restarts", cfg
+    assert resolve_train(load_config(Path("runs/2026_11_26_constant_lr/config.toml")))["lr_schedule"] == "constant"
+    # learning rate: warmup-constant-decay for new configs (2026-11-26), an explicit value wins
+    assert resolve_train({}) == {"lr_schedule": "constant_decay"}
+    assert resolve_train({"train": {"lr_schedule": "cosine_restarts", "lr": 3e-4}})["lr_schedule"] == "cosine_restarts"
+
+
+def test_holdout_mask():
+    from source_jax.data import holdout_mask
+
+    y = np.zeros((5, 6))
+    y[:, 0] = [900, 1000, 1100, 1200, 2500]
+    np.testing.assert_array_equal(holdout_mask(y, {"label": "planet_temp", "low": 1000, "high": 1200}), [0, 0, 1, 1, 0])
+    np.testing.assert_array_equal(holdout_mask(y, {"label": "planet_temp", "low": 2000}), [0, 0, 0, 0, 1])
+    with pytest.raises(ValueError):
+        holdout_mask(y, {"label": "planet_temp", "low": 5, "high": 1})
+    with pytest.raises(ValueError):
+        holdout_mask(y, {"label": "planet_temp", "lo": 5})
+
+
+@needs_data
+def test_load_dataset_holdout_removes_region_everywhere():
+    from source_jax.data import read_split
+
+    region = {"label": "planet_temp", "low": 1000.0, "high": 1200.0}
+    d = load_dataset(split="grouped", n_bins=52, holdout=region)
+    full = load_dataset(split="grouped", n_bins=52)
+    y_all = np.concatenate([read_split("train")[1], read_split("test")[1]])
+    inside = (y_all[:, 0] > 1000) & (y_all[:, 0] <= 1200)
+    # normal splits = the full splits without the region; ood_val from train + val, ood_test from test
+    for idx, ref in ((d.train_idx, full.train_idx), (d.val_idx, full.val_idx), (d.test_idx, full.test_idx)):
+        np.testing.assert_array_equal(idx, ref[~inside[ref]])
+    np.testing.assert_array_equal(d.ood_val_idx, np.sort(np.concatenate([full.train_idx, full.val_idx]))[inside[np.sort(np.concatenate([full.train_idx, full.val_idx]))]])
+    np.testing.assert_array_equal(d.ood_test_idx, full.test_idx[inside[full.test_idx]])
+    assert len(d.ood_val_idx) + len(d.ood_test_idx) == inside.sum()
+    # scaler on train + val without the region; labels round-trip to original units
+    np.testing.assert_allclose(d.scaler.mean, y_all[np.concatenate([d.train_idx, d.val_idx])].mean(0))
+    np.testing.assert_allclose(d.scaler.inverse_mu(d.y_ood_test.astype(np.float64)), y_all[d.ood_test_idx], rtol=1e-5, atol=1e-4)
+    assert set(d.eval_splits()) == {"val", "test", "ood_val", "ood_test"} and set(full.eval_splits()) == {"val", "test"}
+    with pytest.raises(ValueError, match="grouped"):
+        load_dataset(holdout=region)
+
+
+@needs_data
+def test_run_with_holdout_writes_ood_predictions(tmp_path):
+    """End to end on CPU: tiny network, 256 training spectra, 1 epoch."""
+    import json
+
+    from source_jax.run import main
+
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        '[data]\nn_train = 256\nholdout = {label = "planet_temp", low = 2000.0, high = 1e9}\n'
+        "[model]\nbase_channels = 4\nfc_enc_hidden_dims = [8]\nfeature_heads_dims = [8]\ndropout = 0.0\n"
+        "[train]\nn_members = 2\nepochs = 1\nwarmup_epochs = 1\nbatch_size = 64\n"
+    )
+    main(["--config", str(cfg), "--out", str(tmp_path / "out")])
+    out = tmp_path / "out"
+    res = json.loads((out / "config_resolved.json").read_text())
+    assert res["data"]["holdout"]["low"] == 2000.0 and res["n_train"] == 256
+    for split in ("val", "test", "ood_val", "ood_test"):
+        z = np.load(out / f"predictions_{split}.npz")
+        assert z["predictions"].shape == (2, res["n_eval"][split], 6, 2)
+        assert (split.startswith("ood")) == bool((z["labels"][:, 0] > 2000).all())
+    assert not (out / "checkpoint").exists()

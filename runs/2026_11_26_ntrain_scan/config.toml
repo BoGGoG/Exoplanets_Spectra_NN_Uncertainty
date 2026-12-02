@@ -10,6 +10,8 @@ n_bins = 51
 dropout = 0.0
 
 [train]
+# pinned 2026-11-26 when the default changed to lr_schedule = "constant" (this run used the cosine schedule)
+lr_schedule = "cosine_restarts"
 n_members = 10
 epochs = 123
 batch_size = 32
