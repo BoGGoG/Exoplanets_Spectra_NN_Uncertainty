@@ -122,6 +122,7 @@ then the path to WASP-39b (noise like the observation, OOD check, local calibrat
 - 2026-11-27 00:50: seeds 0, 1 done (12 runs, no crash). Reported analyses added: held-out model vs full-data model on the same test spectra (`against_full_data`), pull mean / bias (in the band gap all members put T ≈ 10 K too high, pull mean +2.2…+2.6: a shared bias the spread cannot see), spread factor fitted on a held-out region (`checks/spread_factor.py`). The RMSE-based rule O0 marks `band` as not hard because the val RMSE is set by T > 3000 K (kept as fixed; per-spectrum measures show the band is hard for T).
 - 2026-11-27 04:03: main queue done (22 runs, no crash). Evaluation with 3 seeds, RESULTS, notes section + figure, notebook conclusions. Stage 6 started 04:04.
 - 2026-11-27 05:20: stage 6 done (3 runs, no crash): loglik 1e5 widens T off the data but breaks a member and is still 2.6–4.9× too narrow; co2 cut milder (error bars 1.3–2.1× too small); repulsion no effect (RESULTS).
+- 2026-12-02: Marco's review started. Notebook: larger lr plots; section 3 redrawn (error black, error bar purple, full-data reference) and new sections 3a–3d (all ensembles, all six targets, single spectra, pull bands). Bin averages mislead off the data (σ very uneven), so the over-confidence is now measured per spectrum (median |pull| / 0.674); re-analysis in RESULTS 2026-12-02 and the outcome below. Five slides + three backup slides in the deck (`make_holdout_figures.py`). Next: slice 008 (planned).
 
 ## Outcome
 (Draft 2026-11-27 04:15, for Marco's review; the slice stays open until his OK.)
@@ -132,5 +133,18 @@ then the path to WASP-39b (noise like the observation, OOD check, local calibrat
   the error bars closer to right (rules: O2 fails in hot; band not judged by O0, which the RMSE artefact defeated, but O2 (a) fails there too).
   The bigger finding: off the data the ensemble's error bars grow 2–3.5× (hot) or 1.8× (band, T) while the errors grow 7–12×; in the gap all networks share a bias
   (T ≈ 10 K too high), coverage of ±1σ for T 0.10. σ_stat ranks the errors well but is too small; a σ_stat weight fitted on one held-out region transfers for T only.
+- **Why repulsion did not help (a reading, not tested; added 2026-12-02):** median σ_stat of T on the held-out spectra stays within the seed scatter of β = 0
+  (hot: 21.6–26.6 K for β = 0, 23.4–25.8 K loglik 3e4, 22.9–25.2 K μ 1e3; band: 2.2–2.9, 2.2–2.5, 1.8–3.0 K; `out/checks/hold_out.json`).
+  (1) The repulsion term acts only on the training batch, where the noise-free labels pin every member down; the β used are the strongest that did not hurt
+  validation (slice 005), so the data term wins there. (2) It never sees the held-out inputs: what the members do there is set by the shared architecture,
+  initialisation and training, so they extrapolate alike (the shared +10 K bias in the band); spreading at training points carries over only weakly.
+  (3) Stronger repulsion pays at the wrong place: loglik 1e5 (hot, seed 0) made σ_stat 2.4× larger (59 vs 24 K, coverage 0.42 → 0.61; RESULTS 2026-11-27) but broke a member
+  (CO val RMSE 2 dex), because it fights the data term at the training points. Hence next step (a): repulsion at *unlabeled* points (held-out inputs,
+  later WASP-39b), where no data term opposes it.
+- **Per spectrum (re-analysis 2026-12-02, RESULTS same date; notebook sections 3–3d):** a typical error bar (median |pull| / 0.674) is on held-out spectra ~2× too small
+  for *every* target in hot (T 1.8, H2O 2.1, CO2 1.8, CH4 2.0, CO 3.1, NH3 2.1; validation 0.54–0.78, i.e. too wide), and 3.8–4.3× for T in the band, where the abundances
+  are unaffected. Off the data σ_tot becomes very uneven (hot T: median 33 K, 1 % above 1,800 K), so bin averages mislead (RMSE / median σ overstates,
+  RMSE / RMS σ can understate). Repulsion spreads the members little even on validation spectra (σ_stat ×1.02–1.04 loglik 3e4, ×0.99–1.02 μ 1e3): at the β that keep validation intact it
+  barely acts at all.
 - Stage 6 (exploratory, seed 0): strong repulsion (1e5) is no fix; an abundance cut (co2) gives the same picture, milder.
 - Open for the next steps (IDEAS "Towards WASP-39b"): repulsion at unlabeled points; noise slice; WASP-39b OOD check.

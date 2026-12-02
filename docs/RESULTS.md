@@ -748,3 +748,26 @@ _Runs `runs/2026_11_26_hold_out/out/{hot_loglik1e5,co2_b0,co2_loglik3e4}_seed0` 
 - **Abundance cut (co2):** milder than the T cuts. All targets get harder off the data (errors ×1.5–3.1; the held-out abundance itself ×3.0), error bars grow ×1.2–1.6, so they
   are 1.3–2.1× too small; coverage 0.58–0.69 instead of 0.77–0.91. Rule O0 (RMSE-based) marks the held-out label as not hard (val RMSE 0.022 vs 0.016 on ood_val; the
   per-spectrum comparison above says ×3). Repulsion: no effect. Input distance of the held-out spectra to the training spectra: median 0.58 vs 0.46 (hot 0.70, band 0.54).
+
+## 2026-12-02: hold-out per spectrum (slice 006 C, re-analysis, no new runs): off the data a typical error bar is ~2× too small for every target (hot), ~4× for T (band); repulsion barely moves the spread anywhere
+_Runs `runs/2026_11_26_hold_out/out/{hot,band}_{b0,loglik3e4,mu1e3}_seed{0,1,2}` (`predictions_{val,ood_val}.npz`), ensemble combined by moment matching (σ_tot² = Var_i μ_i + mean_i σ_i²),
+original units. Notebook `notebooks/slice_006_repulsion_hold_out.py` sections 3–3d (same computation, curves along T); σ_stat ratios from `out/checks/hold_out.json`._
+
+**Metric.** Per spectrum the pull = (μ − truth) / σ_tot; "typical factor" = median |pull| / 0.6745 (= 1 for honest Gaussian error bars; 2 = a typical error bar is half the right size;
+< 1 = too wide). Chosen because off the data σ_tot is very uneven (hot, T: median 33 K, 99th percentile 1,830 K; CO2: median 0.018 dex, 99th percentile 4.0 dex), so bin
+averages are set by a few spectra: RMSE / median σ overstates the over-confidence (abundances look 10–20× over-confident even on validation spectra), RMSE / RMS σ can say
+"too wide" while most spectra are over-confident (hot CO2: 0.21). Mean of 3 seeds.
+
+| typical factor (T, H2O, CO2, CH4, CO, NH3) | β = 0 | loglik β = 3e4 | μ β = 1e3 |
+|---|---|---|---|
+| hot, validation spectra | 0.78, 0.57, 0.57, 0.58, 0.54, 0.60 | | |
+| hot, held-out (ood_val) | 1.79, 2.08, 1.79, 1.97, 3.15, 2.13 | 1.91, 2.08, 1.75, 1.90, 3.00, 1.94 | 1.78, 2.01, 1.82, 1.91, 3.04, 2.00 |
+| band, validation spectra | 0.76, 0.55, 0.55, 0.56, 0.54, 0.61 | | |
+| band, held-out (ood_val) | 3.82, 0.68, 0.55, 0.53, 0.61, 0.58 | 3.94, 0.69, 0.57, 0.54, 0.64, 0.62 | 4.26, 0.68, 0.56, 0.56, 0.61, 0.60 |
+
+- **Hot:** every target becomes over-confident, not only the cut label: a typical error bar is ~2× too small (CO ~3×), against 0.54–0.78 (too wide) on validation spectra.
+  Pulls are biased: T low (median pull down to −2.5 at the hottest bins), CO high (+2). **Band:** only T is affected (3.8–4.3×; all networks ≈ 5–12 K too high,
+  error bars ≈ 3 K); the abundances keep their validation values.
+- **Repulsion moves the spread little even where it acts:** σ_stat (median) relative to β = 0, per target: on *validation* spectra loglik 3e4 ×1.02–1.04, μ 1e3 ×0.99–1.02;
+  on held-out spectra loglik ×0.90–1.14, μ ×0.91–1.09 (within the seed scatter). So "no effect off the data" is first of all "almost no effect at these β": the strongest β
+  that keep validation intact (slice 005) barely spread the members at the training points either.

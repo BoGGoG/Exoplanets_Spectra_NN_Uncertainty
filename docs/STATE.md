@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-11-27 morning (slice 006: 12 h queue done, results written, waiting for Marco's review)_
+_Last updated: 2026-12-02 late evening (slice 006 committed, waits for Marco's review; slice 007 = plan for a binning-independent model, rewritten after Marco's first comments)_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -59,8 +59,9 @@ _Last updated: 2026-11-27 morning (slice 006: 12 h queue done, results written, 
 | [003 rerun QRNN comparison](slices/003-rerun-qrnn-comparison.md) | parked (Marco, 2026-11-26) |
 | [004 paper writeup](slices/004-paper-writeup.md) | on hold: draft stale (dropout ensembles); new paper later |
 | [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | **done** 2026-11-26. History: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan done 2026-11-26 (results above); notebook, notes, slides done; all steps done, committed 2026-11-26; **done** 2026-11-26 (Marco's OK); repulsion away from the data → 006 |
-| [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **in progress, all steps done; waiting for Marco's review** (branch `slice-006-hold-out`): A: schedule stays cosine (rule); B not needed; C: error bars 2–7× too small off the data, repulsion no effect; notebook, notes, RESULTS done |
-| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress (planning)**: plan reviewed/extended and revised after review (2026-12-02); WASP-39b rebinning diagnostic; waiting for Marco's review and decisions |
+| [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **in progress, all steps done; waiting for Marco's review** (branch `slice-006-hold-out`): A: schedule stays cosine (rule); B not needed; C: error bars 2–7× too small off the data, repulsion no effect; notebook, notes, RESULTS done. 2026-12-02: per-spectrum re-analysis (a typical error bar ~2× too small for all targets in hot, 3.8× for T in the band; repulsion barely acts even on validation), notebook sections 3–3d, slides 50–54 + backup |
+| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress (planning)**: plan with glossary and computed Figure 1, assumes access to the simulator(s) (2026-12-02); WASP-39b rebinning diagnostic; waiting for Marco's review and decisions |
+| [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **planned** (2026-12-02): repulsion at unlabeled held-out spectra vs at the training batch, per-spectrum kernel with fixed bandwidth, bootstrap / random-prior controls; β may slightly hurt validation (Marco); rules fixed; waiting for Marco's OK |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats
@@ -86,4 +87,5 @@ _Last updated: 2026-11-27 morning (slice 006: 12 h queue done, results written, 
 ## Branches
 - `main` (= `origin/main`): up to slice 005 (`7f89d1a`); fast-forwarded from `v2-refactor-repulsive` and pushed 2026-11-26.
 - `v2-refactor-repulsive`: equal to `main` (no upstream); done, no new work on it.
-- `slice-006-hold-out`: slice 006 (A schedule, B N_train control arm, C hold-out test). Created 2026-11-26 from `main`; nothing committed yet (all changes uncommitted, waiting for Marco); not pushed.
+- `slice-006-hold-out`: slice 006 (A schedule, B N_train control arm, C hold-out test). Created 2026-11-26 from `main`; committed 2026-12-02 (`db1deae`, incl. the SBI-ideas files); not merged, not pushed; slice open.
+- `slice-007-binning-plan`: slice 007 (plan for a binning-independent model). Created 2026-12-02 from `db1deae`; `bc221ce` + plan rewrite (2026-12-02); not pushed.

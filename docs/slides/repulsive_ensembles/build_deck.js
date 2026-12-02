@@ -566,6 +566,63 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
   src("Validation set. runs/2026_11_26_ntrain_scan, RESULTS 2026-11-26");
   s.addNotes("M = 10, beta = 0, no dropout, grouped split, subsets of the training part; full N = runs/2026_11_25_grouped_split. Rules S1, S2, R fixed beforehand in docs/slices/005. Test RMSE T at 1k / 3k / 10k / 30k / all: 86-95 / 70-73 / 58-59 / 54-55 / 54 K (same epochs).");
 
+  // ---- slice 006: hold-out test (figures: make_holdout_figures.py, drawn from notebooks/slice_006_repulsion_hold_out.py)
+  const tbl = (rows, o) => { const line = (pt) => ({ type: "solid", pt, color: "000000" }), no = { type: "none" };
+    s.addTable(rows.map((r, i) => r.map((t, j) => ({ text: t, options: { align: j ? "center" : "left", bold: i === 0, color: "000000", border: [i === 0 ? line(1.5) : no, no, i === 0 ? line(0.75) : i === rows.length - 1 ? line(1.5) : no, no] } }))),
+      { fontSize: 16, fontFace: "Calibri", margin: [4, 6, 4, 6], ...o }); };
+  const hoSrc = "runs/2026_11_26_hold_out (slice 006), M = 10, split by planet, 52 bins, cosine schedule";
+
+  s = slide("Our story", "Away from the training data: the hold-out test");
+  fig(s, "ho_design", "Histogram of the planet temperature of all spectra with the two held-out regions shaded", { x: MX, y: 1.2, w: 6.6, h: 4.0 });
+  list(s, [
+    "Remove a region of T from training **and** validation, predict it afterwards. Like a planet unlike any we simulated",
+    "**hot**: T > 2000 K (10 % of the spectra): extrapolation",
+    "**band**: 1000 < T ≤ 1200 K (13 %): a gap with data on both sides, where WASP-39b lies",
+    "Three ensembles, 3 seeds each: β = 0, repulsion in log-likelihood (β = 3·10^{4}) and in μ (β = 10^{3}), the strongest that kept validation intact",
+    "[y:Do the networks disagree more where data is missing, and are the error bars honest there?]",
+  ], 7.5, 1.25, W - 7.5 - MX, 5.6, { fontSize: 17 });
+  src(hoSrc);
+
+  s = slide("Our story", "Off the data the errors grow much faster than the error bars");
+  fig(s, "ho_T", "Temperature error, claimed error bar and network spread along the true temperature for the two held-out regions, and below by how much a typical error bar is too small, for three ensembles", { x: MX, y: 1.05, w: CW, h: 4.55 });
+  list(s, [
+    "[k:Grey dotted]: an ensemble that saw these planets. Without them the error is **7–12× larger**, the error bar only 2–3× (hot) or 1.8× (band)",
+    "Bottom: a typical error bar is [y:1.8× too small] in hot and [y:3.8× too small] in the gap; on normal spectra 0.6–0.8 (too wide)",
+    "The three ensembles lie on top of each other: [i:repulsion changes nothing here]",
+  ], MX, 5.65, CW, 1.4, { fontSize: 16, paraSpaceAfter: 3 });
+  src("T; top: β = 0, 3 seeds; bottom: median |pull| / 0.674 (1 = honest). runs/2026_11_26_hold_out, RESULTS 2026-11-27, 2026-12-02");
+  s.addNotes("Top: bins of true T, validation + held-out spectra together; error and error bars both as RMS over the spectra of a bin (honest: black = purple). Growth factors: median |error| and median sigma_tot on the held-out test spectra against the all-data ensemble on the same spectra (RESULTS 2026-11-27). Bottom: per spectrum, robust to the few spectra with huge error bars (hot T: median sigma_tot 33 K, 1 % above 1800 K). RESULTS 2026-12-02.");
+
+  s = slide("Our story", "In the hot region every target becomes over-confident");
+  fig(s, "ho_factor_hot", "By how much a typical error bar is too small, along the true temperature, for the six targets in the hot hold-out, three ensembles", { x: MX, y: 1.05, w: CW, h: 4.6 });
+  list(s, [
+    "Only T was cut, but hot spectra are new for every target. Held out, a typical error bar is **about 2× too small for all six** (CO 3×); on normal spectra 0.54–0.78",
+    "In the band only T suffers (3.8×); the abundances stay as on normal spectra (backup). Again the three ensembles coincide",
+  ], MX, 5.75, CW, 1.25, { fontSize: 16, paraSpaceAfter: 3 });
+  src("Median |pull| / 0.674 per bin of true T, mean of 3 seeds. " + hoSrc);
+
+  s = slide("Our story", "In the gap all ten networks are wrong together");
+  fig(s, "ho_spectra_band", "Temperature error of single spectra with their error bars and their pulls around the held-out band 1000 to 1200 K", { x: MX, y: 1.05, w: CW, h: 4.6 });
+  list(s, [
+    "Inside 1000–1200 K almost every prediction is **5–12 K too high**, with error bars of about 3 K",
+    "The networks agree with each other, so their spread cannot see the error: a [y:shared bias]",
+    "To help, repulsion would have to make them disagree exactly here, where it never acts",
+  ], MX, 5.7, CW, 1.3, { fontSize: 16, paraSpaceAfter: 3 });
+  src("β = 0, seed 0, validation + held-out spectra. " + hoSrc);
+
+  s = slide("Our story", "Why repulsion did not help: at these β it barely acts at all");
+  text(s, "Spread of the networks (median σ_{stat}), with repulsion / without, per target:", MX, 1.2, CW, 0.4);
+  tbl([["", "spectra like the training ones", "held-out spectra"],
+    ["log-likelihood, β = 3·10⁴", "×1.02–1.04", "×0.90–1.14"],
+    ["μ, β = 10³", "×0.99–1.02", "×0.91–1.09"]], { x: MX, y: 1.65, w: 9.5, colW: [3.5, 3.0, 3.0] });
+  list(s, [
+    "It acts only on training spectra, where the labels pin every network down",
+    "β had to stay small. β = 10^{5} widens T off the data 2.4×, but breaks a network (CO: 2 dex instead of 0.014)",
+    "The kernel sees the whole batch as one vector, with a width that adapts to the spread: nothing asks for disagreement on a single spectrum",
+    "@g Next (slice 008): repel at the held-out spectra themselves (their labels are not needed), with a kernel per spectrum; and allow validation to get slightly worse. Controls: same repulsion at the training batch; bootstrap and random-prior networks",
+  ], MX, 3.3, CW, 3.6, { fontSize: 18 });
+  src("Held-out spectra: within the seed scatter of β = 0. RESULTS 2026-11-27, 2026-12-02");
+
   pres.addSection({ title: "Summary" });
   s = slide("Summary", "To take home");
   text(s, "In general", MX, 1.25, 5.8, 0.4, { fontSize: 20, bold: true });
@@ -581,9 +638,9 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     "Too wide error bars came from dropout",
     "Without: single networks calibrated, RMSE 15–62 % lower",
     "Ensemble: one factor per target fixes the width, the head is slightly better still",
-    "Repulsion: no useful effect on spectra like the training ones (all spectra and 1k). Away from the data: not tested yet",
+    "Repulsion: no useful effect, neither on spectra like the training ones nor away from the data, where the error bars are 2–4× too small",
     "Fewer spectra: single networks over-confident; spread grows only with σ",
-    "Next: noisy spectra (one noise level, then several), WASP-39b; repulsion away from the data",
+    "Next: repulsion at the unlabeled spectra where we predict (slice 008); noisy spectra; WASP-39b",
   ], 7.0, 1.8, 5.7, 4.8);
 
   s = slide("Summary", "If you want to read more");
@@ -717,6 +774,25 @@ const WIDE = { x: MX, y: 1.15, w: CW, h: 4.0 }, TALL = { x: MX, y: 1.1, w: CW, h
     ], MX, 3.55, CW, 2.4, { fontSize: 17 });
     src("Test set; bracket: 95 % bootstrap over planets. runs/2026_11_25_grouped_split, RESULTS 2026-11-26");
   }
+
+  s = slide("Backup", "Hold-out, band: only T becomes over-confident");
+  fig(s, "ho_factor_band", "By how much a typical error bar is too small along the true temperature for the six targets in the band hold-out", { x: MX, y: 1.1, w: CW, h: 5.85 });
+  src("Median |pull| / 0.674 per bin of true T, mean of 3 seeds. " + hoSrc);
+
+  s = slide("Backup", "Hold-out, hot: pulls of all six targets along T");
+  fig(s, "ho_pulls_hot", "Pull quantiles along the true temperature for the six targets in the hot hold-out", { x: MX, y: 1.05, w: CW, h: 4.8 });
+  list(s, [
+    "Per bin of true T: median pull (line), 16–84 % (dark), 2.5–97.5 % (light). Honest: dark band = purple band (±1), median on 0",
+    "Above 2000 K the pulls spread to ±5 and beyond; T, CO₂ biased low, CO high",
+  ], MX, 5.95, CW, 1.05, { fontSize: 16, paraSpaceAfter: 3 });
+  src("β = 0, 3 seeds pooled, validation + held-out spectra. " + hoSrc);
+
+  s = slide("Backup", "Hold-out, hot: single spectra (T)");
+  fig(s, "ho_spectra_hot", "Temperature error of single spectra with their error bars and their pulls in and around the hot hold-out", { x: MX, y: 1.05, w: CW, h: 5.0 });
+  list(s, [
+    "Above 2000 K the predictions fall more and more too low; the error bars are huge for a few spectra and too small for most",
+  ], MX, 6.15, CW, 0.8, { fontSize: 16 });
+  src("β = 0, seed 0. " + hoSrc);
 
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);

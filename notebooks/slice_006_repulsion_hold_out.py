@@ -22,7 +22,7 @@ def _():
     sys.path.insert(0, str(REPO))
 
     from source_jax.eval.holdout import binned, ensemble_stats, growth_ratio, growth_ratio_robust, val_factor_transfer
-    from source_jax.eval.metrics import summary
+    from source_jax.eval.metrics import combine, summary
     from source_jax.train import TrainConfig, lr_for_epoch
 
     _ = alt.data_transformers.disable_max_rows()
@@ -38,6 +38,7 @@ def _():
         VAR_COLORS,
         alt,
         binned,
+        combine,
         ensemble_stats,
         growth_ratio,
         growth_ratio_robust,
@@ -89,7 +90,7 @@ def _(mo):
     1e-3, 6e-4, 3.6e-4, 2.2e-4 and a final decay to almost 0 at epoch 122. It works well, but its shape is tied to 123 epochs, and the learned σ depends on the
     learning rate (Butter et al. 2026: the smallest learned σ_syst scales like $\sqrt{\eta}$), so runs of different length are hard to compare.
 
-    We tried three alternatives (left panel):
+    We tried three alternatives (top panel):
 
     - **constant**: warmup for 3 epochs, then a constant learning rate;
     - **constant_decay** (warmup–stable–decay): the same, plus a linear decay over the last 25 % of the epochs to lr/39;
@@ -115,7 +116,7 @@ def _(TrainConfig, alt, lr_for_epoch, pl):
             color=alt.Color("schedule:N", scale=alt.Scale(range=["#257de0", "#f47230", "#00b894"]), legend=alt.Legend(orient="bottom", columns=1, labelLimit=400)),
             tooltip=["schedule", "epoch", alt.Tooltip("lr:Q", format=".2e")],
         )
-        .properties(width=380, height=260, title="The three schedules")
+        .properties(width=560, height=320, title="The three schedules")
     )
     return (lr_chart,)
 
@@ -161,14 +162,15 @@ def _(a_hist, alt, lr_chart, mo, pl):
             color=alt.Color("peak_lr:O", title="peak lr", scale=alt.Scale(scheme="blues", domain=["3e-05", "1e-04", "3e-04", "6e-04", "1e-03"])),
             tooltip=["family", "peak_lr", "epoch", alt.Tooltip("val_nll:Q", format=".3f"), alt.Tooltip("lr:Q", format=".2e")],
         )
-        .properties(width=300, height=260)
+        .properties(width=380, height=340)
         .facet(column=alt.Column("family:N", title=None, sort=["constant", "constant_decay", "cosine (52 bins)"]))
         .resolve_scale(color="shared")
     )
     mo.vstack([
-        mo.hstack([lr_chart, _nll], justify="start"),
+        lr_chart,
+        _nll,
         mo.md("""
-    *Right:* validation NLL during training (mean of the 10 networks, values above −10 clipped). **At a constant learning rate the networks never get
+    *Bottom:* validation NLL during training (mean of the 10 networks, values above −10 clipped). **At a constant learning rate the networks never get
     below about −23**, whatever the value: the optimizer noise keeps them from settling. With a final decay they reach the cosine level (≈ −27.5) within the
     last 38 epochs.
     """),
@@ -304,47 +306,351 @@ def _(
                     curve=binned(*_both, 0, T_EDGES[_reg]),
                     member_val_nll=float(np.mean(json.loads((_d / "meta.json").read_text())["best_val_nll"][:10])),
                 ))
-    return (ho_runs,)
+    return HO, T_EDGES, ho_runs
 
 
 @app.cell
-def _(VAR_COLORS, alt, ho_runs, mo, pl):
-    mo.stop(not ho_runs, mo.md("## 3. Error and error bar along T\n\n*No hold-out run has finished yet.*"))
-    _rows = []
-    for _r in ho_runs:
-        for _b in _r["curve"]:
-            _held = (_r["region"] == "hot" and _b["lo"] >= 2000) or (_r["region"] == "band" and _b["lo"] >= 1000 and _b["hi"] <= 1200)
-            for _q, _name in (("rmse", "actual error (RMSE)"), ("sig_tot", "claimed error bar (median σ_tot)"), ("sig_stat", "spread of the networks (median σ_stat)")):
-                _rows.append(dict(region=_r["region"], variant=_r["variant"], seed=_r["seed"], T=(_b["lo"] + _b["hi"]) / 2, quantity=_name,
-                                  value=float(_b[_q][0]), held_out=_held, n=_b["n"]))
-    _df = pl.DataFrame(_rows).group_by(["region", "variant", "T", "quantity", "held_out"]).agg(pl.col("value").mean(), pl.col("n").first(), pl.len().alias("seeds"))
-    _shade = pl.DataFrame(dict(region=["hot", "band"], lo=[2000, 1000], hi=[5500, 1200]))
+def _(
+    HO,
+    Path,
+    TARGETS,
+    T_EDGES,
+    VARIANTS,
+    VAR_COLORS,
+    alt,
+    combine,
+    ho_runs,
+    mo,
+    np,
+    pl,
+):
+    # shared data and chart helpers for sections 3-3d: per-spectrum ensemble predictions of every hold-out run (val + held-out spectra),
+    # curves binned along T for all targets, and the full-data reference
+    mo.stop(not ho_runs)
+    # error bars are averaged like the error, as root mean square over the spectra of a bin: honest error bars give RMSE = RMS σ_tot in every bin
+    # (a median σ would not: the RMSE is set by the few spectra with large errors, which also have large σ)
+    Q_ORDER = ["actual error (RMSE)", "claimed error bar (RMS σ_tot)", "spread of the networks (RMS σ_stat)"]
+    REF_Q = "actual error, ensemble trained on all data"
+    # error black, claimed error bar purple, its σ_stat part light purple dashed, full-data reference grey dotted
+    Q_COLORS = alt.Scale(domain=Q_ORDER + [REF_Q], range=["#1f1f1f", "#6a3fd0", "#b49be8", "#8c8c8c"])
+    Q_DASH = alt.Scale(domain=Q_ORDER + [REF_Q], range=[[1, 0], [1, 0], [6, 4], [2, 3]])
+    HELD = {"hot": (2000, 5500), "band": (1000, 1200)}
+    XMAX = {"hot": 5500, "band": 2450}
+    UNITS = {_t: ("K" if _t == "T" else "dex") for _t in TARGETS}
 
-    def _panel(region):
-        _d = _df.filter(pl.col("region") == region)
+    def _combined(d, splits):
+        _p, _y = [], []
+        for _split in splits:
+            _z = np.load(d / f"predictions_{_split}.npz")
+            _p.append(_z["predictions"].astype(np.float64))
+            _y.append(_z["labels"].astype(np.float64))
+        _c = combine(np.concatenate(_p, 1))
+        return dict(y=np.concatenate(_y), mu=_c["mu"], sig_tot=np.sqrt(_c["s2_tot"]), sig_stat=np.sqrt(_c["s2_stat"]),
+                    held=np.r_[np.zeros(len(_y[0]), bool), np.ones(sum(len(_v) for _v in _y[1:]), bool)])
+
+    def _binned_rows(sp, region, variant, seed):
+        _e = T_EDGES[region]
+        _out = []
+        for _lo, _hi in zip(_e[:-1], _e[1:]):
+            _sel = (sp["y"][:, 0] > _lo) & (sp["y"][:, 0] <= _hi)
+            if _sel.sum() < 20:
+                continue
+            _vals = (np.sqrt(((sp["mu"][_sel] - sp["y"][_sel]) ** 2).mean(0)),
+                     np.sqrt((sp["sig_tot"][_sel] ** 2).mean(0)), np.sqrt((sp["sig_stat"][_sel] ** 2).mean(0)))
+            _names = Q_ORDER if variant != "all data" else [REF_Q]
+            for _j, _t in enumerate(TARGETS):
+                for _name, _v in zip(_names, _vals):
+                    _out.append(dict(region=region, variant=variant, seed=seed, T=(_lo + _hi) / 2, target=_t, quantity=_name,
+                                     value=float(_v[_j]), n=int(_sel.sum())))
+        return _out
+
+    # per-spectrum ensemble predictions, key (region, variant label, seed)
+    spec = {}
+    for _reg in ("hot", "band"):
+        for _v, _label in VARIANTS.items():
+            for _s in (0, 1, 2):
+                _d = HO / f"{_reg}_{_v}_seed{_s}"
+                if (_d / "predictions_ood_val.npz").exists():
+                    spec[(_reg, _label, _s)] = _combined(_d, ("val", "ood_val"))
+    _rows = [_row for (_reg, _label, _s), _sp in spec.items() for _row in _binned_rows(_sp, _reg, _label, _s)]
+    # full-data reference: β = 0, cosine, 52 bins, same grouped split; its validation spectra include both regions
+    for _s, _d in enumerate([Path("runs/2026_11_26_lr_decay/out/cos52_seed0"), HO / "full_b0_seed1", HO / "full_b0_seed2"]):
+        if (_d / "predictions_val.npz").exists():
+            _sp = _combined(_d, ("val",))
+            _rows += [_row for _reg in ("hot", "band") for _row in _binned_rows(_sp, _reg, "all data", _s)]
+    curve_df = (
+        pl.DataFrame(_rows).group_by(["region", "variant", "T", "target", "quantity"])
+        .agg(pl.col("value").mean(), pl.col("n").first(), pl.len().alias("seeds")).sort("T")
+    )
+    # per spectrum: by how much is a typical error bar too small? median |pull| / 0.6745 (= 1 for honest Gaussian error bars).
+    # Off the data σ varies a lot inside a bin (huge on a few spectra), so a ratio of bin averages can say "too wide" while most spectra are over-confident.
+    _rrows = []
+    for (_reg, _label, _s), _sp in spec.items():
+        _e = T_EDGES[_reg]
+        _apull = np.abs(_sp["mu"] - _sp["y"]) / _sp["sig_tot"]
+        for _lo, _hi in zip(_e[:-1], _e[1:]):
+            _sel = (_sp["y"][:, 0] > _lo) & (_sp["y"][:, 0] <= _hi)
+            if _sel.sum() < 20:
+                continue
+            _w = np.median(_apull[_sel], 0) / 0.6745
+            _rrows += [dict(region=_reg, variant=_label, seed=_s, T=(_lo + _hi) / 2, target=_t, ratio=float(_w[_j])) for _j, _t in enumerate(TARGETS)]
+    ratio_df = pl.DataFrame(_rrows).group_by(["region", "variant", "T", "target"]).agg(pl.col("ratio").mean(), pl.len().alias("seeds")).sort("T")
+
+    def x_T(region, lo=0, hi=None):
+        return alt.X("T:Q", title="true T [K]", scale=alt.Scale(domain=[lo, hi or XMAX[region]], nice=False))
+
+    def shade(region, lo=0, hi=None):
+        _lo, _hi = HELD[region]
+        _top = hi or XMAX[region]
+        return alt.Chart(pl.DataFrame(dict(lo=[max(_lo, lo)], hi=[min(_hi, _top)]))).mark_rect(opacity=0.15, color="#8a8a8a").encode(
+            x=alt.X("lo:Q", scale=alt.Scale(domain=[lo, _top], nice=False)), x2="hi:Q")
+
+    def abs_panel(d, region, y_title, title, width, height):
+        """Error, claimed error bar, σ_stat (and the full-data error if in d) along T, log scale."""
         _enc = dict(
-            x=alt.X("T:Q", title="T [K]"),
-            y=alt.Y("value:Q", title="temperature error / error bar [K]", scale=alt.Scale(type="log")),
-            color=alt.Color("variant:N", scale=VAR_COLORS, title="ensemble"),
-            tooltip=["variant", "quantity", alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("value:Q", format=".1f"), "n", "seeds", "held_out"],
+            x=x_T(region),
+            y=alt.Y("value:Q", title=y_title, scale=alt.Scale(type="log")),
+            color=alt.Color("quantity:N", scale=Q_COLORS, title=None,
+                            legend=alt.Legend(orient="top", columns=2, symbolType="stroke", symbolStrokeWidth=3, symbolSize=500, labelLimit=400, labelFontSize=12)),
+            strokeDash=alt.StrokeDash("quantity:N", scale=Q_DASH, legend=None),
+            tooltip=["variant", "quantity", alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("value:Q", format=".3g"), "n", "seeds"],
         )
-        _lines = alt.Chart(_d).mark_line(strokeWidth=2).encode(
-            strokeDash=alt.StrokeDash("quantity:N", title=None, legend=alt.Legend(symbolType="stroke", symbolStrokeWidth=2, labelLimit=400, symbolSize=400),
-                                      sort=["actual error (RMSE)", "claimed error bar (median σ_tot)", "spread of the networks (median σ_stat)"]), **_enc)
-        _pts = alt.Chart(_d).mark_point(size=50, filled=True, stroke="white", strokeWidth=1).encode(detail="quantity:N", **_enc)
-        _rect = alt.Chart(_shade.filter(pl.col("region") == region)).mark_rect(opacity=0.12, color="#6a4ce2").encode(x="lo:Q", x2="hi:Q")
-        return (_rect + _lines + _pts).properties(
-            width=520, height=320, title=f"{region}: held-out region shaded")
+        _lines = alt.Chart(d).mark_line(strokeWidth=2.5, point=alt.OverlayMarkDef(size=25, filled=True)).encode(**_enc)
+        return alt.layer(shade(region), _lines).properties(width=width, height=height, title=title)
+
+    def ratio_panel(d, region, title, width, height):
+        """Typical over-confidence along T for all ensembles (median |pull| / 0.6745), log scale, 1 = honest."""
+        _one = alt.Chart().mark_rule(color="#666", strokeDash=[4, 3]).encode(y=alt.datum(1))
+        _line = alt.Chart(d).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=30, filled=True)).encode(
+            x=x_T(region),
+            y=alt.Y("ratio:Q", title="error bar too small by", scale=alt.Scale(type="log")),
+            color=alt.Color("variant:N", scale=VAR_COLORS, title="ensemble"),
+            tooltip=["variant", alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("ratio:Q", format=".2f"), "seeds"],
+        )
+        return alt.layer(shade(region), _one, _line).properties(width=width, height=height, title=title)
+
+    return UNITS, abs_panel, curve_df, ratio_df, ratio_panel, shade, spec, x_T
+
+
+@app.cell
+def _(VARIANTS, abs_panel, alt, curve_df, mo, pl, ratio_df, ratio_panel):
+    def _region(region):
+        _d = curve_df.filter((pl.col("region") == region) & (pl.col("target") == "T") & pl.col("variant").is_in([VARIANTS["b0"], "all data"]))
+        _top = abs_panel(_d, region, "T error / error bar [K]", f"{region}: β = 0 ensemble (held-out region shaded grey)", 760, 330)
+        _bot = ratio_panel(ratio_df.filter((pl.col("region") == region) & (pl.col("target") == "T")), region,
+                           "By how much the error bar of a typical spectrum is too small (median |pull| / 0.674; 1 = honest, 2 = half the right size)", 760, 200)
+        return alt.vconcat(_top, _bot, spacing=12).resolve_scale(color="independent", strokeDash="independent")
 
     mo.vstack([
         mo.md("""
     ## 3. Error and error bar along T
 
-    For the temperature (the label that was cut), binned along the true T, validation and held-out spectra together, mean over the seeds present.
-    Solid: the actual error of the ensemble mean. Dashed: the claimed error bar σ_tot. Dotted: the part of it that comes from the networks
-    disagreeing (σ_stat). **Honest error bars follow the solid line into the shaded region.** Log scale.
+    For the temperature (the label that was cut), binned along the true T, validation and held-out spectra together, mean over the seeds present. Log scale.
+
+    *Top panel of each region* (the β = 0 ensemble; the repulsion variants look the same): **black** is the actual error of the ensemble mean,
+    **purple** the error bar the ensemble claims (σ_tot), **light purple dashed** the part of it that comes from the networks disagreeing (σ_stat),
+    **grey dotted** the actual error of an ensemble trained on *all* the data (β = 0, 3 seeds, its validation spectra): the error we would have had with training data there.
+    **Honest error bars follow the black line into the grey region.**
+
+    *Bottom panel:* for each spectrum the pull (error / claimed error bar); per T bin the median |pull| divided by 0.674, the value for honest Gaussian
+    error bars, for all three ensembles. It says **by how much the error bar of a typical spectrum is too small**: 1 = honest, 2 = half the right size,
+    below 1 = too wide. On validation spectra it is 0.55–0.8 (the error bars are too wide there, as known); on the held-out spectra (β = 0, mean of 3 seeds)
+    1.8 for T in hot and 3.8 in the band. The repulsion variants lie on top of β = 0.
+
+    *Why two kinds of average:* the top panel averages error and error bar the same way (root mean square over the spectra of a bin), so honest error bars
+    give black = purple. Off the data the error bars become very uneven, small for most spectra and huge for a few (hot, T: median σ_tot 33 K, but above
+    1,800 K for 1 % of the spectra), and those few dominate any bin average. The bottom panel looks at each spectrum, so it shows what happens to most of them.
+    The growth ratio r ≈ 10 of section 4 is a third number: it compares how much the RMSE and the *median* error bar grow from validation to held-out
+    spectra over the whole region, which mixes the two kinds of average (its robust version, 2–5, is closer to this panel).
     """),
-        mo.hstack([_panel(_g) for _g in ("hot", "band") if _g in set(_df["region"])], justify="start"),
+        _region("hot"),
+        _region("band"),
+    ])
+
+
+@app.cell
+def _(VARIANTS, abs_panel, alt, curve_df, mo, pl):
+    def _row(region):
+        _panels = [
+            abs_panel(curve_df.filter((pl.col("region") == region) & (pl.col("target") == "T") & pl.col("variant").is_in([_v, "all data"])),
+                      region, "T error / error bar [K]", f"{region} · {_v}", 330, 250)
+            for _v in VARIANTS.values()
+        ]
+        return alt.hconcat(*_panels).resolve_scale(y="shared")
+
+    mo.vstack([
+        mo.md("""
+    ### 3a. The absolute values, all three ensembles (T)
+
+    The same curves for each ensemble side by side, each with the error of the full-data ensemble (grey dotted) as the reference.
+    **Black vs grey:** how much worse the prediction gets because the region was missing from training. **Black vs purple:** whether the ensemble notices.
+    **Light purple across the three panels:** whether repulsion makes the networks disagree more where the data is missing (it would lift the dashed line in the
+    shaded region; it does not).
+    """),
+        _row("hot"),
+        _row("band"),
+    ])
+
+
+@app.cell
+def _(
+    TARGETS,
+    UNITS,
+    VARIANTS,
+    abs_panel,
+    alt,
+    curve_df,
+    mo,
+    pl,
+    ratio_df,
+    ratio_panel,
+):
+    def _grid(charts, ncol=3):
+        return alt.vconcat(*[alt.hconcat(*charts[_i:_i + ncol]) for _i in range(0, len(charts), ncol)])
+
+    def _abs(region):
+        return _grid([
+            abs_panel(curve_df.filter((pl.col("region") == region) & (pl.col("target") == _t) & pl.col("variant").is_in([VARIANTS["b0"], "all data"])),
+                      region, f"error / error bar [{UNITS[_t]}]", _t, 330, 210)
+            for _t in TARGETS
+        ])
+
+    def _ratio(region):
+        return _grid([
+            ratio_panel(ratio_df.filter((pl.col("region") == region) & (pl.col("target") == _t)), region, _t, 330, 170)
+            for _t in TARGETS
+        ])
+
+    mo.vstack([
+        mo.md("""
+    ### 3b. All six targets along T
+
+    Only T was cut, but the held-out spectra are new for every target: hot atmospheres look different, so the abundances are read from unfamiliar spectra too.
+    Same encoding as above, binned along the true **T** (not along the abundance itself); abundances in dex.
+    First the absolute values (β = 0 ensemble, with the full-data reference), then by how much the error bar of a typical spectrum is too small, for all three ensembles.
+
+    **What to see.** *Hot:* every target becomes over-confident, not only T: a typical error bar is about 2× too small (CO 3×; on validation spectra
+    0.55–0.6, i.e. too wide). The networks have never seen such spectra, so all six readings are extrapolations. For CO2 the RMS error bar (purple) lies
+    *above* the error: a few spectra get error bars of several dex (99th percentile 4 dex, median 0.02 dex), which lifts the average while most spectra are
+    over-confident. *Band:* only T is affected; the abundances keep the validation values (0.53–0.68): the spectra between 1000 and 1200 K are ordinary
+    spectra for the abundances.
+    """),
+        mo.md("**hot: absolute values (β = 0)**"),
+        _abs("hot"),
+        mo.md("**hot: by how much the error bar of a typical spectrum is too small, all ensembles**"),
+        _ratio("hot"),
+        mo.md("**band: absolute values (β = 0)**"),
+        _abs("band"),
+        mo.md("**band: by how much the error bar of a typical spectrum is too small, all ensembles**"),
+        _ratio("band"),
+    ])
+
+
+@app.cell
+def _(VARIANTS, alt, mo, np, pl, shade, spec, x_T):
+    _WIN = {"hot": (1500, 5500), "band": (700, 1500)}
+
+    def _region(region):
+        _sp = spec.get((region, VARIANTS["b0"], 0))
+        if _sp is None:
+            return mo.md(f"*No β = 0 seed-0 run for {region}.*")
+        _lo, _hi = _WIN[region]
+        _sel = np.flatnonzero((_sp["y"][:, 0] > _lo) & (_sp["y"][:, 0] <= _hi))
+        _rng = np.random.default_rng(0)
+
+        def _df(idx):
+            return pl.DataFrame(dict(
+                T=_sp["y"][idx, 0], error=_sp["mu"][idx, 0] - _sp["y"][idx, 0], sig=_sp["sig_tot"][idx, 0],
+                spectra=np.where(_sp["held"][idx], "held out", "seen region"),
+            ))
+
+        _a = _df(_rng.choice(_sel, size=min(400, len(_sel)), replace=False)).with_columns(
+            lo=pl.col("error") - pl.col("sig"), hi=pl.col("error") + pl.col("sig"))
+        _x = x_T(region, _lo, _hi)
+        _y = alt.Y("error:Q", title="predicted − true T [K]", scale=alt.Scale(type="symlog", constant=1))
+        _zero = alt.Chart().mark_rule(color="#666").encode(y=alt.datum(0))
+        _bars = alt.Chart(_a).mark_rule(color="#6a3fd0", opacity=0.5, strokeWidth=1.5).encode(
+            x=_x, y=alt.Y("lo:Q", title="predicted − true T [K]", scale=alt.Scale(type="symlog", constant=1)), y2="hi:Q")
+        _pts = alt.Chart(_a).mark_point(filled=True, size=22, color="#1f1f1f").encode(
+            x=_x, y=_y, tooltip=["spectra", alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("error:Q", format=".1f"), alt.Tooltip("sig:Q", format=".1f")])
+        _top = alt.layer(shade(region, _lo, _hi), _zero, _bars, _pts).properties(
+            width=760, height=300, title=f"{region}: 400 spectra, prediction error (black) with its claimed ±1σ error bar (purple); β = 0, seed 0")
+
+        _b = _df(_rng.choice(_sel, size=min(4000, len(_sel)), replace=False)).with_columns(pull=(pl.col("error") / pl.col("sig")).clip(-12, 12))
+        _ones = alt.Chart(pl.DataFrame(dict(lo=[-1.0], hi=[1.0]))).mark_rect(color="#6a3fd0", opacity=0.10).encode(y="lo:Q", y2="hi:Q")
+        _pp = alt.Chart(_b).mark_circle(size=10, opacity=0.35, color="#1f1f1f").encode(
+            x=_x, y=alt.Y("pull:Q", title="pull = error / error bar", scale=alt.Scale(domain=[-12, 12])),
+            tooltip=["spectra", alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("pull:Q", format=".2f")])
+        _bot = alt.layer(shade(region, _lo, _hi), _ones, _zero, _pp).properties(
+            width=760, height=230, title="pulls of 4,000 spectra (clipped at ±12); calibrated: 68 % inside the purple band ±1, centred on 0")
+        return alt.vconcat(_top, _bot, spacing=12)
+
+    mo.vstack([
+        mo.md("""
+    ### 3c. Individual spectra (T)
+
+    The curves above are averages over bins. Here are single spectra near and inside the held-out region (β = 0 ensemble, seed 0; the other ensembles look
+    the same). Top: each dot is one spectrum's error, the purple line its claimed ±1σ error bar (symmetric-log axis: linear within ±1 K, logarithmic beyond).
+    **Honest error bars cross the zero line for about 68 % of the dots.** Bottom: the same as pulls (error divided by error bar) for more spectra. A cloud that
+    is wider than the purple band means error bars that are too small; a cloud that is shifted off 0 means a bias that all networks share.
+    """),
+        _region("hot"),
+        _region("band"),
+    ])
+
+
+@app.cell
+def _(TARGETS, T_EDGES, VARIANTS, alt, mo, np, pl, shade, spec, x_T):
+    # binned pull quantiles along T, β = 0, seeds pooled
+    _rows = []
+    for _reg in ("hot", "band"):
+        _sps = [_v for (_r, _lab, _s), _v in spec.items() if _r == _reg and _lab == VARIANTS["b0"]]
+        if not _sps:
+            continue
+        _y = np.concatenate([_v["y"] for _v in _sps])
+        _pull = np.concatenate([(_v["mu"] - _v["y"]) / _v["sig_tot"] for _v in _sps])
+        _e = T_EDGES[_reg]
+        for _lo, _hi in zip(_e[:-1], _e[1:]):
+            _sel = (_y[:, 0] > _lo) & (_y[:, 0] <= _hi)
+            if _sel.sum() < 20:
+                continue
+            _q = np.percentile(_pull[_sel], [2.5, 16, 50, 84, 97.5], axis=0)
+            for _j, _t in enumerate(TARGETS):
+                _rows.append(dict(region=_reg, target=_t, T=(_lo + _hi) / 2, n=int(_sel.sum()),
+                                  q025=_q[0, _j], q16=_q[1, _j], q50=_q[2, _j], q84=_q[3, _j], q975=_q[4, _j], seeds=len(_sps)))
+    _pq = pl.DataFrame(_rows)
+    _LIM = 10
+
+    def _panel(region, target):
+        _d = _pq.filter((pl.col("region") == region) & (pl.col("target") == target))
+        _x = x_T(region)
+        _ys = alt.Scale(domain=[-_LIM, _LIM], clamp=True)
+        _ref = alt.Chart(pl.DataFrame(dict(lo=[-1.0], hi=[1.0]))).mark_rect(color="#6a3fd0", opacity=0.10).encode(y=alt.Y("lo:Q", scale=_ys), y2="hi:Q")
+        _zero = alt.Chart().mark_rule(color="#666").encode(y=alt.datum(0))
+        _w = alt.Chart(_d).mark_area(color="#1f1f1f", opacity=0.12).encode(x=_x, y=alt.Y("q025:Q", scale=_ys, title="pull"), y2="q975:Q")
+        _i = alt.Chart(_d).mark_area(color="#1f1f1f", opacity=0.25).encode(x=_x, y=alt.Y("q16:Q", scale=_ys), y2="q84:Q")
+        _m = alt.Chart(_d).mark_line(color="#1f1f1f", strokeWidth=2.5, point=alt.OverlayMarkDef(size=20, filled=True, color="#1f1f1f")).encode(
+            x=_x, y=alt.Y("q50:Q", scale=_ys),
+            tooltip=[alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("q16:Q", format=".2f"), alt.Tooltip("q50:Q", format=".2f"), alt.Tooltip("q84:Q", format=".2f"), "n"])
+        return alt.layer(shade(region), _ref, _w, _i, _zero, _m).properties(width=330, height=190, title=target)
+
+    def _grid(region):
+        _c = [_panel(region, _t) for _t in TARGETS]
+        return alt.vconcat(alt.hconcat(*_c[:3]), alt.hconcat(*_c[3:]))
+
+    mo.vstack([
+        mo.md(f"""
+    ### 3d. Pulls along T, all six targets
+
+    Per T bin, the distribution of the pulls (error / claimed error bar) of the β = 0 ensemble, all seeds pooled, validation and held-out spectra together.
+    Black line: median pull (off 0 = a bias shared by the networks). Dark band: 16–84 % of the pulls; light band: 2.5–97.5 %; clipped at ±{_LIM}.
+    **Calibrated error bars: the dark band fills the purple band (±1) and the median sits on 0.** Narrower than purple = error bars too wide
+    (as on the validation spectra); wider = too small.
+    """),
+        mo.md("**hot**"),
+        _grid("hot"),
+        mo.md("**band**"),
+        _grid("band"),
     ])
 
 
