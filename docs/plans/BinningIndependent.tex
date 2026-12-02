@@ -1,5 +1,6 @@
 % Plan: a retrieval network that reads spectra on the bins they were published with (slice 007).
-% Figures: figures/binning_concept.pdf (make_concept_figure.py), figures/binning_{wasp39b,grid}.png (make_binning_figures.py);
+% Figures: figures/binning_concept.pdf (make_concept_figure.py), figures/binning_network.pdf (make_network_figure.py),
+% figures/binning_{wasp39b,grid}.png (make_binning_figures.py);
 % run both from the repo root with the exoplanets-jax python.
 % Build (from docs/plans): latexmk -pdf -auxdir=/tmp/binning_plan_aux BinningIndependent.tex
 \documentclass[11pt,a4paper]{article}
@@ -139,7 +140,7 @@ reference retrieval & The conventional, slow route: a sampler (e.g.\ \textbf{nes
   that the network should reproduce. \\
 amortized inference & Train a network once on many simulations; afterwards a posterior costs milliseconds per spectrum. The simulation cost is paid
   in advance and ``amortized'' over all later spectra. \\
-NPE (neural posterior estimation) & A network $q_\phi(\theta\,|\,y)$ with weights $\phi$, trained on pairs (parameters, simulated spectrum) to output the
+NPE (neural posterior estimation) & A network $q_\psi(\theta\,|\,y)$ with weights $\psi$, trained on pairs (parameters, simulated spectrum) to output the
   posterior directly. \\
 normalizing flow & One way to let a network output a full probability distribution: a learned, invertible change of variables $\theta=g_\phi(z;y)$
   applied to a standard Gaussian $z$. Its density follows from the Jacobian determinant, as for any change of variables. It can represent tilted and
@@ -220,7 +221,7 @@ $y=(y_1,\dots,y_n)$ & the published binned spectrum: $n$ binned depths; $\sigma_
 $A_G$ & the binning matrix: $A_Gd_\theta$ = the vector of noise-free bin averages \\
 $C_G$ & noise covariance matrix of the binned spectrum ($\mathrm{diag}(\sigma_i^2)$ for independent errors) \\
 $B$ & a merge matrix: averages neighbouring bins of a spectrum into wider ones \\
-$q_\phi(\theta\,|\,y,G)$ & the network's posterior, with network weights $\phi$ \\
+$q_\psi(\theta\,|\,y,G)$ & the network's posterior, with network weights $\psi$ (all of $\phi$, $\rho$ and the output; Fig.~\ref{fig:network}) \\
 $M$ & number of ensemble members (we use 10) \\
 $\Ntrain$ & number of training spectra \\
 \bottomrule
@@ -535,7 +536,27 @@ that spectrum's $A_G$ and evaluates the likelihood with its $C_G$; in the linear
 \label{fig:pipeline}
 \end{figure}
 
-\textbf{Input (tokens).} One token per bin,
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{binning_network}
+  \caption{\textbf{How one network reads a spectrum with any number of bins} (the toy of Fig.~\ref{fig:toy}, both binnings).
+  \textbf{a:} the fine (20 bins) and the coarse (4 bins) binned spectrum of the same atmosphere.
+  \textbf{b:} each bin becomes one token of four numbers: position $\log\lambda$, relative width $\log\Delta\lambda/\lambda$, depth $y$ and error bar
+  $\log\sigma$; the spectrum is now a list of $n$ tokens, $n=20$ or $n=4$ (colours: the actual values, scaled per column; outlined: the bin marked in a).
+  \textbf{c:} the encoder turns a list of any length into a fixed number of numbers (8 here; larger in practice), with the same weights for every binning.
+  \textbf{d:} the summary $h$, the same size for both binnings.
+  \textbf{e:} the output $q$ turns $h$ into a posterior (a Gaussian with full covariance in Stage~0a, a normalizing flow later).
+  \textbf{f:} the posterior. The network is trained so that this matches the exact posterior, shown here (as in Fig.~\ref{fig:toy}d).
+  \textbf{c1--c3:} three standard ways to build the encoder (text below). \textbf{c1}, Deep Sets: the same small network $\phi$ (positional
+  encoding of $\log\lambda$, then a few layers) codes each token on its own, the codes are summed, and $\rho$ maps the sum to $h$.
+  \textbf{c2}, Transformer: in each of $L$ attention layers every token is updated with information from all others; then a learned query token
+  collects them into $h$ (attention pooling). \textbf{c3}, recurrent network: a cell reads the tokens one by one in wavelength order and carries
+  a state; the state after the last token is $h$. The colours of $h$ in d are the Deep Sets summary of an untrained, randomly initialized $\phi$
+  (illustration only). Script: \texttt{make\_network\_figure.py}.}
+  \label{fig:network}
+\end{figure}
+
+\textbf{Input (tokens).} One token per bin (Fig.~\ref{fig:network}b),
 \[
 t_i=\Big(\log\frac{\lambda_i}{\lambda_0},\ \ \log\frac{\Delta\lambda_i}{\lambda_i},\ \ y_i,\ \ \log\frac{\sigma_i}{\sigma_0}\Big),
 \]
@@ -545,9 +566,9 @@ training set (for the depth $y_i$ see the normalization options in Sec.~\ref{sec
 fine enough to resolve band edges at $R\sim10^3$. For independent Gaussian errors these inputs contain everything the binned spectrum says. For correlated errors they do not; in a second step the
 network can be given parameters of the covariance, or an offset between instrument segments can be simulated as a nuisance parameter.
 
-\textbf{Encoder and loss.} Start with Deep Sets (Sec.~\ref{sec:words}) and a normalizing flow as output, trained by minimizing
+\textbf{Encoder and loss.} Start with Deep Sets (Sec.~\ref{sec:words}; Fig.~\ref{fig:network}c1) and a normalizing flow as output, trained by minimizing
 \begin{equation}
- \mathcal L=-\,\mathbb E_{\theta,G,y}\,\log q_\phi\big(\theta\,|\,h(t_1,\ldots,t_n)\big),
+ \mathcal L=-\,\mathbb E_{\theta,G,y}\,\log q_\psi\big(\theta\,|\,h(t_1,\ldots,t_n)\big),
 \end{equation}
 the average over simulated triples (parameters $\theta$, layout $G$, binned spectrum $y$) of minus the log probability that the network assigns to the true
 parameters. This is the standard loss of neural posterior estimation; for a flexible enough network and enough simulations its minimum is the true
@@ -569,9 +590,29 @@ distribution only decides where the network is accurate. If the error bars depen
 would carry information about it that real error bars do not, and the network would learn a false shortcut. (A dependence on context such as
 $R_\star$, which the network is given anyway, is harmless.)
 
-\textbf{Alternatives.} (1) A Transformer (attention) encoder with the same output, simulations and budget; to test whether the width input is used, compare
-on binnings with the same centres and different widths. (2) Instead of the width, give each bin its overlap with a fixed set of smooth basis functions
-$b_k(\lambda)$, $e_{ik}=\int K_ib_k/\int K_i$; this also distinguishes two responses with the same edges. (3) The other route altogether: train a fast
+\textbf{Which encoder.} All the rest of the network needs is a map from a list of any length to a fixed number of numbers $h$
+(Fig.~\ref{fig:network}c). There are three standard ways to build it (Fig.~\ref{fig:network}c1--c3):
+\begin{itemize}
+  \item \emph{Sum over bins (Deep Sets, c1).} $h=\rho\big(\sum_i\phi(t_i)\big)$. Every function of a set can be written in this form \cite{sets},
+  but exactly only if the code is at least as long as the largest set$^\dagger$ \cite{wagstaff}; in practice the code is a compression and its length a
+  setting to tune. Its structure matches the likelihood (above), the cost grows like $n$, and in Stage~0a the exact answer depends only on two sums over
+  bins. Other poolings exist: the mean loses the number of bins (see above), the maximum keeps only the largest value of each code entry, so information
+  does not add up.
+  \item \emph{Attention (Transformer, c2).} Before pooling, attention layers let every token take information from every other one; a learned
+  query token then collects them into $h$ (attention pooling, as in the Set Transformer$^\dagger$ \cite{settf}), or a special class token does.
+  Without an extra order signal it is order-free as well; the position enters through the positional encoding inside each token. It can use relations
+  between bins that a sum sees only through $\rho$: band shapes spread over neighbouring bins, overlapping instruments, correlated noise. The cost grows
+  like $n^2$ per layer, which is fine for $10^2$--$10^3$ bins; for much longer lists a fixed set of latent vectors that attends to the tokens
+  (Perceiver$^\dagger$ \cite{perceiver}) costs $\propto n$.
+  \item \emph{Recurrent network (GRU, LSTM; c3).} Reads the bins in wavelength order; the state after the last bin is $h$. It works in principle
+  (wavelength gives a natural order), but it processes one bin at a time (slow to train), it has to carry what it saw in the first bin through up
+  to $10^3$ steps, and its answer depends on how bins at the same wavelength (overlapping instruments) are ordered. Not planned; cheap to add as a check.
+\end{itemize}
+Plan: c1 first (simplest, matched to the likelihood); c2 as the comparison with the same output, simulations and budget (to test whether the width
+input is used, compare on binnings with the same centres and different widths). A few attention layers followed by sum pooling lies in between.
+
+\textbf{Alternatives.} (1) Instead of the width, give each bin its overlap with a fixed set of smooth basis functions
+$b_k(\lambda)$, $e_{ik}=\int K_ib_k/\int K_i$; this also distinguishes two responses with the same edges. (2) The other route altogether: train a fast
 emulator of the simulator, $d_\theta(\lambda)$, and use it inside a conventional retrieval; then the binning is done exactly by Eq.~\eqref{eq:meas}, and
 only the emulator must be validated (after binning).
 
@@ -910,6 +951,12 @@ using normalizing flows}, \href{https://arxiv.org/abs/2309.09337}{arXiv:2309.093
 \bibitem{omni} $^\dagger$M.~K.~Islam et al., \emph{OmniSpectra: a unified foundation model for universal spectra representation learning},
 \href{https://arxiv.org/abs/2601.15351v2}{arXiv:2601.15351v2}.
 \bibitem{sets} M.~Zaheer et al., \emph{Deep Sets}, NeurIPS 2017, \href{https://arxiv.org/abs/1703.06114}{arXiv:1703.06114}.
+\bibitem{wagstaff} $^\dagger$E.~Wagstaff, F.~Fuchs, M.~Engelcke, I.~Posner, M.~Osborne, \emph{On the limitations of representing functions on sets},
+  ICML 2019, \href{https://arxiv.org/abs/1901.09006}{arXiv:1901.09006}.
+\bibitem{settf} $^\dagger$J.~Lee et al., \emph{Set Transformer: a framework for attention-based permutation-invariant neural networks}, ICML 2019,
+  \href{https://arxiv.org/abs/1810.00825}{arXiv:1810.00825}.
+\bibitem{perceiver} $^\dagger$A.~Jaegle et al., \emph{Perceiver: general perception with iterative attention}, ICML 2021,
+  \href{https://arxiv.org/abs/2103.03206}{arXiv:2103.03206}.
 \bibitem{cross} $^\dagger$J.~K.~Barstow et al., \emph{A comparison of exoplanet spectroscopic retrieval tools}, MNRAS (2020),
 \href{https://arxiv.org/abs/2002.01063}{arXiv:2002.01063}.
 \bibitem{ariel} $^\dagger$J.~K.~Barstow et al., \emph{A retrieval challenge exercise for the Ariel mission}, Exp.\ Astron.,

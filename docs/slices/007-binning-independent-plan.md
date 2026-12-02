@@ -68,6 +68,14 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   overstatement in the plan ("2-20 times finer almost everywhere", "throws away most of the resolution below 5.3 um"): at 2-3.7 um our R = 50 bins are
   about as fine as the published points (1-4 per bin); the loss is below 0.8 um (20-22 per bin) and at 3.9-5.3 um (9-16). The jumps in the PRISM
   spacing (0.75, 1.75, 4.57, 5.0 um) are binning changes in the reduction, cause unknown. Numbers JSON/CSV unchanged (byte-identical).
+- 2026-12-02 (night, separate worktree `../Exoplanets_Marco_007` because the main checkout is on slice 008): Marco asked for a figure of the network.
+  New Fig. 5 in Sec. 5 (`docs/plans/make_network_figure.py` -> `figures/binning_network.{pdf,png}`): the two toy binnings of Fig. 1 -> tokens
+  (4 numbers per bin) -> shared phi per token -> codes -> sum (fixed size for any n, any order) -> rho and output q -> posterior (exact one shown).
+  Notation fixed on the way: the weights of q were also called phi (glossary, symbol table, loss), clashing with the per-token network; now psi.
+  Then (Marco: is summing normal? an RNN or a Transformer would also map a sequence to a fixed size): the encoder is now drawn generically (c: any
+  number of tokens in, fixed size out) with three variants below (c1 Deep Sets, c2 Transformer with attention pooling, c3 GRU/LSTM); new paragraph
+  "Which encoder" in Sec. 5 (pros and cons; plan unchanged: c1 first, c2 as comparison, c3 not planned); new dagger references Wagstaff 2019,
+  Set Transformer, Perceiver (from memory, not in references/). PDF 27 pages.
 
 ## Outcome
 (filled in when done)
