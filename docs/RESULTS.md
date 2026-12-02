@@ -777,23 +777,23 @@ averages are set by a few spectra: RMSE / median σ overstates the over-confiden
 ## 2026-12-02: WASP-39b with the TauREx-binned files in the right order: the 2025 jumps of up to 4.5 dex were the ordering; linear interpolation vs bin averages still moves CO by up to 3.9 dex
 _Old 2025 PyTorch ensembles (dropout era, 51 bins, ensemble means of 10 members): `runs/2025_09_10/out/ensemble/ensemble_3` (noise-free) and
 `runs/2025_09_15_InputNoise/out/ensemble/ensemble_2` (input noise 0.05). Inputs: `data/wasp_39b_rebinning/obs_wasp39b_rebinned_taurex_{simple,flux}.npy`
-with their 52 values reversed (the order that matches standard bin averages, slice 007). Script `docs/plans/predict_wasp39b_reversed.py` (same pipeline
+put on our ascending bins (the files are in TauREx's order, descending wavelength; read ascending in 2025, slice 007). Script `docs/plans/predict_wasp39b.py` (same pipeline
 as `notebooks/WASP39b_rebinning.ipynb`; reproduces the stored `wasp39b_predictions*.npy` to 1e-4); output
-`docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json`; Table 1 of `docs/plans/BinningIndependent.pdf`._
+`docs/plans/figures/wasp39b_predictions_2026_12_02.json`; Table 1 of `docs/plans/BinningIndependent.pdf`._
 
 | ensemble, input | T | H2O | CO2 | CH4 | CO | NH3 |
 |---|---|---|---|---|---|---|
 | noise-free, linear interp. | 1771 | -2.6 | -4.1 | -9.8 | -6.4 | -16.9 |
 | noise-free, Spectres | 1680 | -2.9 | -4.8 | -10.7 | -2.5 | -15.8 |
-| noise-free, TauREx simple reversed | 1573 | -3.3 | -5.1 | -10.8 | -2.7 | -15.8 |
-| noise-free, TauREx flux reversed | 1704 | -3.1 | -5.0 | -11.0 | -2.7 | -16.4 |
+| noise-free, TauREx simple | 1573 | -3.3 | -5.1 | -10.8 | -2.7 | -15.8 |
+| noise-free, TauREx flux | 1704 | -3.1 | -5.0 | -11.0 | -2.7 | -16.4 |
 | input noise, linear interp. | 1317 | -3.8 | -4.6 | -5.9 | -4.8 | -13.2 |
 | input noise, Spectres | 1318 | -3.6 | -4.6 | -5.7 | -2.9 | -12.5 |
-| input noise, TauREx simple reversed | 1328 | -3.7 | -4.8 | -5.8 | -3.1 | -12.7 |
-| input noise, TauREx flux reversed | 1346 | -3.7 | -4.7 | -5.7 | -3.0 | -12.8 |
+| input noise, TauREx simple | 1328 | -3.7 | -4.8 | -5.8 | -3.1 | -12.7 |
+| input noise, TauREx flux | 1346 | -3.7 | -4.7 | -5.7 | -3.0 | -12.8 |
 
-- The three bin averages (Spectres, both TauREx files reversed) agree: noise-free within 110 K and 0.35 dex (NH3 0.7 dex); input noise within 30 K and 0.3 dex.
-  With the files in the 2025 order the same networks gave T 880-1290 K and CO2 down to -8.7 (rows in the plan's Table 1).
+- The three bin averages (Spectres, TauREx simple, TauREx flux) agree: noise-free within 130 K and 0.35 dex (NH3 0.7 dex); input noise within 30 K and 0.3 dex.
+  With the files read the 2025 way the same networks gave T 880-1290 K and CO2 down to -8.7 (stored in `wasp39b_predictions*.npy`; no longer in the plan).
 - Linear interpolation at the bin centres vs the bin averages: CO moves 3.7-3.9 dex (noise-free) / 1.7-1.8 dex (input noise); other abundances up to 1.2 dex.
 - Sensitivity of old networks only; not a result about WASP-39b (dropout era, no noise model, no uncertainties of the data).
 

@@ -1,12 +1,13 @@
-"""WASP-39b predictions of the two 2025 PyTorch ensembles of Table 1 of BinningIndependent.tex, with the two TauREx-binned
-files in reversed order (the order in which they match standard bin averages, Sec. 2 of the plan).
+"""WASP-39b predictions of the two 2025 PyTorch ensembles of Table 1 of BinningIndependent.tex for the two TauREx-binned files.
+The files store their 52 values in TauREx's order (descending wavelength); they are put on our ascending bins here (Sec. 2 of the plan).
 
 Same pipeline as notebooks/WASP39b_rebinning.ipynb: 52 values -> drop bin_00 -> each member -> undo the target scaling ->
-ensemble mean. As a check, the stored predictions (wasp39b_predictions*.npy) are reproduced first for every rebinning.
+ensemble mean. As a check of the pipeline, the stored 2025 predictions (wasp39b_predictions*.npy) are reproduced first
+(linear interpolation, and the TauREx files as they were fed in 2025).
 
 Run from the repo root with the pennylane env (torch + lightning):
     PYTHONPATH=. ~/miniconda3/envs/pennylane/bin/python docs/plans/predict_wasp39b_reversed.py --root <checkout with data/ and runs/>
-Writes docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json.
+Writes docs/plans/figures/wasp39b_predictions_2026_12_02.json.
 """
 
 import argparse
@@ -48,7 +49,7 @@ def predict(models, spectrum_52):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, required=True, help="checkout that holds data/ and runs/")
-    ap.add_argument("--out", type=Path, default=Path("docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json"))
+    ap.add_argument("--out", type=Path, default=Path("docs/plans/figures/wasp39b_predictions_2026_12_02.json"))
     args = ap.parse_args()
 
     reb = args.root / "data" / "wasp_39b_rebinning"
@@ -70,22 +71,20 @@ def main():
             models.append(m)
         stored = np.load(args.root / run_dir / stored_rel, allow_pickle=True).item()
 
-        # Check: the stored predictions are reproduced (linear interpolation and the TauREx files as stored).
+        # Pipeline check: the stored 2025 predictions are reproduced (inputs exactly as fed in 2025).
         check = {"linear": predict(models, linear)}
         for k, s in spectra.items():
             check[k] = predict(models, s)
         max_dev = {k: float(np.max(np.abs(v - stored[k]["mus_mean"]))) for k, v in check.items()}
 
-        out = {"n_members": len(models), "check_max_abs_dev_vs_stored": max_dev, "predictions": {}}
-        for k in ("linear",):
-            out["predictions"][k] = check[k].round(3).tolist()
+        out = {"n_members": len(models), "pipeline_check_max_abs_dev_vs_stored_2025": max_dev, "predictions": {}}
+        out["predictions"]["linear"] = check["linear"].round(3).tolist()
+        out["predictions"]["spectres"] = np.asarray(stored["spectres"]["mus_mean"]).round(3).tolist()  # 2025 value
         for k, s in spectra.items():
-            out["predictions"][f"{k} (as stored)"] = check[k].round(3).tolist()
-            out["predictions"][f"{k} (reversed)"] = predict(models, s[::-1]).round(3).tolist()
-        out["predictions"]["spectres (stored)"] = np.asarray(stored["spectres"]["mus_mean"]).round(3).tolist()
+            out["predictions"][k] = predict(models, s[::-1]).round(3).tolist()  # TauREx order -> ascending wavelength
         result["ensembles"][label] = out
 
-        print(f"\n{label}: {len(models)} members; max |dev| vs stored: " + ", ".join(f"{k} {v:.2g}" for k, v in max_dev.items()))
+        print(f"\n{label}: {len(models)} members; pipeline check, max |dev| vs stored 2025: " + ", ".join(f"{k} {v:.2g}" for k, v in max_dev.items()))
         print(f"{'input':<26}" + "".join(f"{v:>10}" for v in var_names))
         for k, v in out["predictions"].items():
             print(f"{k:<26}" + "".join(f"{x:>10.2f}" for x in v))

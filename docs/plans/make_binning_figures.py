@@ -194,14 +194,14 @@ def _style():
 
 def fig_wasp39b(plt, wl, obs, hist, th):
     top = th["mean"]
-    flux = hist["taurex_flux"]
+    flux = hist["taurex_flux"][::-1]  # the file is in TauREx's order (descending wavelength); put it on our ascending bins
     fig, (ax, bx, cx) = plt.subplots(3, 1, figsize=(11, 8.6), sharex=True,
                                      gridspec_kw={"height_ratios": [2.1, 1.1, 0.5], "hspace": 0.07})
     keep = obs[:, 0] < 7.6
     ax.plot(obs[keep, 0], obs[keep, 1] * 1e2, "o", ms=3.2, color=GRAY, alpha=0.55, label="published points (233, native)")
     ax.plot(wl, top * 1e2, "-^", ms=5.5, lw=1.6, color=GREEN, label="top-hat average (reconstructed operator, this note)")
     ax.plot(wl, hist["linear"] * 1e2, "-o", ms=4.5, lw=1.4, color=BLUE, label="2025: linear interpolation at the centres")
-    ax.plot(wl, flux * 1e2, "-s", ms=5, lw=1.6, color=ORANGE, label="2025: TauREx flux file, paired as in the notebooks")
+    ax.plot(wl, flux * 1e2, "-s", ms=5, lw=1.6, color=ORANGE, label="2025: TauREx flux file")
     ax.set_ylabel("transit depth [%]")
     ax.set_ylim(2.03, 2.30)
     ax.legend(loc="upper left")
@@ -209,10 +209,9 @@ def fig_wasp39b(plt, wl, obs, hist, th):
 
     bx.axhline(0, color="black", lw=0.8)
     bx.plot(wl, (hist["linear"] - top) * 1e6, "-o", ms=4.5, lw=1.4, color=BLUE, label="linear − top-hat")
-    bx.plot(wl, (flux - top) * 1e6, "-s", ms=5, lw=1.6, color=ORANGE, label="TauREx file as paired − top-hat")
-    bx.plot(wl, (flux[::-1] - top) * 1e6, "-D", ms=4.5, lw=1.4, color=PURPLE, label="TauREx file reversed − top-hat")
+    bx.plot(wl, (flux - top) * 1e6, "-s", ms=5, lw=1.6, color=ORANGE, label="TauREx flux − top-hat")
     bx.set_ylabel("difference [ppm]")
-    bx.set_ylim(-1150, 1150)
+    bx.set_ylim(-320, 320)
     bx.legend(loc="upper right", ncol=1, fontsize=11.5, bbox_to_anchor=(0.965, 1.0))
     bx.text(0.99, 0.92, "B", transform=bx.transAxes, ha="right", va="top", fontsize=18, fontweight="bold")
 

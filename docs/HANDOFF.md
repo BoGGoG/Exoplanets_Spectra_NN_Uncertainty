@@ -11,16 +11,16 @@ end of each session._
 `data/` (never commit it). The old 2025 checkpoints are read from the main checkout (`runs/` outputs are gitignored, not in the worktree).
 **The current plan PDF is only in the worktree** until 007 is merged; the main checkout still has the old one.
 
-**Committed** (Marco's OK: "write a handoff and commit"; nothing pushed): one commit with the plan (tex + PDF), the new script and JSON, RESULTS,
-slice 007 log, STATE and this handoff.
+**Committed** (Marco's OK each time: "write a handoff and commit"; nothing pushed): `6780294` (the four points below) and a second commit with the
+follow-up (Sec. 2 mentions the old file order once; see the end of this section).
 
 **What changed** (`docs/plans/BinningIndependent.tex` + PDF, now 29 pages; details in the slice 007 log):
 1. **Exact file names** wherever a file is meant (Marco: say "obs_wasp39b_rebinned_taurex_flux.npy", not "the TauREx flux file"): the four rebinnings in
    `data/wasp_39b_rebinning/`, `data/cleaned_up_version/wavelengths.npy`, `labels.csv` + split files, the `wasp39b_predictions*.npy` paths. Keep doing this.
-2. **WASP-39b with the TauREx files in the right (reversed) order** (Marco: only if easy, little emphasis). New `docs/plans/predict_wasp39b_reversed.py`
-   (run from the worktree root: `CUDA_VISIBLE_DEVICES= PYTHONPATH=. ~/miniconda3/envs/pennylane/bin/python docs/plans/predict_wasp39b_reversed.py --root
-   ../Exoplanets_Marco`; reproduces the stored 2025 predictions to 1e-4 first), output `docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json`.
-   Table 1 has two "reversed" rows per ensemble. **Result:** reversed, both files give nearly the Spectres answer (noise-free: within 110 K, 0.35 dex,
+2. **WASP-39b with the TauREx files in the correct order** (Marco: only if easy, little emphasis). New `docs/plans/predict_wasp39b.py`
+   (run from the worktree root: `CUDA_VISIBLE_DEVICES= PYTHONPATH=. ~/miniconda3/envs/pennylane/bin/python docs/plans/predict_wasp39b.py --root
+   ../Exoplanets_Marco`; reproduces the stored 2025 predictions to 1e-4 first), output `docs/plans/figures/wasp39b_predictions_2026_12_02.json`.
+   Table 1 rows for TauREx now use the correct order. **Result:** both files give nearly the Spectres answer (noise-free: within 110 K, 0.35 dex,
    NH3 0.7 dex; input noise: within 30 K, 0.3 dex) ⇒ the 4.5 dex / 900 K jumps were the ordering. Linear interpolation vs bin averages still moves CO by
    3.7–3.9 dex (noise-free) / 1.7–1.8 dex (input noise). Page-1 summary now "up to 3.9 dex between sensible rebinnings". RESULTS entry 2026-12-02.
    Stage 1 "rerun TauREx's binners" marked low priority.
@@ -37,11 +37,19 @@ slice 007 log, STATE and this handoff.
 - Also fixed: splitting a bin into k bins with sqrt(k) larger errors keeps the wide bin's information and can add more (was "unchanged"); table numbering
   (glossary longtables made Table 1 "Table 5"; `\setcounter{table}{0}` before Sec. 2).
 
+**Follow-up in the same session** (Marco: mention the reversed order once, then stay with the correct order; no more comparisons with the wrong
+one): Sec. 2 rewritten. One paragraph "A correction" says what happened (files in TauREx's order, descending wavelength, read ascending in 2025;
+those predictions not usable; evidence in one sentence); afterwards the TauREx files are only used in the correct order: Table 1 has four rows per
+ensemble, Fig. 2 redrawn without the wrong-order curve (`make_binning_figures.py`; numbers files byte-identical), script renamed
+`docs/plans/predict_wasp39b.py`, output `docs/plans/figures/wasp39b_predictions_2026_12_02.json`. **Keep it that way in notes and slides:** no
+"reversed" / "as stored" comparisons. Also corrected: TauREx simple (plain mean of the points) is 10 ppm from the top hat (median), not 1 ppm. PDF 28 pages.
+Committed separately (Marco's OK), after `6780294`.
+
 ### For Marco to decide (new)
 - Nothing new beyond the open items of 000 and 0 below (review of the plan, Sec. 7 decisions, slice notebook, merge of 007 into 008 / main).
 
 ### Next steps that need no GPU (unchanged from 000, updated)
-- Slice notebook `notebooks/slice_007_binning_plan.py` (rebinning diagnostic, the reversed-order predictions, Fig. 1 and Fig. 5).
+- Slice notebook `notebooks/slice_007_binning_plan.py` (rebinning diagnostic, the WASP-39b predictions, Fig. 1 and Fig. 5).
 - Stage 0a code in `source_jax/` (generator, binning operator, layouts incl. random layouts, full-covariance Gaussian head, Deep Sets encoder) with tests.
 - Literature check of all dagger references.
 

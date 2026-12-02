@@ -84,8 +84,8 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   the output of S is h. Text: summary token as the default, attention pooling (Set Transformer) as the variant; dagger refs BERT, ViT added.
 - 2026-12-02 (worktree, next session): Marco's four points. (1) Exact file names wherever the plan names a file (WASP-39b rebinnings in
   `data/wasp_39b_rebinning/`, `wavelengths.npy`, `labels.csv`, prediction files). (2) WASP-39b with the TauREx files in the right (reversed) order:
-  new `docs/plans/predict_wasp39b_reversed.py` (pennylane env, `PYTHONPATH=.`, CPU), reproduces the stored 2025 predictions to 1e-4 first; output
-  `docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json`; Table 1 has two new rows per ensemble. Reversed, both files give nearly the
+  new `docs/plans/predict_wasp39b.py` (pennylane env, `PYTHONPATH=.`, CPU), reproduces the stored 2025 predictions to 1e-4 first; output
+  `docs/plans/figures/wasp39b_predictions_2026_12_02.json`; Table 1 has two new rows per ensemble. Reversed, both files give nearly the
   Spectres answer, so the 4.5 dex / 900 K jumps were the ordering; linear interpolation vs bin averages still moves CO by 3.7-3.9 dex (noise-free)
   / 1.7-1.8 dex (input noise). Page-1 summary now says "up to 3.9 dex between sensible rebinnings". RESULTS entry added. (3) New paragraph "Can the
   network just recognize the layout?" (Sec. 5): the shortcut is right on training layouts and fails only off them; the network learns the physics of
@@ -95,6 +95,13 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   the start"; flow mentions made consistent (Fig. 5 caption, "How we would build it", 0b, Sec. 7). Also fixed: splitting a bin into k bins with
   sqrt(k) larger errors keeps the wide bin's information and can add more (was: "leaves it unchanged"); table numbering (the glossary longtables
   made Table 1 "Table 5"). PDF 29 pages.
+- 2026-12-03 (Marco: do not mention the reversed order so often; say once what happened, then use the correct order only): Sec. 2 rewritten.
+  One paragraph "A correction" says the TauREx files are in TauREx's order (descending wavelength), were read ascending in 2025, and those
+  predictions are not usable (evidence in one sentence); after that the files are always used in the correct order. Table 1 has four rows per
+  ensemble (linear, Spectres, TauREx simple, TauREx flux); Fig. 2 redrawn (`make_binning_figures.py`, `fig_wasp39b`: TauREx flux in the correct
+  order, no wrong-order curve; numbers JSON/CSV byte-identical). Script renamed `predict_wasp39b.py`, output `wasp39b_predictions_2026_12_02.json`
+  (keys `taurex_simple`, `taurex_flux` = correct order). Corrected on the way: the plain mean (TauREx simple) is 10 ppm (median) from the top hat,
+  not 1 ppm. PDF 28 pages.
 
 ## Outcome
 (filled in when done)

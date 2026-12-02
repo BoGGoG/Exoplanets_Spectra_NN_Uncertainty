@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-12-03 (slice 007: plan revised after Marco's four points: exact file names, WASP-39b with the TauREx files reversed (the 4.5-dex jumps were the ordering), layout-shortcut paragraph + layout-diversity scan, Gaussian output first; in the worktree `../Exoplanets_Marco_007`; slice 008 in a parallel session; earlier: slice 006 committed, waits for Marco's review)_
+_Last updated: 2026-12-03 (slice 007: plan revised after Marco's four points: exact file names, WASP-39b with the TauREx files in the correct order (Sec. 2 rewritten to mention the old order once), layout-shortcut paragraph + layout-diversity scan, Gaussian output first; in the worktree `../Exoplanets_Marco_007`; slice 008 in a parallel session; earlier: slice 006 committed, waits for Marco's review)_
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,

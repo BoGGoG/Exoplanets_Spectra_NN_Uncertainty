@@ -83,8 +83,8 @@ and the test whether their disagreement warns us on unfamiliar binnings.
 \textbf{Why it is new.} Every neural retrieval we know is trained on one fixed set of bins (Sec.~\ref{sec:lit}). Conditioning on the noise level exists;
 conditioning on the bins themselves does not, as far as we know (to be checked).
 
-\textbf{Why it matters for us.} Our only real spectrum, WASP-39b, had to be rebinned onto our 52 bins. Even between sensible rebinnings our 2025
-predictions moved by up to 3.9~dex (Sec.~\ref{sec:why}).
+\textbf{Why it matters for us.} Our only real spectrum, WASP-39b, had to be rebinned onto our 52 bins, and the choice of rebinning (bin averages or
+interpolation at the bin centres) moved our 2025 predictions by up to 3.9~dex (Sec.~\ref{sec:why}).
 
 \textbf{What makes it feasible.} We have access to the simulator(s). We compute each simulated atmosphere once at high resolution and store it; any set
 of bins is then a cheap matrix multiplication, so the network can see a fresh set of bins every time it sees an atmosphere, and a conventional
@@ -233,56 +233,53 @@ $\Ntrain$ & number of training spectra \\
 \label{sec:why}
 
 \begin{plain}
-We had to squeeze WASP-39b onto our 52 bins, and the answer of our networks depended strongly on how that was done. The largest jumps came from
-two rebinned files whose values were paired with the wrong wavelengths (fed in the right order, they agree with the other bin averages); a smaller
-but still large dependence remains between sensible rebinnings.
+We had to squeeze WASP-39b onto our 52 bins, and the answer of our networks depends strongly on how that is done: averaging the published points over
+each bin and interpolating them at the bin centres differ by a few tens of ppm, and that moves the predicted CO abundance by up to 4~dex.
 \end{plain}
 
 \begin{ours}[From this project: the rebinning of WASP-39b]
 Our only real spectrum, WASP-39b, is a combination of two JWST spectra (Rustamkulov et al.\ 2023, NIRSpec PRISM; Powell et al.\ 2024, MIRI LRS; as
 used by Forestano et al.\ \cite{forestano}): 233 points, 0.53--11.4\,\textmu m, in \texttt{data/observation\_wasp39b.npy}. The local file has \emph{only
 wavelength and depth}: no uncertainties and no bin widths. Every edge and cell below is therefore an assumption (target edges at the geometric midpoints
-of our centres; each published point covers half the distance to its neighbours, capped at the instrument join near 5.1--5.4\,\textmu m). Whether the
-original data products give the bin widths and uncertainties has not been checked yet.
+of our centres, \texttt{data/cleaned\_up\_version/wavelengths.npy}; each published point covers half the distance to its neighbours, capped at the
+instrument join near 5.1--5.4\,\textmu m). Whether the original data products give the bin widths and uncertainties has not been checked yet.
 
 In 2025 the spectrum was put on our 52 bins in four ways (notebook \texttt{notebooks/WASP39b\_rebinning.ipynb}; files in
 \texttt{data/wasp\_39b\_rebinning/}): \texttt{obs\_wasp39b\_rebinned\_emilie.npy} and \texttt{obs\_wasp39b\_rebinned\_leonardo.npy} are identical
 and equal to linear interpolation at the bin centres (reproduced exactly); \texttt{obs\_wasp39b\_rebinned\_taurex\_simple.npy} (``TauREx simple''
 below) and \texttt{obs\_wasp39b\_rebinned\_taurex\_flux.npy} (``TauREx flux'') come from TauREx's binners. Spectres (a standard rebinning package)
-was tried in the notebook but not saved. How the two TauREx files were produced (code, call, units) is not recorded in the repository, the notebooks
-or the slides. Our 52 bin centres are \texttt{data/cleaned\_up\_version/wavelengths.npy}.
+was tried in the notebook but not saved. How the two TauREx files were produced (code, call, units) is not recorded.
 
-\textbf{What we can reproduce} (Fig.~\ref{fig:wasp}; numbers in \texttt{figures/binning\_summary\_2026\_12\_02.json}, per-bin table in
-\texttt{figures/binning\_wasp39b\_diagnostic\_2026\_12\_02.csv}):
+\textbf{A correction.} The two TauREx files store their 52 values in TauREx's own order, descending wavelength; in 2025 they were read in ascending
+order, so every value sat on the wrong bin, and the 2025 predictions from them are not usable. Evidence: in descending order both files agree with standard
+bin averages to below 1\,ppm (median), and the \COtwo{} peak comes out at 2.23\,\% as in Forestano et al.\ (their Fig.~7, read by eye); read the 2025 way
+they differ from these averages by $\approx$\,250\,ppm. No record of the original call exists; rerunning TauREx's binner would make it certain
+(Stage~1). Below, the TauREx files are always used in the correct order.
+
+\textbf{What we can reproduce} (Fig.~\ref{fig:wasp}).\\
+{\raggedright Numbers: \texttt{figures/binning\_summary\_2026\_12\_02.json}; per-bin table:
+\texttt{figures/binning\_wasp39b\_diagnostic\_2026\_12\_02.csv}.\par}
 \begin{itemize}
   \item Our top-hat average (each published point weighted by its overlap with the target bin) agrees with Spectres to 0.6\,ppm (median; 38\,ppm at most)
   and with the linear interpolation to 23\,ppm (median; 271\,ppm at 4.03\,\textmu m).
+  \item TauREx flux agrees with our top-hat average to 0.9\,ppm (median; 60\,ppm at most, at the instrument join and where the bin widths change, 1.97
+  and 3.72\,\textmu m, where TauREx's edges may differ from ours). TauREx simple agrees with a plain mean of the points inside each bin to 0.0\,ppm
+  (median; 12\,ppm at most).
   \item Bin coverage: three target bins are only partly covered by the published points: 0.55\,\textmu m (70\,\%, the data start at 0.53\,\textmu m) and
   the two bins at the PRISM/MIRI join, 5.24\,\textmu m (84\,\%) and 5.60\,\textmu m (77\,\%). Every bin has at least two contributing points.
-  \item \textbf{The TauREx flux file (\texttt{obs\_wasp39b\_rebinned\_taurex\_flux.npy}), with its 52 values in reversed order}, agrees with our top-hat
-  average to 0.9\,ppm (median; 60\,ppm at most, at the instrument join and where the bin widths change, 1.97 and 3.72\,\textmu m, where TauREx's edges
-  may differ from ours). \textbf{The TauREx simple file (\texttt{obs\_wasp39b\_rebinned\_taurex\_simple.npy}), reversed}, agrees with a plain mean of the points inside each bin to 0.0\,ppm (median; 12\,ppm at most). Reversed order is ascending wavenumber
-  ($1/\lambda$), TauREx's native order.
-  \item In the order in which the notebooks use them (the $i$-th value paired with the $i$-th wavelength in ascending order), both files differ from
-  these averages by $\approx$\,250\,ppm (median, up to 930\,ppm), lie outside the range of the points they average in 37 (flux) and 38 (simple) of 52
-  bins, and put 2.14\,\% instead of 2.23\,\% at the \COtwo{} bin (4.3\,\textmu m).
-  \item Forestano et al.\ \cite{forestano} (their Fig.~7, read by eye) show their TauREx result following the data, with the \COtwo{} peak at
-  $\approx$\,2.24\,\%: consistent with the reversed order, not with the order used in our notebooks.
 \end{itemize}
-\textbf{What this establishes, and what not.} The historical TauREx values are consistent with standard bin averages \emph{stored in descending-wavelength
-order}, and our notebooks paired them with ascending wavelengths. Fed to the 2025 networks in reversed order, they also give nearly the same
-predictions as Spectres (Table~\ref{tab:wasp}). That is strong evidence of an ordering mismatch in their \emph{use}, not a proof that the files are
-wrong. With the simulator installed this can be settled: run TauREx's two binners on the published points and compare (Sec.~\ref{sec:needs}).
-The historical files stay as they are.
+So there are two kinds of rebinning: bin averages (top hat $\approx$ Spectres $\approx$ TauREx flux, and the plain mean TauREx simple, 10\,ppm from the
+top hat in the median, 120\,ppm at most) and the linear interpolation at the bin centres (23\,ppm from the top hat in the median, 271\,ppm at most,
+largest near band edges; Fig.~\ref{fig:wasp}B).
 \end{ours}
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{binning_wasp39b}
   \caption{WASP-39b on our 52 bins. \textbf{A:} the published points (grey), our top-hat average (green; target edges and source cells inferred, see
-  text), the 2025 linear interpolation at the bin centres (blue), and the 2025 TauREx flux file (\texttt{obs\_wasp39b\_rebinned\_taurex\_flux.npy})
-  paired with ascending wavelengths as in the notebooks (orange).
-  \textbf{B:} differences to the top-hat average. Purple: the same TauREx file with its order reversed, which matches the top-hat average almost everywhere.
+  text), the 2025 linear interpolation at the bin centres (blue, \texttt{obs\_wasp39b\_rebinned\_emilie.npy}), and the 2025 TauREx flux file
+  (orange, \texttt{obs\_wasp39b\_rebinned\_taurex\_flux.npy}).
+  \textbf{B:} differences to the top-hat average: the TauREx bin average agrees, the interpolation does not.
   \textbf{C:} fraction of each target bin covered by the published points; the gaps are at the start of the data and at the PRISM/MIRI join. For scale:
   a typical simulated absorption feature is $\approx$\,80\,ppm (median standard deviation of a simulated spectrum over its bins). Script:
   \texttt{docs/plans/make\_binning\_figures.py}.}
@@ -291,16 +288,14 @@ The historical files stay as they are.
 
 \begin{table}[!htbp]
 \centering\small
-\caption{WASP-39b predictions of two 2025 PyTorch ensembles for different rebinnings of the same spectrum (ensemble means; $T$ in K, abundances as
+\caption{WASP-39b predictions of two 2025 PyTorch ensembles for four rebinnings of the same spectrum (ensemble means; $T$ in K, abundances as
 $\log_{10}X$). \textbf{Caveats:} trained \emph{with dropout} (superseded since slice 005), on 51 bins (\texttt{bin\_00} dropped), on noise-free
-spectra (the second with input noise 0.05 in standardized units). ``as stored'': the TauREx files in the order of Fig.~\ref{fig:wasp}A (orange), as
-in 2025, i.e.\ very probably with the values on the wrong bins; ``reversed'': the same files with their 52 values reversed (the order that matches
-the bin averages). The first four rows of each ensemble are the 2025 values, from \texttt{wasp39b\_predictions.npy} (noise-free) and
-\texttt{wasp39b\_predictions\_model\_trained\_noisy.npy} (input noise) in \texttt{runs/<run>/out/ensemble/ensemble\_<k>/wasp39b\_predictions/}; the
-``reversed'' rows are new (2026-12-02, \texttt{predict\_wasp39b\_reversed.py}, which first reproduces the stored values to $10^{-4}$; output
-\texttt{figures/wasp39b\_predictions\_reversed\_2026\_12\_02.json}). Training priors: \HtwoO{}, CH$_4$ in $[-9,-3]$; \COtwo{}, NH$_3$ in $[-9,-4]$;
-CO in $[-6,-3]$; values far outside are extrapolations. The table shows how \emph{sensitive} these networks are to their input; the values are not
-results about WASP-39b.}
+spectra (the second with input noise 0.05 in standardized units). Linear interpolation and Spectres: 2025 values from \texttt{wasp39b\_predictions.npy}
+(noise-free) and \texttt{wasp39b\_predictions\_model\_trained\_noisy.npy} (input noise) in
+\texttt{runs/<run>/out/ensemble/ensemble\_<k>/wasp39b\_predictions/}. TauREx rows: computed 2026-12-02 with \texttt{predict\_wasp39b.py} (which first
+reproduces the stored 2025 values to $10^{-4}$); output \texttt{figures/wasp39b\_predictions\_2026\_12\_02.json}. Training priors: \HtwoO{},
+CH$_4$ in $[-9,-3]$; \COtwo{}, NH$_3$ in $[-9,-4]$; CO in $[-6,-3]$; values far outside are extrapolations. The table shows how \emph{sensitive} these
+networks are to their input; the values are not results about WASP-39b.}
 \label{tab:wasp}
 \renewcommand{\arraystretch}{1.12}
 \begin{tabular}{@{}llrrrrrr@{}}
@@ -309,28 +304,22 @@ ensemble & rebinning & $T$ & \HtwoO & \COtwo & CH$_4$ & CO & NH$_3$ \\
 \midrule
 noise-free & linear interp. & 1771 & $-2.6$ & $-4.1$ & $-9.8$ & $-6.4$ & $-16.9$ \\
 \texttt{2025\_09\_10/ensemble\_3} & Spectres & 1680 & $-2.9$ & $-4.8$ & $-10.7$ & $-2.5$ & $-15.8$ \\
- & TauREx simple, as stored & 879 & $-4.6$ & $-8.7$ & $-13.3$ & $-8.5$ & $-25.5$ \\
- & TauREx flux, as stored & 887 & $-4.7$ & $-8.6$ & $-13.6$ & $-8.5$ & $-26.3$ \\
- & TauREx simple, reversed & 1573 & $-3.3$ & $-5.1$ & $-10.8$ & $-2.7$ & $-15.8$ \\
- & TauREx flux, reversed & 1704 & $-3.1$ & $-5.0$ & $-11.0$ & $-2.7$ & $-16.4$ \\
+ & TauREx simple & 1573 & $-3.3$ & $-5.1$ & $-10.8$ & $-2.7$ & $-15.8$ \\
+ & TauREx flux & 1704 & $-3.1$ & $-5.0$ & $-11.0$ & $-2.7$ & $-16.4$ \\
 \midrule
 input noise 0.05 & linear interp. & 1317 & $-3.8$ & $-4.6$ & $-5.9$ & $-4.8$ & $-13.2$ \\
 \texttt{2025\_09\_15\_InputNoise/ens.\_2} & Spectres & 1318 & $-3.6$ & $-4.6$ & $-5.7$ & $-2.9$ & $-12.5$ \\
- & TauREx simple, as stored & 1213 & $-6.2$ & $-6.7$ & $-10.3$ & $-6.6$ & $-16.3$ \\
- & TauREx flux, as stored & 1291 & $-6.4$ & $-6.5$ & $-10.4$ & $-6.6$ & $-16.5$ \\
- & TauREx simple, reversed & 1328 & $-3.7$ & $-4.8$ & $-5.8$ & $-3.1$ & $-12.7$ \\
- & TauREx flux, reversed & 1346 & $-3.7$ & $-4.7$ & $-5.7$ & $-3.0$ & $-12.8$ \\
+ & TauREx simple & 1328 & $-3.7$ & $-4.8$ & $-5.8$ & $-3.1$ & $-12.7$ \\
+ & TauREx flux & 1346 & $-3.7$ & $-4.7$ & $-5.7$ & $-3.0$ & $-12.8$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{ours}[From this project: what the predictions show]
-With the same networks, the TauREx files as used in 2025 moved $\log X_{\mathrm{CO_2}}$ by up to 4.5~dex and $T$ by 900\,K (Table~\ref{tab:wasp}).
-Fed in reversed order, both files give nearly the Spectres answer (noise-free ensemble: within 110\,K, and within 0.35~dex for every abundance
-except NH$_3$ with 0.7~dex; input-noise ensemble: within 30\,K and 0.3~dex), as expected for three versions of the same bin average. So the large 2025
-jumps came from the ordering, not from the binner. What remains is the difference between bin averages and linear interpolation at the bin centres
-(21\,ppm apart in the median, 267\,ppm at most): it still moves $\log X_\mathrm{CO}$ by 3.7--3.9~dex (noise-free ensemble) and 1.7--1.8~dex
-(input-noise ensemble), the other abundances by up to 1.2~dex.
+The three bin averages give nearly the same answer (Table~\ref{tab:wasp}; noise-free ensemble: within 130\,K, within 0.35~dex for every abundance
+except NH$_3$ with 0.7~dex; input-noise ensemble: within 30\,K and 0.3~dex). The linear interpolation, only tens of ppm away (Fig.~\ref{fig:wasp}B),
+moves $\log X_\mathrm{CO}$ by 3.7--3.9~dex (noise-free ensemble) and 1.7--1.8~dex (input-noise ensemble), the other abundances by up to 1.2~dex. The
+input-noise ensemble is less sensitive, but still moves CO by almost 2~dex.
 
 That demonstrates how sensitive these old networks are, nothing more. It does \emph{not} yet show that WASP-39b is far from the training data: a network
 trained without noise can be just as sensitive on simulated spectra. Before interpreting it, apply perturbations of the same size and shape (linear vs
@@ -781,9 +770,8 @@ the ones our data were made with; without it, a network trained on new simulatio
 the Ariel Big Challenge database, the TauREx version, the opacity data and the settings. \emph{Fallback} if the table cannot be found: fix the six targets of
 a stored spectrum, fit only the few nuisance parameters with the simulator, and require the residual to be far below 80\,ppm; a weaker check, but still one
 spectrum by spectrum.
-\item \textbf{Settle the WASP-39b binner question.} Run TauREx's two binners on the published WASP-39b points and compare with the historical files
-(\texttt{data/wasp\_39b\_rebinning/obs\_wasp39b\_rebinned\_taurex\_\{simple,flux\}.npy}), in both orders (Sec.~\ref{sec:why}). Low priority: the
-reversed files already reproduce the bin averages and the Spectres predictions (Table~\ref{tab:wasp}).
+\item \textbf{Confirm the TauREx files} (low priority). Run TauREx's two binners on the published WASP-39b points and compare with
+\texttt{data/wasp\_39b\_rebinning/obs\_wasp39b\_rebinned\_taurex\_\{simple,flux\}.npy} (Sec.~\ref{sec:why}).
 \item \textbf{Fine grid and storage.} Fix the stored resolution by check~2 of Sec.~\ref{sec:model}. Rough size: at $R\approx3000$ over
 0.5--12\,\textmu m a spectrum has $\approx 10^4$ points, so $10^5$ spectra take $\approx 4$\,GB in single precision (to be confirmed once the resolution
 is fixed). Binning onto any layout is then one matrix multiplication per batch, cheap enough to do on the fly during training.
@@ -895,7 +883,7 @@ Report Q2 whatever its answer: it decides whether the ensemble spread can be use
   dex under input changes of a few tens of ppm (Table~\ref{tab:wasp}). Either the planned noise slice comes first (noise on our fixed grid), or noise
   enters directly here through an instrument noise model per layout. Which order? (Stage~0 has noise in any case; it is part of our own generator.)
   \item \textbf{WASP-39b data.} Identify the source data products (Rustamkulov et al.\ 2023, Powell et al.\ 2024) and recover bin widths and published
-  uncertainties; settle the TauREx binner question (Stage~1); the historical files stay untouched.
+  uncertainties; confirm the TauREx files (Stage~1); the historical files stay untouched.
   \item \textbf{Sensitivity control.} Apply perturbations like the linear-vs-top-hat differences to held-out simulated spectra and compare the shifts of the
   current JAX ensemble with those on WASP-39b, before reading anything into the 3.9-dex CO shift.
   \item \textbf{Output.} A Gaussian head with full covariance (Stage~0); a flow in JAX (shared with idea~1) only if Stage~0b shows it is needed.

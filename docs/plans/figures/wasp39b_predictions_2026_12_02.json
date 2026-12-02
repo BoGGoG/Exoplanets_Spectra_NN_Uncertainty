@@ -14,7 +14,7 @@
  "ensembles": {
   "noise-free (2025_09_10/ensemble_3)": {
    "n_members": 10,
-   "check_max_abs_dev_vs_stored": {
+   "pipeline_check_max_abs_dev_vs_stored_2025": {
     "linear": 1.9783098878178862e-05,
     "taurex_simple": 1.978309796868416e-06,
     "taurex_flux": 1.38481691465131e-05
@@ -28,15 +28,15 @@
      -6.402,
      -16.94
     ],
-    "taurex_simple (as stored)": [
-     878.613,
-     -4.631,
-     -8.669,
-     -13.317,
-     -8.547,
-     -25.537
+    "spectres": [
+     1679.864,
+     -2.924,
+     -4.761,
+     -10.705,
+     -2.522,
+     -15.779
     ],
-    "taurex_simple (reversed)": [
+    "taurex_simple": [
      1573.031,
      -3.265,
      -5.1,
@@ -44,35 +44,19 @@
      -2.732,
      -15.748
     ],
-    "taurex_flux (as stored)": [
-     886.577,
-     -4.658,
-     -8.595,
-     -13.565,
-     -8.501,
-     -26.301
-    ],
-    "taurex_flux (reversed)": [
+    "taurex_flux": [
      1703.683,
      -3.111,
      -4.95,
      -11.002,
      -2.656,
      -16.437
-    ],
-    "spectres (stored)": [
-     1679.864,
-     -2.924,
-     -4.761,
-     -10.705,
-     -2.522,
-     -15.779
     ]
    }
   },
   "input noise 0.05 (2025_09_15_InputNoise/ensemble_2)": {
    "n_members": 10,
-   "check_max_abs_dev_vs_stored": {
+   "pipeline_check_max_abs_dev_vs_stored_2025": {
     "linear": 2.176140856136044e-05,
     "taurex_simple": 1.7804788967623608e-05,
     "taurex_flux": 8.308901465170493e-05
@@ -86,15 +70,15 @@
      -4.781,
      -13.192
     ],
-    "taurex_simple (as stored)": [
-     1212.557,
-     -6.188,
-     -6.659,
-     -10.278,
-     -6.604,
-     -16.296
+    "spectres": [
+     1318.36,
+     -3.597,
+     -4.64,
+     -5.692,
+     -2.936,
+     -12.488
     ],
-    "taurex_simple (reversed)": [
+    "taurex_simple": [
      1328.477,
      -3.708,
      -4.756,
@@ -102,29 +86,13 @@
      -3.081,
      -12.691
     ],
-    "taurex_flux (as stored)": [
-     1291.323,
-     -6.359,
-     -6.48,
-     -10.446,
-     -6.581,
-     -16.526
-    ],
-    "taurex_flux (reversed)": [
+    "taurex_flux": [
      1346.083,
      -3.664,
      -4.671,
      -5.719,
      -2.967,
      -12.795
-    ],
-    "spectres (stored)": [
-     1318.36,
-     -3.597,
-     -4.64,
-     -5.692,
-     -2.936,
-     -12.488
     ]
    }
   }
