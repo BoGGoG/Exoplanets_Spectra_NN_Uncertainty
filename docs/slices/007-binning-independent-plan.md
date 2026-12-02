@@ -82,6 +82,19 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   Then (Marco: still not what people expect a Transformer to look like): c2 redrawn in the usual BERT / ViT form, bottom to top: tokens ->
   embed + positional encoding -> a learned summary token S joins -> "Transformer encoder block x L" (self-attention + MLP) -> outputs; only
   the output of S is h. Text: summary token as the default, attention pooling (Set Transformer) as the variant; dagger refs BERT, ViT added.
+- 2026-12-02 (worktree, next session): Marco's four points. (1) Exact file names wherever the plan names a file (WASP-39b rebinnings in
+  `data/wasp_39b_rebinning/`, `wavelengths.npy`, `labels.csv`, prediction files). (2) WASP-39b with the TauREx files in the right (reversed) order:
+  new `docs/plans/predict_wasp39b_reversed.py` (pennylane env, `PYTHONPATH=.`, CPU), reproduces the stored 2025 predictions to 1e-4 first; output
+  `docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json`; Table 1 has two new rows per ensemble. Reversed, both files give nearly the
+  Spectres answer, so the 4.5 dex / 900 K jumps were the ordering; linear interpolation vs bin averages still moves CO by 3.7-3.9 dex (noise-free)
+  / 1.7-1.8 dex (input noise). Page-1 summary now says "up to 3.9 dex between sensible rebinnings". RESULTS entry added. (3) New paragraph "Can the
+  network just recognize the layout?" (Sec. 5): the shortcut is right on training layouts and fails only off them; the network learns the physics of
+  one bin, not a fine-to-coarse map; completely random layouts besides the templates; layout-diversity scan (K = 1, 3, 10, 100, fresh per example)
+  as a Stage 0b test. Stages 0b and 2 now include random layouts. (4) Output: Gaussian with full covariance first (the NLL-optimal Gaussian has the
+  true posterior mean and covariance), a flow only if Stage 0b shows it is needed; new paragraph "Why not plain regression, and why not a flow from
+  the start"; flow mentions made consistent (Fig. 5 caption, "How we would build it", 0b, Sec. 7). Also fixed: splitting a bin into k bins with
+  sqrt(k) larger errors keeps the wide bin's information and can add more (was: "leaves it unchanged"); table numbering (the glossary longtables
+  made Table 1 "Table 5"). PDF 29 pages.
 
 ## Outcome
 (filled in when done)

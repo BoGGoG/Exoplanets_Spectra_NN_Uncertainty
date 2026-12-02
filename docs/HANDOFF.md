@@ -1,9 +1,49 @@
-# Handoff: slice 007 network figure (Fig. 5) added and committed; slice 008 runs in a parallel session
+# Handoff: slice 007 plan revised after Marco's four points (file names, WASP-39b in the right order, layout shortcut, Gaussian output first); slice 008 runs in a parallel session
 
-_Written 2026-12-03, in the worktree `../Exoplanets_Marco_007` on branch `slice-007-binning-plan`. Section 000 is this session (slice 007 only).
-Section 00 is the previous session (slice 006 review, slice 008 plan); 0a/0 the slice 007 sessions of 2026-12-02; 0b 2026-12-01 (SBI ideas); sections 1–9
-the slice 006 handoff of 2026-11-27 (still valid except where marked). **A parallel session works on slice 008** in the main checkout and keeps its own
-handoff on `slice-008-repulsion-unlabeled`; when the branches are merged, merge both handoffs by hand. Overwrite at the end of each session._
+_Written 2026-12-03, in the worktree `../Exoplanets_Marco_007` on branch `slice-007-binning-plan`. Section 0000 is this session (slice 007 only); 000 the
+previous slice 007 session (network figure). Section 00 is the slice 006 review / slice 008 plan session; 0a/0 the slice 007 sessions of 2026-12-02; 0b
+2026-12-01 (SBI ideas); sections 1–9 the slice 006 handoff of 2026-11-27 (still valid except where marked). **A parallel session works on slice 008** in the
+main checkout and keeps its own handoff on `slice-008-repulsion-unlabeled`; when the branches are merged, merge both handoffs by hand. Overwrite at the
+end of each session._
+
+## 0000. This session (2026-12-03): Marco's four points on the plan; one CPU run of the old ensembles (no GPU used)
+**Setup:** as in 000: worktree `../Exoplanets_Marco_007` (branch `slice-007-binning-plan`), `data` is an untracked symlink to the main checkout's
+`data/` (never commit it). The old 2025 checkpoints are read from the main checkout (`runs/` outputs are gitignored, not in the worktree).
+**The current plan PDF is only in the worktree** until 007 is merged; the main checkout still has the old one.
+
+**Committed** (Marco's OK: "write a handoff and commit"; nothing pushed): one commit with the plan (tex + PDF), the new script and JSON, RESULTS,
+slice 007 log, STATE and this handoff.
+
+**What changed** (`docs/plans/BinningIndependent.tex` + PDF, now 29 pages; details in the slice 007 log):
+1. **Exact file names** wherever a file is meant (Marco: say "obs_wasp39b_rebinned_taurex_flux.npy", not "the TauREx flux file"): the four rebinnings in
+   `data/wasp_39b_rebinning/`, `data/cleaned_up_version/wavelengths.npy`, `labels.csv` + split files, the `wasp39b_predictions*.npy` paths. Keep doing this.
+2. **WASP-39b with the TauREx files in the right (reversed) order** (Marco: only if easy, little emphasis). New `docs/plans/predict_wasp39b_reversed.py`
+   (run from the worktree root: `CUDA_VISIBLE_DEVICES= PYTHONPATH=. ~/miniconda3/envs/pennylane/bin/python docs/plans/predict_wasp39b_reversed.py --root
+   ../Exoplanets_Marco`; reproduces the stored 2025 predictions to 1e-4 first), output `docs/plans/figures/wasp39b_predictions_reversed_2026_12_02.json`.
+   Table 1 has two "reversed" rows per ensemble. **Result:** reversed, both files give nearly the Spectres answer (noise-free: within 110 K, 0.35 dex,
+   NH3 0.7 dex; input noise: within 30 K, 0.3 dex) ⇒ the 4.5 dex / 900 K jumps were the ordering. Linear interpolation vs bin averages still moves CO by
+   3.7–3.9 dex (noise-free) / 1.7–1.8 dex (input noise). Page-1 summary now "up to 3.9 dex between sensible rebinnings". RESULTS entry 2026-12-02.
+   Stage 1 "rerun TauREx's binners" marked low priority.
+3. **"Can the network just recognize the layout?"** (Marco: with bins computed deterministically from a fine spectrum, does it learn a classifier + one
+   network per binning?). New paragraph in Sec. 5: the shortcut is correct on training layouts and fails only off them (= what held-out layouts test);
+   the network never sees two binnings of one atmosphere, so what it can learn is the physics of one bin; the real risk is our response K_i vs the real
+   instrument (shared by the reference, visible only on real data). Countermeasure: completely random layouts, fresh per example, besides the templates
+   (added to Stage 0b and Stage 2 layouts). Test: **layout-diversity scan** in Stage 0b (K = 1, 3, 10, 100 layouts vs fresh per example, same number of
+   atmospheres), interpolation along R, merge check (y' = By must not narrow the posterior on average).
+4. **Output: Gaussian with full covariance first, flow only if needed** (Marco: why a flow, why not simpler / plain regression?). New paragraph "Why
+   not plain regression, and why not a flow from the start": MSE gives only the mean (no error bar, Q1/Q2 impossible); the NLL-optimal Gaussian has the
+   true posterior mean and covariance; a flow only for shape (upper limits, curved degeneracies, multimodality), decided by the 0b reference. Flow
+   mentions made consistent (Fig. 5 caption, "How we would build it", 0b, Sec. 7 item "Output").
+- Also fixed: splitting a bin into k bins with sqrt(k) larger errors keeps the wide bin's information and can add more (was "unchanged"); table numbering
+  (glossary longtables made Table 1 "Table 5"; `\setcounter{table}{0}` before Sec. 2).
+
+### For Marco to decide (new)
+- Nothing new beyond the open items of 000 and 0 below (review of the plan, Sec. 7 decisions, slice notebook, merge of 007 into 008 / main).
+
+### Next steps that need no GPU (unchanged from 000, updated)
+- Slice notebook `notebooks/slice_007_binning_plan.py` (rebinning diagnostic, the reversed-order predictions, Fig. 1 and Fig. 5).
+- Stage 0a code in `source_jax/` (generator, binning operator, layouts incl. random layouts, full-covariance Gaussian head, Deep Sets encoder) with tests.
+- Literature check of all dagger references.
 
 ## 000. This session (2026-12-02/03): slice 007, network figure; no runs (GPU used by the slice 008 session)
 **Setup:** the main checkout (`Exoplanets_Marco/`) is on `slice-008-repulsion-unlabeled` with the other session's uncommitted work, so this session used a
