@@ -187,5 +187,39 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   Expected before the runs (from the P2 windows): A 1e4 / h₀ at best about 3 of 6 targets in P2 (T, CO, NH3), because H2O / CO2 / CH4 hardly moved at 3e4. A single kernel
   over all six targets cannot fix that, so the per-target kernel is the likely next step.
 
+- 2026-12-03 04:45: **night queue done**, all 7 runs exit 0 (00:56–04:45, 25–38 min each). `checks/evaluate.py` (CPU) over all 11 hot seed-0 settings; one seed,
+  so P is not judged yet. β = 0 ood_test w = 1.72, 1.85, 1.55, 1.91, 2.92, 1.90 (T, H2O, CO2, CH4, CO, NH3), mean |log w| 0.659.
+
+  | setting | V1 dNLL | V | P1 (n) | P2 (n) | P3 | ood_test w | mean \|log w\| |
+  |---|---|---|---|---|---|---|---|
+  | A 3e4 / h₀ | +0.066 | ✓ | ✓ 5 | ✗ 1 | ✓ | 0.41, 1.73, 1.44, 1.60, 0.79, 0.38 | 0.579 |
+  | A 1e4 / h₀ | +0.005 | ✓ | ✓ 4 | ✗ 2 | ✗ | 0.38, 1.83, 1.67, 1.32, 2.52, 1.29 | 0.590 |
+  | A 3e4 / 10 h₀ | +0.356 | ✗ | ✓ 5 | ✗ 0 | ✗ | 0.30, 1.86, 1.47, 0.33, 0.29, 0.34 | 0.942 |
+  | A 3e5 / 10 h₀ | +0.474 | ✗ | ✓ 6 | ✗ 2 | ✗ | 0.13, 1.36, 0.17, 0.05, 0.09, 1.36 | 1.639 |
+  | A 3e6 / 10 h₀ | +0.491 | ✗ | ✓ 6 | ✗ 0 | ✗ | 0.06, 0.26, 0.32, 0.04, 0.22, 0.36 | 1.858 |
+  | A0 3e4 / h₀ | +1.149 | ✗ | ✓ 5 | ✗ 0 | ✗ | 1.80, 1.63, 1.39, 1.65, 2.30, 1.70 | 0.545 |
+  | A0 3e5 / 10 h₀ | +2.731 | ✗ | ✓ 5 | ✗ 2 | ✗ | 3.29, 0.76, 1.53, 1.72, 0.58, 1.59 | 0.574 |
+  | B1 bootstrap | +1.336 | ✗ (V1, V2) | ✗ 2 | ✗ 0 | ✓ | 1.65, 1.84, 1.82, 2.89, 2.57, 2.18 | 0.749 |
+  | B2 s = 0.3 | +4.986 | ✗ | ✓ 5 | ✓ 5 | ✓ | 1.34, 1.16, 1.09, 1.42, 2.34, 1.36 | 0.339 |
+  | B2 s = 1 | +9.909 | ✗ | ✓ 6 | ✓ 4 | ✓ | 2.04, 0.67, 0.73, 0.92, 1.79, 0.95 | 0.357 |
+  | B2 s = 3 | +15.376 | ✗ | ✓ 6 | ✗ 1 | ✗ | 2.08, 0.47, 0.54, 0.63, 1.07, 0.63 | 0.514 |
+
+  **Choice rule at seed 0:** A → `hot_A_b3e4_h1` (the only A setting passing V and P3); A0, B1, B2 → none (no setting passes V).
+  Readings (one seed):
+  1. **The place matters** (in the sense of the rule, pending 3 seeds): A 3e4 / h₀ passes V and lowers |log w| 0.659 → 0.579; A0 at the same β, h fails V (+1.15,
+     val RMSE ×1.12–1.69, three members selected at epoch 72) and its |log w| reduction comes from slightly wider bars on all targets, without passing P3.
+     Repulsion at labeled points fights the NLL; at unlabeled points it does not.
+  2. **A is stuck with one kernel over six targets:** the weaker 1e4 did not bring T into range (w 0.41 → 0.38) and lost CO (0.79 → 2.52); only CH4, NH3 moved into the
+     P2 window. The pre-run guess (T, CO, NH3) was wrong in its details, right in the conclusion: no A setting passes P2. A longer range (10 h₀) at 3e4 overshoots
+     like the strong runs (w ≈ 0.3 on four targets) and fails V. Next for A: the per-target kernel.
+  3. **B1 (bootstrap) does nothing off the data** (σ_stat ×0.7–1.2) and costs +1.3 nats on val (each member sees ≈ 63 % of the distinct spectra).
+  4. **B2 (random priors) has the best ood w but widens everywhere, more on validation than off the data.** Diagnostic (seed 0, medians, standardized ratios to β = 0):
+     no broken members (all ten at val NLL −22.1 … −23.4 for s = 0.3; member pull width 1.12–1.17, so the members' σ is roughly right for their errors), but the
+     members learn a larger σ_syst (val ×1.5–3.7 at s = 0.3, ×2.9–9.5 at s = 1): the part of the prior the network cannot cancel looks like noise to it. σ_stat on val grows
+     ×2–5 (s = 0.3), on ood_test only ×1.1–1.9. So val w drops to 0.33–0.46 (β = 0: 0.54–0.78, already too wide) and the better ood w is mostly "wider error bars
+     everywhere", not "wider where the data are missing". The V1 cost is real, not an artefact of V1 being strict. A (3e4 / h₀) leaves val unchanged
+     (σ_syst, σ_stat, w on val within 5 %) and widens only off the data, which is the behaviour we want, but unevenly across targets.
+  Next (with Marco's OK): per-target kernel for A; possibly B2 at s = 0.1 / 0.03 to see whether the val cost falls faster than the ood gain.
+
 ## Outcome
 (filled in when done)
