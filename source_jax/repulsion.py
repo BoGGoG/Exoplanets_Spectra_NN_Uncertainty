@@ -73,8 +73,29 @@ def repulsion_term(f, h=None):
 
 
 # ----------------------------------------------------------------------------- per-spectrum kernel (slice 008)
-REPULSION_KERNELS = ("batch", "per_spectrum")
+REPULSION_KERNELS = ("batch", "per_spectrum", "per_target")
 REPULSION_POINTS = ("batch", "unlabeled")
+
+
+def per_target_repulsion(mus, h):
+    """
+    Kernel per spectrum *and per target* (slice 008): mean over the spectra b of the batch of
+
+        sum_d sum_i logsumexp_j(-(mu_id(b) - sg mu_jd(b))^2 / h_d),     mus: [M, B, T] (standardized units),
+
+    i.e. one one-dimensional kernel per target d, each with its own fixed bandwidth h_d. With a single kernel over all targets
+    (``per_spectrum_repulsion``) the members spread along the targets that are cheap to move; here every target gets its own push,
+    which fades once |mu_id - mu_jd|^2 >> h_d. ``h``: a float (same for all targets) or a sequence of T floats.
+    For T = 1 this equals ``per_spectrum_repulsion`` with the same fixed h. Returns (value, mean of h_d).
+    """
+    m = mus.shape[0]
+    if m < 2:
+        return jnp.zeros((), mus.dtype), jnp.ones((), mus.dtype)
+    hs = jax.lax.stop_gradient(jnp.broadcast_to(jnp.asarray(h, mus.dtype), mus.shape[-1:]))  # [T]
+    f = jnp.swapaxes(mus, 0, 1)  # [B, M, T]
+    d2 = (f[:, :, None, :] - jax.lax.stop_gradient(f)[:, None, :, :]) ** 2  # [B, M(i), M(j), T]
+    val = jnp.sum(jax.nn.logsumexp(-d2 / hs, axis=2), axis=(1, 2))  # [B]
+    return val.mean(), hs.mean()
 
 
 def per_spectrum_repulsion(mus, h="median"):

@@ -32,11 +32,13 @@ lambda_sigma = M by default. It is excluded from the repulsion, the ensemble mea
 
 Slice 008 (all off by default; the defaults run exactly the code path of before, checked bitwise by a test):
 - ``repulsion_kernel = "per_spectrum"``: the kernel of ``source_jax.repulsion.per_spectrum_repulsion`` (mu space only).
+- ``repulsion_kernel = "per_target"``: one kernel per target, ``source_jax.repulsion.per_target_repulsion`` (mu space, fixed bandwidth:
+  a float or a list of one float per target).
 - ``repulsion_points = "unlabeled"``: the repulsion is evaluated on a batch of unlabeled spectra (``data.x_ood_val``, inputs only)
   drawn each step from its own RNG stream (fold_in of the seed and the epoch), so the batches of the NLL stay the same.
   With either option the repulsion features come from a separate *inference-mode* forward pass (BatchNorm running statistics; the
   running statistics are not updated by these spectra), on the unlabeled batch or on the same training batch (the control A0).
-- ``bandwidth``: "median" (heuristic) or a fixed float (standardized units squared).
+- ``bandwidth``: "median" (heuristic) or a fixed float (standardized units squared); per_target also takes a list (one per target).
 - ``bootstrap = true``: member i weights training spectrum n by a fixed Poisson(1) count w_in (drawn once from the seed):
   NLL_i = (1/B) sum_b w_ib l_ib. BatchNorm still sees every spectrum of the batch.
 - ``model.prior_scale > 0``: random prior networks (``source_jax.models.cnn.PriorNet``), never trained.
@@ -64,6 +66,7 @@ from source_jax.repulsion import (
     REPULSION_KERNELS,
     REPULSION_POINTS,
     per_spectrum_repulsion,
+    per_target_repulsion,
     repulsion_features,
     repulsion_term,
 )
@@ -87,9 +90,9 @@ class TrainConfig:
     decay_frac: float = 0.25  # constant_decay: fraction of the epochs with the final linear decay
     beta: float = 0.0  # repulsion strength; 0 = plain (jointly trained) deep ensemble
     repulsion_space: str = "mu"
-    repulsion_kernel: str = "batch"  # or "per_spectrum" (slice 008)
+    repulsion_kernel: str = "batch"  # or "per_spectrum", "per_target" (slice 008)
     repulsion_points: str = "batch"  # or "unlabeled" (data.x_ood_val inputs; slice 008)
-    bandwidth: str | float = "median"  # or a fixed float (slice 008)
+    bandwidth: str | float | list = "median"  # or a fixed float, or a list per target (per_target only; slice 008)
     bootstrap: bool = False  # Poisson(1) weights per member and training spectrum (slice 008)
     selection: str = "per_member"  # "per_member" (best val epoch per member) or "last"
     global_sigma: bool = False  # train a global sigma_syst head (extra slot M of the stack)
@@ -204,8 +207,15 @@ def check_config(cfg: TrainConfig):
         raise ValueError(f"train.bandwidth must be a float or 'median', got {cfg.bandwidth!r}")
     if uses_rep_forward(cfg) and cfg.repulsion_space == "loglik":
         raise ValueError("loglik repulsion needs labels: not with repulsion_kernel=per_spectrum or repulsion_points=unlabeled")
-    if cfg.repulsion_kernel == "per_spectrum" and cfg.repulsion_space != "mu":
-        raise ValueError("repulsion_kernel=per_spectrum works in mu space only")
+    if cfg.repulsion_kernel in ("per_spectrum", "per_target") and cfg.repulsion_space != "mu":
+        raise ValueError(f"repulsion_kernel={cfg.repulsion_kernel} works in mu space only")
+    if cfg.repulsion_kernel == "per_target" and isinstance(cfg.bandwidth, str):
+        raise ValueError("repulsion_kernel=per_target needs a fixed bandwidth (a float or a list of one float per target)")
+    if isinstance(cfg.bandwidth, (list, tuple)):
+        if cfg.repulsion_kernel != "per_target":
+            raise ValueError("a list bandwidth (one per target) needs repulsion_kernel=per_target")
+        if not all(isinstance(b, (int, float)) and b > 0 for b in cfg.bandwidth):
+            raise ValueError(f"train.bandwidth entries must be positive numbers, got {cfg.bandwidth!r}")
 
 
 def repulsion_value(models, states, x, y, mu, s2, cfg: TrainConfig, x_rep=None):
@@ -225,6 +235,10 @@ def repulsion_value(models, states, x, y, mu, s2, cfg: TrainConfig, x_rep=None):
     mu_r, s2_r = mu_r[:m], s2_r[:m]
     if cfg.repulsion_kernel == "per_spectrum":
         rep, h = per_spectrum_repulsion(mu_r, cfg.bandwidth)
+    elif cfg.repulsion_kernel == "per_target":
+        if isinstance(cfg.bandwidth, (list, tuple)) and len(cfg.bandwidth) != mu_r.shape[-1]:
+            raise ValueError(f"train.bandwidth has {len(cfg.bandwidth)} entries, the model {mu_r.shape[-1]} targets")
+        rep, h = per_target_repulsion(mu_r, cfg.bandwidth)
     else:
         rep, h = repulsion_term(repulsion_features(mu_r, s2_r, None, cfg.repulsion_space), h_fixed)
     return rep, h, jnp.std(mu_r, axis=0).mean()

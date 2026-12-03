@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Slice 008 queue. Run from the repo root:  nohup bash runs/2026_12_02_repulsion_unlabeled/queue.sh <stage> >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &
-# Stages: "today" (first look, 2026-12-02), "now" (one weaker A run), "night" (stage 2a revised: hot, seed 0). Restartable: complete runs ("saved to" in train.log) are skipped,
+# Stages: "today" (first look, 2026-12-02), "now" (one weaker A run), "night" (stage 2a revised: hot, seed 0), "day" (2026-12-03: band
+#   stage 2b + hot A seeds 1, 2), "pt" (per-target kernel, hot, seed 0). Restartable: complete runs ("saved to" in train.log) are skipped,
 # interrupted ones resume from their checkpoint. One job at a time (GPU shared) unless PARALLEL=n is set (jobs of one stage in n lanes).
 # beta from checks/calibrate_beta.py on the trained slice 006 beta = 0 ensemble (hot, h = 10 h0, gradient ratio 1 / 10 / 100 %): 3e4, 3e5, 3e6.
 # h0 = 6.94e-4 (hot), 9.88e-4 (band): out/checks/reference.json.
@@ -52,6 +53,25 @@ jobs_night() {  # stage 2a, hot, seed 0, revised 2026-12-02 after A at 3e5 / 3e6
   echo "hot_B2_s1_seed0 $HOT model.prior_scale=1.0 train.seed=0"
   # added 2026-12-02 15:35 (Marco's OK) after hot_B2_s3 hurt validation badly (val NLL +15): a smaller prior
   echo "hot_B2_s0.3_seed0 $HOT model.prior_scale=0.3 train.seed=0"
+}
+
+H0_BAND=9.88e-4
+hb() { $PY -c "print($1 * $H0_BAND)"; }  # h = multiple of h0 (band)
+jobs_day() {  # 2026-12-03 (Marco: 5-6 h of runs): stage 2b (band, seed 0) for the hot choices, then seeds 1, 2 of the hot A choice
+  echo "band_A_b3e4_h1_seed0 $BAND train.beta=3e4 train.repulsion_points=unlabeled train.bandwidth=$(hb 1) train.seed=0"
+  echo "band_A0_b3e4_h1_seed0 $BAND train.beta=3e4 train.repulsion_points=batch train.bandwidth=$(hb 1) train.seed=0"
+  echo "band_A_b1e4_h1_seed0 $BAND train.beta=1e4 train.repulsion_points=unlabeled train.bandwidth=$(hb 1) train.seed=0"
+  echo "band_B2_s0.3_seed0 $BAND model.prior_scale=0.3 train.seed=0"
+  echo "hot_A_b3e4_h1_seed1 $HOT train.beta=3e4 train.repulsion_points=unlabeled train.bandwidth=$(h 1) train.seed=1"
+  echo "hot_A_b3e4_h1_seed2 $HOT train.beta=3e4 train.repulsion_points=unlabeled train.bandwidth=$(h 1) train.seed=2"
+}
+
+# per-target kernel (2026-12-03): h0_d per target from checks/calibrate_per_target.py (hot); beta for a gradient ratio of 0.3 / 1 / 3 % (540 / 1800 / 5400)
+HD_HOT='[8.51e-06,1.43e-05,1.29e-05,5.72e-06,8.69e-05,1.73e-05]'
+jobs_pt() {  # one kernel per target at h = h0_d, hot, seed 0 (does every target get its share of the push?)
+  echo "hot_Apt_b5e2_h1_seed0 $HOT train.beta=5e2 train.repulsion_kernel=per_target train.repulsion_points=unlabeled train.bandwidth=$HD_HOT train.seed=0"
+  echo "hot_Apt_b2e3_h1_seed0 $HOT train.beta=2e3 train.repulsion_kernel=per_target train.repulsion_points=unlabeled train.bandwidth=$HD_HOT train.seed=0"
+  echo "hot_Apt_b5e3_h1_seed0 $HOT train.beta=5e3 train.repulsion_kernel=per_target train.repulsion_points=unlabeled train.bandwidth=$HD_HOT train.seed=0"
 }
 
 stage=${1:?stage}

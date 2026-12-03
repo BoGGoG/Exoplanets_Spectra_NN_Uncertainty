@@ -221,5 +221,19 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
      (σ_syst, σ_stat, w on val within 5 %) and widens only off the data, which is the behaviour we want, but unevenly across targets.
   Next (with Marco's OK): per-target kernel for A; possibly B2 at s = 0.1 / 0.03 to see whether the val cost falls faster than the ood gain.
 
+- 2026-12-03 14:00: Marco: 5–6 h of runs, the most useful ones. Plan (one lane, run worktree `../Exoplanets_Marco_run008` at `0deb99f`, copy `/tmp/s008/queue_day.sh`):
+  stage `day` = **stage 2b (band, seed 0)** with the hot choices: A 3e4 / h₀, A0 3e4 / h₀, A 1e4 / h₀, B2 s = 0.3 (h₀ band = 9.88e-4; β reused from the hot
+  calibration, N_train differs by 3 %), then **seeds 1, 2 of `hot_A_b3e4_h1`** (is the uneven push reproducible?). ≈ 3.5 h, started 14:01.
+  Not run (time): B2 s = 0.1 / 0.03 (expected: little gain, B2 widens everywhere).
+- 2026-12-03 15:00: **per-target kernel** (`train.repulsion_kernel = "per_target"`, `source_jax.repulsion.per_target_repulsion`):
+  R = Σ_d Σ_i logsumexp_j(−(μ_id − sg μ_jd)² / h_d), one 1-D kernel per target with its own fixed bandwidth (`train.bandwidth` a float or a list of one per target),
+  so the push cannot go only into the cheap targets. Tests (5 new; 84 JAX tests pass on CPU): one target = per-spectrum kernel; sum of 1-D kernels; scale-free per
+  target (μ_d × c, h_d × c² → same value); gradient vs finite differences; config checks; tiny run. Smoke run of `source_jax.run` with the list bandwidth (CPU, 1 epoch) ok.
+  Calibration (`checks/calibrate_per_target.py`, no training, CPU): h₀,d (hot) = 8.5e-6, 1.4e-5, 1.3e-5, 5.7e-6, 8.7e-5, 1.7e-5 (T, H2O, CO2, CH4, CO, NH3;
+  sum 1.5e-4, vs h₀ = 6.9e-4 for the per-spectrum kernel: median of a sum ≠ sum of medians). Gradient ratio per unit β: q = 5.6e-6 (h₀,d), 2.6e-6 (10 h₀,d);
+  per-spectrum at h₀ 4.0e-7 (so `hot_A_b3e4_h1` ran at a ratio of 1.2 %). Runs (stage `pt`, hot, seed 0, h = h₀,d): β = 5e2, 2e3, 5e3 (ratio ≈ 0.3 / 1 / 3 %).
+  **Rule (fixed now, before the runs):** the per-target kernel fixes the uneven push if a setting passes V and P3 and P2 holds on ≥ 4 of 6 targets (at seed 0);
+  it is an A setting for the choice rule (smallest mean |log w| among A settings passing V and P3).
+
 ## Outcome
 (filled in when done)

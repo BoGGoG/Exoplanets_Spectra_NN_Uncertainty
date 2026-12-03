@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from source_jax.models.cnn import CNNConfig, PriorNet, trainable_filter
-from source_jax.repulsion import median_bandwidth, pairwise_sq_dists, per_spectrum_repulsion
+from source_jax.repulsion import median_bandwidth, pairwise_sq_dists, per_spectrum_repulsion, per_target_repulsion
 from source_jax.train import (
     TrainConfig,
     _ckpt_cfg,
@@ -101,6 +101,52 @@ def test_per_spectrum_pushes_apart_and_fades_with_bandwidth():
     assert float(jnp.abs(g_far).max()) < 1e-6
 
 
+def test_per_target_one_target_equals_per_spectrum():
+    mus = _mus(m=5, b=4, t=1, seed=3)
+    for h in (0.3, 2.0):
+        np.testing.assert_allclose(per_target_repulsion(mus, h)[0], per_spectrum_repulsion(mus, h)[0], rtol=1e-6)
+        np.testing.assert_allclose(per_target_repulsion(mus, [h])[0], per_spectrum_repulsion(mus, h)[0], rtol=1e-6)
+
+
+def test_per_target_is_sum_of_one_dimensional_kernels():
+    mus = _mus(m=4, b=3, t=6, seed=4)
+    hs = [0.1, 0.2, 0.5, 1.0, 2.0, 4.0]
+    val, hm = per_target_repulsion(mus, hs)
+    parts = [per_spectrum_repulsion(mus[..., d : d + 1], hs[d])[0] for d in range(6)]
+    np.testing.assert_allclose(val, np.sum(parts), rtol=1e-5)
+    np.testing.assert_allclose(hm, np.mean(hs), rtol=1e-6)
+
+
+def test_per_target_scale_free_per_target():
+    """Rescaling target d by c and h_d by c^2 leaves the value unchanged: each target gets its own push, whatever its spread."""
+    mus = _mus(m=4, b=3, t=3, seed=5)
+    c = jnp.array([1.0, 10.0, 0.1])
+    hs = jnp.array([0.3, 0.3, 0.3])
+    np.testing.assert_allclose(per_target_repulsion(mus * c, hs * c**2)[0], per_target_repulsion(mus, hs)[0], rtol=1e-5)
+
+
+def test_per_target_gradient_against_finite_differences():
+    mus = np.asarray(_mus(m=4, b=3, t=3, seed=6), dtype=np.float64)
+    hs = np.array([0.5, 1.3, 2.0])
+
+    def f_np(mu, fixed):
+        d2 = (mu[:, None] - fixed[None]) ** 2  # [M, M, B, T]
+        a = -d2 / hs
+        amax = a.max(1, keepdims=True)
+        lse = amax[:, 0] + np.log(np.exp(a - amax).sum(1))  # [M, B, T]
+        return lse.sum((0, 2)).mean()
+
+    g = np.asarray(jax.grad(lambda m: per_target_repulsion(m, list(hs))[0])(jnp.asarray(mus, dtype=jnp.float32)))
+    eps = 1e-5
+    fd = np.zeros_like(mus)
+    for idx in np.ndindex(mus.shape):
+        up, dn = mus.copy(), mus.copy()
+        up[idx] += eps
+        dn[idx] -= eps
+        fd[idx] = (f_np(up, mus) - f_np(dn, mus)) / (2 * eps)
+    np.testing.assert_allclose(g, fd, rtol=1e-3, atol=1e-5)
+
+
 # ----------------------------------------------------------------------------- loss with unlabeled points
 def _setup(cfg, model_cfg=SMALL, m=3):
     models, states = init_ensemble(model_cfg, m, jax.random.PRNGKey(0))
@@ -147,7 +193,10 @@ def test_config_checks():
     data = _with_ood(_toy_dataset())
     for kw in (dict(repulsion_kernel="foo"), dict(repulsion_points="bar"), dict(bandwidth="mean"),
                dict(repulsion_points="unlabeled", repulsion_space="loglik"),
-               dict(repulsion_kernel="per_spectrum", repulsion_space="mu_logs2")):
+               dict(repulsion_kernel="per_spectrum", repulsion_space="mu_logs2"),
+               dict(repulsion_kernel="per_target"), dict(repulsion_kernel="per_target", repulsion_space="mu_logs2", bandwidth=0.1),
+               dict(repulsion_kernel="per_spectrum", bandwidth=[0.1, 0.1]), dict(repulsion_kernel="per_target", bandwidth=[0.1, -1.0]),
+               dict(repulsion_kernel="per_target", bandwidth=[0.1, 0.2, 0.3])):  # 3 entries, the model has 6 targets
         with pytest.raises(ValueError):
             train(data, SMALL, TrainConfig(n_members=2, epochs=1, beta=1.0, **kw), verbose=False)
     with pytest.raises(ValueError, match="holdout"):
@@ -173,6 +222,19 @@ def test_tiny_runs_with_per_spectrum_repulsion(points, tmp_path):
     assert np.mean(res.history[-1]["val_nll"]) < np.mean(res.history[0]["val_nll"])
     rec = json.loads((tmp_path / "h.jsonl").read_text().splitlines()[-1])
     assert rec["sigma_stat_rep"] > 0 and abs(rec["h"] - 0.1) < 1e-6
+    b0 = train(data, SMALL, dataclasses.replace(cfg, beta=0.0), verbose=False)
+    assert not _same(res.models, b0.models)
+
+
+def test_tiny_run_with_per_target_repulsion(tmp_path):
+    data = _with_ood(_toy_dataset())
+    n_t = data.y_train.shape[1]
+    hs = [0.05 * (d + 1) for d in range(n_t)]
+    cfg = TrainConfig(n_members=3, epochs=3, batch_size=32, warmup_epochs=1, beta=1e3, repulsion_kernel="per_target",
+                      repulsion_points="unlabeled", bandwidth=hs)
+    res = train(data, SMALL, cfg, verbose=False, log_path=tmp_path / "h.jsonl")
+    rec = json.loads((tmp_path / "h.jsonl").read_text().splitlines()[-1])
+    assert rec["rep"] > 0 and abs(rec["h"] - np.mean(hs)) < 1e-6
     b0 = train(data, SMALL, dataclasses.replace(cfg, beta=0.0), verbose=False)
     assert not _same(res.models, b0.models)
 
