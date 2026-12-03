@@ -2,18 +2,46 @@
 
 _Merged 2026-12-02/03 by the rebase of `slice-008-repulsion-unlabeled` onto `slice-007-binning-plan` (`1db9efb`). One section per slice session; each session edits only its own (CLAUDE.md, "Parallel slices and worktrees"). Slice 008: the worktree table and section 000h (housekeeping, 2026-12-02 evening, written on the 008 branch). Slice 007: sections 00000 (2026-12-02 evening: plan summary, worktree rules), 0000 (2026-12-03: Marco's four points), 000 (network figure); the 007 worktree's own HANDOFF is the one to read for 007. Section 00 and below: the slice 006 review / slice 008 plan session and older handoffs (sections 1–9: slice 006, 2026-11-27; still valid except where marked)._
 
-## Worktrees and branches (2026-12-02 evening)
+## Worktrees and branches (2026-12-03 01:00)
 | directory | branch | slice | note |
 |---|---|---|---|
-| `Exoplanets_Marco/` (main checkout) | `slice-008-repulsion-unlabeled` | 008 | no queue runs since 16:59 (section 008); while one runs from here it is frozen (no code edits, checkout, stash, rebase) |
+| `Exoplanets_Marco/` (main checkout) | `slice-008-repulsion-unlabeled` | 008 | not frozen: the night queue runs from `run008` (section 008n); its `out/` is the queue's output |
+| `../Exoplanets_Marco_run008` | detached at `0deb99f` | 008 | **night queue runs from here (2026-12-03 00:56): frozen**, remove with `git worktree remove` after the queue ends |
 | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | 007 | plan, summary; `data` is an untracked symlink, never commit it |
 
 History is one line (since the rebase of 2026-12-03): `main` `7f89d1a` ← 006 `db1deae` ← 007 (`bc221ce` … `6105e2b` … `9c8c88b`, `914283a`, `1db9efb`) ← 008 (slice 008 code, slides, handoffs; its copy of the worktree rules was dropped as already in 007). Backup of the pre-rebase 008 tip: branch `backup/slice-008-pre-rebase` (delete once the rebased branch is confirmed). Nothing pushed.
 
-## 008. Slice 008 science session (2026-12-02, 13:30–17:30): code, calibration, first five runs; night queue ready, not started
+## 008n. Night queue of slice 008 (started 2026-12-03 00:56, Marco's OK): **running**
+_Written by the session that started the queue, right after the start (in case of a crash). Section 008 below is the day session; its step 1 is this queue._
+
+**What runs:** the stage `night` of `runs/2026_12_02_repulsion_unlabeled/queue.sh` (hot, seed 0), one lane, from the detached worktree `../Exoplanets_Marco_run008`
+(`0deb99f`; `data` → `../Exoplanets_Marco/data`, `runs/2026_12_02_repulsion_unlabeled/out` → the main checkout's `out/`), started with
+`nohup bash /tmp/s008/queue_night.sh night >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &`. The copy `/tmp/s008/queue_night.sh` has the same 7 new jobs as
+the tracked script, **reordered** (Marco's OK; most informative first): `hot_A_b1e4_h1`, `hot_A0_b3e4_h1`, `hot_B2_s0.3`, `hot_B1`, `hot_A_b3e4_h10`, `hot_B2_s1`,
+`hot_A0_b3e5_h10` (all `_seed0`). The four runs of `today` / `now` were skipped. About 18 s per epoch alone on the GPU (≈ 38 min per A run); end expected ≈ 05:00.
+
+**Check:** `tail runs/2026_12_02_repulsion_unlabeled/out/queue.log` (lines `start` / `done … exit 0` / `=== queue night end`); per run `out/<run>/train.log`
+(a complete run ends with `saved to`). `ps aux | grep queue_night` shows whether bash still runs.
+
+**If it crashed** (WSL restart, power loss; `/tmp` is then empty): recreate the copy with the same order and restart. Complete runs are skipped, interrupted ones resume
+from their checkpoint:
+```bash
+cd ../Exoplanets_Marco_run008            # never from the main checkout while editing there
+mkdir -p /tmp/s008 && cp runs/2026_12_02_repulsion_unlabeled/queue.sh /tmp/s008/queue_night.sh
+# optional: the reordered jobs_night (order above; the tracked order also works, only the order differs)
+nohup bash /tmp/s008/queue_night.sh night >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &
+```
+If a run exits non-zero for another reason than the CUDA backend (retried automatically), read its `train.log` before restarting.
+
+**After the queue:** (1) from the main checkout `JAX_PLATFORMS=cpu PYTHONPATH=. $JPY runs/2026_12_02_repulsion_unlabeled/checks/evaluate.py`; (2) apply the choice rule
+at seed 0 (slice file) and log the results; (3) `git worktree remove ../Exoplanets_Marco_run008` (it has untracked symlinks only: check `git -C ../Exoplanets_Marco_run008 status`
+first; `--force` may be needed because of them) and update the worktree table; (4) then section 008 steps 3–5. Expected before the runs: no A run passes P2
+(A 1e4 / h₀ at best T, CO, NH3 = 3 of 6; H2O / CO2 / CH4 hardly move with one kernel over all targets), so the per-target kernel is the likely next step.
+
+## 008. Slice 008 science session (2026-12-02, 13:30–17:30): code, calibration, first five runs; night queue ready (started 2026-12-03, section 008n)
 _Written by the slice 008 session at its end. Supersedes "Running now" in section 000h. Details and all numbers: the log in `docs/slices/008-repulsion-unlabeled.md`._
 
-**Nothing is running.** Marco: the night runs start in a **new session**. Everything of this session is committed (this handoff's commit; code in `37f067e`).
+**Nothing was running at the end of this session** (the night queue was started later, section 008n). Everything of this session is committed (this handoff's commit; code in `37f067e`).
 
 **Done:**
 - Stage 0 (code, `37f067e`): per-spectrum μ-space kernel with fixed bandwidth (`train.repulsion_kernel`, `train.bandwidth`), repulsion at unlabeled `ood_val` inputs

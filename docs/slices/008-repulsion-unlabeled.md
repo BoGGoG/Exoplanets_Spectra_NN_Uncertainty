@@ -181,5 +181,11 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
 
 - 2026-12-02 17:10: Marco OK'd swapping A 3e3 / 10 h₀ in the `night` stage for **A 1e4 / h₀** (neighbour of the 16:59 run).
 
+- 2026-12-03 00:56: **night queue started** (Marco's OK), one lane, from the detached worktree `../Exoplanets_Marco_run008` at `0deb99f` (`data/` and `out/` symlinked
+  to the main checkout), running the copy `/tmp/s008/queue_night.sh`. Same 7 jobs as the tracked `night` stage, **reordered (Marco's OK) so the most informative run first**
+  in case of an interruption: A 1e4 / h₀, A0 3e4 / h₀, B2 s = 0.3, B1, A 3e4 / 10 h₀, B2 s = 1, A0 3e5 / 10 h₀ (the tracked script keeps the old order; the set is identical).
+  Expected before the runs (from the P2 windows): A 1e4 / h₀ at best about 3 of 6 targets in P2 (T, CO, NH3), because H2O / CO2 / CH4 hardly moved at 3e4. A single kernel
+  over all six targets cannot fix that, so the per-target kernel is the likely next step.
+
 ## Outcome
 (filled in when done)
