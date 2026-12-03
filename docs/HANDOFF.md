@@ -6,12 +6,29 @@ _Merged 2026-12-02/03 by the rebase of `slice-008-repulsion-unlabeled` onto `sli
 | directory | branch | slice | note |
 |---|---|---|---|
 | `Exoplanets_Marco/` (main checkout) | `slice-008-repulsion-unlabeled` | 008 | not frozen: the night queue runs from `run008` (section 008n); its `out/` is the queue's output |
-| `../Exoplanets_Marco_run008` | detached at `0deb99f` | 008 | **night queue runs from here (2026-12-03 00:56): frozen**, remove with `git worktree remove` after the queue ends |
+| `../Exoplanets_Marco_run008` | detached at `0deb99f` | 008 | **day queue (stage `day`) runs from here since 2026-12-03 14:01: frozen** (section 008d) |
+| `../Exoplanets_Marco_run008b` | detached at `711d4ea` | 008 | **stage `pt` (per-target kernel) runs from here after the day queue: frozen** (section 008d) |
 | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | 007 | plan, summary; `data` is an untracked symlink, never commit it |
 
 History is one line (since the rebase of 2026-12-03): `main` `7f89d1a` ← 006 `db1deae` ← 007 (`bc221ce` … `6105e2b` … `9c8c88b`, `914283a`, `1db9efb`) ← 008 (slice 008 code, slides, handoffs; its copy of the worktree rules was dropped as already in 007). Backup of the pre-rebase 008 tip: branch `backup/slice-008-pre-rebase` (delete once the rebased branch is confirmed). Nothing pushed.
 
-## 008n. Night queue of slice 008 (started 2026-12-03 00:56, Marco's OK): **running**
+## 008d. Day queues of slice 008 (2026-12-03, Marco's OK: 5–6 h of runs): **running**
+_Written right after the start, in case of a crash. The night queue of section 008n is done (evaluated; results in the slice log and the notebook)._
+
+1. **Stage `day`** (band stage 2b: `band_A_b3e4_h1`, `band_A0_b3e4_h1`, `band_A_b1e4_h1`, `band_B2_s0.3`; then `hot_A_b3e4_h1_seed1`, `_seed2`), from
+   `../Exoplanets_Marco_run008` (`0deb99f`), copy `/tmp/s008/queue_day.sh`, started 14:01, ≈ 3.5 h.
+2. **Stage `pt`** (per-target kernel, hot, seed 0: `hot_Apt_b5e2_h1`, `_b2e3_h1`, `_b5e3_h1`), from `../Exoplanets_Marco_run008b` (`711d4ea`, the commit with the
+   per-target code), copy `/tmp/s008/queue_pt.sh`, started by `/tmp/s008/after_day.sh` when the day queue's bash exits; ≈ 1 h 50 min, end ≈ 19:20.
+Both write into the main checkout's `out/` (symlinks); log `out/queue.log`.
+
+**If it crashed:** recreate the copies from the tracked script (stages `day` and `pt` are in `queue.sh` at `711d4ea`) and restart one after the other, each from
+its own worktree (`day` needs no new code, so run008b can run both: `cd ../Exoplanets_Marco_run008b && mkdir -p /tmp/s008 && cp runs/2026_12_02_repulsion_unlabeled/queue.sh /tmp/s008/q.sh && nohup bash -c 'bash /tmp/s008/q.sh day; bash /tmp/s008/q.sh pt' >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &`).
+Complete runs are skipped, interrupted ones resume.
+
+**After:** `checks/evaluate.py` (it picks up band and the per-target runs, arm A), the rule for the per-target kernel in the slice log (2026-12-03 15:00), the
+notebook (band and per-target not shown yet), then `git worktree remove` both run worktrees (`--force`: untracked symlinks).
+
+## 008n. Night queue of slice 008 (started 2026-12-03 00:56, Marco's OK): done 04:45, evaluated
 _Written by the session that started the queue, right after the start (in case of a crash). Section 008 below is the day session; its step 1 is this queue._
 
 **What runs:** the stage `night` of `runs/2026_12_02_repulsion_unlabeled/queue.sh` (hot, seed 0), one lane, from the detached worktree `../Exoplanets_Marco_run008`
