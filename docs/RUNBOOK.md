@@ -1,0 +1,99 @@
+# Runbook: how to run things, and what bites
+
+Recipes and gotchas collected by the sessions (moved here from the old `docs/HANDOFF.md`, 2026-12-04). Slice-specific notes stay in
+`docs/handoff/<NNN>.md` and the slice logs. Add a gotcha here when it can bite another slice too.
+
+## Running training queues
+**From a detached worktree** (CLAUDE.md, "Parallel slices and worktrees"), so code edits in the slice worktree cannot reach a running queue:
+```bash
+git worktree add --detach ../Exoplanets_Marco_run<NNN> <commit>
+cd ../Exoplanets_Marco_run<NNN> && ln -s ../Exoplanets_Marco/data data
+R=runs/<run>; rm -r $R/out 2>/dev/null; ln -s ../../../Exoplanets_Marco/$R/out $R/out    # outputs land in the main checkout
+mkdir -p /tmp/s<NNN> && cp $R/queue.sh /tmp/s<NNN>/queue.sh                              # never run the tracked script
+nohup bash /tmp/s<NNN>/queue.sh <stage> >> $R/out/queue.log 2>&1 &
+```
+Training reads only config, code and `data/` (split indices and caches in `data/cleaned_up_version/`). Complete runs are skipped, interrupted ones
+resume from their checkpoint, so after a crash: recreate the `/tmp` copy and restart the same command.
+When the queue is done: unlink the two symlinks by hand, then `git worktree remove ../Exoplanets_Marco_run<NNN>` (no `--force` needed then).
+
+- **Never edit a queue script while bash runs it**: bash reads it while running and executes garbled lines. Run queues from a copy.
+- A WSL restart clears `/tmp` (the queue copies are gone).
+- Several queues for one GPU: chain them with a waiter (`while kill -0 <pid>; do sleep 30; done; bash queue.sh ...`), not by starting a second `queue.sh`:
+  its `pgrep` check runs only once at the start and can slip into the gap between two jobs of the first queue.
+- `queue.sh` waits on `pgrep -f "source_jax.run --config <cfg>"`, which also matches a shell whose command line contains that text.
+- **Watchers and wait loops:** never `pgrep -f` for a pattern in the watcher's own command line (matches itself, waits forever). Wait on a file
+  (`until [ -f ... ]`, `grep -q "^saved to" train.log`) or a PID (`while kill -0 <pid>`). **Every wait loop needs a timeout and a failure check**
+  (a crash marker, `Traceback` in the log, or the PID gone without the output): on 2026-12-03 a loop waited a day for a run that had crashed at step 0.
+- `pkill -f <pattern>` also matches the invoking shell if the pattern is in its command line; anchor with `^`.
+- **zsh does not word-split** `$overrides` (a CPU smoke test silently trained full N with all overrides in one argument). `queue.sh` runs in bash; test
+  override strings with `bash -c`.
+- `rm` inside `bash -c '...'` is blocked by a Claude Code safety check: write over the target or use paths without variables.
+- `train.log` starts with CUDA out-of-memory allocator lines: harmless.
+
+## GPU, WSL, power
+- **The PC loses power under GPU load** (Windows Kernel-Power 41, BugcheckCode 0): 3× on 2026-11-11 after 30–65 min at full load; 2026-11-25 after ~8 min
+  at the 409 W limit; then 9.7 h without a crash. Suspected PSU / 12VHPWR / thermals. No lower cap tried (`nvidia-smi -pl 300`; Marco declined on 2026-11-26).
+  Checkpoints limit the loss to ≤ 5 epochs (`checkpoint_every`); written atomically, a truncated `history.jsonl` line is dropped on resume.
+- Not every interruption is a crash (2026-11-12: a Windows Update restart). Diagnose with `journalctl --list-boots` / `journalctl -b -1` and
+  `powershell.exe -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,6008,19; StartTime=(Get-Date).AddDays(-1)}"`.
+  The WSL clock can be off by tens of minutes after a crash. Pause Windows updates before overnight queues.
+- WSL sometimes blocks GPU access for **new** processes ("GPU access blocked by the operating system"); running jobs continue; `queue.sh` retries.
+- The GPU is shared with processes outside WSL (2026-12-03: 8.7 GB / ≈ 15 %); check `nvidia-smi` before estimating run times.
+
+## Tests
+- **JAX tests on CPU**: `JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax`. On the GPU `test_checkpoint_resume_equals_uninterrupted` and
+  `test_eval_every_same_training_fewer_evaluations` compare weights bitwise and fail at random by 1 ulp (GPU reductions are not deterministic).
+- Float32 outputs differ between frameworks by up to ~3e-3 on nearly flat spectra (ill-conditioned normalization): compare in float64.
+
+## Analysis pitfalls
+- **Off the data, never compare a bin average of the error with a bin average of σ** (σ is very uneven there): use per-spectrum pulls,
+  w = median |pull| / 0.6745. For curves compare RMSE with RMS σ, not with the median σ.
+- The RMSE of T is dominated by the ~2 % of spectra with T > 3000 K (≈ 50 K overall vs ≈ 2 K below 2000 K). Region-wise comparisons need median-based
+  measures or the same spectra with a full-data model.
+- **Comparing runs across N_train or schedules: check where the members were selected** (`meta.json` best epochs, val NLL history); with a stretched
+  schedule small-N members are picked at the lr peak and look more diverse for that reason.
+- With `train.eval_every > 1`, `history.jsonl` has one record per *evaluated* epoch (use the `epoch` field, not the line number).
+- **Loss spikes without dropout:** single members can spike for one epoch, mostly early, and recover; not reproducible between runs of one seed.
+  Look at the history before trusting a run with a late spike.
+- Slicing pulls on the true value of the same target biases edge bins (conditions on noise); slice on another variable.
+- Reports on runs with outlier members (μ β ≥ 1e4, mu_logs2 β = 1e5) show huge RMSE; look at per-member RMSE first.
+- Old PyTorch ensembles: `ensemble_3` shares 5 of 10 members with `ensemble_2` (not independent); old `ensemble_predictions.npz` member order =
+  `os.listdir` order, use `jax_repredict/` instead.
+- Naming: notes and code use syst = aleatoric (members' σ), stat = spread (Bahl). The stale paper draft says aleatoric / epistemic.
+- **Rebinning WASP-39b:** record bin order, edges and operator with any rebinned array. TauREx binners work in wavenumber (descending wavelength); the
+  2025 TauREx files are in that order. A range check must use the same contributing cells as the average. Notes and slides use the correct order only.
+
+## Notebooks (marimo)
+- `marimo check --fix` rewrites cell signatures (arguments sorted): edit cell bodies only and let it fix the signatures.
+- Altair: a layered chart can only be faceted if all layers share the data: build layers with `alt.Chart()` and pass `data=` to `alt.layer(...)`.
+- Reusing a notebook's data in a script: `spec_from_file_location(...)`, `exec_module`, then `_, defs = mod.app.run()` gives every non-underscore name.
+- The HTML export puts all paragraphs of one `mo.md` inside `mo.vstack` into one paragraph; split into several `mo.md` if that matters.
+- vl_convert: `register_font_directory('/mnt/c/Windows/Fonts')` for Calibri.
+
+## Notes and slides
+**Marco's wishes.** Notes (`docs/notes/repulsive_ensembles.tex`, the running document): introduction first, then what we did and found; no story arc;
+intuitive explanations; captions say how to read a figure; the pulls / coverage / ENCE box stays, with illustrations. Unimportant findings get little space.
+Slides (`docs/slides/repulsive_ensembles/`): Marco's notes to pick from, not a talk; informal, educational, like from a physicist; every slide stands alone.
+Neither refers to the stale paper draft.
+
+- **Figure scripts** run from the repo root on CPU: `JAX_PLATFORMS=cpu PYTHONPATH=. ~/miniconda3/envs/exoplanets-jax/bin/python <script>`.
+- **Notes build** (from `docs/notes`): `latexmk -pdf -auxdir=/tmp/<name>_aux <name>.tex` (plain `latexmk` leaves aux files that are not gitignored).
+  Figures: `docs/notes/make_note_figures.py` → `docs/notes/figures/` (+ `numbers.json`); some panels read `runs/*/out/checks/*.json`.
+- **Slides build order:** `toy_models.py` (CPU, 10 min, writes the gitignored `assets/toy.npz`), `make_intro_figures.py` (needs pdflatex), `make_figures.py`
+  (needs `dropout_pulls.npz`, `dropout_demo.npz` from `runs/2026_11_24_nodropout/checks/dropout_{modes,demo}.py`), `docs/notes/make_note_figures.py`,
+  `make_holdout_figures.py` (runs the slice 006 notebook), then:
+  ```bash
+  export PPTX_SKILL_DIR=$(ls -d ~/.claude/skills/synced/*/pptx) NODE_PATH=~/.cache/pptx_build/node_modules
+  DECK_OUT=/tmp/deck.pptx node docs/slides/repulsive_ensembles/build_deck.js      # without DECK_OUT: overwrites the deck
+  python3 $PPTX_SKILL_DIR/scripts/office/validate.py /tmp/deck.pptx                # system python3 (has defusedxml)
+  ```
+- **`build_deck.js` writes the whole deck.** If Marco edited the pptx by hand, a rebuild loses it: ask first, and port his edits into `build_deck.js`.
+  Markup: `[o:..]`, `[b:..]` … = curve colour, `[i:..]` italic key statement, `[y:..]` yellow = the question of the talk, modifier `Y` = yellow highlight, `note()` = grey box.
+- **Rendering** (no LibreOffice here): copy to the Windows temp folder; in PowerShell attach with `GetActiveObject` (or `New-Object -ComObject
+  PowerPoint.Application`), `Presentations.Open(file,-1,0,0)`, `SaveAs(pdf,32)`, close only that copy, release the COM objects, **never `Quit()`**; then
+  `pdftoppm`. **Do not rebuild the deck while it is open in PowerPoint** (a saved open window overwrites the file).
+- `docs/slides/slice_002_jax_runs.pptx` and its sources are an older deck (2026-11-24).
+
+## Environments
+- The `3.10` conda env has Spectres but not the Carlito font: run `docs/plans/make_binning_figures.py` with `exoplanets-jax` for figures and with `3.10`
+  plus `--numbers-only` for the Spectres cross-check.

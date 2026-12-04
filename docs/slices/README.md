@@ -6,7 +6,8 @@ small enough to finish in one or a few sessions. Each slice is a file `NNN-short
 Workflow:
 1. Create the slice from the template below (status `planned`) and link it in `docs/STATE.md`.
 2. While working: set status `in progress` and keep the **Log** section current (decisions, problems, commits).
-3. When done: fill in **Outcome**, set status `done`, add results to `docs/RESULTS.md`, and update `docs/STATE.md`.
+3. Every session ends by rewriting `docs/handoff/<NNN>.md` (format in `docs/HANDOFF.md`).
+4. When done: fill in **Outcome**, set status `done`, add results to `docs/RESULTS.md`, and update `docs/STATE.md`.
 
 Requirements for every slice:
 - At least one **marimo notebook** with the results: `notebooks/slice_<NNN>_<name>.py`.
@@ -31,7 +32,7 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 005 | [Ensembles and repulsion without dropout](005-no-dropout-repulsion.md) | done |
 | 006 | [Repulsion away from the training data (hold-out test)](006-repulsion-hold-out.md) | done |
 | 007 | [Plan for a binning-independent retrieval model](007-binning-independent-plan.md) | done (2026-12-08) |
-| 008 | [Repulsion at unlabeled points off the data](008-repulsion-unlabeled.md) | planned (waiting for Marco's OK) |
+| 008 | [Repulsion at unlabeled points off the data](008-repulsion-unlabeled.md) | in progress |
 | 009 | [Why Stage 0a learns slowly, and a revised Stage 0a](009-stage0a-followup.md) | planned (proposed 2026-12-08) |
 
 ## Template
