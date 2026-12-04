@@ -6,13 +6,27 @@ _Merged 2026-12-02/03 by the rebase of `slice-008-repulsion-unlabeled` onto `sli
 | directory | branch | slice | note |
 |---|---|---|---|
 | `Exoplanets_Marco/` (main checkout) | `slice-008-repulsion-unlabeled` | 008 | not frozen: the night queue runs from `run008` (section 008n); its `out/` is the queue's output |
-| `../Exoplanets_Marco_run008` | detached at `0deb99f` | 008 | **day queue (stage `day`) runs from here since 2026-12-03 14:01: frozen** (section 008d) |
-| `../Exoplanets_Marco_run008b` | detached at `711d4ea` | 008 | **stage `pt` (per-target kernel) runs from here after the day queue: frozen** (section 008d) |
+| `../Exoplanets_Marco_run008` | detached at `0deb99f` | 008 | day queue done 2026-12-03 17:24; can be removed |
+| `../Exoplanets_Marco_run008b` | detached at `711d4ea` | 008 | stage `pt` done 2026-12-03 19:08; can be removed |
 | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | 007 | plan, summary; `data` is an untracked symlink, never commit it |
 
 History is one line (since the rebase of 2026-12-03): `main` `7f89d1a` ← 006 `db1deae` ← 007 (`bc221ce` … `6105e2b` … `9c8c88b`, `914283a`, `1db9efb`) ← 008 (slice 008 code, slides, handoffs; its copy of the worktree rules was dropped as already in 007). Backup of the pre-rebase 008 tip: branch `backup/slice-008-pre-rebase` (delete once the rebased branch is confirmed). Nothing pushed.
 
-## 008d. Day queues of slice 008 (2026-12-03, Marco's OK: 5–6 h of runs): **running**
+## 008e. Slice 008, session of 2026-12-04: day queues evaluated, results report (nothing running)
+**Reminder for Marco: read `docs/notes/slice_008_results.pdf`** (6 pages, interim results of all 20 runs; asked for on 2026-12-04 "to check later").
+It ends with the proposed night runs and three questions for him.
+- Both day queues finished 2026-12-03 19:08 (all 9 runs exit 0). `checks/evaluate.py` re-run over all 20 runs; new `checks/per_seed.py` (rules per single run).
+  Results in the slice log (entry 2026-12-04) and in the report. In short: `hot_A_b3e4_h1` with 3 seeds passes V, P1, P3 but **fails P2 (3 of 6)**; the per-target
+  kernel reaches every target but overshoots at the weakest β (5e2) and fails P3; in the band every setting fails V (≈ +1 nat): repulsion at unlabeled points
+  seems free only away from the data.
+- Report: `docs/notes/slice_008_results.tex` + PDF, figures from `docs/notes/make_slice008_figures.py` → `docs/notes/figures/s008_*.png`, `s008_numbers.json`
+  (run from the repo root with the exoplanets-jax python, CPU). Fold into the running notes when the slice closes.
+- **Proposed night runs (waiting for Marco's OK, not implemented):** stage `night2` (seed 0): hot Apt β 1.5e2 and 5e1 (h₀,d), band A β 3e3 and 1e3 (h₀), hot B2 s = 0.1;
+  then stage `night2s`: seeds 1, 2 for at most two settings that pass V and P at seed 0 (order hot Apt, band A, hot B2; smallest mean |log w|). ≈ 5.5 h.
+  Needs: `checks/select_seeds.py` + the stages in `queue.sh`, a commit (OK), a fresh detached worktree; remove `run008` / `run008b` first (their queues are done).
+- Uncommitted: slice log entry, `checks/per_seed.py`, the report and its figure script, this handoff, STATE.
+
+## 008d. Day queues of slice 008 (2026-12-03, Marco's OK: 5–6 h of runs): done 19:08, evaluated 2026-12-04 (section 008e)
 _Written right after the start, in case of a crash. The night queue of section 008n is done (evaluated; results in the slice log and the notebook)._
 
 1. **Stage `day`** (band stage 2b: `band_A_b3e4_h1`, `band_A0_b3e4_h1`, `band_A_b1e4_h1`, `band_B2_s0.3`; then `hot_A_b3e4_h1_seed1`, `_seed2`), from
@@ -242,6 +256,7 @@ needs no extra head beyond q.
 - Literature check of all dagger references (now including the five new ones).
 
 ## Marco's own to-do (noted 2026-12-02, at his request)
+- **Read the slice 008 results report `docs/notes/slice_008_results.pdf`** (added 2026-12-04, at his request) and answer its questions (night runs, band / WASP-39b, a third held-out region).
 - **Slice 006 review: started 2026-12-02** (section 00). He has looked at the notebook (HTML export) and asked for the changes below; he has not said yet whether
   to close the slice. **Do not close slice 006 without his OK.**
 - Review the plan `docs/plans/BinningIndependent.pdf` (slice 007) and take the decisions in its Sec. 7.

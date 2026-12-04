@@ -235,5 +235,55 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   **Rule (fixed now, before the runs):** the per-target kernel fixes the uneven push if a setting passes V and P3 and P2 holds on ≥ 4 of 6 targets (at seed 0);
   it is an A setting for the choice rule (smallest mean |log w| among A settings passing V and P3).
 
+- 2026-12-03 19:08: day queues done (stage `day` 14:01–17:24, stage `pt` 17:25–19:08), all 9 runs exit 0, 33–37 min each.
+- 2026-12-04: `checks/evaluate.py` (CPU) over all 20 runs; `out/checks/evaluate.json`. Per-seed numbers: new `checks/per_seed.py` (same functions as evaluate.py, one run at a time).
+  **Seeds of `hot_A_b3e4_h1`** (the seed-0 choice):
+
+  | seed | V1 dNLL | P1 (n) | P2 (n) | P3 | ood_test w (T, H2O, CO2, CH4, CO, NH3) | σ_stat ratio to β = 0 |
+  |---|---|---|---|---|---|---|
+  | 0 | +0.066 | 5 | 1 | ✓ | 0.41, 1.73, 1.44, 1.60, 0.79, 0.38 | 13.1, 1.0, 1.1, 1.2, 3.5, 7.8 |
+  | 1 | +0.191 | 4 | 2 | ✓ | 0.41, 1.75, 1.53, 0.59, 1.73, 0.75 | 14.2, 1.0, 1.1, 3.8, 2.1, 3.0 |
+  | 2 | +0.048 | 3 | 2 | ✗ (T RMSE ×1.30) | 0.38, 1.83, 1.45, 1.93, 1.34, 1.38 | 15.2, 1.0, 1.0, 1.0, 2.3, 1.6 |
+  | mean (rules) | +0.102 ✓ V | 4 ✓ | **3 ✗** | ✓ | 0.40, 1.77, 1.47, 1.37, 1.28, 0.84 | |
+
+  **Judged with 3 seeds (the slice's P): `hot_A_b3e4_h1` passes V, P1, P3 and fails P2 (3 of 6, needs more than half). Mean |log w| 0.437 (β = 0: 0.659).**
+  Reproducible: T is always pushed ×13–15 (w ≈ 0.4, too wide); H2O and CO2 never move. Which of CH4 / CO / NH3 gets the rest of the push changes from seed to seed
+  (seed 0 NH3 and CO, seed 1 CH4, seed 2 a little CO), so the mean looks better than any single ensemble. Confirms the reading of 2026-12-03: one kernel over
+  six targets puts the push into T and one or two cheap directions picked at random.
+
+  **Per-target kernel (stage `pt`, hot, seed 0; rule of 2026-12-03 15:00: V, P3 and P2 ≥ 4 of 6): not met by any of the three.**
+
+  | setting | V1 dNLL | V | P1 (n) | P2 (n) | P3 | ood_test w | σ_stat ratio | ood RMSE ratio |
+  |---|---|---|---|---|---|---|---|---|
+  | Apt 5e2 | +0.007 | ✓ | 6 | 2 | ✗ | 0.89, 0.53, 0.24, 0.55, 0.54, 0.31 | 4.5, 13, 16, 7.2, 17, 9.1 | 1.27, 2.52, 1.82, 2.45, 2.10, 0.85 |
+  | Apt 2e3 | +0.281 | ✓ | 6 | 0 | ✗ | 0.52, 0.50, 0.28, 0.34, 0.45, 0.24 | 10, 24, 38, 13, 40, 11 | 1.17, 7.1, 6.9, 3.1, 8.5, 0.94 |
+  | Apt 5e3 | +0.527 | ✗ | 6 | 1 | ✗ | 0.72, 0.18, 0.30, 0.41, 0.28, 0.54 | 8.2, 49, 204, 22, 27, 15 | 1.8, 4.4, 24, 5.5, 4.6, 5.0 |
+
+  The per-target kernel does what it was built for: **every target is pushed** (H2O and CO2 too, which the per-spectrum kernel never moved), and validation stays
+  untouched at 5e2 (dNLL +0.007, val RMSE ×0.94–1.00, val w unchanged). But even the weakest β overshoots on five of six targets (w 0.24–0.55; only T at 0.89 is in its
+  P2 window), and the spread is large enough to move the ensemble mean (ood RMSE ×1.8–2.5 for the abundances, P3 fails). The gradient-ratio calibration underestimates
+  the per-target push: at 5e2 ("0.3 %") the spread at the repulsion points ends at 0.96 (standardized), at 5e3 at 3.4; the per-spectrum kernel at 3e4 ("1.2 %")
+  ends at 0.34. Unlike the per-spectrum kernel the spread **saturates** (plateau from about epoch 40; the per-spectrum run still grows at epoch 122).
+  From 5e2 to 5e3 (×10) the end spread grows ×3.5, so β ≈ 5e1–1.5e2 should bring it to the 0.3–0.5 range: next runs.
+
+  **Band (stage 2b, seed 0, hard target T, β = 0 T w = 3.82): every setting fails V.**
+
+  | setting | V1 dNLL | V | P1 | P2 | P3 | T w | T σ_stat ratio | T ood RMSE ratio |
+  |---|---|---|---|---|---|---|---|---|
+  | A 3e4 / h₀ | +1.547 | ✗ | ✓ | ✓ | ✗ | 0.59 | 99 | 14.5 |
+  | A 1e4 / h₀ | +1.025 | ✗ (V1, V2) | ✓ | ✗ | ✗ | 0.26 | 17 | 1.37 |
+  | A0 3e4 / h₀ | +1.078 | ✗ | ✗ | ✗ | ✓ | 2.71 | 1.19 | 0.85 |
+  | B2 s = 0.3 | +4.849 | ✗ (V1) | ✓ | ✗ | ✓ | 0.34 | 2.36 | 0.35 |
+
+  In the band the unlabeled points lie between labeled training spectra (1000–1200 K, a gap inside the T range), and A behaves like A0 does in hot: it costs about
+  one nat of validation NLL (hot A at the same β, h: +0.07) and val RMSE ×1.03–1.69 (CO2 worst), and the spread at the repulsion points stays small (0.02–0.07
+  standardized vs 0.35 in hot), with several members selected at an earlier cycle (best epochs 39 / 72). The T widening off the data is still large (σ_stat ×17 at
+  1e4, ×99 at 3e4 with a broken T mean: RMSE ×14). Reading (one seed): where the held-out spectra are surrounded by labeled ones, pushing the members apart there
+  fights the fit nearby; repulsion at unlabeled points only comes for free when they are away from the data. The band needs a much weaker β (T w 0.26 at 1e4 is
+  already too wide), if any β passes V there at all.
+  B2 at s = 0.3 in the band has the same price as in hot (+4.85) and widens T to w 0.34 (too wide) while lowering the T RMSE ×0.35 (the ensemble mean is better).
+
+  **Choice rule (seed 0):** hot A → `hot_A_b3e4_h1` (unchanged; the per-target runs fail P3); band: none in any arm.
+
 ## Outcome
 (filled in when done)
