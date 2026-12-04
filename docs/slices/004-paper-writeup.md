@@ -10,7 +10,7 @@ Complete `Writeup/LaTeX/main.tex`.
 
 ## Plan
 - [ ] Fix the title typo ("Unertainty")
-- [ ] Integrated Gradients section (material: `notebooks/IntegratedGradients.ipynb`, `IntegratedGradients.pptx`)
+- [ ] Integrated Gradients section (material: `notebooks/legacy/IntegratedGradients.ipynb`, `IntegratedGradients.pptx`)
 - [ ] Conclusion section
 - [ ] Discuss calibration: coverage is far above nominal
 - [ ] Identify which ensemble the figures come from; regenerate the figures from one documented run

@@ -14,6 +14,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 006 hold-out test | (none; contained in 007 and 008) | `slice-006-hold-out` | [`handoff/006.md`](handoff/006.md) | done, waiting for Marco's review |
 | 007 binning-independent plan | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | in its worktree: `docs/HANDOFF.md` (old format) and the slice log | Stage 0a, attempt 2b running (see below) |
 | 008 repulsion at unlabeled points | main checkout `Exoplanets_Marco/` | `slice-008-repulsion-unlabeled` | [`handoff/008.md`](handoff/008.md) | 20 runs evaluated; night runs proposed |
+| (no slice) repo cleanup, agentic setup | main checkout | `slice-008-repulsion-unlabeled` | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 History is one line: `main` `7f89d1a` (= `origin/main`) ← 006 `db1deae` ← 007 (… `1db9efb`) ← 008. Close in this order, each step with Marco's OK.
 Only `slice-008-repulsion-unlabeled` is pushed.
@@ -25,6 +26,7 @@ Only `slice-008-repulsion-unlabeled` is pushed.
 use the new format (`docs/handoff/007.md`); on the later rebase of 008 onto 007, take this index and put 007's content into `handoff/007.md`.
 
 ## Marco's own to-do
+- Run `python3 /tmp/move_holoml_automode.py` (HoloML auto-mode settings; `handoff/cleanup.md`, Next 3).
 - Read the slice 008 interim report `docs/notes/slice_008_results.pdf` and answer its three questions.
 - Review slice 006 (`handoff/006.md`, questions there). Do not close it without his OK.
 - Review the slice 007 plan `docs/plans/BinningIndependent.pdf` and the Stage 0a results (007 worktree).

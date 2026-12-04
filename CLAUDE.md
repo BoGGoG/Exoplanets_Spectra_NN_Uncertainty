@@ -15,7 +15,8 @@ Side track: hybrid quantum models (QNN_*, QGRU) and classical ablations.
 - `docs/slices/`: one `.md` per unit of work ("slice"); see `docs/slices/README.md`.
 - `source/`: code (see layout below). `tests/`: pytest suite.
 - `runs/<date>_<name>/`: one directory per experiment (config `.ini` / train script tracked; outputs ignored).
-- `notebooks/`: analysis notebooks (old: Jupyter, PyTorch; new: one marimo notebook per slice).
+- `notebooks/`: one marimo notebook per slice (`slice_<NNN>_<name>.py`). `notebooks/legacy/`: the old Jupyter notebooks (PyTorch, 2025;
+  outputs kept; paths relative to `notebooks/legacy/`, except `WASP39b.ipynb`, which expects the repo root as working directory).
 - `references/`: papers (PDFs, gitignored; subfolders `papers/sbi/` = simulation-based inference, `papers/uq/` = uncertainty quantification) + `references/README.md` index + `references/summaries/<pdf name>.md`
   (one-page summary per paper: read it instead of the PDF; open the PDF only for details).
 - `docs/notes/repulsive_ensembles.tex` (+ PDF): **the running document** (introduction + what we did and found). Update it with new findings.
@@ -72,6 +73,9 @@ to 2026-12-07 the default was `"constant_decay"` (warmup, constant lr, linear de
 - **Never close a slice (status "done") without Marco's OK.** When a slice is closed, merge its branch into `main` and push
   (each step again only with his OK).
 - HTML exports of notebooks (`notebooks/*.html`) are never committed (gitignored).
+- **Built PDFs and decks** (`docs/notes/*.pdf`, `docs/plans/*.pdf`, the `.pptx`) are tracked, but commit a rebuilt one only at a milestone
+  (a slice closes, a version Marco asked for, before sharing), not after every rebuild: each commit stores a full copy (deck 16 MB, notes 6 MB).
+  Leave the rebuilt file unstaged otherwise and say so.
 - **JAX for all new code** (new package `source_jax/`, see slice 002). The existing PyTorch code in `source/`
   stays PyTorch: keep it working, but do not port or rewrite it unless asked.
 - **Every slice has at least one marimo notebook showing its results**
