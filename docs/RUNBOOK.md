@@ -34,6 +34,14 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - **The PC loses power under GPU load** (Windows Kernel-Power 41, BugcheckCode 0): 3× on 2026-11-11 after 30–65 min at full load; 2026-11-25 after ~8 min
   at the 409 W limit; then 9.7 h without a crash. Suspected PSU / 12VHPWR / thermals. No lower cap tried (`nvidia-smi -pl 300`; Marco declined on 2026-11-26).
   Checkpoints limit the loss to ≤ 5 epochs (`checkpoint_every`); written atomically, a truncated `history.jsonl` line is dropped on resume.
+- **2026-12-04 18:09: a hang, not a power loss** (picture frozen, forced off by hand; 5 min into a GPU run, CPU also full with a slice 007 job). Kernel-Power 41 with
+  Bugcheck 0 / PowerButton 0 looks the same for a hang and a power cut, so the earlier "PSU" reading is a guess: ask Marco whether the screen froze or went black.
+  Driver updated to 621.47 the same evening. Since then overnight queues run with a logger (`nvidia-smi` temperature / power / clocks / throttle reasons, load,
+  free RAM every 10 s, fsynced, follows the queue PID): script `runs/2026_12_02_repulsion_unlabeled/checks/sysmon.sh` (copy it to `/tmp` before use), output `out/sysmon_<date>.csv`.
+- **GPU resets** (Windows `nvlddmkm` Event 153; also many Event 13 since 2026-11-23, often without a crash): with driver 621.47 the PC survived one
+  (2026-12-04 22:59, at 230 W / 61 °C, far from power and thermal limits), but the CUDA process spun forever on one core (47 h). Slice 008's `queue.sh`
+  has a stall watchdog (`train.log` unchanged `STALL_MIN` = 10 min → kill and resume, at most `MAX_STALLS` = 3); copy it into other queues.
+  List driver errors: `Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='nvlddmkm'}`.
 - Not every interruption is a crash (2026-11-12: a Windows Update restart). Diagnose with `journalctl --list-boots` / `journalctl -b -1` and
   `powershell.exe -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,6008,19; StartTime=(Get-Date).AddDays(-1)}"`.
   The WSL clock can be off by tens of minutes after a crash. Pause Windows updates before overnight queues.

@@ -13,15 +13,37 @@ HOT='data.holdout={"label":"planet_temp","low":2000,"high":1e9}'
 BAND='data.holdout={"label":"planet_temp","low":1000,"high":1200}'
 H0_HOT=6.94e-4
 
+# Stall watchdog (2026-12-06): a GPU reset (Windows nvlddmkm Event 153) leaves the CUDA process spinning forever (2026-12-04: 47 h at epoch 10).
+# If train.log has not changed for STALL_MIN minutes (epochs are <= 20 s apart, startup + final evaluation ≈ 30 s), kill the run and resume it
+# from its checkpoint; at most MAX_STALLS stalls per job, then the job is given up and the queue moves on. The stalled log is kept as train.log.stall<n>.
+STALL_MIN=${STALL_MIN:-10}
+MAX_STALLS=${MAX_STALLS:-3}
 run_job() {  # run_job <out name> <overrides...>
   local out=$D/out/$1; shift
   if grep -q "^saved to" "$out/train.log" 2>/dev/null; then echo "skip $out"; return; fi
   mkdir -p "$out"
+  local stalls=0
   for attempt in $(seq 1 20); do
     echo "start $out attempt $attempt $(date)"
-    $PY -m source_jax.run --config $D/config.toml --out "$out" --set "$@" > "$out/train.log" 2>&1
-    rc=$?
+    $PY -m source_jax.run --config $D/config.toml --out "$out" --set "$@" > "$out/train.log" 2>&1 &
+    local pid=$! stalled=0
+    while kill -0 $pid 2>/dev/null; do
+      sleep 30
+      if [ $(( $(date +%s) - $(stat -c %Y "$out/train.log") )) -gt $(( STALL_MIN * 60 )) ]; then
+        stalled=1
+        echo "stall $out: train.log unchanged for $STALL_MIN min, killing pid $pid $(date)"
+        kill $pid 2>/dev/null; sleep 30; kill -9 $pid 2>/dev/null
+        break
+      fi
+    done
+    wait $pid; rc=$?
     echo "done $out exit $rc $(date)"
+    if [ $stalled -eq 1 ]; then
+      stalls=$((stalls + 1))
+      cp "$out/train.log" "$out/train.log.stall$stalls"
+      if [ $stalls -ge $MAX_STALLS ]; then echo "give up $out after $stalls stalls $(date)"; break; fi
+      sleep 60; continue
+    fi
     # WSL intermittently blocks GPU access for new processes: retry
     if [ $rc -ne 0 ] && grep -q "Unable to initialize backend 'cuda'\|no supported devices found" "$out/train.log"; then sleep 60; continue; fi
     break
