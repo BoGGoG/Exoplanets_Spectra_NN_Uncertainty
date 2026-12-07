@@ -50,7 +50,8 @@ def _(mo):
     1. why it matters: the WASP-39b rebinning diagnostic;
     2. the plan in two figures;
     3. the literature check (3 Dec 2026);
-    4. **Stage 0a**: does a set encoder learn the exact posterior on any binning of a linear toy?
+    4. **Stage 0a**: does a set encoder learn the exact posterior on any binning of a linear toy? **Not passed** (7 Dec 2026): close on random
+       layouts, but too wide on the two fixed layouts of Fig. 1.
 
     **Decisions by Marco (3 Dec 2026):** a paper of its own; noise is modelled per bin here (the noise slice is not a prerequisite); simulator not yet
     chosen (not needed for Stage 0).
@@ -173,7 +174,8 @@ def _(mo):
 
     **Training.** Every example gets a fresh θ, a fresh noise draw and a **fresh random layout**: full range or a sub-range, resolving power
     R from 1 to 100, jittered edges, random merges, dropped bins, gaps. So no layout is seen twice. Network: Deep Sets (φ per bin, sum, ρ) with a
-    Gaussian output with full covariance, Gaussian NLL loss, an ensemble of 5 members, batches of 128 spectra on the CPU: 30,000 steps (attempt 1, ~1 h) or 90,000 (attempt 2).
+    Gaussian output with full covariance, Gaussian NLL loss, an ensemble of 5 members, batches of 128 spectra: 30,000 steps (attempt 1, CPU, ~1 h)
+    or 90,000 (attempt 2a: CPU, 2.8 h; attempt 2b: GPU, 21 min, after its first CPU start died in a PC hang).
 
     **Pass rule** (continue to Stage 0b), on test sets A (2000 fresh random layouts) and B (the two layouts of Fig. 1, 1000 spectra each):
     C1 median KL(exact ‖ network) ≤ 0.05; C2 median |σ_net/σ_exact − 1| ≤ 5 % for r and a; C3 median |ρ_net − ρ_exact| ≤ 0.05;
@@ -206,6 +208,10 @@ def _(ATTEMPTS, json, mo, pl):
         curve was still falling. Attempt 2 (fixed before running, same criteria and test sets) separates the two causes: 2a trains 3× longer,
         2b trains 3× longer *and* draws bins down to R = 0.5. Thresholds: KL ≤ 0.05, |σ ratio − 1| ≤ 0.05, |Δρ| ≤ 0.05, coverage within
         2 standard errors (A only).
+
+        **Verdict: Stage 0a is not passed.** 2a and 2b fail on the same criteria (σ_r on the fine layout; KL and σ on the coarse one), so by the
+        rule fixed before attempt 2, 2b decides. Longer training fixed set A; wider bins in training halved the error on the coarse layout but did
+        not remove it, and did nothing for the fine one (section 4g).
         """),
         mo.ui.table(pl.DataFrame(_rows), selection=None, pagination=False),
         run_choice,
@@ -241,7 +247,7 @@ def _(BLUE, GREY, alt, hist, meta, mo, pl):
         ### 4b. Training of the selected attempt
 
         Validation on 512 fresh spectra with random layouts. Blue: the ensemble (moment-matched mixture of the 5 members);
-        grey: the single members; dashed: the pass threshold of C1. Training took {meta['train_time_s'] / 60:.0f} min on the CPU.
+        grey: the single members; dashed: the pass threshold of C1. Training took {meta['train_time_s'] / 60:.0f} min on the {meta.get('backend', 'cpu').upper()}.
         """),
         (_members + _ens + _rule).properties(width=700, height=280),
     ])
@@ -390,16 +396,55 @@ def _(mo, summ):
 
 
 @app.cell
+def _(BLUE, GREY, INK, ORANGE, alt, arr, mo, np, pl):
+    # empirical CDF of the width ratio per spectrum: set A (one random layout per spectrum) vs the two fixed layouts of Fig. 1
+    _curves = [("A", 0, "A, random layouts: σ_r"), ("A", 1, "A, random layouts: σ_a"),
+               ("B_fine", 0, "B fine (one layout): σ_r"), ("B_coarse", 0, "B coarse (one layout): σ_r")]
+    _rows = []
+    for _set, _j, _lab in _curves:
+        _v = np.sort(arr[f"{_set}__sd_ratio"][:, _j])
+        _rows += [{"curve": _lab, "network σ / exact σ": float(x), "fraction of spectra": (i + 1) / len(_v)} for i, x in enumerate(_v)]
+    _df = pl.DataFrame(_rows)
+    _dom = [c[2] for c in _curves]
+    _band = alt.Chart(pl.DataFrame({"lo": [0.95], "hi": [1.05]})).mark_rect(color="#000", opacity=0.07).encode(x="lo:Q", x2="hi:Q")
+    _lines = alt.Chart(_df).mark_line(strokeWidth=2).encode(
+        x=alt.X("network σ / exact σ:Q", scale=alt.Scale(type="log", domain=[0.8, 2.0], clamp=True)),
+        y=alt.Y("fraction of spectra:Q", title="fraction of spectra with a smaller ratio"),
+        color=alt.Color("curve:N", scale=alt.Scale(domain=_dom, range=[BLUE, GREY, ORANGE, INK]), legend=alt.Legend(orient="right", title=None)),
+        tooltip=["curve", alt.Tooltip("network σ / exact σ:Q", format=".3f"), alt.Tooltip("fraction of spectra:Q", format=".2f")],
+    )
+    _far = {lab: float(np.mean(np.abs(arr[f"{s}__sd_ratio"][:, j] - 1) > 0.1)) for s, j, lab in _curves}
+    mo.vstack([
+        mo.md(f"""
+        ### 4g. One layout vs many: why set A passes and the fine layout fails
+
+        The pass rule takes the **median over spectra**. On set A every spectrum has its own random layout, so the median describes the typical
+        layout; on B all 1000 spectra share one layout, so the median describes *that* layout. Curves: the cumulative distribution of the width
+        ratio per spectrum (grey band: within 5 %). On A the network is a little too wide in the middle (median ratio ≈ 1.03) and off by more
+        than 10 % for {_far['A, random layouts: σ_r']:.0%} (σ_r) / {_far['A, random layouts: σ_a']:.0%} (σ_a) of the spectra. The fine layout of Fig. 1
+        sits in that tail: σ_r is too wide in nearly all of its spectra ({_far['B fine (one layout): σ_r']:.0%} off by more than 10 %), a systematic
+        error of this layout, not noise. A median over random layouts is a weaker test than a fixed layout.
+        """),
+        (_band + _lines).properties(width=620, height=300),
+    ])
+
+
+@app.cell
 def _(mo):
     mo.md(r"""
     ## 5. What this means, and what comes next
 
     Stage 0a is a test of the *machinery* (binning operator, noise per bin, tokens, set encoder, full-covariance output, training on random
     layouts). The plan calls it "necessary, not sufficient": the exact answer depends on the data only through five sums over bins, which is
-    exactly what a summed encoder computes. Passing says the pieces work together; it says little about whether Deep Sets is good enough for real
-    spectra. That is the job of **Stage 0b** (nonlinear synthetic spectra with several absorbers, saturation and upper limits, a nested-sampling
-    reference; needs `dynesty`), including the layout-diversity scan (now informed by Dingo-T1: realistic layout distributions may beat uniform
-    random ones).
+    exactly what a summed encoder computes. **It did not pass.** The pieces work together (set A passes, correlations are right everywhere, one bin
+    over the full range is nearly exact once training contains wide bins), but the posteriors are a little too wide on almost every layout, by
+    10–15 % on the two fixed layouts of Fig. 1 and by 60–75 % on bins finer than in training, and merging bins makes the network's posterior
+    narrower in a third of the spectra, which the exact one never does. The summed encoder, at this size and training length, does not add up
+    the information of the bins accurately enough for one given layout.
+
+    The plan says: if the encoder fails on our own spectra, fix it first (Sec. 6). **Stage 0b waits.** A revised Stage 0a needs a new protocol,
+    fixed before its run; candidates: longer training or a larger encoder, realistic fixed layouts mixed into the random ones (as Dingo-T1
+    found for masks), a criterion per fixed layout instead of a median over random ones, and the Transformer encoder. Marco decides.
 
     Still open for the slice: the plan review by Marco; the WASP-39b source data products (bin widths, uncertainties); a citation search around
     NEXONN and Dingo-T1; the sensitivity control for the 3.9-dex CO shift.

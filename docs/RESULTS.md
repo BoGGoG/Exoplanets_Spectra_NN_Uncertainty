@@ -814,9 +814,30 @@ slice 007 file): C1 KL ≤ 0.05, C2 sd ≤ 0.05, C3 ρ ≤ 0.05 on A, B fine and
 |---|---|---|---|---|---|---|---|---|
 | 1 (`out`) | 30k, [1, 100] | 0.054, 0.058 / 0.061, 0.705 / 0.959 | 0.069, 0.138 / 0.032 | 0.355, 0.458 / 0.470 | 0.43 | 0.53 | 0.438 ± 0.020, 31 % | not passed (C1, C2, C4 on A) |
 | 2a (`out_90k`) | 90k, [1, 100] | 0.023, 0.035 / 0.035, 0.696 / 0.956 | 0.038, 0.102 / 0.023 | 0.167, 0.243 / 0.271 | 0.70 | 0.45 | 0.385 ± 0.017, 30 % | not passed (C2 B fine; C1, C2 B coarse) |
-| 2b (`out_90k_rmin05`) | 90k, [0.5, 100] | running | | | | | | |
+| 2b (`out_90k_rmin05`) | 90k, [0.5, 100] | see entry 2026-12-07 | | | | | | |
 
 - Correlation (C3) passes everywhere (|Δρ| ≤ 0.047). Errors concentrate on very wide bins (attempt 1: median R < 2 → KL 0.14, R < 1 → 0.63); the Fig. 1 coarse
   layout has a bin with R ≈ 0.8, outside the training range of attempts 1 / 2a (protocol oversight, recorded before attempt 2).
 - More steps (2a) make set A pass all four criteria but leave the fixed Fig. 1 layouts too wide (coarse: σ 24-27 %) and make extrapolation to finer bins worse (C).
 - Merging never narrows the exact posterior; the network's posterior gets narrower after merging in 30 % of spectra (by > 5 % in area in 7 % for 2a).
+
+
+## 2026-12-07: Stage 0a attempt 2b (training bins down to R = 0.5): NOT PASSED on the same criteria as 2a, so Stage 0a is not passed
+_Slice 007. Same toy, network, test sets, metrics and pass rule as the entry 2026-12-03/04; `runs/2026_12_03_stage0a/out_90k_rmin05`
+(`--set train.steps=90000 --set train.r_min=0.5 --set train.eval_every=5000`), seed 0, ensemble of 5, n_train = 90k × 128 fresh simulations,
+**trained on the GPU** (21 min; attempts 1 and 2a ran on the CPU, so not bitwise comparable), evaluated on the CPU. Commit `c928a90`.
+The first start of 2b (CPU, 2026-12-04) died in a PC hang at step ≈ 15k; this is a fresh restart with the same settings._
+
+| attempt (out dir) | steps, R range | A: KL, sd r / a, cov 68 / 95 | B fine: KL, sd r / a | B coarse: KL, sd r / a | C KL | D KL | E: Δlogdet net (exact 0.342), % narrower | decision |
+|---|---|---|---|---|---|---|---|---|
+| 2a (`out_90k`) | 90k, [1, 100] | 0.023, 0.035 / 0.035, 0.696 / 0.956 | 0.038, 0.102 / 0.023 | 0.167, 0.243 / 0.271 | 0.70 | 0.45 | 0.385 ± 0.017, 30 % | not passed (C2 B fine; C1, C2 B coarse) |
+| 2b (`out_90k_rmin05`) | 90k, [0.5, 100] | 0.027, 0.036 / 0.035, 0.692 / 0.955 | 0.044, 0.116 / 0.028 | 0.081, 0.130 / 0.130 | 0.91 | 0.011 | 0.329 ± 0.015, 32 % | not passed (C2 B fine; C1, C2 B coarse) |
+
+- **Decision (rule fixed before attempt 2: both fail on the same criteria → 2b decides): Stage 0a NOT PASSED.** By the plan, the encoder is fixed
+  before Stage 0b; a further attempt needs a new protocol.
+- Wider training bins help where expected: B coarse KL halves, its σ error drops from 24–27 % to 13 %; one bin over everything (D) becomes nearly exact.
+- B fine is a systematic error of one layout, not of wide bins: σ_r ratio 1.09–1.19 (10th–90th percentile over its 1000 spectra), median 1.116.
+  Set A hides the same kind of error in its median over 2000 layouts: median σ ratio 1.03, but 11–13 % of A's spectra have |σ ratio − 1| > 0.1
+  (2a and 2b alike).
+- Posteriors are too wide almost everywhere (median σ ratio > 1 on all sets), strongly on finer bins than in training (C: 1.64 / 1.74).
+  Merging neighbouring bins narrows the network's posterior in 32 % of spectra (11 % by > 5 % in area); the exact one never narrows.

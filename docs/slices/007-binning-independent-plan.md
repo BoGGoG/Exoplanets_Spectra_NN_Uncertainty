@@ -27,8 +27,8 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
 - [x] Literature: download and summarize the † references; search for set / transformer encoders on variable-length spectra (2026-12-03).
 - [ ] Ariel Big Challenge planet table (R_p, R_star, M_p per spectrum; not in our files) for the Stage 1 reproduction.
 - [x] Decisions (plan Sec. 7): scope = own paper; noise per bin here (noise slice not a prerequisite); simulator open (2026-12-03).
-- [ ] Stage 0a: code (`source_jax/binning/`), tests, run `runs/2026_12_03_stage0a/`, decision against the thresholds below.
-- [ ] marimo notebook `notebooks/slice_007_binning_plan.py` with the rebinning diagnostic (and the Stage 0 toy, if it is done in this slice).
+- [x] Stage 0a: code (`source_jax/binning/`), tests, run `runs/2026_12_03_stage0a/`, decision against the thresholds below: **NOT PASSED** (2026-12-07).
+- [x] marimo notebook `notebooks/slice_007_binning_plan.py` with the rebinning diagnostic and Stage 0a (2026-12-03, verdict 2026-12-07).
 
 ## Definition of done
 - Plan reviewed by Marco; decisions recorded here; follow-up slices created (Stage 0 toy, pilot) or the idea parked.
@@ -80,6 +80,12 @@ More steps fix the training distribution but not the fixed Fig. 1 layouts.
 **2b second start died at step ≈ 15k** in the PC hang of 2026-12-04 18:09 (RUNBOOK, "GPU, WSL, power"); no checkpoint (train0a saves only at the end).
 Restarted 2026-12-07 from scratch, same settings and seed, **on the GPU** (Marco; deviation: attempts 1 and 2a ran on the CPU, so the numbers are not
 bitwise comparable; criteria and test sets unchanged). The dead run's partial history is kept in `out_90k_rmin05_died_2026_12_04/`.
+**2b (`out_90k_rmin05`, 90k steps, R ∈ [0.5, 100], GPU 21 min): NOT PASSED** on the same criteria as 2a. A passes all four (KL 0.027,
+|σ ratio − 1| 0.036 / 0.035, |Δρ| 0.007, coverage 0.692 / 0.955); B fine fails C2 (σ_r 11.6 % too wide; KL 0.044 passes); B coarse fails C1, C2
+(KL 0.081, σ 13 % too wide). Report only: C finer KL 0.91 (σ 64 / 74 % too wide), D one bin KL 0.011, E net Δlogdet +0.329 ± 0.015 vs exact +0.342,
+net narrower after merging in 32 % of spectra (11 % by > 5 % area).
+**Stage 0a decision (rule above: both failed on the same criteria, so 2b decides): NOT PASSED.** Per the plan (Sec. 6, "After Stage 0a") the
+encoder is fixed before Stage 0b; any further attempt is a new protocol, fixed before its run and reported with attempts 1–2.
 
 ## Log
 - 2026-12-02: Codex draft reviewed and extended (Claude). Found: the TauREx-binned WASP-39b files match standard bin averages only in reversed order.
@@ -175,6 +181,18 @@ bitwise comparable; criteria and test sets unchanged). The dead run's partial hi
 - 2026-12-07: 2b had died in the 2026-12-04 18:09 hang (only 3 history lines, last at step 15k, 18:03); `/tmp/stage0a_code3` gone after the reboot.
   Stage 0a code, tests, run config, notebook and literature summaries committed (with Marco's OK); `.gitignore` now also ignores `runs/**/out_*/`.
   2b restarted on the GPU from a detached worktree `../Exoplanets_Marco_run007` at that commit (Marco: GPU).
+- 2026-12-07: **2b finished (GPU, 21 min; max 64 W) and evaluated: NOT PASSED, Stage 0a not passed** (numbers in the protocol section). What it shows:
+  (1) Wider bins in training helped where expected: B coarse KL 0.167 → 0.081, σ error 24–27 % → 13 %; one bin (D) KL 0.45 → 0.011. So the coarse
+  layout was partly an out-of-range problem, but only partly. (2) B fine is not one: σ_r is 11.6 % too wide (2a: 10.2 %) and too wide in nearly all
+  of its 1000 spectra (10th–90th percentile of the ratio 1.09–1.19), i.e. a systematic error for this one layout. On A the same kind of error is
+  hidden by the median over 2000 different layouts: median ratio 1.03, but about 12 % of A's spectra are > 10 % off (2a and 2b alike; 90th
+  percentile of the ratio 1.11). The pass rule (median over random layouts) measures the average layout; a fixed layout tests one layout, which is
+  stricter. B fine sits in A's tail. (3) The network is too wide almost everywhere (median ratio > 1 on every set; conservative, not overconfident),
+  much more so on finer bins than in training (C: 64–74 %, worse with more steps). (4) The merge check still fails: merging narrows the network's
+  posterior in a third of the spectra. The summed encoder does not add up the information of the bins correctly, at this size and training length.
+  Candidates for a revised attempt (not run; Marco decides): longer training or a larger φ / code, fixed realistic layouts mixed into training
+  (Dingo-T1: realistic masks beat uniform ones), a criterion per fixed layout instead of a median over random ones, the Transformer encoder (c2).
+  Run worktree removed. Notebook section 4 updated (verdict, per-layout spread on A vs the Fig. 1 layouts).
 
 ## Outcome
 (filled in when done)
