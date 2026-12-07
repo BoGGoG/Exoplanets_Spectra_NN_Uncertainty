@@ -13,6 +13,12 @@ Requirements for every slice:
 - New code in **JAX** (`source_jax/`). The PyTorch code in `source/` is legacy.
 - No commits without Marco's approval.
 
+Rules decided before the runs (Marco, 2026-12-07, from the slice 006 review):
+- **Hold-out and off-the-data tests** compare against an ensemble trained on all data, *on the same spectra* (not against validation spectra, whose difficulty differs).
+- **Use median-based, per-spectrum measures** for error bars and their growth (e.g. w = median |pull| / 0.6745 per target, median |error|, median σ_tot).
+  Bin averages (RMSE, RMS σ) are set by a few spectra off the data: in slice 006 a rule based on RMSE could not be judged in the band, and RMSE / median σ overstated
+  the over-confidence. Report RMSE alongside, but do not judge with it.
+
 Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 
 ## Index

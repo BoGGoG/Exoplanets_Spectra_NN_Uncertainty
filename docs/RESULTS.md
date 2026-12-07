@@ -694,7 +694,9 @@ _`runs/2026_11_26_lr_decay/out/cos52_seed0/predictions_val.npz` (cosine, 52 bins
 - Consequence for reporting: RMSE over all spectra is a poor summary; report it in T ranges (or the median absolute error). For WASP-39b (T ≈ 1100–1200 K)
   the relevant range is the 1000–2000 K row (noise-free simulated spectra only).
 
-## 2026-11-27: hold-out test (slice 006 C): off the training data the error bars grow 2–7× too little; repulsion does not change it
+## 2026-11-27: hold-out test (slice 006 C): off the training data the errors grow 7–12×, the error bars only 1.8–3.5×; repulsion does not change it
+_Heading corrected 2026-12-07 (Marco's OK): it said "error bars grow 2–7× too little". Per spectrum a typical error bar is ≈ 2× too small (hot, every target; CO ≈ 3×) and
+≈ 4× for T in the band (RESULTS 2026-12-02); the growth ratios below compare growths, not absolute sizes._
 _Runs `runs/2026_11_26_hold_out/out/{hot,band}_{b0,loglik3e4,mu1e3}_seed{0,1,2}` (18 runs, 2026-11-26 19:41 – 2026-11-27 03:10, no crash). Cosine with restarts
 (stage 0), 123 epochs, lr 1e-3, M = 10, no dropout, split by planet, 52 bins. Regions removed from train, val and test (`data.holdout`): **hot** T > 2000 K
 (n_train 61,034, n_val 15,085, ood_val 8,583, ood_test 2,175); **band** 1000 < T ≤ 1200 K (58,943 / 14,874 / 10,885 / 2,638). Full-data reference: `cos52_seed0`,

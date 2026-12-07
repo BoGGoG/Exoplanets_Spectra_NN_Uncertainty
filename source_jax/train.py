@@ -17,8 +17,8 @@ factor 0/3), so the first epoch only updates the BatchNorm running statistics.
 No SWA (slice 002 decision); the schedule runs over ``schedule_epochs`` (default: all epochs).
 ``lr_schedule = "constant"`` (slice 006): the same linear warmup, then lr constant (cycle_* and schedule_epochs unused).
 ``lr_schedule = "constant_decay"`` (slice 006; warmup-stable-decay): warmup, constant, then a linear decay over the last
-``round(decay_frac * epochs)`` epochs towards 0 (last epoch: lr / (D + 1)). TrainConfig keeps the cosine default;
-``source_jax.run`` makes "constant_decay" the default for new configs (a pure constant lr stays far from converged: RESULTS 2026-11-26).
+``round(decay_frac * epochs)`` epochs towards 0 (last epoch: lr / (D + 1)). The default is cosine with restarts, also for new configs
+in ``source_jax.run`` (since 2026-12-07; it was "constant_decay" from 2026-11-26, see RESULTS 2026-11-26).
 
 Model selection uses the validation loss: by default each member keeps its own best epoch
 (as each PyTorch member kept its best checkpoint).
@@ -66,7 +66,7 @@ class TrainConfig:
     cycle_stretch: float = 1.5
     cycle_decay: float = 0.6
     schedule_epochs: int | None = None  # None -> epochs
-    lr_schedule: str = "cosine_restarts"  # or "constant", "constant_decay" (default for new configs in source_jax.run)
+    lr_schedule: str = "cosine_restarts"  # or "constant", "constant_decay" (slice 006)
     decay_frac: float = 0.25  # constant_decay: fraction of the epochs with the final linear decay
     beta: float = 0.0  # repulsion strength; 0 = plain (jointly trained) deep ensemble
     repulsion_space: str = "mu"

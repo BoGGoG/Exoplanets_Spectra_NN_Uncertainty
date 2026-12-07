@@ -84,9 +84,12 @@ def test_run_defaults_for_new_configs_and_pinned_old_ones():
         assert d["n_bins"] == 51 and m["in_length"] == 51, cfg
         assert resolve_train(load_config(cfg))["lr_schedule"] == "cosine_restarts", cfg
     assert resolve_train(load_config(Path("runs/2026_11_26_constant_lr/config.toml")))["lr_schedule"] == "constant"
-    # learning rate: warmup-constant-decay for new configs (2026-11-26), an explicit value wins
-    assert resolve_train({}) == {"lr_schedule": "constant_decay"}
-    assert resolve_train({"train": {"lr_schedule": "cosine_restarts", "lr": 3e-4}})["lr_schedule"] == "cosine_restarts"
+    # learning rate: cosine with restarts for new configs (again since 2026-12-07), an explicit value wins
+    assert resolve_train({}) == {"lr_schedule": "cosine_restarts"}
+    assert resolve_train({"train": {"lr_schedule": "constant_decay", "lr": 3e-4}})["lr_schedule"] == "constant_decay"
+    # configs of 2026-11-26 that relied on the constant_decay default pin it
+    for r in ("2026_11_26_hold_out", "2026_11_26_ntrain_wsd"):
+        assert resolve_train(load_config(Path("runs") / r / "config.toml"))["lr_schedule"] == "constant_decay", r
 
 
 def test_holdout_mask():

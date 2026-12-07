@@ -63,7 +63,8 @@ The main results of Part~II:
   \item Single networks trained with the Gaussian likelihood have error bars of the right size on our simulated data, \emph{if they are trained without dropout}.
   \item A plain ensemble of ten such networks has error bars that are too wide, because averaging makes the prediction better and the usual formula does not notice.
     One correction factor per target repairs the size.
-  \item Repulsion between the networks had no useful effect on spectra like the training spectra, neither with all training spectra nor with only 1,000. Where it should matter most, away from the training data, it is not tested yet.
+  \item Repulsion between the networks had no useful effect on spectra like the training spectra, neither with all training spectra nor with only 1,000.
+  \item Away from the training data a typical error bar of the ensemble is about two times too small (hot planets, every target) and about four times for the temperature in a gap of the training data. Repulsion on the training batch does not change that (Section~\ref{sec:holdout}).
   \item With fewer than about $10^4$ training spectra the single networks become over-confident. The ensemble's disagreement grows, but only in proportion to the networks' own error bars.
   \item Dropout makes the error bars two to three times too wide. Section~\ref{sec:dropout} explains why.
 \end{itemize}
@@ -682,15 +683,23 @@ What we see (Fig.~\ref{fig:holdout}; rules fixed before the runs):
   \item \textbf{The ensemble notices, but far too little.} Away from the data the networks do disagree more: $\sigma_\stat$ grows 4 to 28 times for the hot planets, and it ranks the errors well (rank correlation with $|\text{error}|$ about 0.8). But the error bars grow only 2 to 3.5 times while the errors grow 7 to 11 times. The share of truths inside $\pm1\sigma_\tot$ drops from 0.8--0.95 to 0.25--0.48.
   \item \textbf{In the gap the networks agree on the wrong answer.} For the temperatures they never saw, between 1000 and 1200\,K, all networks put $T$ about 10\,K too high (on average 2.5 error bars). They are wrong together, so their disagreement cannot show it: the error grows twelve-fold, the error bar less than two-fold, and only 10\,\% of the true temperatures lie inside $\pm1\sigma_\tot$. The abundances are hardly affected by this cut. The spectra in the gap are not even far from the training spectra (as the networks see them, their distance to the nearest training spectrum is only 20\,\% larger than for validation spectra).
   \item \textbf{Repulsion does nothing here either.} Neither kind changes the error bars on the held-out spectra beyond the scatter between seeds. In hindsight this is expected: the repulsion is computed on the training batch, where the networks are pinned down, and the held-out region is never in the batch.
+  \item \textbf{Per spectrum: about two times too small, for every target.} The growths above compare medians over many spectra. Spectrum by spectrum, with the robust pull width $w=\mathrm{median}\,|\text{pull}|/0.6745$ ($w=1$: honest; $w=2$: error bars half the right size), a typical error bar on the held-out hot planets is too small by $w$ = 1.8, 2.1, 1.8, 2.0, 3.1, 2.1 (T, \HtwoO, \COtwo, \CHfour, CO, \NHthree), against 0.54 to 0.78 (slightly too wide) on validation spectra (Fig.~\ref{fig:hofactor}). In the gap only the temperature is affected, by a factor of 3.8 to 4.3; the abundances keep their validation values. Repulsion moves none of these numbers beyond the scatter between seeds.
   \item \textbf{Calibrating on normal spectra makes it worse.} The factor per target fitted on validation spectra (Section~\ref{sec:ens}) shrinks the error bars, which is right there and wrong away from the data.
   \item \textbf{A possible fix, not yet a method.} Since $\sigma_\stat$ points at the right spectra but is too small, we tried a larger weight for it, $\sigma_\tot^2=\sigma_\syst^2+c\,\sigma_\stat^2$, with $c$ fitted on the held-out spectra of one region (validation part) and tested on the other region. For the temperature, $\sqrt c\approx3.5$ in both regions and it carries over (coverage in the gap from 0.10 to 0.66, for the hot planets from 0.44 to 0.81). For the abundances it does not, and on normal spectra the error bars become even wider.
 \end{itemize}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{ho_factor_hot}
+  \caption{By how much a typical error bar is too small, per spectrum. \how hot planets held out (grey: $T>2000$\,K); for each target, $w=\mathrm{median}\,|\text{pull}|/0.6745$ in bins of the true temperature, validation and held-out spectra together; mean of three seeds; dashed: honest. Blue: no repulsion; orange and green: repulsion on the training batch (log-likelihood space, $\beta=3\cdot10^4$; $\mu$ space, $\beta=10^3$). \see on normal spectra the error bars are slightly too wide ($w\approx0.5$--1); beyond 2000\,K every target becomes too narrow, by two to four times, and the three ensembles lie on top of each other.}
+  \label{fig:hofactor}
+\end{figure}
 
 A side result: the RMSE of the temperature over all spectra (about 50\,K in all tables so far) is set almost entirely by the 2\,\% of spectra above 3000\,K (RMSE 350\,K there). Below 2000\,K the temperature error is about 2\,K, and the error bar follows it in every range.
 
 \FloatBarrier
 \begin{takeaway}
-Where there were no training spectra, the error bars of our ensemble are 2 to 7 times too small, and in a gap the networks can share a bias that no spread reveals. Repulsion on the training batch cannot help there. For WASP-39b this is the main risk: if the real spectrum is unlike the simulated ones, our error bars will be far too small.
+Where there were no training spectra, a typical error bar of our ensemble is about two times too small for every target (CO three times), and about four times for the temperature in a gap. In a gap the networks can share a bias that no spread reveals. Repulsion on the training batch cannot help there. For WASP-39b this is the main risk: if the real spectrum is unlike the simulated ones, our error bars will be far too small.
 \end{takeaway}
 
 % ---------------------------------------------------------------------------------------------

@@ -8,8 +8,8 @@ Config (TOML), all sections optional:
              2026-11-26; "random" = the old split by spectrum), split_seed, n_bins (52 = with bin_00, default since 2026-11-26;
              51 = the old input). Configs of runs before 2026-11-26 set split and n_bins explicitly (DATA_DEFAULTS).
     [model]  fields of source_jax.models.cnn.CNNConfig; in_length defaults to data.n_bins
-    [train]  fields of source_jax.train.TrainConfig; lr_schedule defaults to "constant_decay" since 2026-11-26 (TRAIN_DEFAULTS;
-             TrainConfig itself keeps "cosine_restarts"). Configs of earlier runs pin their schedule.
+    [train]  fields of source_jax.train.TrainConfig; lr_schedule defaults to "cosine_restarts" (TRAIN_DEFAULTS, as TrainConfig;
+             it was "constant_decay" from 2026-11-26 to 2026-12-07, configs of that period pin it).
     [run]    out_dir (default: <config dir>/out), matmul_precision ("highest" default, or "default"=TF32)
 
 Outputs in out_dir: ensemble.eqx + meta.json, history.jsonl, config_resolved.json,
@@ -38,9 +38,10 @@ import numpy as np
 
 # Defaults for new runs (Marco, 2026-11-26). source_jax.data.load_dataset keeps the old ones (random, 51).
 DATA_DEFAULTS = {"split": "grouped", "n_bins": 52}
-# One fixed schedule for all new runs (Marco, 2026-11-26: comparability between runs; slice 006): warmup, constant lr, linear decay
-# over the last decay_frac of the epochs. A pure constant lr stays far from converged (RESULTS 2026-11-26).
-TRAIN_DEFAULTS = {"lr_schedule": "constant_decay"}
+# Schedule for new runs: cosine with restarts (Marco, 2026-12-07, slice 006 review). From 2026-11-26 to 2026-12-07 the default was
+# "constant_decay" (warmup, constant lr, linear decay), but slice 006 stage 0 kept cosine (one final decay trades NLL against RMSE,
+# RESULTS 2026-11-26) and every experiment since used cosine. Configs written in that period that rely on constant_decay pin it.
+TRAIN_DEFAULTS = {"lr_schedule": "cosine_restarts"}
 
 
 def resolve_data_model(cfg: dict) -> tuple[dict, dict]:

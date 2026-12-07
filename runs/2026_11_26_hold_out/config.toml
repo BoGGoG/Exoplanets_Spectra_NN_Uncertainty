@@ -9,6 +9,7 @@ n_members = 10
 epochs = 150
 batch_size = 32
 lr = 1e-3
+lr_schedule = "constant_decay"  # pinned 2026-12-07: the default of source_jax.run was constant_decay when this was written
 beta = 0.0
 repulsion_space = "loglik"
 seed = 0

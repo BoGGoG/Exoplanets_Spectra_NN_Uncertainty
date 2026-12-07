@@ -3,7 +3,7 @@
 Backlog. When an idea becomes concrete work, create a slice in `docs/slices/` and link it here.
 
 ## Uncertainty
-- **Repulsion away from the training data (hold-out test done 2026-11-27, slice 006: repulsion on the training batch has no effect off the data; error bars 2–7× too small there; next: repulsion at unlabeled points, item 3 of "Towards WASP-39b").** Every rule so far judged validation spectra, which are like the training spectra.
+- **Repulsion away from the training data (hold-out test done 2026-11-27, slice 006: repulsion on the training batch has no effect off the data; a typical error bar there ≈ 2× too small (hot, every target) and ≈ 4× for T in the band; next: repulsion at unlabeled points, item 3 of "Towards WASP-39b").** Every rule so far judged validation spectra, which are like the training spectra.
   Repulsion should matter most where the networks are not pinned down. **To do (Marco, 2026-11-26): the hold-out test.** Hold out a region of parameter space
   (e.g. the hottest planets, or the highest abundances) from training, train with and without repulsion, and check on the held-out spectra whether σ_stat grows
   there and whether the error bars there are right (pulls, coverage). Criteria fixed beforehand. -> [slice 006](slices/006-repulsion-hold-out.md) Also: compare the networks at points away from the

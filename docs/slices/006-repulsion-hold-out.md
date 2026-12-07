@@ -123,11 +123,17 @@ then the path to WASP-39b (noise like the observation, OOD check, local calibrat
 - 2026-11-27 04:03: main queue done (22 runs, no crash). Evaluation with 3 seeds, RESULTS, notes section + figure, notebook conclusions. Stage 6 started 04:04.
 - 2026-11-27 05:20: stage 6 done (3 runs, no crash): loglik 1e5 widens T off the data but breaks a member and is still 2.6–4.9× too narrow; co2 cut milder (error bars 1.3–2.1× too small); repulsion no effect (RESULTS).
 - 2026-12-02: Marco's review started. Notebook: larger lr plots; section 3 redrawn (error black, error bar purple, full-data reference) and new sections 3a–3d (all ensembles, all six targets, single spectra, pull bands). Bin averages mislead off the data (σ very uneven), so the over-confidence is now measured per spectrum (median |pull| / 0.674); re-analysis in RESULTS 2026-12-02 and the outcome below. Five slides + three backup slides in the deck (`make_holdout_figures.py`). Next: slice 008 (planned).
+- 2026-12-07: **Marco's review, decisions.** (1) The 2026-12-02 re-analysis `f2fb135` (from the 007 branch) cherry-picked onto this branch (`a841918`; STATE conflict
+  resolved with the newer text), so 006 can close without 007. (2) The "error bars 2–7× too small" wording replaced by the per-spectrum numbers (≈ 2× hot, every target;
+  ≈ 4× T in the band) in the RESULTS 2026-11-27 heading (with a correction note), STATE, IDEAS item 3 and notes Section 12 (take-away, intro bullet; new bullet and figure
+  `ho_factor_hot` with w per target along T). (3) **Default schedule back to `cosine_restarts`** in `source_jax.run` (TRAIN_DEFAULTS), docs and test; the two configs
+  that relied on the constant_decay default (`runs/2026_11_26_hold_out`, `runs/2026_11_26_ntrain_wsd`) pin it, so they resolve as before; JAX tests pass (CPU).
+  (4) Standing rule for hold-out tests in `docs/slices/README.md`: compare with the full-data ensemble on the same spectra, judge with median-based per-spectrum measures.
 
 ## Outcome
 (Draft 2026-11-27 04:15, for Marco's review; the slice stays open until his OK.)
 - **A, schedule:** constant lr does not converge; one final decay trades NLL against RMSE; the rule kept **cosine with restarts** (123 epochs, 1e-3, 52 bins). New β = 0
-  reference: 3 seeds, member val NLL −27.56 (52nd bin: −0.29). The code default for new configs is still `constant_decay`: **decision for Marco** (set back to cosine?).
+  reference: 3 seeds, member val NLL −27.56 (52nd bin: −0.29). The code default for new configs is `cosine_restarts` again (Marco, 2026-12-07; it was `constant_decay` from 2026-11-26).
 - **B:** not needed (the schedule stayed cosine, scanned in slice 005).
 - **C, hold-out (3 seeds):** answer to the definition of done: **no**, repulsion (loglik 3e4, μ 1e3) does not increase σ_stat on the held-out regions and does not bring
   the error bars closer to right (rules: O2 fails in hot; band not judged by O0, which the RMSE artefact defeated, but O2 (a) fails there too).
