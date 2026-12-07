@@ -64,7 +64,7 @@ The main results of Part~II:
   \item A plain ensemble of ten such networks has error bars that are too wide, because averaging makes the prediction better and the usual formula does not notice.
     One correction factor per target repairs the size.
   \item Repulsion between the networks had no useful effect on spectra like the training spectra, neither with all training spectra nor with only 1,000.
-  \item Away from the training data the ensemble's error bars are 2 to 7 times too small. Repulsion on the training batch does not change that; repulsion at the (unlabeled) spectra we want to predict, with one kernel per target, makes them nearly honest on held-out hot planets at no cost on normal spectra (Section~\ref{sec:unlabeled}).
+  \item Away from the training data a typical error bar of the ensemble is about two times too small (hot planets, every target) and about four times for the temperature in a gap of the training data. Repulsion on the training batch does not change that; repulsion at the (unlabeled) spectra we want to predict, with one kernel per target, makes them nearly honest on held-out hot planets at no cost on normal spectra (Section~\ref{sec:unlabeled}).
   \item With fewer than about $10^4$ training spectra the single networks become over-confident. The ensemble's disagreement grows, but only in proportion to the networks' own error bars.
   \item Dropout makes the error bars two to three times too wide. Section~\ref{sec:dropout} explains why.
 \end{itemize}

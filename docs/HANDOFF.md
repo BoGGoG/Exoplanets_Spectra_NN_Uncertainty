@@ -11,13 +11,14 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 ## Active slices
 | slice | worktree | branch | handoff | status |
 |---|---|---|---|---|
-| 006 hold-out test | (none; contained in 007 and 008) | `slice-006-hold-out` | [`handoff/006.md`](handoff/006.md) | done, waiting for Marco's review |
+| 006 hold-out test | (none; closed) | `slice-006-hold-out` (pushed) | [`handoff/006.md`](handoff/006.md) | **done** 2026-12-07 (Marco's review); `main` fast-forwarded to `a9f31ee` and pushed |
 | 007 binning-independent plan | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | in its worktree: `docs/HANDOFF.md` (old format) and the slice log | Stage 0a, attempt 2b running (see below) |
 | 008 repulsion at unlabeled points | main checkout `Exoplanets_Marco/` | `slice-008-repulsion-unlabeled` | [`handoff/008.md`](handoff/008.md) | runs and write-up done 2026-12-07 (RESULTS, notes, STATE, Outcome): hot Apt 5e1 and band A 3e3 help, the place matters; waiting for Marco's OK to close |
 | (no slice) repo cleanup, agentic setup | main checkout | `slice-008-repulsion-unlabeled` | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
-History is one line: `main` `7f89d1a` (= `origin/main`) ← 006 `db1deae` ← 007 (… `1db9efb`) ← 008. Close in this order, each step with Marco's OK.
-Only `slice-008-repulsion-unlabeled` is pushed.
+Since 2026-12-07 `main` = `origin/main` = `a9f31ee` (006 closed). 007 (… `1db9efb`) and 008 still sit on the old 006 tip `db1deae`: rebase 007 onto `main`,
+then 008 onto 007, and close in that order, each step with Marco's OK (see `handoff/006.md` for the expected conflicts).
+Pushed: `main`, `slice-006-hold-out`, `slice-008-repulsion-unlabeled` (008's latest commits not yet).
 
 **Slice 007, seen from the cleanup session (2026-12-04 17:45; for the 007 session):** the 007 worktree has a lot of uncommitted work (Stage 0a code
 `source_jax/binning/`, tests, notebook, run dir, literature summaries; its slice log is current, its HANDOFF is not). Attempt 2b
