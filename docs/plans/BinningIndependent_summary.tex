@@ -52,8 +52,9 @@
 and returns the posterior a reference retrieval would give for exactly those bins. On top: an \textbf{ensemble} of such networks, and the test whether
 their disagreement warns us on binnings they have never seen.
 
-\textbf{Why new.} Every neural retrieval we know is trained on one fixed grid. Conditioning on the noise level exists; conditioning on the bins does not
-(as far as we know; to be checked).
+\textbf{Why new.} Every neural retrieval we know is trained for one fixed grid. The closest, NEXONN (Transformer, tokens $\lambda$, depth, $\sigma$),
+still trains one network per data set and has no bin widths; Dingo-T1 does ``one network, many layouts'' for gravitational waves, but only subsets of
+one fixed grid (literature check of 3 Dec 2026).
 \quad\textbf{Why feasible.} We will have the simulator: compute each atmosphere once at high resolution, then any binning is one matrix multiplication.
 \quad\textbf{Why for us.} Rebinning WASP-39b onto our 52 bins (bin averages vs.\ interpolation) moved our 2025 predictions by up to 3.9\,dex.
 \end{goal}
@@ -282,20 +283,20 @@ Attention buys little $\Rightarrow$ keep the summed encoder. Both encoders fail 
 \end{decision}
 
 % =============================================================================================
-\section*{5\quad Open decisions (Marco)}
+\section*{5\quad Decisions and open points (Marco; status 3 Dec 2026)}
 
 \begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.4cm} L@{}}
 \toprule
-Scope & Own paper, the ``instruments'' part of paper idea 1/2, or later? (Transfer between simulators, plan appendix: optional further direction.) \\
-Start Stage 0 now? & Needs only our own generator and \texttt{dynesty} (not yet installed in \texttt{exoplanets-jax}). \\
-Simulator setup & Which simulator(s), versions, opacity data, where they run, compute budget for reference retrievals; for the Stage 1 check,
+Scope & \textbf{Decided: a paper of its own.} (Transfer between simulators, plan appendix: optional further direction.) \\
+Stage 0 & 0a implemented and run (\texttt{runs/2026\_12\_03\_stage0a}); 0b needs \texttt{dynesty} (not yet installed). \\
+Simulator setup & Open (not needed for Stage 0). Which simulator(s), versions, opacity data, where they run, compute budget for reference retrievals; for the Stage 1 check,
   the per-spectrum $R_p$, $R_\star$, $M_p$ of our data (fallback: fit them per spectrum with the targets fixed). \\
 Prior and context & Explicit prior, $R_\star$/$M_p$ as context, $R_p$ as output: a different question than our current networks answer. OK? \\
-Noise first? & Noise slice on our fixed grid first, or noise directly here via an instrument noise model per layout? \\
+Noise & \textbf{Decided: noise per bin here} (from width and exposure, independent of $\theta$); the noise slice is not a prerequisite. \\
 Output & Gaussian head with full covariance in Stage 0; a flow in JAX (shared with idea 1) only if Stage 0b shows it is needed. \\
 WASP-39b data & Recover the source data products (bin widths, uncertainties); confirm the TauREx files in Stage 1. \\
 Sensitivity control & Same-size perturbations on held-out \emph{simulated} spectra before reading anything into the 3.9-dex CO shift. \\
-Literature & Check the unverified ($\dagger$) references; search for set / Transformer encoders on variable-length spectra (e.g.\ NEXONN). \\
+Literature & Done 3 Dec 2026 (all references checked; NEXONN, Dingo-T1 added). Open: citation search around them before claiming priority. \\
 \bottomrule
 \end{tabularx}
 

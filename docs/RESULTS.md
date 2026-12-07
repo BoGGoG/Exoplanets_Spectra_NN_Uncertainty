@@ -797,3 +797,26 @@ as `notebooks/WASP39b_rebinning.ipynb`; reproduces the stored `wasp39b_predictio
 - Linear interpolation at the bin centres vs the bin averages: CO moves 3.7-3.9 dex (noise-free) / 1.7-1.8 dex (input noise); other abundances up to 1.2 dex.
 - Sensitivity of old networks only; not a result about WASP-39b (dropout era, no noise model, no uncertainties of the data).
 
+
+## 2026-12-03/04: Stage 0a of the binning-independent plan (exact linear toy): one network for any binning is close on random layouts, but NOT PASSED on the fixed Fig. 1 layouts
+_Slice 007. Run `runs/2026_12_03_stage0a/` (config `config.toml`, Readme there), code `source_jax/binning/` (`train0a`, `eval0a`), CPU (GPU used by slice 008).
+Toy: d(λ) = r + a f(λ), prior r ~ N(1, 0.35²), a ~ N(1, 0.45²); data = exact top-hat bin averages + Gaussian noise σ_i = 0.075 √(0.3/Δλ_i) m, exposure m
+log-uniform in [0.5, 2]; the exact posterior is Gaussian (closed form). Network: Deep Sets over tokens (log λ, log Δλ/λ, y, log σ) → Gaussian with full
+covariance, Gaussian NLL; ensemble of 5 (seed 0, `eqx.filter_vmap`), fresh simulations every step (n_train = steps × 128; no reuse), batch 128,
+AdamW lr 1e-3 → 1e-5 cosine. Training layouts: random (full range or sub-range, R log-uniform in [r_min, 100], jitter, merges, dropped bins, gaps).
+Test sets (seeds 101-104, fixed in `eval0a.py`): A 2000 random layouts, R ∈ [1, 100]; B the two layouts of plan Fig. 1 (fine 20 bins, coarse 4 bins),
+1000 spectra each; C finer (R ∈ [150, 300]); D one bin; E merge neighbouring pairs of A's noisy spectra.
+Metrics per spectrum against the exact posterior, network = moment-matched ensemble mixture, medians over spectra: KL(exact ‖ net) in nats,
+|sd_net/sd_exact − 1| for (r, a), |ρ_net − ρ_exact|, joint coverage of the 68.3 / 95.4 % χ² (2 d.o.f.) regions. Pass rule (fixed before the first run,
+slice 007 file): C1 KL ≤ 0.05, C2 sd ≤ 0.05, C3 ρ ≤ 0.05 on A, B fine and B coarse; C4 coverage within 2 binomial s.e. on A. Outputs `out*/eval/summary.json`._
+
+| attempt (out dir) | steps, R range | A: KL, sd r / a, cov 68 / 95 | B fine: KL, sd r / a | B coarse: KL, sd r / a | C KL | D KL | E: Δlogdet net (exact 0.342), % narrower | decision |
+|---|---|---|---|---|---|---|---|---|
+| 1 (`out`) | 30k, [1, 100] | 0.054, 0.058 / 0.061, 0.705 / 0.959 | 0.069, 0.138 / 0.032 | 0.355, 0.458 / 0.470 | 0.43 | 0.53 | 0.438 ± 0.020, 31 % | not passed (C1, C2, C4 on A) |
+| 2a (`out_90k`) | 90k, [1, 100] | 0.023, 0.035 / 0.035, 0.696 / 0.956 | 0.038, 0.102 / 0.023 | 0.167, 0.243 / 0.271 | 0.70 | 0.45 | 0.385 ± 0.017, 30 % | not passed (C2 B fine; C1, C2 B coarse) |
+| 2b (`out_90k_rmin05`) | 90k, [0.5, 100] | running | | | | | | |
+
+- Correlation (C3) passes everywhere (|Δρ| ≤ 0.047). Errors concentrate on very wide bins (attempt 1: median R < 2 → KL 0.14, R < 1 → 0.63); the Fig. 1 coarse
+  layout has a bin with R ≈ 0.8, outside the training range of attempts 1 / 2a (protocol oversight, recorded before attempt 2).
+- More steps (2a) make set A pass all four criteria but leave the fixed Fig. 1 layouts too wide (coarse: σ 24-27 %) and make extrapolation to finer bins worse (C).
+- Merging never narrows the exact posterior; the network's posterior gets narrower after merging in 30 % of spectra (by > 5 % in area in 7 % for 2a).

@@ -3,7 +3,7 @@
 PDFs in `papers/` (local only, gitignored; re-download from arXiv by ID). File names: `<FirstAuthor><Year>_<ShortTitle>_<arXivID>.pdf`
 (papers without an arXiv ID: DOI with `/` replaced by `-`). Add new papers here with one line on why they matter for this project.
 
-**Folders:** `papers/sbi/` = simulation-based inference (full posteriors from simulations; exoplanet retrieval); `papers/uq/` = everything on
+**Folders:** `papers/sbi/` = simulation-based inference (full posteriors from simulations; exoplanet retrieval); `papers/retrieval/` = conventional retrieval, binning and code comparisons (slice 007); `papers/ml/` = set and attention encoders (slice 007); `papers/uq/` = everything on
 uncertainty quantification (heteroscedastic NLL, deep / repulsive ensembles, physics UQ and evaluation, finite-training-data uncertainty, and our
 baseline Forestano 2025, a supervised retrieval with UQ). The sections below sub-group them.
 
@@ -62,3 +62,43 @@ Mostly particle physics / statistics, not SBI: how much a network trained on N s
 | `uq/Bahl2025_SurrogateAmplitudesCalibratedUncertainties_2412.12069.pdf` | Bahl, Elmer, Favaro, Haussmann, Plehn, Winterhalder, *Accurate Surrogate Amplitudes with Calibrated Uncertainties*, SciPost Phys. Core 8 (2025) 073 | **Closest setup:** heteroscedastic loss with function-space repulsive ensembles (loss Eq. 24, β=1, repulsion in log-likelihood space). Defines systematic, statistical and scaled pulls. |
 | `uq/Bahl2026_AmplitudeUncertaintiesEverywhereAllAtOnce_2509.00155.pdf` | Bahl, Elmer, Plehn, Winterhalder, *Amplitude Uncertainties Everywhere All at Once*, SciPost Phys. 20 (2026) 083 | Two findings: β has little effect once N_train is large, and averaging member σ's is miscalibrated when model error dominates data noise. Proposes a globally learned σ_syst for the ensemble mean. |
 | `uq/Butter2026_KnowWhatYouDontFlow_2608.21509.pdf` | Butter, Diefenbacher, Plehn, Vogel, *Know What You Don't Flow*, arXiv:2608.21509 | Not for the flows. We use its **evaluation methods**: pulls globally and in slices, coverage c_γ and calibration curves, injected-noise scans (systematics), N_train scans (statistics, σ_stat ∝ 1/√N), learning-rate systematics. |
+
+## Slice 007 literature check (binning-independent plan; added 2026-12-03)
+All † references of `docs/plans/BinningIndependent.tex`, checked against the full text (or the abstract, where marked), plus related work found in a
+search for variable-length / layout-flexible encoders. Each has a summary in `summaries/`.
+
+### Binning, retrieval comparisons, fixed-grid neural retrieval (`papers/retrieval/`)
+| File | Paper | Why relevant |
+|---|---|---|
+| `retrieval/Davey2024_SpectroscopicBinningRetrievals_2407.09296.pdf` | Davey, Yip, Al-Refaie, Waldmann, *The effect of spectroscopic binning on atmospheric retrievals*, MNRAS 536, 2618 (2025), doi:10.1093/mnras/stae2731 | R–σ grid of TauREx retrievals of simulated WASP-39b PRISM: marginal widths settle above R ≈ 100, correlations only above R ≈ 500. Binning changes joint posteriors. |
+| `retrieval/Schmidt2025_K218bReanalysis_NIRISS_NIRSpec_2501.18477.pdf` | Schmidt, MacDonald, et al., *A comprehensive reanalysis of K2-18 b's JWST NIRISS+NIRSpec transmission spectrum*, AJ 170, 298 (2025) | 60 data treatments: marginal DMS evidence only at R ≈ 100–200 and with one pipeline. Real case of resolution changing a detection. |
+| (not downloaded: A&A blocks automated access, no arXiv version; doi:10.1051/0004-6361/202557718) | Fernández-Rodríguez, Morello, Tan, Pallé, Swain, et al., *The atmospheric composition of the sub-Neptune K2-18b and insights into its formation*, A&A 710, A375 (2026) | 12 spectrum versions (binning, limb darkening, spot correction, error inflation, offsets). Summary from the abstract only. |
+| `retrieval/ArdevolMartinez2022_CNNAlternativeBayesianRetrievals_2203.01236.pdf` | Ardévol Martínez, Min, Kamp, Palmer, *Convolutional neural networks as an alternative to Bayesian retrievals for interpreting exoplanet transmission spectra*, A&A 662, A108 (2022) | CNN with full-covariance Gaussian output vs MultiNest; names the fixed wavelength grid and fixed noise as the main limits. |
+| `retrieval/Pagliaro2026_Exoformer_TransformerPriorsRetrieval_2603.27623.pdf` | Pagliaro, Zingales, Piotto, Giovannini, Mantovan, *Exoformer*, A&A 709, A17 (2026) | Transformer priors for TauREx; fixed 515-point grid, observations interpolated onto it (limitation named). |
+| `retrieval/Barstow2020_ComparisonRetrievalTools_2002.01063.pdf` | Barstow, Changeat, Garland, Line, Rocchetto, Waldmann, *A comparison of exoplanet spectroscopic retrieval tools*, MNRAS 493, 4884 (2020) | TauREx/NEMESIS/CHIMERA cross-retrievals: 20–40 ppm model differences, several-σ errors at 30 ppm error bars. Plan appendix. |
+| `retrieval/Barstow2022_ArielRetrievalChallenge_2203.00482.pdf` | Barstow, Changeat, Chubb, Cubillos, Edwards, MacDonald, Min, Waldmann, *A retrieval challenge exercise for the Ariel mission*, Exp. Astron. 53, 447 (2022) | Five codes on the same synthetic Ariel spectra, good agreement. Plan appendix. |
+| `retrieval/Niraula2022_OpacityChallenge_2209.07464.pdf` | Niraula, de Wit, Gordon, Hargreaves, Sousa-Silva, Kochanov, *The impending opacity challenge in exoplanet atmospheric characterization*, Nat. Astron. 6, 1287 (2022) | Nine opacity models: good fits with > 5σ biases, 0.5–1 dex accuracy wall. Plan appendix. |
+
+PLATON (no paper checked): `transit_depth_calculator.py` (devel branch, read 2026-12-03) bins user-given intervals as the **stellar-spectrum-weighted**
+average of the depths on its grid; the binned wavelength is the mean of the grid points inside the bin.
+
+### Set and attention encoders (`papers/ml/`)
+| File | Paper | Why relevant |
+|---|---|---|
+| `ml/Wagstaff2019_LimitationsFunctionsOnSets_1901.09006.pdf` | Wagstaff, Fuchs, Engelcke, Posner, Osborne, *On the limitations of representing functions on sets*, ICML 2019 | Sum decomposition is exact iff the latent dimension ≥ the maximum set size. Deep Sets code length. |
+| `ml/Lee2019_SetTransformer_1810.00825.pdf` | Lee, Lee, Kim, Kosiorek, Choi, Teh, *Set Transformer*, ICML 2019 | Attention pooling (PMA) and inducing points (ISAB). |
+| `ml/Devlin2019_BERT_1810.04805.pdf` | Devlin, Chang, Lee, Toutanova, *BERT*, NAACL 2019 | [CLS] summary token. |
+| `ml/Dosovitskiy2021_ViT_2010.11929.pdf` | Dosovitskiy et al., *An image is worth 16x16 words (ViT)*, ICLR 2021 | Class token + MLP head; drawing convention of plan Fig. 5 c2. |
+| `ml/Jaegle2021_Perceiver_2103.03206.pdf` | Jaegle, Gimeno, Brock, Zisserman, Vinyals, Carreira, *Perceiver*, ICML 2021 | Latent cross-attention, cost linear in input length; Fourier position features. |
+| `ml/Islam2026_OmniSpectra_2601.15351v2.pdf` | Islam, Xia, Bolton, Fox, *OmniSpectra*, arXiv:2601.15351v2 | Wavelength-native spectral foundation model (continuous log λ, rotary encoding), 8 surveys, no resampling. |
+
+### Layout-flexible SBI and misspecification (`papers/sbi/`)
+| File | Paper | Why relevant |
+|---|---|---|
+| `sbi/Khan2026_NEXONN_TransformerNPEWASP39b_2611.23818.pdf` | Khan, Majumdar, Patra, Deka, Dewan, Ghosh, Meena, *NEXONN*, arXiv:2611.23818 | **Closest exoplanet precedent:** tokens (λ, depth, σ) per point, Transformer + flow, WASP-39b; but one model per data set, no width, no held-out layouts. |
+| `sbi/Kofler2025_DingoT1_FlexibleGWTransformers_2512.02968.pdf` | Kofler, Dax, Green, et al., *Flexible gravitational-wave parameter estimation with Transformers* (Dingo-T1), PRL 136, 251401 (2026) | **Same idea in GW physics:** one model for many detector / frequency configurations via token dropping; realistic masks beat uniform ones; resolution changes are future work. |
+| `sbi/AsensioRamos2021_NeuralDopplerImagingTransformer_2108.09266.pdf` | Asensio Ramos, Díaz Baso, Kochukhov, *Approximate Bayesian neural Doppler imaging*, A&A 658, A162 (2022) | NPE with Transformer encoders over arbitrary wavelength samples and rotation phases. |
+| `sbi/Wehenkel2025_RoPE_MisspecificationCalibration_2405.08719.pdf` | Wehenkel, Gamella, Sener, Behrmann, Sapiro, Jacobsen, Cuturi, *Addressing misspecification in SBI through data-driven calibration* (RoPE), ICML 2025 | OT + labelled calibration set. Plan appendix. |
+| `sbi/Senouf2025_InductiveDomainTransfer_2508.15593.pdf` | Senouf, Wehenkel, Vincent-Cuaz, Abbé, Frossard, *Inductive domain transfer in misspecified SBI*, NeurIPS 2025 | Amortized RoPE with paired + unpaired data. Plan appendix. |
+| `sbi/Jang2026_SPIN_DomainTransferUnlabeled_2605.05652.pdf` | Jang, Jeong, Choi, Kim, *Information-preserving domain transfer with unlabeled data in misspecified SBI* (SPIN), arXiv:2605.05652 | Unlabelled real data; benchmarks without spectra. Plan appendix. |
+| `sbi/Chakravertty2026_MissingLatentRadiusAugmentedJWST_2610.02245.pdf` | Chakravertty, Raj, *A missing latent, not a missing simulator*, arXiv:2610.02245 | Amortized flow collapses on real WASP-39b until R_p is inferred; supports R_p as an output. |

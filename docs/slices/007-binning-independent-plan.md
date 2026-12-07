@@ -7,10 +7,11 @@ returns the posterior a reference retrieval would give on exactly those bins; an
 This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning diagnostic that motivates it, and the decisions needed before any training.
 
 ## Scope
-- In: the plan `docs/plans/BinningIndependent.tex` (+ PDF; Codex draft kept as `BinningIndependent_codex_original.tex`), its figures and numbers
+- In: the plan `docs/plans/BinningIndependent.tex` (+ PDF and the short summary `BinningIndependent_summary.{tex,pdf}`), its figures and numbers
   (`docs/plans/make_binning_figures.py`, `docs/plans/figures/`), the regression test `tests_jax/test_binning_diagnostic.py`, the WASP-39b rebinning
   provenance questions, a literature check of the † references.
-- Out (later slices, once Marco decides): the exact linear-Gaussian test (Stage 0), the 52-bin pilot (Stage 1, needs the noise slice), a simulator
+- In (added 2026-12-03, Marco): Stage 0a (exact linear toy) code, run and results.
+- Out (later slices, once Marco decides): Stage 0b, the 52-bin pilot (Stage 1, needs the noise slice), a simulator
   (TauREx3) install, cross-simulator transfer (Part II of the plan). Slice 006 stays open and separate.
 
 ## Plan
@@ -23,15 +24,62 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
 - [ ] Provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges).
 - [ ] Identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024); bin widths and published uncertainties.
 - [ ] Sensitivity control: perturbations like linear-vs-top-hat on held-out simulated spectra, current JAX ensemble.
-- [ ] Literature: download and summarize the † references; search for set / transformer encoders on variable-length spectra.
+- [x] Literature: download and summarize the † references; search for set / transformer encoders on variable-length spectra (2026-12-03).
 - [ ] Ariel Big Challenge planet table (R_p, R_star, M_p per spectrum; not in our files) for the Stage 1 reproduction.
-- [ ] Decisions (plan Sec. 7): scope (own paper or part of idea 1/2), simulator yes/no, order relative to the noise slice.
+- [x] Decisions (plan Sec. 7): scope = own paper; noise per bin here (noise slice not a prerequisite); simulator open (2026-12-03).
+- [ ] Stage 0a: code (`source_jax/binning/`), tests, run `runs/2026_12_03_stage0a/`, decision against the thresholds below.
 - [ ] marimo notebook `notebooks/slice_007_binning_plan.py` with the rebinning diagnostic (and the Stage 0 toy, if it is done in this slice).
 
 ## Definition of done
 - Plan reviewed by Marco; decisions recorded here; follow-up slices created (Stage 0 toy, pilot) or the idea parked.
 - Rebinning diagnostic reproducible (script, test, outputs with dated names); historical files untouched.
 - marimo notebook `notebooks/slice_007_binning_plan.py` shows the diagnostic.
+
+## Decisions (Marco, 2026-12-03)
+1. **Scope: a paper of its own.**
+2. Simulator(s): not decided; not needed for Stage 0 (0a, 0b).
+3. Noise: model it **per bin** here (σ_i per bin from width and exposure, drawn independently of θ); the separate noise slice on our fixed grid is not a prerequisite.
+4. Who made the TauREx-binned WASP-39b files: unknown (Stage 1 can settle it by rerunning the binners; low priority).
+5. Who generated our 105,887 spectra / whether per-spectrum R_p, R⋆, M_p exist: unknown.
+6. `BinningIndependent_codex_original.tex` deleted.
+7. Merging 006/007/008: later.
+
+## Stage 0a protocol (fixed 2026-12-03, before any run)
+Model: d(λ) = r + a f(λ) with the template f of plan Fig. 1 (two bands with unresolved lines, λ ∈ [0.5, 9.5], 18,001-point fine grid);
+θ = (r, a) with Gaussian prior mean (1, 1), sd (0.35, 0.45). Bin average = exact average of the piecewise-linear fine spectrum over [lo, hi].
+Noise per bin: σ_i = 0.075 √(0.3 / Δλ_i) · m, exposure factor m log-uniform in [0.5, 2] per spectrum, independent of θ.
+Training layouts: fresh random layout per example (sub-range or full range, log-spaced edges with R log-uniform in [1, 100], jittered edges,
+random merges, random dropped bins and gaps); fresh θ and noise per example (no fixed pool: 0a tests the machinery, not data efficiency).
+Network: Deep Sets (φ on token = positional encoding of log λ + log(Δλ/λ), y, log σ; sum; signed log1p; ρ) → Gaussian with full covariance
+(mean + Cholesky factor) in prior-standardized units; NLL loss; ensemble of M = 5 members (different init, same batches). CPU.
+Exact reference: P = (S⁻¹ + Σ h_i h_iᵀ/σ_i²)⁻¹, mean = P(S⁻¹m₀ + Σ h_i y_i/σ_i²), h_i = (1, f̄_i).
+
+Test sets (θ from the prior, fresh noise): **A** 2000 fresh random layouts from the training distribution; **B** the two layouts of Fig. 1
+(fine 20 bins, coarse 4 bins), 1000 spectra each; report only: **C** finer than training (R log-uniform in [150, 300]), **D** one bin over the
+full range, **E** merge check (merge neighbouring bin pairs of the same noisy spectrum, y' = By, σ' propagated: averaged over spectra, the network's
+posterior must not get narrower, as the exact one cannot).
+
+Metrics per spectrum, network = moment-matched ensemble mixture (members reported too): KL(exact ‖ network), sd ratio per parameter,
+correlation error, joint coverage of the 68.3 % / 95.4 % regions (χ², 2 d.o.f.).
+**Pass (continue to 0b) if on A and on each layout of B:** C1 median KL ≤ 0.05 nats; C2 median |sd_net/sd_exact − 1| ≤ 0.05 for r and a;
+C3 median |ρ_net − ρ_exact| ≤ 0.05; C4 (A only, n = 2000) joint coverage within 2 binomial standard errors of 68.3 % (± 2.1 %) and 95.4 % (± 0.9 %).
+Failing is decisive for the machinery (plan Sec. 6); a second attempt after a fix is reported as such, with the first one.
+
+**Attempt 1 (2026-12-03, `runs/2026_12_03_stage0a/out`, 30k steps): NOT PASSED** (A: KL 0.054, |σ ratio − 1| 0.058 / 0.061, coverage 68 % = 0.705;
+B coarse: σ 46 % too wide). Learning curve still falling at the end; error concentrated on very wide bins (median R < 2: KL 0.14, R < 1: 0.63),
+which the training distribution (R ≥ 1, wider bins only by merges) rarely contains; the Fig. 1 coarse layout has a bin with R ≈ 0.8, so set B was
+partly outside the training distribution (protocol oversight).
+**Attempt 2 (fixed before running, criteria and test sets unchanged):** two runs in parallel, to separate the two suspected causes:
+2a = 90k steps, everything else as attempt 1 (`out_90k`); 2b = 90k steps and R log-uniform in [0.5, 100] (`out_90k_rmin05`).
+The decision uses 2b if both pass or both fail on the same criteria; both are reported.
+**2a (`out_90k`, 90k steps, 2.8 h CPU): NOT PASSED.** A passes all four (KL 0.023, |σ ratio − 1| 0.035 / 0.035, |Δρ| 0.007, coverage 0.696 / 0.956);
+B fine fails C2 (σ_r 10 % off; KL 0.038 passes); B coarse fails C1, C2 (KL 0.167, σ 24 / 27 % too wide). C finer: KL 0.70 (worse than attempt 1),
+D one bin: KL 0.45 (σ now within 5 %). E: net Δlogdet +0.385 ± 0.017 vs exact +0.342, net narrower after merging in 30 % of spectra (7 % by > 5 % area).
+More steps fix the training distribution but not the fixed Fig. 1 layouts.
+**2b first start crashed at step 0** (bug in `random_layout`, see log 2026-12-04); restarted with the fix, same settings and seed.
+**2b second start died at step ≈ 15k** in the PC hang of 2026-12-04 18:09 (RUNBOOK, "GPU, WSL, power"); no checkpoint (train0a saves only at the end).
+Restarted 2026-12-07 from scratch, same settings and seed, **on the GPU** (Marco; deviation: attempts 1 and 2a ran on the CPU, so the numbers are not
+bitwise comparable; criteria and test sets unchanged). The dead run's partial history is kept in `out_90k_rmin05_died_2026_12_04/`.
 
 ## Log
 - 2026-12-02: Codex draft reviewed and extended (Claude). Found: the TauREx-binned WASP-39b files match standard bin averages only in reversed order.
@@ -102,6 +150,31 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
   order, no wrong-order curve; numbers JSON/CSV byte-identical). Script renamed `predict_wasp39b.py`, output `wasp39b_predictions_2026_12_02.json`
   (keys `taurex_simple`, `taurex_flux` = correct order). Corrected on the way: the plain mean (TauREx simple) is 10 ppm (median) from the top hat,
   not 1 ppm. PDF 28 pages.
+
+- 2026-12-03 (Marco: decisions 1–7 above; then: literature check, Stage 0a, notebook).
+  **Literature check:** all 19 † references exist; 16 PDFs + 5 new ones in `references/papers/{retrieval,ml,sbi}/` (local), one-page summaries in
+  `references/summaries/`, index in `references/README.md`. Fernández-Rodríguez 2026 (K2-18b, A&A) has no arXiv version and A&A refuses automated
+  downloads: summary from the abstract only, still marked † in the plan. Claims confirmed, made more precise (Davey: widths settle above R ≈ 100,
+  correlations above R ≈ 500; Schmidt: DMS hint only at R ≈ 100–200 with one pipeline; PLATON bins stellar-flux-weighted). **Corrected:** Ardévol
+  Martínez 2022's "too narrow despite good point predictions" model is an MC-dropout CNN trained with MSE, not a simulation-based model (their main CNN
+  is a full-covariance Gaussian + NLL, i.e. our Stage 0 head). **New, important:** NEXONN (arXiv:2611.23818; tokens λ, depth, σ per point, Transformer +
+  flow, WASP-39b; one model per data set, no widths, no held-out layouts) = closest exoplanet precedent; Dingo-T1 (Kofler et al., PRL 2026; one GW model
+  for many detector / frequency settings by token dropping, realistic masks beat uniform ones, resolution changes are future work) = same idea in
+  another field; also Asensio Ramos 2021 (Transformer NPE over arbitrary wavelength samples), Exoformer (fixed 515-point grid). Plan Sec. 3 rewritten
+  (precedents, positioning), bibliography completed, Sec. 7 decisions recorded, "planet table" wording aligned with the summary; summary PDF updated.
+  Novelty still holds as far as found; a citation search around NEXONN / Dingo-T1 remains before claiming priority.
+  **Stage 0a:** protocol and thresholds fixed (section above) before any run; code `source_jax/binning/` (operator, toy, layouts, Deep Sets +
+  full-covariance head, train0a, eval0a), 12 tests (`tests_jax/test_binning_stage0.py`); run `runs/2026_12_03_stage0a/` (CPU; GPU busy with slice 008),
+  started from a snapshot copy of the code. Notebook `notebooks/slice_007_binning_plan.py` (diagnostic, figures, literature table, Stage 0a).
+- 2026-12-04: attempt 2a finished and evaluated (above). **Bug fix:** attempt 2b crashed at step 0 with "every bin needs hi > lo". The edge jitter in
+  `layouts.random_layout` shifts an inner edge by up to 30 % of a randomly chosen neighbour's width; for R < 1 the neighbours differ by up to e^(1/R),
+  so a leftward shift by a fraction of the wider right neighbour can cross the range start. Fix: only for an edge that would cross a range end, the
+  shift is limited to 30 % of the width on its own side; random draws unchanged. Checked: layouts of R ∈ [1, 100] (seed 101 × 2000 = set A, seed 0 ×
+  50 000) and of set C are byte-identical before/after (sha256), so attempt 1, 2a and all test sets are unaffected; 0 invalid layouts in 100 000 at
+  R ∈ [0.5, 100]. Test `test_random_layouts_valid` now also draws R ∈ [0.5, 100] (3000 layouts). 2b restarted from snapshot `/tmp/stage0a_code3`.
+- 2026-12-07: 2b had died in the 2026-12-04 18:09 hang (only 3 history lines, last at step 15k, 18:03); `/tmp/stage0a_code3` gone after the reboot.
+  Stage 0a code, tests, run config, notebook and literature summaries committed (with Marco's OK); `.gitignore` now also ignores `runs/**/out_*/`.
+  2b restarted on the GPU from a detached worktree `../Exoplanets_Marco_run007` at that commit (Marco: GPU).
 
 ## Outcome
 (filled in when done)

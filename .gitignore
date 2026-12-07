@@ -4,6 +4,7 @@
 /lightning_logs/
 /figures/
 runs/**/out/
+runs/**/out_*/
 runs/**/ensemble/
 runs/**/version_*/
 *.ckpt

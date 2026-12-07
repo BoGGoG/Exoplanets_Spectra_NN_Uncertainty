@@ -1,0 +1,23 @@
+# Stage 0a of the binning-independent plan (slice 007): exact linear toy, Deep Sets + full-covariance Gaussian, M = 5, CPU.
+# Protocol and pass thresholds: docs/slices/007-binning-independent-plan.md ("Stage 0a protocol", fixed before the run).
+[model]
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 30000
+batch_size = 128
+lr = 1e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 1.0
+r_max = 100.0
+eval_every = 2000
+n_val = 512

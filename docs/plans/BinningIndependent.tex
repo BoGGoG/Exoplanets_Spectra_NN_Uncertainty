@@ -340,7 +340,7 @@ true bin widths are not in our file).
 (i) Our 105\,887 spectra exist only on these 52 bins; new layouts need the simulator. They remain useful as a check: with the same parameters, the
 simulator set up for this project must reproduce them (Stage~1). \textbf{But our files do not hold all parameters:} \texttt{data/cleaned\_up\_version/labels.csv} (and the
 split files \texttt{train\_test\_split/labels\_\{train,test\}.csv}) store only the six targets. $R_p$, $R_\star$ and $M_p$ of each spectrum are not stored locally (the ``planets'' of our grouped split are inferred from equal values of
-$T$). Rerunning the simulator on the same parameters needs the planet table of the Ariel Big Challenge database (Stage~1).
+$T$). Rerunning the simulator on the same parameters needs these per-spectrum planet parameters, from whoever generated our spectra (Stage~1).
 (ii) Bin edges must be recorded with every binned spectrum, and marked as inferred where they are (as for our own data).
 (iii) Our network normalizes every spectrum by its own mean and standard deviation over the bins (\texttt{source\_jax/models/cnn.py}) and does not
 pass these two numbers on. The problem is not that the normalization depends on the bins (the new network sees the bins), but that it
@@ -376,29 +376,33 @@ network for all bin layouts and checked its answers against a conventional retri
 \end{plain}
 
 \begin{caveat}
-The papers marked $^\dagger$ are \emph{not} in our \texttt{references/} folder; their content comes from a literature scan made while drafting this plan
-and has not been checked by us (no full text read, bibliographic details unverified). Before relying on a claim: download, summarize in
-\texttt{references/summaries/}, check. The papers without $^\dagger$ have one-page summaries in \texttt{references/summaries/}.
+Literature check of 3 December 2026: every paper cited here is in \texttt{references/} with a one-page summary in \texttt{references/summaries/}, and
+the claims below were checked against the text. The one exception is marked $^\dagger$: its journal blocks automated downloads and only the abstract was read.
 \end{caveat}
 
-\textbf{Binning changes the scientific conclusion.} Davey et al.$^\dagger$ \cite{davey} varied the spectral resolution and the error bars in simulated
-JWST/NIRSpec PRISM observations of WASP-39b, for three cloud heights. High clouds suppress features and made higher resolution particularly valuable.
-Some single-parameter error bars stayed the same at resolutions where the correlations between parameters still changed. Their resolution--noise maps
-suggest a natural test: reproduce how a radius--abundance contour changes as bins are merged. A single average abundance error would miss it.
+\textbf{Binning changes the scientific conclusion.} Davey et al.\ \cite{davey} varied the resolving power ($R=10$--$1000$) and the error bars in simulated
+JWST/NIRSpec PRISM observations of WASP-39b (TauREx and MultiNest), for three cloud heights. High clouds suppress features and made higher resolution
+particularly valuable. The single-parameter error bars hardly shrink above $R\approx100$, but the correlations between parameters keep changing up to
+$R\approx500$ (e.g.\ CO with \COtwo{} from $\approx0$ to $+0.5$ for high clouds): ``we require a much higher resolution to reveal degeneracies between
+parameters than we do to fit the correct values''. Their resolution--noise maps suggest a natural test: reproduce how a joint contour changes as bins are
+merged. A single average abundance error would miss it.
 
-\textbf{Several reductions of the same data are a real test case.} Schmidt et al.$^\dagger$ \cite{schmidt} compared independent reductions of the same
-K2-18\,b observations, including the effects of resolution and retrieval code; for the molecule DMS one pipeline gave a detection-like peak and another
-only an upper limit. A later analysis$^\dagger$ \cite{k2} produced twelve spectra while varying limb darkening, binning, offsets and spot correction. So the
+\textbf{Several reductions of the same data are a real test case.} Schmidt et al.\ \cite{schmidt} reanalysed the K2-18\,b observations with 60 data
+treatments (reduction pipelines and resolutions) and two retrieval codes: the marginal evidence for DMS appeared only at $R\approx100$--$200$ and with one
+pipeline, and disappeared at higher resolution; for one data combination one pipeline gave a peak and another only an upper limit. Fernández-Rodríguez
+et al.$^\dagger$ \cite{k2} produced twelve spectra while varying binning, limb darkening, a spot correction, error inflation and offsets. So the
 difference between two published spectra cannot automatically be attributed to their bin edges: rebinning one spectrum numerically and reducing the raw
 light curves again answer different questions.
 
-\textbf{Conventional retrieval already accepts any bins.} PLATON$^\dagger$ \cite{platon} takes user-specified intervals and computes binned depths
-weighted by the stellar spectrum. So flexibility already exists in the slow route; the opportunity is to make it fast (amortized) without losing
+\textbf{Conventional retrieval already accepts any bins.} PLATON \cite{platon} takes user-specified intervals and computes binned depths as the
+average over its grid weighted by the stellar spectrum (a response $K_i$ that is not a top hat; Sec.~\ref{sec:model}). So flexibility already exists in the slow route; the opportunity is to make it fast (amortized) without losing
 accuracy. Time the conventional calculation with our simulator before deciding whether training pays off.
 
-\textbf{Fixed-grid neural retrieval has named this limitation.} A CNN study$^\dagger$ \cite{cnn} identified fixed wavelength grids and fixed noise as
-limits for practical use; one simulation-based model there gave too narrow posteriors despite good point predictions. This motivates checking coverage
-separately for sparse, noisy and finely sampled spectra.
+\textbf{Fixed-grid neural retrieval has named this limitation.} Ardévol Martínez et al.\ \cite{cnn} trained CNNs with a full-covariance Gaussian
+output (our Stage~0 head) and compared them with MultiNest; they name ``the fixed wavelength grid and noise, which really hinder its real world
+usability'' (the training spectra carry no wavelength axis, and the networks were retrained with the noise of each real observation). A CNN with
+Monte Carlo dropout trained on the squared error matched the point predictions but gave far too narrow posteriors. Exoformer \cite{exoformer}, a
+Transformer, still reads a fixed 515-point grid onto which observations are interpolated, and names that grid as a critical limitation.
 
 \begin{ours}
 \textbf{Every simulation-based retrieval we have read uses one fixed grid} (Table~1 of \texttt{docs/notes/paper\_ideas\_sbi.pdf}): Vasist et al.\
@@ -418,9 +422,22 @@ and meaning (which bins) from one observation to the next.
 importance sampling to check and correct its posteriors. The closest precedent on the inference side: two equal depths with different error bars must
 count differently, and so must a depth averaged over two different intervals. The noise level alone does not tell the network the intervals.
 
-\textbf{Wavelengths as coordinates instead of pixel numbers.} OmniSpectra$^\dagger$ \cite{omni} feeds continuous wavelength coordinates and a
-resolution-aware decoder with spectra from heterogeneous astronomical surveys; a close architectural precedent, but its goal is a general-purpose
-representation, ours a posterior given interval averages. We keep absolute (rest-frame) wavelengths because molecular bands sit at known places.
+\textbf{The closest precedent in exoplanet retrieval: NEXONN.} Khan et al.\ \cite{nexonn} condition a normalizing flow on a Transformer whose
+tokens are the spectral points, each with wavelength, depth and error bar (our tokens without the width), and compare it with nested sampling on
+WASP-39b. The architecture could read any layout, but they train one network per data set (two million spectra each, binned to that observation) and
+do not test on a layout the network has not seen. That step, one network for all layouts checked on unseen ones, is the subject of this plan.
+
+\textbf{The same idea in another field: Dingo-T1.} Kofler et al.\ \cite{dingot} train one Transformer-based posterior estimator for gravitational-wave
+events under many analysis settings (which detectors, which frequency range, cut-out bands). The data are cut into segments; each token carries its
+segment, its frequency range and its detector; tokens are dropped at random during training; importance sampling against the exact likelihood checks
+every posterior. Two findings carry over: dropping tokens according to realistic settings worked better than dropping them uniformly at random (an input
+for our layout-diversity scan, Sec.~\ref{sec:net}), and changing the resolution of the tokens, our main case, is left there as future work. Asensio Ramos
+et al.\ \cite{doppler} used Transformer encoders over arbitrary wavelength samples for stellar Doppler imaging.
+
+\textbf{Wavelengths as coordinates instead of pixel numbers.} OmniSpectra \cite{omni} places spectra from eight heterogeneous astronomical surveys on a
+continuous $\log\lambda$ axis (rotary position encoding) and reconstructs each instrument's native grid without resampling; a close architectural
+precedent, but its goal is a general-purpose representation, ours a posterior given interval averages. We keep absolute (rest-frame) wavelengths
+because molecular bands sit at known places.
 
 \textbf{A simpler encoder than attention.} Deep Sets \cite{sets} (Sec.~\ref{sec:words}): a list of bins in shuffled order is the same observation as long
 as every bin carries its wavelength, width, depth and error, and the sum over bins respects this symmetry. Attention is worth testing if comparing
@@ -435,9 +452,11 @@ the hold-out protocol of slice 006 carries over unchanged.
 \end{ours}
 
 \subsection{Positioning}
-The literature scan covered binning and resolution studies, multi-reduction spectra, neural posterior retrieval and coordinate-based encoders, and found
-no work combining (i) bins as input, (ii) noise-aware atmospheric posteriors and (iii) tests on held-out layouts against a reference retrieval. This is a
-candidate research question; a claim of priority needs a proper citation search (papers citing Vasist 2023 and Gebhard 2024 first).
+The literature check covered binning and resolution studies, multi-reduction spectra, neural posterior retrieval and coordinate-based encoders, and a
+search for set or Transformer encoders on variable-length spectra (3 December 2026). It found no work combining (i) bins with their widths as input,
+(ii) noise-aware atmospheric posteriors and (iii) tests on held-out layouts against a reference retrieval. NEXONN \cite{nexonn} has (ii) and a token
+input close to (i); Dingo-T1 \cite{dingot} has (ii) and (iii) for subsets of one fixed grid in another field. A claim of priority still needs a
+citation search (papers citing Vasist 2023, Gebhard 2024, NEXONN and Dingo-T1).
 
 \textbf{Working hypothesis.} A shared encoder trained on realistic layouts approximates layout-specific retrievals; its largest errors occur where broad
 or missing bins change a degeneracy. Comparing single-parameter and joint posteriors tests both halves. \textbf{Our addition} (an open question,
@@ -647,18 +666,18 @@ sub-network for each one?
 (Fig.~\ref{fig:network}c). There are three standard ways to build it (Fig.~\ref{fig:network}c1--c3):
 \begin{itemize}
   \item \emph{Sum over bins (Deep Sets, c1).} $h=\rho\big(\sum_i\phi(t_i)\big)$. Every function of a set can be written in this form \cite{sets},
-  but exactly only if the code is at least as long as the largest set$^\dagger$ \cite{wagstaff}; in practice the code is a compression and its length a
+  but exactly only if the code is at least as long as the largest set \cite{wagstaff}; in practice the code is a compression and its length a
   setting to tune. Its structure matches the likelihood (above), the cost grows like $n$, and in Stage~0a the exact answer depends only on two sums over
   bins. Other poolings exist: the mean loses the number of bins (see above), the maximum keeps only the largest value of each code entry, so information
   does not add up.
   \item \emph{Attention (Transformer, c2).} Each token is first embedded by a small network (with the positional encoding); a learned summary token
-  joins the list (the class token of BERT$^\dagger$ \cite{bert} and ViT$^\dagger$ \cite{vit}); $L$ encoder blocks then let every token take
+  joins the list (the class token of BERT \cite{bert} and ViT \cite{vit}); $L$ encoder blocks then let every token take
   information from every other one (self-attention) and process each token on its own (MLP); the output of the summary token is $h$. Instead
-  of the summary token, a learned query can attend to the outputs of the last block (attention pooling, as in the Set Transformer$^\dagger$
+  of the summary token, a learned query can attend to the outputs of the last block (attention pooling, as in the Set Transformer
   \cite{settf}). Without an extra order signal it is order-free as well; the position enters through the positional encoding inside each token. It can use relations
   between bins that a sum sees only through $\rho$: band shapes spread over neighbouring bins, overlapping instruments, correlated noise. The cost grows
   like $n^2$ per layer, which is fine for $10^2$--$10^3$ bins; for much longer lists a fixed set of latent vectors that attends to the tokens
-  (Perceiver$^\dagger$ \cite{perceiver}) costs $\propto n$.
+  (Perceiver \cite{perceiver}) costs $\propto n$.
   \item \emph{Recurrent network (GRU, LSTM; c3).} Reads the bins in wavelength order; the state after the last bin is $h$. It works in principle
   (wavelength gives a natural order), but it processes one bin at a time (slow to train), it has to carry what it saw in the first bin through up
   to $10^3$ steps, and its answer depends on how bins at the same wavelength (overlapping instruments) are ordered. Not planned; cheap to add as a check.
@@ -766,8 +785,8 @@ with slightly different $\kappa_k$ are two ``simulators''.
 \item \textbf{Reproduce our data set.} For a few hundred of our 105\,887 parameter sets, run the simulator and bin the result onto our 52 bins.
 The binned spectra must agree with the stored ones far below the typical feature size of 80\,ppm. This confirms that opacities, settings and binning are
 the ones our data were made with; without it, a network trained on new simulations would not be comparable with any of our earlier results.
-\textbf{Prerequisite:} our files store only the six targets per spectrum, not $R_p$, $R_\star$, $M_p$ (Sec.~\ref{sec:why}). Needed: the planet table of
-the Ariel Big Challenge database, the TauREx version, the opacity data and the settings. \emph{Fallback} if the table cannot be found: fix the six targets of
+\textbf{Prerequisite:} our files store only the six targets per spectrum, not $R_p$, $R_\star$, $M_p$ (Sec.~\ref{sec:why}). Needed: the per-spectrum
+planet parameters (from whoever generated our spectra), the TauREx version, the opacity data and the settings. \emph{Fallback} if they cannot be found: fix the six targets of
 a stored spectrum, fit only the few nuisance parameters with the simulator, and require the residual to be far below 80\,ppm; a weaker check, but still one
 spectrum by spectrum.
 \item \textbf{Confirm the TauREx files} (low priority). Run TauREx's two binners on the published WASP-39b points and compare with
@@ -870,25 +889,27 @@ Report Q2 whatever its answer: it decides whether the ensemble spread can be use
 
 \begin{ours}[Prerequisites and open decisions]
 \begin{enumerate}
-  \item \textbf{Scope.} A paper of its own, the ``instruments'' part of idea 1/2 (\texttt{paper\_ideas\_sbi.pdf}), or later work? The transfer between
-  simulators (Appendix~\ref{app:cross}) is a further direction; making it a separate paper is optional, and Stages 0--3 do not depend on it.
-  \item \textbf{Stage 0 can start now.} It needs no simulator: our own generator (Sec.~\ref{sec:proto}) and a nested-sampling package for its reference
-  (e.g.\ \texttt{dynesty}; not yet installed in \texttt{exoplanets-jax}).
+  \item \textbf{Scope (decided 3 Dec 2026): a paper of its own.} The transfer between simulators (Appendix~\ref{app:cross}) is a further direction;
+  making it a separate paper is optional, and Stages 0--3 do not depend on it.
+  \item \textbf{Stage 0 needs no simulator}: our own generator (Sec.~\ref{sec:proto}) and, for 0b, a nested-sampling package for its reference
+  (e.g.\ \texttt{dynesty}; not yet installed in \texttt{exoplanets-jax}). Stage~0a is implemented (\texttt{source\_jax/binning/}, 3 Dec 2026).
   \item \textbf{Simulator setup.} Which simulator(s) and versions, which opacity data, where they run (our GPU machine or a cluster), and the compute
-  budget for reference retrievals (Stage~1 timing). The first check is that the setup reproduces our 105\,887 spectra; for that we need the planet table
-  of the Ariel Big Challenge database ($R_p$, $R_\star$, $M_p$ per spectrum), which our files lack.
+  budget for reference retrievals (Stage~1 timing). Open; not needed before Stage~1. The first check is that the setup reproduces our 105\,887 spectra;
+  for that we need the per-spectrum planet parameters ($R_p$, $R_\star$, $M_p$), which our files lack. Open: who generated our spectra, and do these
+  parameters still exist?
   \item \textbf{Prior and context for Stage 2} (Sec.~\ref{sec:model}): an explicit prior instead of the list of 5900 planets; $R_\star$, $M_p$ as context;
   $R_p$ as an output. This changes the question from the one our current networks answer (they marginalize over everything except the six targets).
   \item \textbf{Noise.} The tokens carry $\sigma_i$; a network trained without noise cannot learn what an error bar means, and our 2025 networks jumped by
-  dex under input changes of a few tens of ppm (Table~\ref{tab:wasp}). Either the planned noise slice comes first (noise on our fixed grid), or noise
-  enters directly here through an instrument noise model per layout. Which order? (Stage~0 has noise in any case; it is part of our own generator.)
+  dex under input changes of a few tens of ppm (Table~\ref{tab:wasp}). \textbf{Decided (3 Dec 2026): noise enters here, per bin}, through a noise model
+  per layout ($\sigma_i$ of each bin from its width and the exposure, drawn independently of $\theta$); the separate noise slice on our fixed grid is not a
+  prerequisite. Stage~0 has noise in any case; it is part of our own generator.
   \item \textbf{WASP-39b data.} Identify the source data products (Rustamkulov et al.\ 2023, Powell et al.\ 2024) and recover bin widths and published
   uncertainties; confirm the TauREx files (Stage~1); the historical files stay untouched.
   \item \textbf{Sensitivity control.} Apply perturbations like the linear-vs-top-hat differences to held-out simulated spectra and compare the shifts of the
   current JAX ensemble with those on WASP-39b, before reading anything into the 3.9-dex CO shift.
   \item \textbf{Output.} A Gaussian head with full covariance (Stage~0); a flow in JAX (shared with idea~1) only if Stage~0b shows it is needed.
-  \item \textbf{Literature check} of the $^\dagger$ references, and a search for set or Transformer encoders on variable-length spectra in exoplanet
-  retrieval (e.g.\ the Transformer-based NEXONN, arXiv:2611.23818, noted in the ideas note).
+  \item \textbf{Literature check:} done on 3 December 2026 (Sec.~\ref{sec:lit}; summaries in \texttt{references/summaries/}). Still open: a citation
+  search around NEXONN \cite{nexonn} and Dingo-T1 \cite{dingot} before claiming priority.
 \end{enumerate}
 \end{ours}
 
@@ -911,24 +932,24 @@ measures exactly that.}
 A ``simulator'' can differ in its radiative-transfer implementation, in its molecular opacities, or in the physics it assumes for the atmosphere. The
 distinction matters because an abundance has to mean the same thing on both sides of a training pair.
 
-\textbf{Direct precedent: cross-retrieval.} Barstow et al.$^\dagger$ \cite{cross} generated and retrieved transmission spectra across TauREx, NEMESIS and
+\textbf{Direct precedent: cross-retrieval.} Barstow et al. \cite{cross} generated and retrieved transmission spectra across TauREx, NEMESIS and
 CHIMERA. Forward-model differences were about 20--40\,ppm; many cross-retrievals recovered consistent parameters, but some cases with error bars near
-30\,ppm were several standard deviations off. The Ariel retrieval challenge$^\dagger$ \cite{ariel} compared five codes on common synthetic spectra. Both
+30\,ppm were several standard deviations off. The Ariel retrieval challenge \cite{ariel} compared five codes on common synthetic spectra. Both
 are precedents for our train/test matrix and for a useful null result (codes that agree within the errors need little adaptation); neither measures how a
 trained network transfers to an unseen simulator.
 
-\textbf{The physics can dominate the implementation.} Niraula et al.$^\dagger$ \cite{opacity} varied nine opacity models and found apparently good fits
+\textbf{The physics can dominate the implementation.} Niraula et al. \cite{opacity} varied nine opacity models and found apparently good fits
 that compensated opacity errors with biased parameters (roughly 0.5--1~dex in the tested cases). Two codes sharing opacity tables can agree and share the
 error. Where feasible, test both: same opacities with a different code, then the same code with different opacities.
 
-\textbf{What can be borrowed from simulation-based inference.} RoPE$^\dagger$ \cite{rope} aligns simulated and real data representations by optimal transport,
-using a small calibration set with measured parameters; Senouf et al.$^\dagger$ \cite{inductive} learn the transfer with a conditional flow from paired and
+\textbf{What can be borrowed from simulation-based inference.} RoPE \cite{rope} aligns simulated and real data representations by optimal transport,
+using a small calibration set with measured parameters; Senouf et al. \cite{inductive} learn the transfer with a conditional flow from paired and
 unpaired data. These are close precedents when simulator B supplies known compositions; their calibration assumptions matter for real planets, whose
-published abundances come from another retrieval. SPIN$^\dagger$ \cite{spin} uses unlabelled target observations; its benchmarks do not establish calibration
+published abundances come from another retrieval. SPIN \cite{spin} uses unlabelled target observations; its benchmarks do not establish calibration
 for transit spectra, and aligning the distributions of spectra can remove a real abundance difference when the planet population changes.
 
 \begin{ours}
-\textbf{Related in our notes:} arXiv:2610.02245$^\dagger$ (``a missing latent, not a missing simulator''; optimal-transport calibration on WASP-39b and two
+\textbf{Related in our notes:} Chakravertty and Raj \cite{mirage} (``a missing latent, not a missing simulator''; optimal-transport calibration on WASP-39b and two
 more targets) is the closest exoplanet work to this part, listed in the ideas note as ``taken or crowded''. Butter et al.\ \cite{butter}, whose evaluation
 protocol we use, treat systematics by scans over injected noise; the same scans apply here with ``simulator'' in place of ``noise''.
 \end{ours}
@@ -995,40 +1016,50 @@ using normalizing flows}, \href{https://arxiv.org/abs/2309.09337}{arXiv:2309.093
 \href{https://arxiv.org/abs/2301.06575}{arXiv:2301.06575}.
 \bibitem{gebhard} T.~D.~Gebhard et al., \emph{Flow matching for atmospheric retrieval of exoplanets: where reliability meets adaptive noise levels},
 \href{https://arxiv.org/abs/2410.21477}{arXiv:2410.21477}.
-\bibitem{davey} $^\dagger$J.~J.~Davey et al., \emph{The effect of spectroscopic binning on atmospheric retrievals}, MNRAS,
-\href{https://doi.org/10.1093/mnras/stae2731}{doi:10.1093/mnras/stae2731}.
-\bibitem{schmidt} $^\dagger$Schmidt et al., \emph{A comprehensive reanalysis of K2-18\,b's JWST NIRISS+NIRSpec transmission spectrum},
-\href{https://doi.org/10.3847/1538-3881/ae019a}{AJ (2025)}.
-\bibitem{k2} $^\dagger$\emph{The atmospheric composition of the sub-Neptune K2-18b and insights into its formation},
-\href{https://doi.org/10.1051/0004-6361/202557718}{A\&A (2026)} (authors not yet checked).
-\bibitem{platon} $^\dagger$PLATON, \emph{transit depth calculator},
-\href{https://platon.readthedocs.io/en/devel/_modules/platon/transit_depth_calculator.html}{implementation of spectral binning}.
-\bibitem{cnn} $^\dagger$\emph{Convolutional neural networks as an alternative to Bayesian retrievals for interpreting exoplanet transmission spectra},
-\href{https://www.aanda.org/articles/aa/pdf/2022/06/aa42976-21.pdf}{A\&A (2022)} (authors not yet checked).
-\bibitem{omni} $^\dagger$M.~K.~Islam et al., \emph{OmniSpectra: a unified foundation model for universal spectra representation learning},
+\bibitem{davey} J.~J.~Davey, K.~H.~Yip, A.~F.~Al-Refaie, I.~P.~Waldmann, \emph{The effect of spectroscopic binning on atmospheric retrievals}, MNRAS 536, 2618 (2025),
+\href{https://arxiv.org/abs/2407.09296}{arXiv:2407.09296}.
+\bibitem{schmidt} S.~P.~Schmidt, R.~J.~MacDonald, et al., \emph{A comprehensive reanalysis of K2-18\,b's JWST NIRISS+NIRSpec transmission spectrum},
+AJ 170, 298 (2025), \href{https://arxiv.org/abs/2501.18477}{arXiv:2501.18477}.
+\bibitem{k2} $^\dagger$G.~Fernández-Rodríguez, G.~Morello, J.~C.~Tan, E.~Pallé, M.~R.~Swain, et al., \emph{The atmospheric composition of the sub-Neptune K2-18b and insights into its formation},
+A\&A 710, A375 (2026), \href{https://doi.org/10.1051/0004-6361/202557718}{doi:10.1051/0004-6361/202557718}.
+\bibitem{platon} PLATON, \emph{transit depth calculator},
+\href{https://platon.readthedocs.io/en/devel/_modules/platon/transit_depth_calculator.html}{source of the binning} (read 3 Dec 2026).
+\bibitem{cnn} F.~Ardévol Martínez, M.~Min, I.~Kamp, P.~I.~Palmer, \emph{Convolutional neural networks as an alternative to Bayesian retrievals for interpreting exoplanet transmission spectra},
+A\&A 662, A108 (2022), \href{https://arxiv.org/abs/2203.01236}{arXiv:2203.01236}.
+\bibitem{omni} M.~K.~Islam, Z.~Xia, A.~S.~Bolton, J.~Fox, \emph{OmniSpectra: a unified foundation model for universal spectra representation learning},
 \href{https://arxiv.org/abs/2601.15351v2}{arXiv:2601.15351v2}.
 \bibitem{sets} M.~Zaheer et al., \emph{Deep Sets}, NeurIPS 2017, \href{https://arxiv.org/abs/1703.06114}{arXiv:1703.06114}.
-\bibitem{wagstaff} $^\dagger$E.~Wagstaff, F.~Fuchs, M.~Engelcke, I.~Posner, M.~Osborne, \emph{On the limitations of representing functions on sets},
+\bibitem{wagstaff} E.~Wagstaff, F.~Fuchs, M.~Engelcke, I.~Posner, M.~Osborne, \emph{On the limitations of representing functions on sets},
   ICML 2019, \href{https://arxiv.org/abs/1901.09006}{arXiv:1901.09006}.
-\bibitem{settf} $^\dagger$J.~Lee et al., \emph{Set Transformer: a framework for attention-based permutation-invariant neural networks}, ICML 2019,
+\bibitem{settf} J.~Lee, Y.~Lee, J.~Kim, A.~R.~Kosiorek, S.~Choi, Y.~W.~Teh, \emph{Set Transformer: a framework for attention-based permutation-invariant neural networks}, ICML 2019,
   \href{https://arxiv.org/abs/1810.00825}{arXiv:1810.00825}.
-\bibitem{bert} $^\dagger$J.~Devlin et al., \emph{BERT: pre-training of deep bidirectional Transformers for language understanding},
+\bibitem{bert} J.~Devlin, M.-W.~Chang, K.~Lee, K.~Toutanova, \emph{BERT: pre-training of deep bidirectional Transformers for language understanding},
   NAACL 2019, \href{https://arxiv.org/abs/1810.04805}{arXiv:1810.04805}.
-\bibitem{vit} $^\dagger$A.~Dosovitskiy et al., \emph{An image is worth 16x16 words: Transformers for image recognition at scale}, ICLR 2021,
+\bibitem{vit} A.~Dosovitskiy et al., \emph{An image is worth 16x16 words: Transformers for image recognition at scale}, ICLR 2021,
   \href{https://arxiv.org/abs/2010.11929}{arXiv:2010.11929}.
-\bibitem{perceiver} $^\dagger$A.~Jaegle et al., \emph{Perceiver: general perception with iterative attention}, ICML 2021,
+\bibitem{perceiver} A.~Jaegle, F.~Gimeno, A.~Brock, A.~Zisserman, O.~Vinyals, J.~Carreira, \emph{Perceiver: general perception with iterative attention}, ICML 2021,
   \href{https://arxiv.org/abs/2103.03206}{arXiv:2103.03206}.
-\bibitem{cross} $^\dagger$J.~K.~Barstow et al., \emph{A comparison of exoplanet spectroscopic retrieval tools}, MNRAS (2020),
+\bibitem{cross} J.~K.~Barstow, Q.~Changeat, R.~Garland, M.~R.~Line, M.~Rocchetto, I.~P.~Waldmann, \emph{A comparison of exoplanet spectroscopic retrieval tools}, MNRAS 493, 4884 (2020),
 \href{https://arxiv.org/abs/2002.01063}{arXiv:2002.01063}.
-\bibitem{ariel} $^\dagger$J.~K.~Barstow et al., \emph{A retrieval challenge exercise for the Ariel mission}, Exp.\ Astron.,
-\href{https://doi.org/10.1007/s10686-021-09821-w}{doi:10.1007/s10686-021-09821-w}.
-\bibitem{opacity} $^\dagger$P.~Niraula et al., \emph{The impending opacity challenge in exoplanet atmospheric characterization},
-\href{https://arxiv.org/abs/2209.07464}{arXiv:2209.07464}.
-\bibitem{rope} $^\dagger$A.~Wehenkel et al., \emph{Addressing misspecification in simulation-based inference through data-driven calibration}, ICML 2025,
-\href{https://proceedings.mlr.press/v267/wehenkel25a.html}{PMLR 267}.
-\bibitem{inductive} $^\dagger$O.~Senouf et al., \emph{Inductive domain transfer in misspecified simulation-based inference}, NeurIPS 2025,
+\bibitem{ariel} J.~K.~Barstow et al., \emph{A retrieval challenge exercise for the Ariel mission}, Exp.\ Astron.\ 53, 447 (2022),
+\href{https://arxiv.org/abs/2203.00482}{arXiv:2203.00482}.
+\bibitem{opacity} P.~Niraula, J.~de~Wit, I.~E.~Gordon, R.~J.~Hargreaves, C.~Sousa-Silva, R.~V.~Kochanov, \emph{The impending opacity challenge in exoplanet atmospheric characterization},
+Nat.\ Astron.\ 6, 1287 (2022), \href{https://arxiv.org/abs/2209.07464}{arXiv:2209.07464}.
+\bibitem{rope} A.~Wehenkel, J.~L.~Gamella, O.~Sener, J.~Behrmann, G.~Sapiro, J.-H.~Jacobsen, M.~Cuturi, \emph{Addressing misspecification in simulation-based inference through data-driven calibration}, ICML 2025,
+\href{https://arxiv.org/abs/2405.08719}{arXiv:2405.08719}.
+\bibitem{inductive} O.~Senouf, A.~Wehenkel, C.~Vincent-Cuaz, E.~Abbé, P.~Frossard, \emph{Inductive domain transfer in misspecified simulation-based inference}, NeurIPS 2025,
 \href{https://arxiv.org/abs/2508.15593}{arXiv:2508.15593}.
-\bibitem{spin} $^\dagger$J.~Jang et al., \emph{Information-preserving domain transfer with unlabeled data in misspecified simulation-based inference},
+\bibitem{spin} J.~Jang, E.~Jeong, K.~S.~Choi, H.~Kim, \emph{Information-preserving domain transfer with unlabeled data in misspecified simulation-based inference},
 \href{https://arxiv.org/abs/2605.05652}{arXiv:2605.05652}.
+\bibitem{nexonn} T.~B.~Khan, L.~Majumdar, M.~Patra, T.~Deka, S.~Dewan, P.~Ghosh, V.~Meena, \emph{NEXONN: advancing the NEXOTRANS exoplanet atmospheric retrieval
+framework with Transformer-based neural posterior estimation for JWST transmission spectroscopy of WASP-39b}, \href{https://arxiv.org/abs/2611.23818}{arXiv:2611.23818}.
+\bibitem{dingot} A.~Kofler, M.~Dax, S.~R.~Green, J.~Wildberger, N.~Gupte, J.~H.~Macke, J.~Gair, A.~Buonanno, B.~Schölkopf, \emph{Flexible gravitational-wave
+parameter estimation with Transformers}, Phys.\ Rev.\ Lett.\ 136, 251401 (2026), \href{https://arxiv.org/abs/2512.02968}{arXiv:2512.02968}.
+\bibitem{doppler} A.~Asensio Ramos, C.~Díaz Baso, O.~Kochukhov, \emph{Approximate Bayesian neural Doppler imaging}, A\&A 658, A162 (2022),
+\href{https://arxiv.org/abs/2108.09266}{arXiv:2108.09266}.
+\bibitem{exoformer} L.~Pagliaro, T.~Zingales, G.~Piotto, I.~Giovannini, G.~Mantovan, \emph{Exoformer: accelerating Bayesian atmospheric retrievals with
+Transformer neural networks}, A\&A 709, A17 (2026), \href{https://arxiv.org/abs/2603.27623}{arXiv:2603.27623}.
+\bibitem{mirage} A.~Chakravertty, P.~V.~V.~Raj, \emph{A missing latent, not a missing simulator: radius-augmented inference for real JWST retrieval},
+\href{https://arxiv.org/abs/2610.02245}{arXiv:2610.02245}.
 \end{thebibliography}
 \end{document}
