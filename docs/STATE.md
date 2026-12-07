@@ -49,6 +49,13 @@ _Last updated: 2026-12-08 (slice 007: Stage 0a explainer notebook, re-analysis, 
   bias (T ≈ 10 K too high). **Repulsion (loglik 3e4, μ 1e3) has no effect off the data**; loglik 1e5 widens T but breaks a member (exploratory). An abundance cut (CO2) is
   milder (error bars 1.3–2.1× too small). The T RMSE of ≈ 50 K quoted so far is set by the 2 % of spectra above 3000 K (≈ 2 K below 2000 K). RESULTS 2026-11-26/27,
   notes section "Away from the training data", notebook `notebooks/slice_006_repulsion_hold_out.py`. Slice outcome drafted; open until Marco's OK.
+- **2026-12-07 (slice 008, all runs done, write-up done; closing waits for Marco's OK):** repulsion in μ space at *unlabeled* held-out spectra (the inputs we want to
+  predict), fixed bandwidth, rules fixed beforehand, 31 runs. **Hot, one kernel per target, β = 5e1 (3 seeds) passes every rule:** w off the data 0.91–1.42 on five
+  targets (β = 0: 1.55–1.91), CO 1.90 (2.92), mean |log w| 0.26 vs 0.66, validation unchanged. One kernel over all targets pushes only T and random abundances.
+  **Band (gap with WASP-39b), β = 3e3 (3 seeds): passes at the edge** (+0.215 nats, T w 0.52, seeds 0.34–0.75). **The place matters:** the same pushes at the training
+  batch do nothing. Bootstrap and random priors: closed. Caveat: β tuned on the judged region; next proposed: a third, untuned region, then WASP-39b.
+  RESULTS 2026-12-07, notes section "Repulsion where we predict", report `docs/notes/slice_008_results.pdf`, notebook `notebooks/slice_008_repulsion_unlabeled.py`.
+  Queues now have a stall watchdog (GPU resets, RUNBOOK).
 - From now on: new code in JAX, one marimo notebook per slice, no commits, pushes or slice closures without approval.
 - **2026-12-08 (slice 007 closed):** Stage 0a of the binning-independent plan (exact linear toy) is **not passed** (2026-12-07): one Deep Sets
   network matches the exact posterior on random layouts like the training ones (widths +3 %, coverage right), but is 12–13 % too wide on the two fixed
@@ -66,7 +73,7 @@ _Last updated: 2026-12-08 (slice 007: Stage 0a explainer notebook, re-analysis, 
 | [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | **done** 2026-11-26. History: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan done 2026-11-26 (results above); notebook, notes, slides done; all steps done, committed 2026-11-26; **done** 2026-11-26 (Marco's OK); repulsion away from the data → 006 |
 | [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **done** 2026-12-07 (reviewed by Marco): A: schedule stays cosine (default for new configs again); B not needed; C: off the data a typical error bar is ≈ 2× too small (hot, every target) and ≈ 4× for T (band); repulsion on the training batch does not help (→ slice 008) |
 | [007 binning-independent plan](slices/007-binning-independent-plan.md) | **done** 2026-12-08 (Marco's OK): plan + summary, WASP-39b rebinning diagnostic, Stage 0a **not passed** (2026-12-07; diagnostics D1/D2), explainer notebook, Outcome; plan review moved to 009 |
-| [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **in progress** (main checkout). 20 runs done and evaluated (2026-12-04): A β 3e4 / h₀ (3 seeds) passes V and P3 but fails P2 (3 of 6: the push goes into T and a random abundance); per-target kernel reaches all targets but overshoots (P3 fails); band: every setting fails V (≈ +1 nat). **Interim report `docs/notes/slice_008_results.pdf` (Marco to read).** Next: night runs proposed (HANDOFF 008e), waiting for OK |
+| [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **all runs and write-up done 2026-12-07, waiting for Marco's OK to close** (main checkout): hot per-target β 5e1 and band β 3e3 help (3 seeds); the place matters (A0 controls); B closed |
 | [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **planned** (2026-12-08): oracle bin average and larger batch (why 0a learns slowly), then a revised Stage 0a (3 seeds, fresh fixed layouts), then Stage 0b |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 

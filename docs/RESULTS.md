@@ -881,3 +881,38 @@ the entry 2026-12-03/04), read in `notebooks/slice_007_stage0a_explained.py` (se
 - **Plots:** the posterior figures showed the 1σ / 2σ ellipses, which in two dimensions hold 39 / 86 % of the probability, so the true θ looked "off"
   in most of them. The exact posterior is calibrated (20,000 fresh spectra on the fine layout: 39.2 % inside 1σ, 86.6 % inside 2σ, 68.2 % / 95.4 % inside
   the 68.3 / 95.4 % regions). All posterior plots of the notebook now show the 68 % / 95 % regions.
+
+
+## 2026-12-07: repulsion at unlabeled held-out spectra (slice 008): one kernel per target at β = 50 makes the hot error bars nearly honest at no validation cost; in the band it passes at the edge; the place matters
+_Runs `runs/2026_12_02_repulsion_unlabeled/out/` (31 runs, 2026-12-02 – 2026-12-07; config `config.toml`, stages in `queue.sh`). Hold-out setup of slice 006 (regions
+**hot** T > 2000 K, n_train 61,034, `ood_test` 2,175; **band** 1000 < T ≤ 1200 K, n_train 58,943, `ood_test` 2,638), cosine with restarts, 123 epochs, M = 10, no dropout,
+split by planet, 52 bins. Repulsion in μ space (standardized) at an unlabeled batch of `ood_val` inputs (held-out spectra of other planets than `ood_test`), fixed
+bandwidth: per-spectrum kernel (h₀ = 6.94e-4 hot, 9.88e-4 band) or one kernel per target (h₀,d hot = 8.5e-6, 1.4e-5, 1.3e-5, 5.7e-6, 8.7e-5, 1.7e-5). A0 = the same kernel,
+β, h at the training batch. **w** = median over spectra of |pull| / 0.6745 per target (1 = honest), on `ood_test`. β = 0 reference: slice 006 `{hot,band}_b0_seed{0,1,2}`.
+Rules fixed before the runs (V: member val NLL ≤ β = 0 + 0.3, val RMSE ≤ 1.15×, no broken member; P1 σ_stat up beyond the β = 0 seed range, P2 |log w| ≤ 0.7 |log w(β = 0)|,
+both on more than half of the hard targets (hot: all six, band: T), P3 ood RMSE ≤ 1.2×; "helps" = all; slice log). Scripts `checks/evaluate.py` (means over seeds →
+`out/checks/evaluate.json`), `checks/per_seed.py`. Report `docs/notes/slice_008_results.pdf`, notes section "Repulsion where we predict"._
+
+| setting (seeds) | val NLL cost | ood_test w (T, H2O, CO2, CH4, CO, NH3) | mean \|log w\| | V / P1 / P2 / P3 |
+|---|---|---|---|---|
+| hot β = 0 (3) | – | 1.72, 1.85, 1.55, 1.91, 2.92, 1.90 | 0.659 | – |
+| hot A, one kernel, β 3e4, h₀ (3) | +0.102 | 0.40, 1.77, 1.47, 1.37, 1.28, 0.84 | 0.437 | ✓ / ✓ / ✗ 3 of 6 / ✓ |
+| **hot A, per target, β 5e1 (3)** | +0.018 | 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 | 0.262 | ✓ / ✓ / ✓ 6 / ✓ |
+| hot A0, per target, β 5e1 (1) | +0.016 | 1.72, 1.90, 1.67, 2.02, 2.73, 1.95 | 0.678 | ✓ / ✗ / ✗ / ✓ |
+| hot A, per target, β 1.5e2 (1) | +0.009 | 0.95, 0.55, 0.40, 0.58, 0.94, 0.99 | 0.364 | ✓ / ✓ / ✗ 3 / ✗ (H2O RMSE ×1.80) |
+| band β = 0 (3) | – | T 3.82 | 1.340 | – |
+| **band A, β 3e3, h₀ (3)** | +0.215 | T 0.52 (seeds 0.75, 0.47, 0.34) | 0.656 | ✓ / ✓ / ✓ / ✓ |
+| band A0, β 3e3, h₀ (1) | −0.021 | T 3.50 | 1.252 | ✓ / ✗ / ✗ / ✓ |
+| band A, β 1e3, h₀ (1) | −0.011 | T 2.96 | 1.085 | ✓ / ✓ / ✗ / ✓ |
+| band A, β 1e4, h₀ (1) | +1.025 | T 0.26 | 1.331 | ✗ |
+
+- **Hot, per target, β = 5e1 helps (3 seeds):** σ_stat on `ood_test` ×1.5–2.4, ood RMSE ×0.90–1.12; on validation RMSE ×0.98–1.01 and w unchanged. CO stays too narrow
+  (1.65–2.35 per seed); seed 1 alone fails P3 (CH4 RMSE ×1.21). The gradient-ratio calibration of β was off ≈ ×100 for this kernel; β = 5e2–5e3 overshoot (w 0.2–0.9, ood RMSE up to ×24).
+- **One kernel over all targets** puts the push into T (σ_stat ×13–15, w ≈ 0.4) and one or two random abundances; H2O and CO2 never move (3 seeds). Stronger pushes
+  (3e5, 3e6 at 10 h₀) widen the held-out error bars ×20–80, break the accuracy and fail V.
+- **Band, β = 3e3 helps, at the edge:** cost +0.215 (V1 ≤ 0.3), T σ_stat ×5.0, T RMSE ×0.57 (the mean improves), abundances unchanged; seed 2 alone fails P2. Steep in β.
+- **The place matters (A helps, A0 at the same β, h does not), both regions:** at the training batch the pushes cost nothing and change nothing off the data
+  (σ_stat ×0.86–1.08). With the per-spectrum kernel (β 3e4 / 3e5) A0 cost +1.1 / +2.7 nats. A0 seeds 1, 2 not run (cannot change P1).
+- **Diversity without repulsion:** bootstrap (B1) does nothing off the data (σ_stat ×0.7–1.2) and costs +1.34; random priors (B2, s = 0.1 / 0.3 / 1 / 3) cost +2.1 / +5.0 / +9.9 / +15.4
+  nats and widen more on validation than off the data.
+- **Caveat:** β was chosen on `ood_test` at seed 0 and seeds 1, 2 are judged on the same spectra. Noise-free simulated spectra.

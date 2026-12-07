@@ -1,6 +1,6 @@
-% Introduction to uncertainty estimation (part I) and what we did and found with the exoplanet networks (part II; slices 002 and 005).
+% Introduction to uncertainty estimation (part I) and what we did and found with the exoplanet networks (part II; slices 002, 005, 006, 008).
 % Numbers: docs/RESULTS.md (2026-11-11 ... 25), figures/numbers.json, docs/slides/repulsive_ensembles/assets/{numbers,intro_numbers}.json.
-% Figures: figures/ (make_note_figures.py) and the toy figures intro_*.png (docs/slides/repulsive_ensembles/make_intro_figures.py).
+% Figures: figures/ (make_note_figures.py; s008_*.png from make_slice008_figures.py) and the toy figures intro_*.png (docs/slides/repulsive_ensembles/make_intro_figures.py).
 % Build (from docs/notes): latexmk -pdf -auxdir=/tmp/repulsive_ensembles_aux repulsive_ensembles.tex
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
@@ -47,7 +47,7 @@
 
 \title{How sure is a neural network?\\[0.3em]\large An introduction to uncertainty estimation, and what we found for exoplanet atmospheres}
 \author{Marco Knipfer}
-\date{Notes, status of 26 November 2026}
+\date{Notes, status of 7 December 2026}
 
 \begin{document}
 \maketitle
@@ -64,7 +64,7 @@ The main results of Part~II:
   \item A plain ensemble of ten such networks has error bars that are too wide, because averaging makes the prediction better and the usual formula does not notice.
     One correction factor per target repairs the size.
   \item Repulsion between the networks had no useful effect on spectra like the training spectra, neither with all training spectra nor with only 1,000.
-  \item Away from the training data a typical error bar of the ensemble is about two times too small (hot planets, every target) and about four times for the temperature in a gap of the training data. Repulsion on the training batch does not change that (Section~\ref{sec:holdout}).
+  \item Away from the training data the ensemble's error bars are 2 to 7 times too small. Repulsion on the training batch does not change that; repulsion at the (unlabeled) spectra we want to predict, with one kernel per target, makes them nearly honest on held-out hot planets at no cost on normal spectra (Section~\ref{sec:unlabeled}).
   \item With fewer than about $10^4$ training spectra the single networks become over-confident. The ensemble's disagreement grows, but only in proportion to the networks' own error bars.
   \item Dropout makes the error bars two to three times too wide. Section~\ref{sec:dropout} explains why.
 \end{itemize}
@@ -703,6 +703,64 @@ Where there were no training spectra, a typical error bar of our ensemble is abo
 \end{takeaway}
 
 % ---------------------------------------------------------------------------------------------
+\section{Repulsion where we predict}
+\label{sec:unlabeled}
+
+The repulsion of Section~\ref{sec:holdout} compared the networks on the training batch, where the labels pull them back to the same answer. The toy already showed the alternative (Fig.~\ref{fig:reptoy}, panel 3): compare them also where there are no data, and they spread out there and only there. For a real planet this is possible, because we know its spectrum; we only lack its labels. So we add a second set of inputs, without labels, at which the networks are pushed apart: in the hold-out test the held-out spectra of some planets (the validation part of the held-out region). Every judgement is then made on the held-out spectra of \emph{other} planets, so a network cannot just remember the inputs it was pushed at.
+
+Three changes to the repulsion of Eq.~\eqref{eq:rep}, all in $\mu$ space (log-likelihood space needs labels):
+\begin{itemize}
+  \item \textbf{Per spectrum.} The kernel compares the networks on one spectrum $x$ at a time, $\mu_i(x)\in\mathbb{R}^6$ in standardized units, and the terms are averaged over the unlabeled batch:
+  \begin{equation}
+    R=\frac{\beta}{\Ntrain}\,\frac1B\sum_x\sum_i\log\sum_j\exp\!\left(-\frac{\|\mu_i(x)-\sg\mu_j(x)\|^2}{h}\right).
+    \label{eq:rep_unlabeled}
+  \end{equation}
+  \item \textbf{A fixed bandwidth.} $h$ is set once, to the typical squared distance between the networks on validation spectra without repulsion ($h_0$; the networks differ there by about 0.01 standard deviations of a label). The push fades once they are much further apart than $\sqrt h$, so $h$ sets how far they are pushed. (The median bandwidth of Eq.~\eqref{eq:rep} grows with the spread and never lets go.)
+  \item \textbf{One kernel per target} (second round). Eq.~\eqref{eq:rep_unlabeled} with one six-dimensional distance lets the push go wherever the networks are easiest to move apart. The per-target form sums six one-dimensional kernels, each with its own bandwidth $h_{0,d}$ from that target's spread, so every target gets its share (Fig.~\ref{fig:kerneltoy}).
+\end{itemize}
+Controls: the same kernel, $\beta$ and $h$ on the training batch (``A0''; if it does as well, the place does not matter), and two ways of making the networks differ without repulsion: each network trained on its own bootstrap resample, or with a fixed random ``prior'' network added to its output.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{s008_kernel_toy}
+  \caption{Why one kernel per target. \how a computed toy, no network: ten points stand for the predictions of ten networks for two targets, in units of their spread without repulsion. Each is pulled back to where it would be without repulsion (open circles), 100 times harder along the ``stiff'' target than along the ``soft'' one, and pushed away from the others with a fixed bandwidth. Shaded: the spread we get (one standard deviation); dashed: three times the spread without repulsion, standing for the spread we need. \see one kernel over both targets (B) pushes along the soft direction only; one kernel per target (C) opens both. In our data T was soft and \HtwoO{} and \COtwo{} stiff.}
+  \label{fig:kerneltoy}
+\end{figure}
+
+\textbf{How we judged it.} For every held-out spectrum we take its pull (Section~\ref{sec:check}) and, per target, the typical width $w=\mathrm{median}\,|\text{pull}|/0.6745$: $w=1$ for honest error bars, $w=2$ if they are half the right size, $w=0.5$ if twice too large. The median is robust against the few spectra with huge errors. Without repulsion, $w$ is 1.55 to 2.92 for the six targets of the hot planets and 3.8 for the temperature in the gap; on validation spectra it is 0.54 to 0.78 (slightly too wide, as in Section~\ref{sec:ensres}). The rules were fixed before the runs: validation may be hurt a little (the member loss at most 0.3 worse, the RMSE at most 15\,\% worse, no broken network), and a setting \emph{helps} if, with three seeds, on more than half of the affected targets the spread grows beyond the scatter between seeds, $|\log w|$ shrinks to at most 0.7 of its value without repulsion (too wide counts like too narrow), and the RMSE off the data grows by at most 20\,\%.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{s008_seeds_w}
+  \caption{Hot planets, held-out spectra: $w$ per target and seed. \how one dot per seed; the shaded band is the range in which a target counts as helped. Grey: no repulsion. Blue: one kernel over all targets ($\beta=3\cdot10^4$, $h_0$). Green: one kernel per target ($\beta=50$). \see without repulsion every target is too narrow. With one kernel, T is pushed far too wide in every seed, \HtwoO{} and \COtwo{} never move, and which of the other three moves changes from seed to seed. With one kernel per target all six move towards 1 together; CO stays too narrow.}
+  \label{fig:seedsw}
+\end{figure}
+
+What we see (31 ensembles; per-target $\beta$ and the gap $\beta$ were found in two rounds of runs):
+\begin{itemize}
+  \item \textbf{The push acts where it is applied, and carries over to other planets.} Even the first, far too strong runs ($\beta=3\cdot10^5$ and $3\cdot10^6$) made the error bars on the held-out spectra 20 to 80 times wider, while those on validation spectra hardly moved. Unlike the push on the training batch, this one is not undone by the labels.
+  \item \textbf{One kernel pushes the wrong targets} (Fig.~\ref{fig:seedsw}). At $\beta=3\cdot10^4$ the cost on validation is small (+0.10) and the error bars on the hot planets become more honest on average ($|\log w|$ 0.66 $\to$ 0.44), but T is pushed 13 to 15 times wider and ends too wide, while water and \COtwo{} do not move. Three of six targets are helped; the rule needs four.
+  \item \textbf{One kernel per target works, with a ten times weaker push than expected.} At $\beta=50$ all six targets move towards $w=1$: $w$ = 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 (T, \HtwoO, \COtwo, \CHfour, CO, \NHthree; mean of three seeds), mean $|\log w|$ 0.26 instead of 0.66. The spread off the data grows 1.5 to 2.4 times, the RMSE off the data stays within $-10$ to $+12$\,\%, and on validation spectra nothing changes (loss +0.02, RMSE and $w$ as without repulsion). Every rule passes. Three times stronger ($\beta=150$) is already too wide on the abundances and makes their mean worse.
+  \item \textbf{In the gap it costs something.} The unlabeled spectra in the gap lie between labeled ones, so pushing the networks apart there fights the fit nearby: at $\beta=10^4$ the validation loss is 1 worse. At $\beta=3\cdot10^3$ it costs 0.22 (the limit is 0.3), the temperature error bars go from four times too small to about twice too wide ($w$ 0.52; seeds 0.34 to 0.75), and the temperature itself gets better (RMSE $\times0.57$). At $\beta=10^3$ there is no cost, but $w$ only goes from 3.8 to 3.0. It passes, but the window is narrow and the seeds differ by a factor of two.
+  \item \textbf{The place matters.} The same two pushes on the training batch cost nothing and do nothing: the spread off the data stays within 15\,\% of no repulsion, and so does $w$ (hot 1.67--2.73, gap T 3.5). On the training batch the labels hold the networks together.
+  \item \textbf{Diversity without repulsion does not do it.} Bootstrap resamples change nothing off the data and cost 1.3 in the validation loss. Random prior networks widen the error bars \emph{everywhere}, more on validation spectra than off the data, at a cost of 2 to 15.
+\end{itemize}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{s008_beta_scan}
+  \caption{How strong to push. \how left: hot planets, one kernel per target, all six targets; right: the gap, one kernel, temperature only. Dots are seeds, lines their mean, squares on the left no repulsion. Top: $w$ on the held-out spectra (shaded for the gap: the range that counts as helped). Middle: RMSE on the held-out spectra relative to no repulsion (dashed: the 20\,\% limit). Bottom: cost on validation (dashed: the limit). \see hot: at $\beta=50$ every target is near $w=1$ at no cost; from $\beta=150$ on the abundances become too wide and less accurate. Gap: $w$ falls steeply between $\beta=10^3$ and $3\cdot10^3$, and the cost rises from the start.}
+  \label{fig:betascan}
+\end{figure}
+
+\textbf{A caveat.} $\beta$ was chosen on the same held-out planets on which the result is judged (first with one seed, then confirmed with two more). The seeds show that it is not one lucky ensemble, not that the same $\beta$ works for a region nobody tuned on. That test, and then WASP-39b itself, come next.
+
+\FloatBarrier
+\begin{takeaway}
+Push the networks apart where you want to predict, not where the labels are. On held-out hot planets one kernel per target, at a weak push, makes the error bars nearly honest for five of six targets without changing anything on normal spectra. In a gap between training data, where WASP-39b lies, the same idea works only just, at a price. The push strength was tuned on the test region; whether it carries over is open.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
 \section{A pitfall: dropout}
 \label{sec:dropout}
 
@@ -837,8 +895,8 @@ The networks did nothing wrong. They learned error bars that are right for the n
   \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout may well help when the spectra are noisy, as real data (WASP-39b) are. So ``no dropout'' is, for now, advice for this data set.
   \item \textbf{Learning rate schedule (tested).} The best epochs are the last ones, so the training is not converged. One more cycle (198 epochs, three seeds) improves the validation loss from $-27.19$, $-27.22$, $-27.20$ to $-27.92$, $-27.84$, $-27.82$, but the networks start to over-fit and become slightly over-confident (pulls $1.04$ to $1.11$ instead of $0.96$ to $1.04$). Our rule, fixed beforehand, was that the schedule changes the picture if, in all three seeds, the statistical pull width or the ratio $\sigma_\stat/\sigma_\syst$ leaves the range of the reference seeds in the same direction for at least four of six targets. It is three (\HtwoO, CO, \NHthree), with shifts of 2 to 6\,\%, so it does not, and the repulsion runs are not repeated. One long cosine (one seed) gives $-27.59$. A lower peak learning rate or a longer warm-up (one seed each) shows no loss spikes and a slightly better loss ($-27.25$, $-27.28$), but a worse RMSE ($T$: 83 and 69\,K instead of 59\,K on the test set). Spikes are not reproducible from run to run, so this is weak evidence. What remains open is whether a better-converged training without the over-fitting exists. Later we tried simpler schedules, for comparability between runs: a constant learning rate never gets below a loss of about $-23$ (the optimizer noise keeps the networks from settling), and a constant rate followed by one linear decay reaches the loss of the cosine schedule only with a low peak, and then with a 15 to 60\,\% worse mean prediction (a high peak gives a good mean but unstable networks). The cosine schedule with restarts gets both, so we kept it.
   \item \textbf{Over-confidence with fewer spectra} (Section~\ref{sec:ntrain}). Untested remedies: a lower limit on $\sigma$, early stopping per network on its own pull width, or a factor per target fitted on validation as for the ensemble.
-  \item \textbf{Repulsion away from the data (tested, Section~\ref{sec:holdout}).} With the repulsion computed on the training batch it does not help on held-out regions either. Untested: repulsion computed also at \emph{unlabeled} spectra away from the data (the held-out inputs, or later the WASP-39b spectrum itself), a fixed or robust bandwidth, and a stronger $\beta$ off the data. Repulsion is not closed, but its current form is.
-  \item \textbf{Error bars off the data.} How to make them honest is open: a larger weight for $\sigma_\stat$ works for the temperature only; a shared bias of all networks is invisible to any ensemble.
+  \item \textbf{Repulsion away from the data (tested, Sections~\ref{sec:holdout} and~\ref{sec:unlabeled}).} On the training batch it does not help. At the unlabeled held-out spectra, with one kernel per target, it does, but its strength was tuned on the region it was judged on. Open: does the same $\beta$ work in a region nobody tuned on, and at the WASP-39b spectrum itself (with noise draws of it)?
+  \item \textbf{Error bars off the data.} Repulsion at the target spectra fixes their size on average for the hot planets; CO stays too narrow, and in a gap between training data the window in $\beta$ is narrow and the seeds scatter by a factor of two. A shared bias of all networks is invisible to any ensemble.
   \item \textbf{Heavy tails.} The median error on $T$ is $1.2$ to $1.3$\,K, the RMSE is 59\,K: a few difficult spectra dominate. Gaussian error bars are only an approximation for them (Fig.~\ref{fig:tails}).
   \item \textbf{A small bias.} The pulls are shifted by up to $0.3$ of an error bar (Fig.~\ref{fig:pulls}).
   \item \textbf{One seed with dropout.} The reference with dropout is a single ensemble. The difference ($9.4$ in the loss) is far larger than any scatter between seeds we have seen, but the point stands.
@@ -852,6 +910,7 @@ The networks did nothing wrong. They learned error bars that are right for the n
   \item Check calibration with pulls, coverage and bins of $\sigma$, \emph{for single networks and for the ensemble}. They can fail for different reasons.
   \item Before you tune a method, ask what it actually sees. Our repulsion saw noise.
   \item Calibrated on spectra like the training spectra does not mean calibrated elsewhere. Test it by holding data out.
+  \item A push only helps where nothing pushes back. Repulsion on labeled spectra is undone by the labels; at the unlabeled spectra you want to predict it acts.
 \end{enumerate}
 
 \section*{Small glossary}

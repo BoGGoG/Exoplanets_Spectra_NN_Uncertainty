@@ -93,12 +93,12 @@ If no A setting passes V, the result is "A cannot be tuned within the tolerance"
   - B1; B2 with s = 1 and s = 3.
 - [x] **Stage 2b: band, seed 0** (done 2026-12-03 and 2026-12-07) (≈ 4 runs): the chosen A setting, A0 at the same setting, the better B, and A at the neighbouring β.
 - [x] **Stage 3: seeds 1, 2** (done 2026-12-07 for hot A 3e4 / h₀, hot Apt 5e1, band A 3e3; A0, B: no setting passed V at seed 0) for the chosen A, A0 and B settings in both regions (≈ 12 runs, ≈ 7 h). Judge P with 3 seeds.
-- [ ] **Stage 4 (optional, reported only):** fewer training spectra (N_train = 10k) in hot, with β = 0 and the chosen A. Here the networks are less pinned down.
+- [ ] **Stage 4 (optional, reported only; not run):** fewer training spectra (N_train = 10k) in hot, with β = 0 and the chosen A. Here the networks are less pinned down.
 - [x] Notebook `notebooks/slice_008_repulsion_unlabeled.py` (sections 1–12, 2026-12-07):
   - w along T for all targets and arms, in the style of slice 006 sections 3–3d;
   - σ_stat against the actual error per spectrum;
   - the V numbers.
-- [ ] RESULTS entries, notes section (after "Away from the training data"), STATE, HANDOFF.
+- [x] RESULTS entries, notes section (after "Away from the training data"), STATE, HANDOFF (2026-12-07).
 
 Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Readme, `checks/evaluate.py`). GPU shared: the queue runs one job at a time.
 
@@ -355,4 +355,17 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   σ_stat above the β = 0 seed range on the hard targets, and the controls stay at ×0.86–1.08, so two more seeds cannot change the verdict (≈ 70 min each pair; Marco to decide).
 
 ## Outcome
-(filled in when done)
+_Written 2026-12-07; the slice is closed only with Marco's OK._ Answers to the definition of done (3 seeds, `ood_test`, rules fixed beforehand; 31 runs):
+1. **Does repulsion at unlabeled held-out spectra make the error bars there more honest, at an acceptable price on validation? Yes, with one kernel per target.**
+   Hot, per target, β = 5e1, h₀,d: V and P1–P4 pass; w = 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 (β = 0: 1.72, 1.85, 1.55, 1.91, 2.92, 1.90), mean |log w| 0.262 (0.659),
+   val NLL +0.018, validation RMSE and w unchanged, ood RMSE ×0.90–1.12. CO stays too narrow. Band (T), β = 3e3, h₀: passes at the edge (+0.215 nats, T w 0.52,
+   seeds 0.34–0.75, T RMSE ×0.57). The per-spectrum kernel over all six targets (β 3e4, h₀) fails P2: it pushes T and one or two random abundances.
+2. **Does the place matter? Yes, in both regions:** A0 at the same kernel, β, h costs nothing and changes nothing off the data (seed 0; A0 seeds 1, 2 not run,
+   they cannot change P1). With the per-spectrum kernel A0 also fails V (+1.1 / +2.7 nats).
+3. **Do bootstrap or random priors do the same? No.** B1 does nothing off the data (+1.34 nats); B2 widens everywhere, more on validation, at +2 to +15 nats (s 0.1–3).
+
+Caveats: β was chosen on `ood_test` (the plan's choice rule) and all seeds are judged there; the band window is narrow and noisy across seeds; stage 4 (N_train = 10k,
+optional) not run. Next (proposed, new slice): both settings unchanged in a third held-out region nobody tuned on; then repulsion at the WASP-39b spectrum (with noise
+draws), which needs the noise slice first.
+Write-up: RESULTS 2026-12-07; notes `docs/notes/repulsive_ensembles.tex` section "Repulsion where we predict"; report `docs/notes/slice_008_results.pdf`;
+notebook `notebooks/slice_008_repulsion_unlabeled.py`; STATE 2026-12-07.
