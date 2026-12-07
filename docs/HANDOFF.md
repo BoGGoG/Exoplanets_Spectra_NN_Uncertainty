@@ -13,7 +13,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 |---|---|---|---|---|
 | 006 hold-out test | (none; contained in 007 and 008) | `slice-006-hold-out` | [`handoff/006.md`](handoff/006.md) | done, waiting for Marco's review |
 | 007 binning-independent plan | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | in its worktree: `docs/HANDOFF.md` (old format) and the slice log | Stage 0a, attempt 2b running (see below) |
-| 008 repulsion at unlabeled points | main checkout `Exoplanets_Marco/` | `slice-008-repulsion-unlabeled` | [`handoff/008.md`](handoff/008.md) | night queue restarted 2026-12-06 23:50 with a stall watchdog (`../Exoplanets_Marco_run008`, see handoff) |
+| 008 repulsion at unlabeled points | main checkout `Exoplanets_Marco/` | `slice-008-repulsion-unlabeled` | [`handoff/008.md`](handoff/008.md) | night runs done 2026-12-07: hot Apt 5e1 and band A 3e3 pass V + P (3 seeds); write-up next |
 | (no slice) repo cleanup, agentic setup | main checkout | `slice-008-repulsion-unlabeled` | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 History is one line: `main` `7f89d1a` (= `origin/main`) ← 006 `db1deae` ← 007 (… `1db9efb`) ← 008. Close in this order, each step with Marco's OK.

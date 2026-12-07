@@ -86,15 +86,15 @@ If no A setting passes V, the result is "A cannot be tuned within the tolerance"
     have mean ≈ 1 and are fixed per seed; the prior gets no gradient; old checkpoints / configs still load.
 - [x] **Stage 1: calibration, no judged runs.** Done 2026-12-02 (no training; deviation in the log). h₀ from the slice 006 β = 0 predictions (val, standardized); β₁…β₃ from the gradient-ratio runs (5 epochs, hot,
   seed 0). Write h₀ and the β values into this file before stage 2.
-- [ ] **Stage 2a: hot, seed 0** (≈ 10 runs, ≈ 35 min each with the extra batch, ≈ 6 h):
+- [x] **Stage 2a: hot, seed 0** (done 2026-12-03, revised in the log; per-target kernel added 2026-12-03, night2 2026-12-07) (≈ 10 runs, ≈ 35 min each with the extra batch, ≈ 6 h):
   - A at β₁, β₂, β₃ (h = 10 h₀);
   - A at the best β with h₀ and 100 h₀;
   - A0 at β₂ and β₃ (10 h₀);
   - B1; B2 with s = 1 and s = 3.
-- [ ] **Stage 2b: band, seed 0** (≈ 4 runs): the chosen A setting, A0 at the same setting, the better B, and A at the neighbouring β.
-- [ ] **Stage 3: seeds 1, 2** for the chosen A, A0 and B settings in both regions (≈ 12 runs, ≈ 7 h). Judge P with 3 seeds.
+- [x] **Stage 2b: band, seed 0** (done 2026-12-03 and 2026-12-07) (≈ 4 runs): the chosen A setting, A0 at the same setting, the better B, and A at the neighbouring β.
+- [x] **Stage 3: seeds 1, 2** (done 2026-12-07 for hot A 3e4 / h₀, hot Apt 5e1, band A 3e3; A0, B: no setting passed V at seed 0) for the chosen A, A0 and B settings in both regions (≈ 12 runs, ≈ 7 h). Judge P with 3 seeds.
 - [ ] **Stage 4 (optional, reported only):** fewer training spectra (N_train = 10k) in hot, with β = 0 and the chosen A. Here the networks are less pinned down.
-- [ ] Notebook `notebooks/slice_008_repulsion_unlabeled.py`:
+- [x] Notebook `notebooks/slice_008_repulsion_unlabeled.py` (sections 1–12, 2026-12-07):
   - w along T for all targets and arms, in the style of slice 006 sections 3–3d;
   - σ_stat against the actual error per spectrum;
   - the V numbers.
@@ -284,6 +284,56 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   B2 at s = 0.3 in the band has the same price as in hot (+4.85) and widens T to w 0.34 (too wide) while lowering the T RMSE ×0.35 (the ensemble mean is better).
 
   **Choice rule (seed 0):** hot A → `hot_A_b3e4_h1` (unchanged; the per-target runs fail P3); band: none in any arm.
+  Interim report `docs/notes/slice_008_results.pdf` (20 runs, proposed night runs, questions for Marco).
+
+- 2026-12-04 18:04: Marco OK'd the proposed night runs (report, "Proposed next runs"). Stage `night2` (hot, seed 0): per-target kernel weaker, Apt β = 1.5e2 and 5e1
+  (end spread ∝ β^0.55 from the `pt` runs); band A β = 3e3 and 1e3 (h₀ band: does the validation cost fall faster than T widens?); B2 s = 0.1. Then stage `night2s`.
+  **Seed rule (fixed before the runs, `checks/select_seeds.py`):** seeds 1, 2 for at most two `night2` settings that pass V1–V3 and P1–P4 at seed 0; order hot Apt,
+  band A, hot B2, within an arm the smallest mean |log w|; none passes → the stage is empty. Tested on the 20 old runs: none passes (as in the report). Commit `6633a37`.
+- 2026-12-04 18:09: **the PC froze** 5 min into the first run (picture frozen, Marco forced it off; a slice 007 job loaded the CPU at the same time). Windows logs
+  Kernel-Power 41 with Bugcheck 0, which looks the same for a hang and a power cut: the earlier "PSU" reading of the November crashes is a guess (RUNBOOK).
+  Marco installed driver 621.47. Restart 22:59 with a logger (`checks/sysmon.sh`, nvidia-smi + load + RAM every 10 s, fsynced) and no power cap.
+- 2026-12-04 ≈ 23:02: a **GPU reset** (Windows `nvlddmkm` Event 153) at 230 W / 61 °C, far from the power and thermal limits; the PC survived, but the CUDA process
+  spun on one core with the GPU idle (logger: 30 W, util ≈ 10 %) and `train.log` stuck at epoch 10, for 47 h until noticed on 2026-12-06. Marco: stop all runs.
+  Fix: a **stall watchdog** in `queue.sh` (`train.log` unchanged for `STALL_MIN` = 10 min → kill, resume from the checkpoint, at most `MAX_STALLS` = 3 per job; the
+  stalled log is kept as `train.log.stall<n>`), tested with fake hanging and finishing trainers. Commit `6769ca5` (watchdog, logger, RUNBOOK notes). Cause of the GPU
+  resets still open (Event 13 also seen often since 2026-11-23).
+- 2026-12-06 23:50 – 2026-12-07 04:56: **night queue rerun** (Marco's OK) from the detached worktree at `6769ca5`, with logger: 9 runs, exit 0, **no stall**.
+  `select_seeds.py` (in `queue.log`): Apt 5e1 and band A 3e3 pass at seed 0 → seeds 1, 2 of both. `checks/evaluate.py` and `checks/per_seed.py` over all 29 runs.
+
+  **Stage `night2` (seed 0):**
+
+  | setting | V1 dNLL | V | P1 (n) | P2 (n) | P3 | ood_test w (hot: T, H2O, CO2, CH4, CO, NH3; band: T) | mean \|log w\| |
+  |---|---|---|---|---|---|---|---|
+  | hot Apt 5e1 | −0.009 | ✓ | ✓ 6 | ✓ 6 | ✓ | 1.41, 1.04, 1.24, 1.02, 1.65, 0.97 | 0.193 |
+  | hot Apt 1.5e2 | +0.009 | ✓ | ✓ 6 | ✗ 3 | ✗ (H2O RMSE ×1.80) | 0.95, 0.55, 0.40, 0.58, 0.94, 0.99 | 0.364 |
+  | band A 3e3 / h₀ | +0.215 | ✓ | ✓ | ✓ | ✓ | T 0.75 | – |
+  | band A 1e3 / h₀ | −0.011 | ✓ | ✓ | ✗ | ✓ | T 2.96 (β = 0: 3.82) | – |
+  | hot B2 s = 0.1 | +2.052 | ✗ | ✗ 3 | ✗ 1 | ✓ | 1.48, 1.54, 1.42, 1.48, 2.77, 1.62 | 0.513 |
+
+  **Judged with 3 seeds (the slice's P):**
+  - **`hot_Apt_b5e1_h1` passes V and P1–P4**: dNLL +0.018 (seeds −0.009, +0.100, −0.039); w = 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 (β = 0: 1.72, 1.85, 1.55, 1.91, 2.92,
+    1.90); P2 on 6 of 6; mean |log w| 0.262 (β = 0: 0.659; one kernel `hot_A_b3e4_h1`: 0.437). σ_stat off the data ×1.5–2.4, ood RMSE ×0.90–1.12; on validation
+    RMSE ×0.98–1.01 and w unchanged: the bars widen only off the data. Per seed: P2 6 / 4 / 5; seed 1 alone fails P3 (CH4 RMSE ×1.21). CO stays too narrow (1.65–2.35).
+    The spread at the repulsion points ends at 0.12–0.15 (standardized), not 0.3–0.5 as predicted (Apt 1.5e2 ends at 0.28 and already overshoots).
+  - **`band_A_b3e3_h1` passes V and P1–P4, at the edge**: dNLL +0.215 (seeds +0.215, +0.237, +0.195; V1 allows 0.3); T w 0.52 (seeds 0.75, 0.47, 0.34; seed 2 is
+    below the P2 window [0.39, 2.56]); T σ_stat ×5.0, T RMSE ×0.57 (the mean gets better); val RMSE ×1.00–1.07; abundances unchanged.
+  - Choice rule: hot A → `hot_Apt_b5e1_h1` (replaces `hot_A_b3e4_h1`), band A → `band_A_b3e3_h1`; A0, B1, B2: none (no setting passes V).
+
+  Readings:
+  1. **The per-target kernel fixes the uneven push** once β is about 10× below the first per-target round: every target moves towards w = 1 together, and T is the
+     same in every seed. The gradient-ratio calibration was off by ≈ ×100 for this kernel (5e1 corresponds to "0.03 %").
+  2. **Band:** repulsion at unlabeled points between labeled spectra is not free (the cost grows with β from the start), but at 3e3 it stays within V1 and fixes the
+     T bars on average. The response is steep (×3 in β takes T w from 2.96 to 0.52) and the seeds spread by ×2 in w at one β.
+  3. **B2 is closed:** at s = 0.1 the cost is still +2 nats and the ood gain is gone (P1 3 of 6). B1 and B2 do not give honest bars off the data at an acceptable price.
+  4. **Caveat:** β was chosen on `ood_test` at seed 0 (as the plan's choice rule says) and seeds 1, 2 are judged on the same spectra. The seeds rule out a lucky network,
+     not tuning to these planets; only a region nobody tuned on can test that.
+  5. **Not tested: "the place matters" for the passing kernels.** The A0 runs used the per-spectrum kernel (3e4 / h₀, 3e5 / 10 h₀) and failed V; no A0 run has the
+     per-target kernel at β = 5e1, or the band setting.
+
+- 2026-12-07: report `docs/notes/slice_008_results.pdf` updated (9 pages, 29 runs: new section "Night runs", figures `s008_beta_scan`, `s008_seeds_w`; take-away,
+  possible next steps and questions rewritten). Notebook sections 8–12 (per-target β scan, seeds, band β scan, band along T, all rules from `evaluate.json`,
+  conclusions); `marimo check` clean, HTML export (not committed).
 
 ## Outcome
 (filled in when done)

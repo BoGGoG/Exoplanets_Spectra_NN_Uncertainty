@@ -56,6 +56,7 @@ def _():
         LABEL_ORDER,
         MAD_GAUSS,
         OUT,
+        Path,
         REF_LABEL,
         REF_RUNS,
         SETTINGS,
@@ -68,6 +69,7 @@ def _():
         mo,
         np,
         pl,
+        sys,
     )
 
 
@@ -102,8 +104,10 @@ def _(mo):
     V2 ensemble val RMSE ≤ 1.15×, V3 no broken member. *P (helps off the data):* P1 σ_stat up by more than the β = 0 seed range, P2 |log w| ≤ 0.7 |log w(β = 0)|,
     both on more than half of the six targets; P3 ood RMSE ≤ 1.2×.
 
-    **State: stage 2a only (hot region, seed 0, 11 settings).** One seed: P is not judged yet, the numbers decide which settings go on to seeds 1 and 2.
-    The β = 0 reference is the mean of the 3 slice 006 seeds. The notebook reads the run directories when it runs: re-run it for new results.
+    **State (2026-12-07): 29 runs.** Sections 1–7 show the **first round** (hot region, seed 0, 11 settings, 2 December). Sections 8–12 add everything since:
+    one kernel per target (section 8), seeds 1 and 2 (section 9), the second held-out region, a band 1000–1200 K inside the temperature range where WASP-39b lies
+    (section 10), and all rules for all runs (section 11). **Two settings pass every rule with three seeds**: hot, one kernel per target, β = 5e1, and band, β = 3e3 (section 12).
+    The β = 0 reference is the mean of the 3 slice 006 seeds of the same region. The notebook reads the run directories when it runs: re-run it for new results.
     """)
 
 
@@ -545,7 +549,7 @@ def _(SETTINGS, TARGETS, evaluation, mo, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 7. What we learned so far (hot, seed 0)
+    ## 7. What we learned in the first round (hot, seed 0)
 
     Log with all numbers: `docs/slices/008-repulsion-unlabeled.md` (2026-12-02 and 2026-12-03).
 
@@ -559,7 +563,276 @@ def _(mo):
     5. **Bootstrap (B1) does nothing off the data. Random priors (B2) give the most honest-looking w off the data, but by widening all error bars**, more on
        normal spectra than off the data, at 5–15 nats of validation NLL.
 
-    **Next** (each with Marco's OK): the per-target kernel for A; possibly B2 at smaller s. Then the band region (stage 2b) and seeds 1, 2 (stage 3).
+    **What came next:** the per-target kernel, seeds, the band (sections 8–12).
+    """)
+
+
+@app.cell
+def _(OUT, Path, REF_RUNS, TARGETS, json, np, pl, sys):
+    # every finished run of the slice (all seeds, both regions): the rules per run, with the same functions as checks/per_seed.py
+    sys.path.insert(0, str(OUT.parent / "checks"))
+    from evaluate import run_stats
+    from source_jax.eval.holdout import help_rules, validation_rules
+
+    reference = json.loads((OUT / "checks/reference.json").read_text())
+    REF_DIRS = {"hot": REF_RUNS, "band": [Path(f"runs/2026_11_26_hold_out/out/band_b0_seed{_s}") for _s in (0, 1, 2)]}
+
+    def run_label(name):
+        """hot_Apt_b5e1_h1_seed0 -> 'A per-target β 5e1'; band_A_b3e3_h1_seed2 -> 'A β 3e3, h0'"""
+        _p = name.split("_")
+        _a = _p[1]
+        if _a in ("A", "A0", "Apt"):
+            _h = "" if _a == "Apt" else (", h0" if _p[3] == "h1" else ", 10 h0")
+            return f"{'A per-target' if _a == 'Apt' else _a} β {_p[2][1:]}{_h}"
+        return "B2 prior s " + _p[2][1:] if _a == "B2" else "B1 bootstrap"
+
+    _rows, _trows = [], []
+    for _d in sorted(OUT.iterdir()):
+        if not (_d / "predictions_ood_test.npz").exists():
+            continue
+        _n = _d.name
+        _p = _n.split("_")
+        _region, _arm = _p[0], _p[1]
+        _s, _r = run_stats(_d), reference[_region]
+        _v = validation_rules(_s["val_nll"], _r["val_nll"], _s["val_rmse"], np.array(_r["val_rmse"]), _s["member_val_rmse"],
+                              np.array(_r["member_val_rmse_median"]))
+        _h = help_rules(_region, _s["ood_sig_stat"], _r["ood_sig_stat"], _r["ood_sig_stat_range"], _s["ood_w"], _r["ood_w"],
+                        _s["ood_rmse"], _r["ood_rmse"], _v["V"])
+        _hist = [json.loads(_l) for _l in (_d / "history.jsonl").read_text().splitlines()]
+        _base = dict(run=_n, setting=_n.rsplit("_seed", 1)[0], label=run_label(_n), region=_region, arm=_arm, seed=int(_p[-1][4:]),
+                     beta=float(_p[2][1:]) if _arm in ("A", "A0", "Apt") else None, h=_p[3] if _arm in ("A", "A0", "Apt") else None,
+                     dnll=float(_v["dnll"]))
+        _rows.append(dict(_base, V=bool(_v["V"]), P1=f"{'✓' if _h['P1'] else '✗'} {_h['n_p1']}", P2=f"{'✓' if _h['P2'] else '✗'} {_h['n_p2']}",
+                          P3=bool(_h["P3"]), helps=bool(_h["helps"]), mean_abs_log_w=float(_h["mean_abs_log_w"]),
+                          spread_end=float(_hist[-1].get("sigma_stat_rep", np.nan))))
+        for _j, _t in enumerate(TARGETS):
+            _trows.append(dict(_base, target=_t, w_ood=float(_s["ood_w"][_j]), w_val=float(_s["val_w"][_j]),
+                               rmse_ratio=float(_s["ood_rmse"][_j] / _r["ood_rmse"][_j]),
+                               stat_ratio=float(_s["ood_sig_stat"][_j] / _r["ood_sig_stat"][_j])))
+    run_rules = pl.DataFrame(_rows, infer_schema_length=None)
+    run_targets = pl.DataFrame(_trows, infer_schema_length=None)
+    return REF_DIRS, reference, run_rules, run_targets
+
+
+@app.cell
+def _(alt, pl, run_rules, run_targets):
+    TARGET_COLORS = ["#257de0", "#f47230", "#00b894", "#6a4ce2", "#ee7fac", "#8a6d00"]
+
+    def scan_chart(region, arm, targets, colors, ticks, window=None):
+        """w off the data, RMSE off the data and the validation cost against β for one arm (h = h0): dots = seeds, line = mean over seeds"""
+        _d = run_targets.filter((pl.col("region") == region) & (pl.col("arm") == arm) & (pl.col("h") == "h1") & pl.col("target").is_in(targets))
+        _m = (_d.group_by(["beta", "target"]).agg(pl.col("w_ood").log().mean().exp(), pl.col("rmse_ratio").mean()).sort("beta"))
+        _c = run_rules.filter((pl.col("region") == region) & (pl.col("arm") == arm) & (pl.col("h") == "h1"))
+        _cm = _c.group_by("beta").agg(pl.col("dnll").mean()).sort("beta")
+        _x = alt.X("beta:Q", scale=alt.Scale(type="log", domain=[ticks[0] / 1.5, ticks[-1] * 1.5]), title="β", axis=alt.Axis(values=ticks, format="~s", grid=False))
+        _col = alt.Color("target:N", scale=alt.Scale(domain=targets, range=colors), title=None,
+                         legend=alt.Legend(orient="top", columns=6) if len(targets) > 1 else None)
+
+        def _panel(field, title, ref, scale):
+            _pts = alt.Chart(_d).mark_circle(size=45, opacity=0.55).encode(
+                x=_x, y=alt.Y(f"{field}:Q", scale=scale, title=title), color=_col,
+                tooltip=["run", "target", alt.Tooltip(f"{field}:Q", format=".3g")])
+            _ln = alt.Chart(_m).mark_line(strokeWidth=2.2).encode(x=_x, y=alt.Y(f"{field}:Q", scale=scale), color=_col)
+            _layers = [alt.Chart().mark_rule(color="#444", strokeDash=[4, 3]).encode(y=alt.datum(ref)), _ln, _pts]
+            if window is not None and field == "w_ood":
+                _layers.insert(0, alt.Chart(pl.DataFrame(dict(lo=[window[0]], hi=[window[1]]))).mark_rect(color="#00b894", opacity=0.13).encode(
+                    y=alt.Y("lo:Q", scale=scale), y2="hi:Q"))
+            return alt.layer(*_layers).properties(width=270, height=230, title=title)
+
+        _cost = alt.layer(
+            alt.Chart().mark_rule(color="#444", strokeDash=[4, 3]).encode(y=alt.datum(0.3)),
+            alt.Chart().mark_rule(color="#8a8a8a").encode(y=alt.datum(0)),
+            alt.Chart(_cm).mark_line(strokeWidth=2.2, color="#444").encode(x=_x, y=alt.Y("dnll:Q", title="val NLL cost (nats)")),
+            alt.Chart(_c).mark_circle(size=45, opacity=0.6, color="#444").encode(x=_x, y="dnll:Q", tooltip=["run", alt.Tooltip("dnll:Q", format="+.3f")]),
+        ).properties(width=270, height=230, title="cost on validation (V1 limit +0.3)")
+        return alt.hconcat(
+            _panel("w_ood", "w off the data (1 = honest)", 1.0, alt.Scale(type="log")),
+            _panel("rmse_ratio", "RMSE off the data / β = 0 (P3 limit 1.2)", 1.2, alt.Scale(type="log")),
+            _cost,
+        ).resolve_scale(color="shared")
+
+    return TARGET_COLORS, scan_chart
+
+
+@app.cell
+def _(TARGETS, TARGET_COLORS, mo, reference, scan_chart):
+    _w0 = ", ".join(f"{_t} {_w:.2f}" for _t, _w in zip(TARGETS, reference["hot"]["ood_w"]))
+    mo.vstack([
+        mo.md(f"""
+    ## 8. One kernel per target (hot)
+
+    The first round showed that one kernel over all six targets pushes the networks apart along T and one or two random abundances only. The per-target kernel
+    sums six 1-D kernels, one per target, each with its own bandwidth $h_{{0,d}}$ (the β = 0 spread of that target on validation spectra), so no target can be skipped:
+    $R = (\\beta / N_{{\\rm train}}) \\sum_x \\sum_d \\sum_i \\log \\sum_j \\exp(-(\\mu_{{id}}(x) - \\mu_{{jd}}(x))^2 / h_{{0,d}})$.
+
+    β scan, hot region (dots = seeds, lines = mean over seeds; β = 0: w = {_w0}). β = 5e2 – 5e3 ran first (3 December), β = 1.5e2 and 5e1 in the night of 6–7 December,
+    5e1 with three seeds.
+
+    **What to see.** From 5e2 upward every target is pushed, but too far: w well below 1 (too wide), the abundance RMSE grows 2–24× (P3 fails). At **β = 5e1**
+    every target lies near 1, the RMSE does not change, and validation does not notice (cost −0.04 to +0.10 across seeds). 1.5e2 is already too much for H2O, CO2 and CH4.
+    """),
+        scan_chart("hot", "Apt", TARGETS, TARGET_COLORS, [30, 100, 300, 1000, 3000, 10000]),
+    ])
+
+
+@app.cell
+def _(TARGETS, alt, mo, pl, reference, run_rules, run_targets):
+    # hot, w per target and seed: β = 0, one kernel (β 3e4, h0) and per-target (β 5e1); P2 window per target
+    _groups = {"hot_A_b3e4_h1": "A one kernel, β 3e4, h0", "hot_Apt_b5e1_h1": "A per-target, β 5e1"}
+    _ORDER = ["β = 0"] + list(_groups.values())
+    _rows = [dict(group="β = 0", seed=_s, target=_t, w=_w) for _s, _ws in enumerate(reference["hot"]["ood_w_seeds"]) for _t, _w in zip(TARGETS, _ws)]
+    _d = pl.concat([pl.DataFrame(_rows), run_targets.filter(pl.col("setting").is_in(list(_groups))).select(
+        pl.col("setting").replace_strict(_groups).alias("group"), "seed", "target", pl.col("w_ood").alias("w"))])
+    _sc = alt.Scale(type="log", domain=[0.3, 3.5])
+    _gcol = alt.Scale(domain=_ORDER, range=["#8a8a8a", "#257de0", "#00b894"])
+
+    def _panel(t, first):
+        _w0 = reference["hot"]["ood_w"][TARGETS.index(t)]
+        _win = alt.Chart(pl.DataFrame(dict(lo=[_w0 ** -0.7], hi=[_w0 ** 0.7]))).mark_rect(color="#00b894", opacity=0.12).encode(y=alt.Y("lo:Q", scale=_sc), y2="hi:Q")
+        _pts = alt.Chart(_d.filter(pl.col("target") == t)).mark_point(size=80, filled=True, opacity=0.9).encode(
+            x=alt.X("group:N", sort=_ORDER, title=None, axis=alt.Axis(labels=False, ticks=False)),
+            y=alt.Y("w:Q", scale=_sc, title="w off the data (1 = honest)" if first else None, axis=alt.Axis(values=[0.3, 0.5, 1, 2, 3])),
+            color=alt.Color("group:N", scale=_gcol, title=None, legend=alt.Legend(orient="top") if first else None),
+            tooltip=["group", "seed", alt.Tooltip("w:Q", format=".2f")])
+        _one = alt.Chart().mark_rule(color="#444", strokeDash=[4, 3]).encode(y=alt.datum(1))
+        return alt.layer(_win, _one, _pts).properties(width=120, height=260, title=t)
+
+    _tab = (run_rules.filter(pl.col("setting").is_in(["hot_A_b3e4_h1", "hot_Apt_b5e1_h1", "band_A_b3e3_h1"]))
+            .select("label", "region", "seed", pl.col("dnll").round(3).alias("val NLL cost"), "V", "P1", "P2", "P3",
+                    pl.col("mean_abs_log_w").round(3).alias("mean |log w|"), pl.col("spread_end").round(3).alias("spread at rep. points (end)"))
+            .sort(["region", "label", "seed"], descending=[True, False, False]))
+    mo.vstack([
+        mo.md("""
+    ## 9. Seeds: is the result one lucky ensemble?
+
+    Hot, off the data, every seed: w per target (shaded: the P2 window of the target, dashed: honest). Grey β = 0, blue one kernel over all targets, green one kernel per target.
+
+    **What to see.** With one kernel, T is pushed far too wide in every seed, H2O and CO2 never move, and which of CH4 / CO / NH3 gets the rest changes from seed to seed.
+    With one kernel per target, all targets move towards 1 together and T is the same in every seed; CO stays too narrow (1.65–2.35). Seed 1 is the least clean
+    (CO2 too wide, CH4 RMSE ×1.21, P3 fails alone); the rules judge the mean over the three seeds, where every rule passes.
+    The table has the rules per seed for the three settings with three seeds (P1, P2: ✓/✗ and the number of hard targets passing).
+    """),
+        alt.hconcat(*[_panel(_t, _i == 0) for _i, _t in enumerate(TARGETS)], spacing=6),
+        mo.ui.table(_tab, selection=None, page_size=10),
+    ])
+
+
+@app.cell
+def _(TARGET_COLORS, mo, reference, scan_chart):
+    _w0 = reference["band"]["ood_w"][0]
+    mo.vstack([
+        mo.md(f"""
+    ## 10. The band: 1000–1200 K held out (where WASP-39b lies)
+
+    The second held-out region is a gap *inside* the temperature range: its spectra are surrounded by labeled ones. Only T is a hard target here
+    (β = 0: w(T) = {_w0:.2f}, four times too narrow; the abundances are already too wide off the data, w 0.53–0.65). The per-spectrum kernel A, h = h₀.
+    Shaded: the P2 window for T. β = 1e4 and 3e4 ran on 3 December, 1e3 and 3e3 in the night of 6–7 December, 3e3 with three seeds.
+
+    **What to see.** Unlike in hot, the validation cost rises from the first step in β: the repulsion points sit between labeled spectra, and pushing the networks
+    apart there fights the fit nearby. At **β = 3e3** T passes (w 0.34–0.75, on average twice too wide) at +0.20 to +0.24 nats, inside the V1 limit, and the ensemble mean
+    even gets better (T RMSE ×0.48–0.68). At 1e3 T barely moves (2.96); at 1e4 the cost is a full nat. The window is narrow and the seeds spread by a factor 2 in w.
+    """),
+        scan_chart("band", "A", ["T"], [TARGET_COLORS[0]], [1000, 3000, 10000, 30000], window=(_w0 ** -0.7, _w0 ** 0.7)),
+    ])
+
+
+@app.cell
+def _(MAD_GAUSS, OUT, REF_DIRS, TARGETS, alt, combine, mo, np, pl):
+    # band: w per T bin (validation + ood_test spectra), β = 0 (3 seeds) against A β 3e3 (3 seeds) and A β 1e3
+    _EDGES = np.r_[np.linspace(100, 1000, 7), [1050, 1100, 1150, 1200], np.linspace(1300, 2500, 7), [3000, 4000]]
+    _SHOW = {"β = 0 (slice 006)": REF_DIRS["band"], "A β 3e3, h0": [OUT / f"band_A_b3e3_h1_seed{_s}" for _s in (0, 1, 2)],
+             "A β 1e3, h0": [OUT / "band_A_b1e3_h1_seed0"]}
+
+    def _rows(d, label, seed):
+        _y, _mu, _st = [], [], []
+        for _split in ("val", "ood_test"):
+            _z = np.load(d / f"predictions_{_split}.npz")
+            _c = combine(_z["predictions"].astype(np.float64))
+            _y.append(_z["labels"].astype(np.float64)); _mu.append(_c["mu"]); _st.append(np.sqrt(_c["s2_tot"]))
+        _y, _mu, _st = (np.concatenate(_a) for _a in (_y, _mu, _st))
+        _ap = np.abs(_mu - _y) / _st
+        _out = []
+        for _lo, _hi in zip(_EDGES[:-1], _EDGES[1:]):
+            _sel = (_y[:, 0] > _lo) & (_y[:, 0] <= _hi)
+            if _sel.sum() >= 20:
+                _w = np.median(_ap[_sel], 0) / MAD_GAUSS
+                _out += [dict(ensemble=label, seed=seed, T=(_lo + _hi) / 2, target=_t, w=float(_w[_j])) for _j, _t in enumerate(TARGETS)]
+        return _out
+
+    _all = [_r for _lab, _dirs in _SHOW.items() for _s, _d in enumerate(_dirs) if (_d / "predictions_ood_test.npz").exists() for _r in _rows(_d, _lab, _s)]
+    _df = pl.DataFrame(_all).group_by(["ensemble", "T", "target"]).agg(pl.col("w").mean()).sort("T")
+    _col = alt.Scale(domain=list(_SHOW), range=["#8a8a8a", "#257de0", "#84b9f3"])
+
+    def _panel(t, first):
+        _shade = alt.Chart(pl.DataFrame(dict(lo=[1000], hi=[1200]))).mark_rect(color="#8a8a8a", opacity=0.15).encode(
+            x=alt.X("lo:Q", scale=alt.Scale(domain=[0, 4000], nice=False)), x2="hi:Q")
+        _one = alt.Chart().mark_rule(color="#444", strokeDash=[4, 3]).encode(y=alt.datum(1))
+        _l = alt.Chart(_df.filter(pl.col("target") == t)).mark_line(strokeWidth=2.2, point=alt.OverlayMarkDef(size=26, filled=True)).encode(
+            x=alt.X("T:Q", title="true T [K]", scale=alt.Scale(domain=[0, 4000], nice=False)),
+            y=alt.Y("w:Q", title="w (error bar too small by)", scale=alt.Scale(type="log", domain=[0.2, 6], clamp=True)),
+            color=alt.Color("ensemble:N", scale=_col, title=None, legend=alt.Legend(orient="top", labelLimit=300, symbolType="stroke", symbolStrokeWidth=3) if first else None),
+            tooltip=["ensemble", alt.Tooltip("T:Q", format=".0f"), alt.Tooltip("w:Q", format=".2f")])
+        return alt.layer(_shade, _one, _l).properties(width=330, height=200, title=t)
+
+    _c = [_panel(_t, _i == 0) for _i, _t in enumerate(TARGETS)]
+    mo.vstack([
+        mo.md("""
+    ### 10a. Band, along T: does the repulsion touch the spectra around the gap?
+
+    Per T bin, w for validation spectra and the held-out `ood_test` spectra together (grey: the held-out band, finer bins there), means over the seeds;
+    β = 0 (grey), A β 3e3 (blue, 3 seeds), A β 1e3 (light blue, seed 0).
+
+    **What to see.** In the gap T drops from about 4 to about 0.5 with β = 3e3; next to the gap T is a little wider than at β = 0 too, which is where the validation
+    cost comes from. The abundances hardly change anywhere.
+    """),
+        alt.vconcat(alt.hconcat(*_c[:3]), alt.hconcat(*_c[3:])).resolve_scale(color="shared"),
+    ])
+
+
+@app.cell
+def _(TARGETS, evaluation, mo, pl, run_rules):
+    mo.stop(evaluation is None, mo.md("*Run `checks/evaluate.py` for the rules.*"))
+    _lab = dict(zip(run_rules["setting"], run_rules["label"]))
+    _rows = []
+    for _k, _x in evaluation["settings"].items():
+        _v, _p = _x["V"], _x["P"]
+        _rows.append({
+            "region": _x["region"], "setting": _lab.get(_k, _k), "seeds": len(_x["seeds"]),
+            "V1 ΔNLL": round(_v["dnll"], 3), "V": "✓" if _v["V"] else "✗",
+            "P1": f"{'✓' if _p['P1'] else '✗'} {_p['n_p1']}", "P2": f"{'✓' if _p['P2'] else '✗'} {_p['n_p2']}", "P3": "✓" if _p["P3"] else "✗",
+            "helps": "✓" if _p["helps"] else "", "mean |log w|": round(_p["mean_abs_log_w"], 3),
+            **{f"w {_t}": round(_w, 2) for _t, _w in zip(TARGETS, _x["ood_w"])},
+            **{f"RMSE× {_t}": round(_r, 2) for _t, _r in zip(TARGETS, _x["ood_rmse_ratio"])},
+        })
+    _df = pl.DataFrame(_rows).sort(["region", "setting"], descending=[True, False])
+    _ch = ", ".join(f"{_a}: {('`' + _c + '`') if _c else 'none'}" for _a, _c in sorted(evaluation["choice"].items()))
+    mo.vstack([
+        mo.md("""
+    ## 11. All settings and the rules (both regions, means over the seeds present)
+
+    From `checks/evaluate.py` (`out/checks/evaluate.json`): values are means over the seeds of a setting (the slice judges P with three seeds; settings with one seed
+    are seed 0). Hard targets: all six in hot, T in band (P1, P2 count them). w and the RMSE ratio to β = 0 on `ood_test`.
+    """),
+        mo.ui.table(_df, selection=None, page_size=25),
+        mo.md(f"**Choice rule** (per region and arm, among settings passing V and P3, the smallest mean |log w|): {_ch}."),
+    ])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 12. What we learned (29 runs, 2026-12-07)
+
+    Log with all numbers: `docs/slices/008-repulsion-unlabeled.md`; report: `docs/notes/slice_008_results.pdf`.
+
+    1. **Repulsion at the unlabeled spectra we want to predict acts there and transfers** to other held-out planets; the same push at the training batch (A0) fights the labels.
+    2. **One kernel per target is the right form.** One kernel over all targets pushes T and one or two random abundances (three seeds); one kernel per target moves all six.
+    3. **Hot, one kernel per target, β = 5e1: passes every rule with three seeds.** w off the data 0.9–1.4 on five targets (β = 0: 1.6–1.9), CO 1.9 (β = 0: 2.9);
+       accuracy and validation unchanged. The first setting of the slice that helps. A ten times stronger push already overshoots.
+    4. **Band, β = 3e3: passes, at the edge.** +0.22 nats on validation (limit 0.3), T w 0.34–0.75 (β = 0: 3.8), T RMSE better. Repulsion between labeled spectra is not free,
+       and the window in β is narrow and noisy across seeds.
+    5. **Bootstrap and random priors: closed.** No effect, or wider error bars everywhere at 2–15 nats.
+    6. **Caveat.** β was chosen on `ood_test`, and all seeds are judged there: an untuned third region is the open check before trusting these settings for WASP-39b.
     """)
 
 

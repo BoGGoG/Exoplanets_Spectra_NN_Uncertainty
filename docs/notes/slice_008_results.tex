@@ -1,5 +1,5 @@
 % Slice 008 results report: repulsion at unlabeled points off the data (and diversity controls).
-% Written 2026-12-04 from docs/slices/008-repulsion-unlabeled.md (plan, rules, log) and the runs in runs/2026_12_02_repulsion_unlabeled/out/.
+% Written 2026-12-04, updated 2026-12-07 (night runs) from docs/slices/008-repulsion-unlabeled.md (plan, rules, log) and the runs in runs/2026_12_02_repulsion_unlabeled/out/.
 % Figures and numbers: make_slice008_figures.py -> figures/s008_*.png, figures/s008_numbers.json (run from the repo root, CPU).
 % Build (from docs/notes): latexmk -pdf -auxdir=/tmp/slice008_aux slice_008_results.tex
 % Status: interim (slice in progress). Fold into repulsive_ensembles.tex (section after "Away from the training data") when the slice closes.
@@ -37,18 +37,19 @@
 \newcommand{\pass}{\textcolor{green!45!black}{pass}}
 \newcommand{\fail}{\textcolor{red!60!black}{fail}}
 
-\title{Slice 008: repulsion at unlabeled spectra off the data\\[0.3em]\large Results so far (20 runs)}
+\title{Slice 008: repulsion at unlabeled spectra off the data\\[0.3em]\large Results so far (29 runs)}
 \author{Interim report for Marco}
-\date{4 December 2026}
+\date{7 December 2026 (first version 4 December)}
 
 \begin{document}
 \maketitle
 
 \begin{status}
-Interim. All 20 runs trained up to 3 December 2026 (19:08) are evaluated; the slice is not closed. Numbers come from
-\texttt{runs/2026\_12\_02\_repulsion\_unlabeled/checks/evaluate.py} (means over the seeds of a setting) and \texttt{checks/per\_seed.py} (one run at a time);
-the full log is \texttt{docs/slices/008-repulsion-unlabeled.md}. Every number below is from \textbf{seed 0} unless it says otherwise;
-only one setting has three seeds so far. The proposal for the next runs (Section~\ref{sec:next}) is not approved yet.
+Interim; the slice is not closed. All 29 runs are evaluated: the 20 of the first version (2--3 December) and the 9 night runs of 6--7 December
+(Section~\ref{sec:night}, new). Numbers come from \texttt{runs/2026\_12\_02\_repulsion\_unlabeled/checks/evaluate.py} (means over the seeds of a setting) and
+\texttt{checks/per\_seed.py} (one run at a time); the full log is \texttt{docs/slices/008-repulsion-unlabeled.md}. Numbers are from \textbf{seed 0} unless
+a table shows seeds. Three settings have three seeds. The night queue was interrupted twice (a PC hang on 4 December, a GPU reset after the restart);
+the first run resumed from its checkpoint after epoch 9, the others ran uninterrupted.
 \end{status}
 
 \begin{plain}
@@ -57,11 +58,14 @@ the size they should be, and repulsion as we used it did nothing about it, becau
 spectra, where the labels pull them back together.
 
 This slice pushes the networks apart \emph{on the spectra we want to predict} (we know those spectra; we only lack their labels).
-That works, in the sense that the networks now disagree there, and costs almost nothing on normal spectra.
-But the disagreement lands in the wrong places: mostly in the temperature, too much, and hardly in water or \COtwo. A version that
-pushes every target separately reaches all six targets, but pushes too hard even at the weakest setting tried so far.
-In the second held-out region (a gap in the middle of the temperature range) the same idea hurts the fit of normal spectra,
-probably because there the unlabeled spectra sit right between labeled ones.
+In the first round the networks did disagree there, at almost no cost on normal spectra, but in the wrong places: mostly in the
+temperature, and hardly in water or \COtwo.
+
+\textbf{New since 4 December:} pushing every target separately, ten times more gently than before, works in the hot region. With three seeds
+the error bars on the held-out hot planets are now close to honest for five of six targets (CO is still too narrow), the predictions are as accurate as before,
+and normal spectra are unaffected. In the band (the gap in temperature where WASP-39b lies) a much weaker push than before also passes all rules,
+but only just: it costs two thirds of the allowed validation loss, and the temperature error bars swing from slightly too wide to three times too wide between seeds.
+Both settings were tuned on the same held-out planets they are judged on, so these numbers are optimistic.
 \end{plain}
 
 \section{Setup in one page}
@@ -89,13 +93,103 @@ V3 no broken member. \emph{P, helps off the data} (\texttt{ood\_test}, on the ``
 P1 spread $\sigma_\stat$ up beyond the $\beta = 0$ seed range; P2 $|\log w| \le 0.7\,|\log w_{\beta=0}|$ (e.g.\ hot T: $w \in [0.68, 1.46]$; overshooting counts too);
 P3 RMSE $\le 1.2\times$ on every hard target. Choice at seed 0, per arm: the smallest mean $|\log w|$ among settings passing V and P3.
 
+\section{Night runs (6--7 December): two settings pass}\label{sec:night}
+Five settings at seed 0 (proposed in the first version of this report, approved by Marco), then, by the rule fixed before the runs, seeds 1 and 2
+for at most two settings passing V and P at seed 0. \texttt{checks/select\_seeds.py} chose two: hot, per-target kernel, $\beta = 5\times10^1$, and band, A, $\beta = 3\times10^3$.
+
+\begin{center}\small
+\begin{tabular}{lcccl}
+\toprule
+setting (seed 0) & val NLL cost & V & P1--P3 & verdict \\
+\midrule
+hot, A per-target, $\beta = 5\times10^1$ & $-0.009$ & \pass & \pass & \textbf{helps}; seeds 1, 2 run \\
+hot, A per-target, $\beta = 1.5\times10^2$ & +0.009 & \pass & P2, P3 \fail & too wide; \HtwoO\ RMSE $\times$1.8 \\
+band, A, $\beta = 3\times10^3$, $h_0$ & +0.215 & \pass & \pass & \textbf{helps}; seeds 1, 2 run \\
+band, A, $\beta = 1\times10^3$, $h_0$ & $-0.011$ & \pass & P2 \fail & T $w$ 2.96: too little \\
+hot, B2, $s = 0.1$ & +2.052 & \fail & P1, P2 \fail & cost still high, gain gone \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{s008_beta_scan.png}
+\caption{The two arms scanned in $\beta$, all runs (dots = seeds, line = seed mean; squares on the left = $\beta = 0$). Top: $w$ off the data
+(1 = honest; the P2 window differs per target, for band T it is shaded). Middle: RMSE off the data relative to $\beta = 0$ (P3 limit dashed).
+Bottom: cost on validation (V1 limit dashed). Left, hot, one kernel per target: at $\beta = 5\times10^1$ every target lies near $w = 1$ and neither
+the RMSE nor validation changes; from $1.5\times10^2$ on the abundances become too wide and the RMSE grows. Right, band, T: $w$ falls steeply between
+$\beta = 10^3$ (too narrow) and $3\times10^3$ (too wide on average), and the validation cost rises with $\beta$ from the start.}
+\label{fig:scan}
+\end{figure}
+\FloatBarrier
+
+\subsection{Hot, one kernel per target, \texorpdfstring{$\beta = 5\times10^1$}{beta = 5e1}: passes every rule with three seeds}
+\begin{center}\small
+\begin{tabular}{lcccl}
+\toprule
+seed & val NLL cost & P2 (n) & P3 & $w$ off the data (T, \HtwoO, \COtwo, \CHfour, CO, \NHthree) \\
+\midrule
+0 & $-0.009$ & 6 & \pass & 1.41, 1.04, 1.24, 1.02, 1.65, 0.97 \\
+1 & +0.100 & 4 & \fail$^{a}$ & 1.43, 1.70, 0.59, 1.38, 1.69, 0.92 \\
+2 & $-0.039$ & 5 & \pass & 1.42, 1.35, 0.96, 0.96, 2.35, 0.86 \\
+\midrule
+mean (rules) & +0.018 \pass & \textbf{6 \pass} & \pass & 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 \\
+$\beta = 0$ & -- & -- & -- & 1.72, 1.85, 1.55, 1.91, 2.92, 1.90 \\
+\bottomrule
+\end{tabular}\\[2pt]
+{\footnotesize $^{a}$ \CHfour\ RMSE off the data $\times1.21$ (limit 1.2).}
+\end{center}
+P1 passes on all six targets in every seed (spread off the data $\times$1.5--2.4 against $\beta = 0$). Off the data the RMSE ratio is 0.90--1.12; on validation
+the RMSE ($\times$0.98--1.01) and the pull width $w$ (0.55--0.78, as at $\beta = 0$) do not change: the error bars widen only off the data.
+Mean $|\log w|$ over the six targets: 0.262 ($\beta = 0$: 0.659; one kernel, $\beta = 3\times10^4$: 0.437). Every member was selected in the last two epochs.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.9\linewidth]{s008_seeds_w.png}
+\caption{Hot, off the data: $w$ per target and seed (shaded: the P2 window of each target). Grey: $\beta = 0$, too narrow everywhere.
+Blue: one kernel over all targets ($\beta = 3\times10^4$, $h_0$): T is pushed far too wide in every seed, \HtwoO\ and \COtwo\ never move, the rest scatters.
+Green: one kernel per target ($\beta = 5\times10^1$): all targets move towards 1 together, T is the same in every seed; CO stays too narrow (1.65--2.35).}
+\label{fig:seedsw}
+\end{figure}
+
+\textbf{Reading.} The per-target kernel was the right fix for the uneven push, it only needed a $\beta$ ten times lower than the first round. The prediction of the first version
+(the spread at the repulsion points should end at 0.3--0.5) was wrong in its number: this run ends at 0.12--0.15, and the run at $1.5\times10^2$ already ends at 0.28 and overshoots.
+Seed 1 shows that a single ensemble is less clean than the mean (\COtwo\ too wide, \CHfour\ RMSE $\times$1.21). The weak spot is CO, the target with the worst $w$ at $\beta = 0$ (2.92).
+
+\subsection{Band, A, \texorpdfstring{$\beta = 3\times10^3$}{beta = 3e3}: passes, but at the edge}
+\begin{center}\small
+\begin{tabular}{lcccccc}
+\toprule
+seed & val NLL cost & T: $w$ & T: $\sigma_\stat$ ratio & T: RMSE ratio & P2 & P3 \\
+\midrule
+0 & +0.215 & 0.75 & 4.1 & 0.68 & \pass & \pass \\
+1 & +0.237 & 0.47 & 5.8 & 0.55 & \pass & \pass \\
+2 & +0.195 & 0.34 & 5.0 & 0.48 & \fail & \pass \\
+\midrule
+mean (rules) & +0.215 \pass & 0.52 & 5.0 & 0.57 & \pass & \pass \\
+$\beta = 0$ & -- & 3.82 & 1 & 1 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+The T error bars off the data go from four times too narrow to about twice too wide (P2 window for T: $w \in [0.39, 2.56]$; seed 2 lies below it), and the ensemble mean
+gets \emph{better} (T RMSE $\times$0.57). The abundances are not hard targets in the band (their $w$ is 0.5--0.6 already at $\beta = 0$) and do not change.
+The price is real: +0.215 nats on validation in every seed, twice the $\beta = 0$ seed range (0.07--0.12), against a V1 limit of 0.3; val RMSE $\times$1.00--1.07.
+At $\beta = 10^3$ there is no cost, but T only moves from 3.82 to 2.96.
+
+\textbf{Reading.} In the band, repulsion at unlabeled points is not free, as the first round suggested, but a weak enough push stays within the tolerance and fixes the
+T error bars on average. The response is steep and noisy: a factor 3 in $\beta$ takes T from too narrow to too wide, and at one $\beta$ the seeds span a factor 2 in $w$.
+A $\beta$ near $2\times10^3$ might centre it; with three seeds of spread this large, a single ensemble for WASP-39b would still be a gamble.
+
+\textbf{Caveat for both settings.} $\beta$ was chosen on \texttt{ood\_test} at seed 0, and seeds 1, 2 are judged on the same spectra. The seeds confirm that the result
+is not one lucky network, but not that it carries over to a region nobody tuned on (question~1 below).
+
 \section{All hot runs at a glance}
 \begin{figure}[h!]
 \centering
 \includegraphics[width=\linewidth]{s008_w_hot.png}
 \caption{Hot region, \texttt{ood\_test}: typical factor $w$ per target for every run (red: error bars too small; blue: too wide).
 Framed bold cells are inside the P2 window. Right: cost on validation (member val NLL minus $\beta = 0$), V, the number of targets passing P2, and P3.
-``A~$\beta$~3e4,~$h_0$'' is shown for all three seeds; everything else is seed 0.}
+The settings with three seeds (A~$\beta$~3e4,~$h_0$ and the per-target kernel at $\beta$~5e1) are shown per seed; everything else is seed 0.}
 \label{fig:w}
 \end{figure}
 
@@ -103,12 +197,13 @@ Framed bold cells are inside the P2 window. Right: cost on validation (member va
 \centering
 \includegraphics[width=\linewidth]{s008_cost_benefit.png}
 \caption{Price and benefit, seed 0. $x$: cost on validation (log scale; right of the dashed line V1 fails). $y$: mean $|\log w|$ over the hard targets off the data
-(lower is better; it does not distinguish too narrow from too wide). Filled markers pass V and P3. Only one run is filled: A, $\beta = 3\times10^4$, $h_0$.}
+(lower is better; it does not distinguish too narrow from too wide). Filled markers pass V and P3: in hot A $\beta = 3\times10^4$, $h_0$ and the per-target
+kernel at $\beta = 5\times10^1$ (bottom left, the best point of the slice); in band A at $\beta = 10^3$ and $3\times10^3$.}
 \label{fig:cb}
 \end{figure}
 \FloatBarrier
 
-\section{Results}
+\section{First round (2--3 December)}
 \subsection{A with one kernel over all targets: the push works but lands unevenly}
 Strong settings ($\beta = 3\times10^5$, $3\times10^6$ at $10\,h_0$) widen the error bars off the data by factors 20--80 and fail V: much too much.
 The weak setting $\beta = 3\times10^4$, $h = h_0$ is the only run of the whole slice that passes V and P3. Three seeds:
@@ -162,27 +257,28 @@ the abundance RMSE off the data is 1.8--2.5$\times$ worse (P3 fails). Its rule (
 \includegraphics[width=\linewidth]{s008_spread.png}
 \caption{Spread of the members at the repulsion points during training (standardized units; for A0 the repulsion points are the training batch).
 Left, hot: with one kernel over all targets (blue) the spread keeps growing to the last epoch; with one kernel per target (green) it saturates after about
-40 epochs, at a level set by $\beta$ ($\times10$ in $\beta$ gives $\times3.5$ in spread). Right, band: the push at the held-out band barely opens the ensemble
-(0.02--0.07, against 0.35 in hot).}
+40 epochs, at a level set by $\beta$ (light to dark: $\beta$ = 5e1, 1.5e2, 5e2, 2e3, 5e3). Right, band: the push at the held-out band barely opens the ensemble
+(0.01--0.07, against 0.13--3.4 in hot), for every $\beta$ including the passing $3\times10^3$.}
 \label{fig:spread}
 \end{figure}
 
 \textbf{Reading.} The gradient-ratio calibration of $\beta$ (``0.3\,\% of the NLL gradient'' for $5\times10^2$) underestimates the per-target push by roughly ten:
 the per-spectrum kernel at ``1.2\,\%'' ends at a spread of 0.34, the per-target one at ``0.3\,\%'' at 0.96. Since the spread saturates and scales like
-$\beta^{0.55}$ here, $\beta \approx 50$--150 should bring it to 0.3--0.5. That is the main proposal for the next runs.
+$\beta^{0.55}$ here, $\beta \approx 50$--150 should bring it to 0.3--0.5. \emph{Night runs:} $\beta = 50$ works (Section~\ref{sec:night}), at a spread of only 0.13.
 
 \subsection{The place matters (hot, one seed)}
 A0 puts the same kernel at the same $\beta$, $h$ on the training batch. It costs +1.15 nats on validation (val RMSE $\times$1.12--1.69, three members picked at an earlier
 cycle) and spreads the members only $\times$1.2--1.5 off the data. A at unlabeled points costs +0.07. Repulsion at labeled points fights the NLL;
-at unlabeled points away from the data it does not. (The slice's formal criterion ``A helps and A0 does not'' cannot be applied yet, since no A setting helps.)
+at unlabeled points away from the data it does not. (The slice's formal criterion ``A helps and A0 does not'' now has an A setting that helps, the per-target kernel at $\beta = 50$, but A0 was never run with that kernel and $\beta$.)
 
 \subsection{Diversity without repulsion (B)}
 \textbf{Bootstrap} does nothing off the data ($\sigma_\stat \times$0.7--1.2) and costs +1.34 nats (each member sees $\approx$63\,\% of the distinct spectra).
 \textbf{Random priors} give the best $w$ off the data of all runs ($s = 0.3$: P2 on 5 of 6), but they widen the error bars \emph{everywhere}, more on validation
 ($\sigma_\stat \times$2--5) than off the data ($\times$1.1--1.9), and cost +5 / +10 / +15 nats at $s = 0.3$ / 1 / 3. The part of the prior the network cannot cancel
-looks like noise to it. That is not the behaviour we want, but the cost falls by about 5 nats per factor 3 in $s$, so $s = 0.1$ may come close to the V1 limit.
+looks like noise to it. That is not the behaviour we want. \emph{Night run:} at $s = 0.1$ the cost is still +2.05 nats (fails V1) and the gain off the data is gone
+($w$ 1.42--2.77, P1 and P2 fail). B is closed.
 
-\subsection{Band: every setting fails V}
+\subsection{Band, first round: every setting fails V}
 \begin{center}\small
 \begin{tabular}{lcccccc}
 \toprule
@@ -199,44 +295,40 @@ B2 $s = 0.3$ & +4.849 & \fail & 0.34 & 2.36 & 0.35 & \fail\ / \pass \\
 In the band, A costs about one nat on validation (hot, same setting: +0.07) and behaves like A0. The held-out band is a gap \emph{inside} the temperature range:
 its spectra are surrounded by labeled ones, so pushing the members apart there fights the fit nearby. Off the data T still widens a lot (already too wide at
 $1\times10^4$). \textbf{Reading (one seed): repulsion at unlabeled points is free only when they are away from the training data.} This matters for WASP-39b,
-which lies in this band. Only a much weaker $\beta$ can tell whether there is any setting that passes V here.
+which lies in this band. Only a much weaker $\beta$ can tell whether there is any setting that passes V here. \emph{Night runs:} $\beta = 3\times10^3$ does (Section~\ref{sec:night}).
 
 \begin{takeaway}
 \begin{itemize}\setlength{\itemsep}{1pt}
-\item Repulsion at the unlabeled spectra we want to predict \emph{does} act there (unlike slice 006), stays there (validation unchanged in hot) and transfers to other
-  held-out planets.
-\item With one kernel over all targets the push goes into T and one or two random abundances; three seeds confirm it; P2 fails.
-\item One kernel per target reaches every target but overshoots at the weakest $\beta$ tried; the spread saturates, so a lower $\beta$ should work.
-\item In the band (a gap in T, where WASP-39b is) the same repulsion costs a nat on validation: no setting passes yet.
-\item Bootstrap: no effect. Random priors: honest-looking $w$ off the data, but by widening everywhere, at a large validation cost.
+\item Repulsion at the unlabeled spectra we want to predict \emph{does} act there (unlike slice 006) and transfers to other held-out planets.
+\item One kernel over all targets puts the push into T and one or two random abundances (three seeds); one kernel per target spreads it over all six.
+\item \textbf{Hot, one kernel per target, $\beta = 50$, three seeds: passes V and P1--P4.} $w$ off the data 0.9--1.4 on five targets (CO 1.9),
+  accuracy and validation unchanged. The first setting of the slice that helps.
+\item \textbf{Band, A, $\beta = 3\times10^3$, three seeds: passes, at the edge}: validation cost +0.22 (limit 0.3), T $w$ 0.34--0.75, T RMSE better. Steep in $\beta$, noisy across seeds.
+\item Bootstrap and random priors: closed (no effect, or wider everywhere at a large cost; $s = 0.1$ still costs 2 nats).
+\item Both passing settings were tuned on the region they are judged on: an untuned region is still missing.
 \end{itemize}
 \end{takeaway}
 
-\section{Proposed next runs (not approved yet)}\label{sec:next}
-About 5.5\,h on the GPU, one lane, from a detached worktree.
+\section{Possible next steps (not approved)}\label{sec:next}
 \begin{center}\small
-\begin{tabular}{ll}
+\begin{tabular}{p{0.36\linewidth}p{0.56\linewidth}}
 \toprule
-run (seed 0) & question \\
+step & question \\
 \midrule
-hot, A per-target, $\beta = 1.5\times10^2$, $h_{0,d}$ & does the per-target push land in the P2 window without hurting the RMSE? \\
-hot, A per-target, $\beta = 5\times10^1$, $h_{0,d}$ & same, weaker \\
-band, A, $\beta = 3\times10^3$, $h_0$ & does the validation cost fall faster than T widens? \\
-band, A, $\beta = 1\times10^3$, $h_0$ & same, weaker \\
-hot, B2, $s = 0.1$ & does the cost reach the V1 limit while $w$ off the data stays good? \\
+a third held-out region, the two settings unchanged & do they carry over to a region no $\beta$ was chosen on? (3 regions $\times$ 2 settings + $\beta = 0$, seed 0, $\approx$ 3.5\,h) \\
+band, A, $\beta = 2\times10^3$, three seeds & does a $\beta$ between too narrow and too wide centre T, and how large is the seed spread there? ($\approx$ 1.8\,h) \\
+hot, A0 with the per-target kernel, $\beta = 50$ & the slice's ``place matters'' criterion for the setting that helps ($\approx$ 35\,min) \\
 \bottomrule
 \end{tabular}
 \end{center}
-Then, automatically (rule fixed before the runs): a setting of these five that passes V and P at seed 0 gets seeds 1 and 2; at most two settings
-(order: hot per-target, band A, hot B2; within an arm the smallest mean $|\log w|$). If none passes, the queue stops.
+Not proposed: more B runs; tuning CO separately (it would be tuning on \texttt{ood\_test} again).
 
 \section{Questions for Marco}
 \begin{enumerate}\setlength{\itemsep}{1pt}
-\item The run list and the automatic seed rule above: OK, or changes?
-\item The band result suggests that repulsion at unlabeled points is only free away from the data. Is the band (where WASP-39b is) the region we care most about?
-  If yes, should the next slice look at a different way to widen error bars there (e.g.\ the $\sigma_\stat$ weight of slice 006, or the noise slice first)?
-\item The choice rule and P judge on \texttt{ood\_test}, and the settings are chosen by their $w$ there. For WASP-39b we cannot tune on labels. Should the final
-  comparison use a third held-out region that no setting was chosen on?
+\item Which of the next steps above, if any? The third region seems the most important one to me, because everything so far was chosen on \texttt{ood\_test}.
+\item The band (where WASP-39b is) passes only at the edge, with a large seed spread. Is that good enough to try on WASP-39b (repelling at its spectrum),
+  or should the band first get a $\beta$ scan with more seeds?
+\item With a setting that helps, is it time to close the slice (notebook, notes section, RESULTS entry) and leave the open points to a follow-up slice?
 \end{enumerate}
 
 \end{document}
