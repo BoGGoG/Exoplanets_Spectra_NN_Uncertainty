@@ -1,5 +1,5 @@
 # 006: Repulsion away from the training data (hold-out test)
-Status: in progress | Created: 2026-11-26 | Depends on: 005 | Branch: `slice-006-hold-out`
+Status: done (2026-12-07, Marco's OK) | Created: 2026-11-26 | Depends on: 005 | Branch: `slice-006-hold-out`
 
 > **2026-12-02:** Marco has not yet looked at the latest runs (hold-out, lr decay, constant lr). To do before the review / closing.
 
@@ -129,9 +129,10 @@ then the path to WASP-39b (noise like the observation, OOD check, local calibrat
   `ho_factor_hot` with w per target along T). (3) **Default schedule back to `cosine_restarts`** in `source_jax.run` (TRAIN_DEFAULTS), docs and test; the two configs
   that relied on the constant_decay default (`runs/2026_11_26_hold_out`, `runs/2026_11_26_ntrain_wsd`) pin it, so they resolve as before; JAX tests pass (CPU).
   (4) Standing rule for hold-out tests in `docs/slices/README.md`: compare with the full-data ensemble on the same spectra, judge with median-based per-spectrum measures.
+- 2026-12-07: **closed** (Marco's OK); `main` fast-forwarded to this branch and pushed. Follow-up: slice 008 (repulsion at unlabeled points).
 
 ## Outcome
-(Draft 2026-11-27 04:15, for Marco's review; the slice stays open until his OK.)
+(Draft 2026-11-27 04:15; reviewed and accepted by Marco 2026-12-07, slice closed with the decisions in the log.)
 - **A, schedule:** constant lr does not converge; one final decay trades NLL against RMSE; the rule kept **cosine with restarts** (123 epochs, 1e-3, 52 bins). New β = 0
   reference: 3 seeds, member val NLL −27.56 (52nd bin: −0.29). The code default for new configs is `cosine_restarts` again (Marco, 2026-12-07; it was `constant_decay` from 2026-11-26).
 - **B:** not needed (the schedule stayed cosine, scanned in slice 005).
