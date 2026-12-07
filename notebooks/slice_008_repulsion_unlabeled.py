@@ -104,9 +104,10 @@ def _(mo):
     V2 ensemble val RMSE ≤ 1.15×, V3 no broken member. *P (helps off the data):* P1 σ_stat up by more than the β = 0 seed range, P2 |log w| ≤ 0.7 |log w(β = 0)|,
     both on more than half of the six targets; P3 ood RMSE ≤ 1.2×.
 
-    **State (2026-12-07): 29 runs.** Sections 1–7 show the **first round** (hot region, seed 0, 11 settings, 2 December). Sections 8–12 add everything since:
+    **State (2026-12-07): 31 runs.** Sections 1–7 show the **first round** (hot region, seed 0, 11 settings, 2 December). Sections 8–12 add everything since:
     one kernel per target (section 8), seeds 1 and 2 (section 9), the second held-out region, a band 1000–1200 K inside the temperature range where WASP-39b lies
-    (section 10), and all rules for all runs (section 11). **Two settings pass every rule with three seeds**: hot, one kernel per target, β = 5e1, and band, β = 3e3 (section 12).
+    (section 10), all rules for all runs (section 11) and the controls of both passing settings at the training batch (section 11a).
+    **Two settings pass every rule with three seeds**: hot, one kernel per target, β = 5e1, and band, β = 3e3; at the training batch the same pushes do nothing (section 12).
     The β = 0 reference is the mean of the 3 slice 006 seeds of the same region. The notebook reads the run directories when it runs: re-run it for new results.
     """)
 
@@ -578,12 +579,13 @@ def _(OUT, Path, REF_RUNS, TARGETS, json, np, pl, sys):
     REF_DIRS = {"hot": REF_RUNS, "band": [Path(f"runs/2026_11_26_hold_out/out/band_b0_seed{_s}") for _s in (0, 1, 2)]}
 
     def run_label(name):
-        """hot_Apt_b5e1_h1_seed0 -> 'A per-target β 5e1'; band_A_b3e3_h1_seed2 -> 'A β 3e3, h0'"""
+        """hot_Apt_b5e1_h1_seed0 -> 'A per-target β 5e1'; hot_A0pt_b5e1_h1_seed0 -> 'A0 per-target β 5e1'; band_A_b3e3_h1_seed2 -> 'A β 3e3, h0'"""
         _p = name.split("_")
         _a = _p[1]
-        if _a in ("A", "A0", "Apt"):
-            _h = "" if _a == "Apt" else (", h0" if _p[3] == "h1" else ", 10 h0")
-            return f"{'A per-target' if _a == 'Apt' else _a} β {_p[2][1:]}{_h}"
+        if _a in ("A", "A0", "Apt", "A0pt"):
+            _h = "" if _a in ("Apt", "A0pt") else (", h0" if _p[3] == "h1" else ", 10 h0")
+            _name = {"Apt": "A per-target", "A0pt": "A0 per-target"}.get(_a, _a)
+            return f"{_name} β {_p[2][1:]}{_h}"
         return "B2 prior s " + _p[2][1:] if _a == "B2" else "B1 bootstrap"
 
     _rows, _trows = [], []
@@ -600,7 +602,7 @@ def _(OUT, Path, REF_RUNS, TARGETS, json, np, pl, sys):
                         _s["ood_rmse"], _r["ood_rmse"], _v["V"])
         _hist = [json.loads(_l) for _l in (_d / "history.jsonl").read_text().splitlines()]
         _base = dict(run=_n, setting=_n.rsplit("_seed", 1)[0], label=run_label(_n), region=_region, arm=_arm, seed=int(_p[-1][4:]),
-                     beta=float(_p[2][1:]) if _arm in ("A", "A0", "Apt") else None, h=_p[3] if _arm in ("A", "A0", "Apt") else None,
+                     beta=float(_p[2][1:]) if _arm in ("A", "A0", "Apt", "A0pt") else None, h=_p[3] if _arm in ("A", "A0", "Apt", "A0pt") else None,
                      dnll=float(_v["dnll"]))
         _rows.append(dict(_base, V=bool(_v["V"]), P1=f"{'✓' if _h['P1'] else '✗'} {_h['n_p1']}", P2=f"{'✓' if _h['P2'] else '✗'} {_h['n_p2']}",
                           P3=bool(_h["P3"]), helps=bool(_h["helps"]), mean_abs_log_w=float(_h["mean_abs_log_w"]),
@@ -819,13 +821,58 @@ def _(TARGETS, evaluation, mo, pl, run_rules):
 
 
 @app.cell
+def _(TARGETS, alt, mo, pl, reference, run_rules, run_targets):
+    # controls of 2026-12-07: the two passing settings with the push at the training batch (A0, seed 0) against the unlabeled spectra (A, mean of 3 seeds)
+    _pairs = {"hot": ("hot_A0pt_b5e1_h1", "hot_Apt_b5e1_h1"), "band": ("band_A0_b3e3_h1", "band_A_b3e3_h1")}
+    _ORDER = ["β = 0", "A0: pushed apart at the training batch", "A: pushed apart at unlabeled spectra"]
+    _rows = []
+    for _reg, (_a0, _a) in _pairs.items():
+        for _t in (TARGETS if _reg == "hot" else ["T"]):
+            _x = f"{_reg}: {_t}"
+            _rows.append(dict(target=_x, group=_ORDER[0], w=reference[_reg]["ood_w"][TARGETS.index(_t)]))
+            for _set, _g in ((_a0, _ORDER[1]), (_a, _ORDER[2])):
+                _rows.append(dict(target=_x, group=_g, w=run_targets.filter((pl.col("setting") == _set) & (pl.col("target") == _t))["w_ood"].mean()))
+    _d = pl.DataFrame(_rows)
+    _xorder = list(dict.fromkeys(_d["target"]))
+    _sc = alt.Scale(type="log", domain=[0.3, 4.5])
+    _pts = alt.Chart(_d).mark_point(size=90, filled=True, opacity=0.9).encode(
+        x=alt.X("target:N", sort=_xorder, title=None, axis=alt.Axis(labelAngle=0)),
+        xOffset=alt.XOffset("group:N", sort=_ORDER),
+        y=alt.Y("w:Q", scale=_sc, title="w off the data (1 = honest)", axis=alt.Axis(values=[0.3, 0.5, 1, 2, 4])),
+        color=alt.Color("group:N", sort=_ORDER, scale=alt.Scale(domain=_ORDER, range=["#8a8a8a", "#f47230", "#00b894"]), title=None,
+                        legend=alt.Legend(orient="top", labelLimit=400)),
+        tooltip=["target", "group", alt.Tooltip("w:Q", format=".2f")])
+    _one = alt.Chart().mark_rule(color="#444", strokeDash=[4, 3]).encode(y=alt.datum(1))
+    _tab = (run_rules.filter(pl.col("setting").is_in([_s for _p in _pairs.values() for _s in _p]))
+            .select("label", "region", "seed", pl.col("dnll").round(3).alias("val NLL cost"), "V", "P1", "P2", "P3",
+                    pl.col("mean_abs_log_w").round(3).alias("mean |log w|"), pl.col("spread_end").round(4).alias("spread at rep. points (end)"))
+            .sort(["region", "label", "seed"], descending=[True, False, False]))
+    mo.vstack([
+        mo.md("""
+    ## 11a. Controls: the same push at the training batch (2026-12-07)
+
+    The two passing settings again, with the same kernel, β and h, but the networks are compared and pushed apart on the **training batch** (A0, seed 0)
+    instead of the unlabeled held-out spectra (A, mean of three seeds). w off the data per hard target (hot: all six; band: T).
+
+    **What to see.** A0 (orange) sits where β = 0 is (grey): on the training batch the labels hold the networks together, the push costs nothing
+    (val NLL +0.016 hot, −0.021 band) and changes nothing off the data (σ_stat ×0.86–1.08). A (green) moves every target towards 1. **The place matters**, in both
+    regions, by the slice's rule (A helps, A0 at the same β and h does not). The band price of A (+0.215 nats) therefore comes from pushing at the unlabeled
+    spectra between labeled ones, not from the kernel.
+    """),
+        alt.layer(_one, _pts).properties(width=620, height=260),
+        mo.ui.table(_tab, selection=None, page_size=10),
+    ])
+
+
+@app.cell
 def _(mo):
     mo.md(r"""
-    ## 12. What we learned (29 runs, 2026-12-07)
+    ## 12. What we learned (31 runs, 2026-12-07)
 
     Log with all numbers: `docs/slices/008-repulsion-unlabeled.md`; report: `docs/notes/slice_008_results.pdf`.
 
-    1. **Repulsion at the unlabeled spectra we want to predict acts there and transfers** to other held-out planets; the same push at the training batch (A0) fights the labels.
+    1. **Repulsion at the unlabeled spectra we want to predict acts there and transfers** to other held-out planets. **The place matters:** the same pushes at the
+       training batch (A0) do nothing off the data, in both regions (section 11a); with one kernel at β 3e4 they also cost 1–3 nats on validation.
     2. **One kernel per target is the right form.** One kernel over all targets pushes T and one or two random abundances (three seeds); one kernel per target moves all six.
     3. **Hot, one kernel per target, β = 5e1: passes every rule with three seeds.** w off the data 0.9–1.4 on five targets (β = 0: 1.6–1.9), CO 1.9 (β = 0: 2.9);
        accuracy and validation unchanged. The first setting of the slice that helps. A ten times stronger push already overshoots.

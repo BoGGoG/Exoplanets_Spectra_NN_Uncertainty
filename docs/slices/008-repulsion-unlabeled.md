@@ -335,5 +335,24 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   possible next steps and questions rewritten). Notebook sections 8–12 (per-target β scan, seeds, band β scan, band along T, all rules from `evaluate.json`,
   conclusions); `marimo check` clean, HTML export (not committed).
 
+- 2026-12-07 15:09–16:24: **A0 controls at the two passing settings** (Marco's OK; stage `a0` in `queue.sh`, detached worktree at `fed7dac`, logger, no stalls):
+  `hot_A0pt_b5e1_h1_seed0` (per-target kernel, β = 5e1, h₀,d, at the training batch) and `band_A0_b3e3_h1_seed0` (β = 3e3, h₀ band, at the training batch). Seed 0 only.
+  `checks/evaluate.py` re-run (31 runs, 25 settings).
+
+  | setting (seed 0) | V1 dNLL | V | P1 (n) | P2 (n) | P3 | ood_test σ_stat ratio | ood_test w | mean \|log w\| (β = 0) |
+  |---|---|---|---|---|---|---|---|---|
+  | hot A0pt 5e1 | +0.016 | ✓ | ✗ 0 | ✗ 0 | ✓ | 0.95–1.08 | 1.72, 1.90, 1.67, 2.02, 2.73, 1.95 | 0.678 (0.659) |
+  | hot Apt 5e1 (A, 3 seeds) | +0.018 | ✓ | ✓ 6 | ✓ 6 | ✓ | 1.5–2.4 | 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 | 0.262 |
+  | band A0 3e3 | −0.021 | ✓ | ✗ | ✗ | ✓ | T 0.86 | T 3.50 | 1.252 (1.340) |
+  | band A 3e3 (A, 3 seeds) | +0.215 | ✓ | ✓ | ✓ | ✓ | T 5.0 | T 0.52 | 0.656 |
+
+  **The place matters, for both passing settings** (rule of 2026-12-02: A helps and A0 at the same β, h does not; also A's reduction of |log w| is ≥ 2× A0's:
+  hot 0.397 vs −0.019, band 0.684 vs 0.088). At the training batch the same kernel and β cost nothing and change nothing off the data (σ_stat within ±15 % of β = 0,
+  w as at β = 0); the labels hold the members together there. Unlike the first-round A0 runs (per-spectrum kernel, 3e4 / 3e5: +1.1 / +2.7 nats), these controls
+  are cheap, so A0 now fails for lack of effect, not for its cost. In the band the validation cost of A (+0.215) therefore comes from the push at the unlabeled
+  spectra between the labeled ones, not from the kernel as such.
+  **Deviation from the plan:** stage 3 asks for seeds 1, 2 of the chosen A0 setting too (the choice rule now picks both controls: they pass V and P3). Not run: P1 needs
+  σ_stat above the β = 0 seed range on the hard targets, and the controls stay at ×0.86–1.08, so two more seeds cannot change the verdict (≈ 70 min each pair; Marco to decide).
+
 ## Outcome
 (filled in when done)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Slice 008 queue. Run from the repo root:  nohup bash runs/2026_12_02_repulsion_unlabeled/queue.sh <stage> >> runs/2026_12_02_repulsion_unlabeled/out/queue.log 2>&1 &
 # Stages: "today" (first look, 2026-12-02), "now" (one weaker A run), "night" (stage 2a revised: hot, seed 0), "day" (2026-12-03: band
-#   stage 2b + hot A seeds 1, 2), "pt" (per-target kernel, hot, seed 0), "night2" (2026-12-04, seed 0), "night2s" (seeds 1, 2 of at most two
+#   stage 2b + hot A seeds 1, 2), "pt" (per-target kernel, hot, seed 0), "night2" (2026-12-04, seed 0), "a0" (2026-12-07: A0 controls at the passing settings), "night2s" (seeds 1, 2 of at most two
 #   night2 settings passing V and P, chosen by checks/select_seeds.py; run after night2). Restartable: complete runs ("saved to" in train.log) are skipped,
 # interrupted ones resume from their checkpoint. One job at a time (GPU shared) unless PARALLEL=n is set (jobs of one stage in n lanes).
 # beta from checks/calibrate_beta.py on the trained slice 006 beta = 0 ensemble (hot, h = 10 h0, gradient ratio 1 / 10 / 100 %): 3e4, 3e5, 3e6.
@@ -110,6 +110,12 @@ jobs_night2() {
 }
 jobs_night2s() {  # seeds 1, 2 for at most two night2 settings passing V and P1-P4 at seed 0 (checks/select_seeds.py; rule fixed before the runs)
   jobs_night2 | JAX_PLATFORMS=cpu PYTHONPATH=. $PY $D/checks/select_seeds.py
+}
+
+# 2026-12-07 (Marco's OK): A0 controls at the two settings that pass with 3 seeds (same kernel, beta, h, at the training batch), seed 0
+jobs_a0() {
+  echo "hot_A0pt_b5e1_h1_seed0 $HOT train.beta=5e1 train.repulsion_kernel=per_target train.repulsion_points=batch train.bandwidth=$HD_HOT train.seed=0"
+  echo "band_A0_b3e3_h1_seed0 $BAND train.beta=3e3 train.repulsion_points=batch train.bandwidth=$(hb 1) train.seed=0"
 }
 
 stage=${1:?stage}

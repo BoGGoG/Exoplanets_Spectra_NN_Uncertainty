@@ -4,7 +4,7 @@ Reads the finished runs in runs/2026_12_02_repulsion_unlabeled/out/ (predictions
 (out/checks/reference.json); rules V and P per run with the same functions as checks/evaluate.py.
 Writes docs/notes/figures/s008_*.png and docs/notes/figures/s008_numbers.json.
 Run from the repo root (CPU):
-    JAX_PLATFORMS=cpu PYTHONPATH=. ~/miniconda3/envs/exoplanets-jax/bin/python docs/notes/make_slice008_figures.py
+    JAX_PLATFORMS=cpu PYTHONPATH=. ~/miniconda3/envs/exoplanets-jax/bin/python docs/notes/make_slice008_figures.py   [--toy-only: only the introduction toy]
 """
 import json
 import sys
@@ -32,6 +32,7 @@ ARM = {
     "A": dict(c="#257de0", m="o", label="A: per-spectrum kernel, unlabeled points"),
     "Apt": dict(c="#00b894", m="D", label="A: per-target kernel, unlabeled points"),
     "A0": dict(c="#f47230", m="s", label="A0: per-spectrum kernel, training batch"),
+    "A0pt": dict(c="#b5521b", m="P", label="A0: per-target kernel, training batch"),
     "B1": dict(c="#6a4ce2", m="v", label="B1: bootstrap"),
     "B2": dict(c="#ee7fac", m="^", label="B2: random prior"),
 }
@@ -44,14 +45,14 @@ plt.rcParams.update({
 
 
 def arm_of(name):
-    return name.split("_")[1]  # A, A0, Apt, B1, B2
+    return name.split("_")[1]  # A, A0, Apt, A0pt, B1, B2
 
 
 def label_of(name):
     """hot_A_b3e4_h1_seed0 -> 'A  β 3e4, h₀' etc."""
     p = name.split("_")
     a = p[1]
-    if a in ("A", "A0", "Apt"):
+    if a in ("A", "A0", "Apt", "A0pt"):
         beta = p[2][1:]
         h = {"h1": "h₀", "h10": "10 h₀"}[p[3]]
         return f"{a} β {beta}, {h}"
@@ -96,14 +97,14 @@ def fig_w_heatmap(ref, res):
     order = ["A_b1e4_h1_seed0", "A_b3e4_h1_seed0", "A_b3e4_h1_seed1", "A_b3e4_h1_seed2", "A_b3e4_h10_seed0", "A_b3e5_h10_seed0",
              "A_b3e6_h10_seed0", "Apt_b5e1_h1_seed0", "Apt_b5e1_h1_seed1", "Apt_b5e1_h1_seed2", "Apt_b1.5e2_h1_seed0",
              "Apt_b5e2_h1_seed0", "Apt_b2e3_h1_seed0", "Apt_b5e3_h1_seed0", "A0_b3e4_h1_seed0",
-             "A0_b3e5_h10_seed0", "B1_seed0", "B2_s0.1_seed0", "B2_s0.3_seed0", "B2_s1_seed0", "B2_s3_seed0"]
+             "A0_b3e5_h10_seed0", "A0pt_b5e1_h1_seed0", "B1_seed0", "B2_s0.1_seed0", "B2_s0.3_seed0", "B2_s1_seed0", "B2_s3_seed0"]
     names = ["hot_" + o for o in order]
     W = np.array([ref["hot"]["ood_w"]] + [res[n]["ood_w"] for n in names])
     win = np.array([[False] * 6] + [res[n]["in_p2_window"] for n in names])
     multi = {n[:-1] for n in res if n.endswith("_seed1")}  # settings with more than one seed
     labels = ["β = 0 (reference, 3 seeds)"] + [res[n]["label"] + (f"  (seed {res[n]['seed']})" if n[:-1] in multi else "")
                                               for n in names]
-    fig, ax = plt.subplots(figsize=(8.6, 8.0))
+    fig, ax = plt.subplots(figsize=(8.6, 8.4))
     L = np.log2(W)
     im = ax.imshow(L, cmap="RdBu_r", norm=TwoSlopeNorm(vcenter=0, vmin=-4.5, vmax=4.5), aspect="auto")
     ax.grid(False)
@@ -130,7 +131,7 @@ def fig_w_heatmap(ref, res):
         ax.text(7.05, i, "pass" if r["V"] else "fail", ha="center", va="center", fontsize=8, color=INK if r["V"] else INK2)
         ax.text(7.6, i, f"{r['n_p2']}", ha="center", va="center", fontsize=8, color=INK)
         ax.text(8.25, i, "pass" if r["P3"] else "fail", ha="center", va="center", fontsize=8, color=INK if r["P3"] else INK2)
-    for y in (0.5, 4.5, 7.5, 10.5, 14.5, 16.5, 17.5):
+    for y in (0.5, 4.5, 7.5, 10.5, 14.5, 16.5, 17.5, 18.5):
         ax.axhline(y, color="white", lw=2.5)
     ax.set_xlim(-0.5, 8.6)
     cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.01, ticks=np.log2([1 / 16, 1 / 4, 1, 4, 16]))
@@ -204,19 +205,21 @@ def fig_spread(res):
     # (run, arm, shade 0 = light .. 1 = full colour): strength within an arm runs light -> dark
     runs_hot = [("hot_A_b1e4_h1_seed0", "A", 0.55), ("hot_A_b3e4_h1_seed0", "A", 1.0), ("hot_Apt_b5e1_h1_seed0", "Apt", 0.35),
                 ("hot_Apt_b1.5e2_h1_seed0", "Apt", 0.5), ("hot_Apt_b5e2_h1_seed0", "Apt", 0.65), ("hot_Apt_b2e3_h1_seed0", "Apt", 0.82),
-                ("hot_Apt_b5e3_h1_seed0", "Apt", 1.0), ("hot_A0_b3e4_h1_seed0", "A0", 1.0)]
+                ("hot_Apt_b5e3_h1_seed0", "Apt", 1.0), ("hot_A0_b3e4_h1_seed0", "A0", 1.0),
+                ("hot_A0pt_b5e1_h1_seed0", "A0pt", 1.0)]
     runs_band = [("band_A_b1e3_h1_seed0", "A", 0.3), ("band_A_b3e3_h1_seed0", "A", 0.5), ("band_A_b1e4_h1_seed0", "A", 0.75),
-                 ("band_A_b3e4_h1_seed0", "A", 1.0), ("band_A0_b3e4_h1_seed0", "A0", 1.0)]
+                 ("band_A_b3e4_h1_seed0", "A", 1.0), ("band_A0_b3e4_h1_seed0", "A0", 1.0),
+                 ("band_A0_b3e3_h1_seed0", "A0", 0.5)]
     nudges = {"hot_Apt_b5e3_h1_seed0": 1.25, "hot_Apt_b2e3_h1_seed0": 0.8, "hot_A_b3e4_h1_seed0": 1.12, "hot_Apt_b1.5e2_h1_seed0": 0.92,
               "hot_A_b1e4_h1_seed0": 1.05, "hot_Apt_b5e1_h1_seed0": 0.88, "band_A_b3e3_h1_seed0": 1.45,
-              "band_A0_b3e4_h1_seed0": 0.93, "band_A_b1e3_h1_seed0": 0.78, "band_A_b1e4_h1_seed0": 1.12}
+              "band_A0_b3e4_h1_seed0": 0.93, "band_A_b1e3_h1_seed0": 0.78, "band_A_b1e4_h1_seed0": 1.12, "band_A0_b3e3_h1_seed0": 0.68, "hot_A0pt_b5e1_h1_seed0": 0.95}
     for ax, runs, title in ((axes[0], runs_hot, "hot (T > 2000 K held out)"), (axes[1], runs_band, "band (1000–1200 K held out)")):
         for n, a, f in runs:
             y = np.array(res[n]["spread_rep"], float)
             ax.plot(np.arange(len(y)), y, color=shade(ARM[a]["c"], f), lw=1.8)
             ax.text(len(y) + 1, y[-1] * nudges.get(n, 1.0), res[n]["label"], fontsize=7, va="center", color=INK)
         ax.set_yscale("log")
-        ax.set_ylim(bottom=7e-3)
+        ax.set_ylim(bottom=4e-3)
         ax.set_xlim(0, 160)
         ax.set_xlabel("epoch")
         ax.set_title(title, fontsize=9, loc="left")
@@ -331,8 +334,68 @@ def fig_seeds_w(ref, res):
     plt.close(fig)
 
 
+def kernel_toy(kind, beta, k=(1.0, 100.0), m=10, steps=4000, lr=2e-3, seed=1):
+    """Toy for the introduction (no runs needed): m members in a 2-D mu space (a soft and a stiff target). Each member is pulled back to its own
+    beta = 0 position with stiffness k_d (the data pin the stiff target harder) and pushed by the slice 008 kernel with a fixed bandwidth from the
+    beta = 0 spread: kind "one" = one kernel over both targets (h = median |mu_i - mu_j|^2), "pt" = one kernel per target (h_d = median of the
+    per-target squared differences). Returns the beta = 0 and the final positions."""
+    k = np.array(k)
+    base = np.random.default_rng(seed).normal(size=(m, 2)) * 0.3 / np.sqrt(k)
+    iu = np.triu_indices(m, 1)
+    d = base[:, None] - base[None]
+    h, hd = np.median((d ** 2).sum(-1)[iu]), np.median((d ** 2)[iu], axis=0)
+    mu = base.copy()
+    for _ in range(steps):
+        d = mu[:, None] - mu[None]
+        if kind == "one":
+            w = np.exp(-(d ** 2).sum(-1) / h)
+            g = ((w / w.sum(1, keepdims=True))[..., None] * (-2 * d / h)).sum(1)
+        else:
+            w = np.exp(-(d ** 2) / hd)
+            g = ((w / w.sum(1, keepdims=True)) * (-2 * d / hd)).sum(1)
+        mu -= lr * k * (mu - base) + lr * beta * g  # pull to the own beta = 0 fit, push away from the others
+    return base, mu
+
+
+def fig_kernel_toy():
+    """s008_kernel_toy.png: one kernel over all targets pushes along the soft direction only; one kernel per target pushes every target."""
+    base, one = kernel_toy("one", 0.3)
+    _, pt = kernel_toy("pt", 0.3)
+    c0, s0 = base.mean(0), base.std(0)
+    from matplotlib.patches import Ellipse
+    fig, axs = plt.subplots(1, 3, figsize=(8.6, 3.3), sharex=True, sharey=True)
+    panels = [(base, "A  no repulsion (β = 0)", "#9a9a9a"), (one, "B  one kernel over all targets", ARM["A"]["c"]),
+              (pt, "C  one kernel per target", ARM["Apt"]["c"])]
+    for ax, (mu, title, c) in zip(axs, panels):
+        b, e = (base - c0) / s0, (mu - c0) / s0
+        r = mu.std(0) / s0
+        ax.add_patch(plt.Circle((0, 0), 3.0, fill=False, ls="--", lw=0.9, ec=INK2))  # the spread we want: 3x the beta = 0 spread
+        ax.add_patch(Ellipse((0, 0), 2 * r[0], 2 * r[1], fill=True, fc=c, alpha=0.18, ec=c, lw=1.2))  # the spread we get (1 sigma)
+        if mu is not base:
+            for p, q in zip(b, e):
+                ax.annotate("", q, p, arrowprops=dict(arrowstyle="-|>", lw=0.6, color=INK2, shrinkA=0, shrinkB=3, mutation_scale=6))
+            ax.scatter(b[:, 0], b[:, 1], s=14, facecolors="none", edgecolors="#9a9a9a", lw=0.8, zorder=3)
+        ax.scatter(e[:, 0], e[:, 1], s=26, color=c, edgecolors="white", lw=0.6, zorder=4)
+        ax.set_title(f"{title}\nspread ×{r[0]:.1f} (T), ×{r[1]:.1f} (H$_2$O)", fontsize=9, loc="left")
+        ax.set_aspect("equal")
+        ax.set_xlim(-6.5, 6.5)
+        ax.set_ylim(-5.5, 5.5)
+        ax.set_xlabel("member μ: T (soft)")
+    axs[0].set_ylabel("member μ: H$_2$O (stiff)")
+    axs[0].annotate("spread needed", (2.12, 2.12), (2.6, 3.9), fontsize=7.5, color=INK2,
+                    arrowprops=dict(arrowstyle="-", lw=0.6, color=INK2))
+    axs[0].annotate("spread we get", (0.7, -0.7), (1.2, -3.9), fontsize=7.5, color=INK2,
+                    arrowprops=dict(arrowstyle="-", lw=0.6, color=INK2))
+    fig.tight_layout()
+    fig.savefig(FIG / "s008_kernel_toy.png")
+    plt.close(fig)
+
+
 def main():
     FIG.mkdir(exist_ok=True)
+    fig_kernel_toy()
+    if "--toy-only" in sys.argv:  # the toy needs no runs
+        return
     ref, res = stats_all()
     fig_w_heatmap(ref, res)
     fig_cost_benefit(ref, res)

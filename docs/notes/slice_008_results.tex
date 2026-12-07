@@ -20,7 +20,7 @@
 \usepackage{xcolor}
 \usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
 \captionsetup{font=small,labelfont=bf}
-\graphicspath{{figures/}}
+\graphicspath{{figures/}{../slides/repulsive_ensembles/assets/}}
 \setlength{\parskip}{0.45em}
 \setlength{\parindent}{0pt}
 
@@ -37,7 +37,7 @@
 \newcommand{\pass}{\textcolor{green!45!black}{pass}}
 \newcommand{\fail}{\textcolor{red!60!black}{fail}}
 
-\title{Slice 008: repulsion at unlabeled spectra off the data\\[0.3em]\large Results so far (29 runs)}
+\title{Slice 008: repulsion at unlabeled spectra off the data\\[0.3em]\large Results so far (31 runs)}
 \author{Interim report for Marco}
 \date{7 December 2026 (first version 4 December)}
 
@@ -45,8 +45,8 @@
 \maketitle
 
 \begin{status}
-Interim; the slice is not closed. All 29 runs are evaluated: the 20 of the first version (2--3 December) and the 9 night runs of 6--7 December
-(Section~\ref{sec:night}, new). Numbers come from \texttt{runs/2026\_12\_02\_repulsion\_unlabeled/checks/evaluate.py} (means over the seeds of a setting) and
+Interim; the slice is not closed. All 31 runs are evaluated: the 20 of the first version (2--3 December), the 9 night runs of 6--7 December
+(Section~\ref{sec:night}) and two control runs on the afternoon of 7 December (Section~\ref{sec:controls}). Numbers come from \texttt{runs/2026\_12\_02\_repulsion\_unlabeled/checks/evaluate.py} (means over the seeds of a setting) and
 \texttt{checks/per\_seed.py} (one run at a time); the full log is \texttt{docs/slices/008-repulsion-unlabeled.md}. Numbers are from \textbf{seed 0} unless
 a table shows seeds. Three settings have three seeds. The night queue was interrupted twice (a PC hang on 4 December, a GPU reset after the restart);
 the first run resumed from its checkpoint after epoch 9, the others ran uninterrupted.
@@ -66,7 +66,70 @@ the error bars on the held-out hot planets are now close to honest for five of s
 and normal spectra are unaffected. In the band (the gap in temperature where WASP-39b lies) a much weaker push than before also passes all rules,
 but only just: it costs two thirds of the allowed validation loss, and the temperature error bars swing from slightly too wide to three times too wide between seeds.
 Both settings were tuned on the same held-out planets they are judged on, so these numbers are optimistic.
+
+\textbf{Controls (7 December):} the same two pushes applied to the training spectra instead cost nothing and do nothing off the data, in both regions.
+What helps is \emph{where} the networks are pushed apart, not the push itself.
 \end{plain}
+
+\section{The idea in four pictures}\label{sec:pictures}
+
+\textbf{1.\ The problem.} Slice 006 removed a region of temperatures from training and asked the ensemble to predict it (Fig.~\ref{fig:problem}).
+On the held-out planets the errors grow ten times or more, but the error bars grow much less: the ten networks extrapolate alike, so their disagreement,
+which is our measure of how unsure the method is, stays small exactly where it should be large. Repulsion at the training spectra (pink, $\beta = 3\times10^4$)
+changed nothing.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{res_holdout}
+\caption{The starting point (slice 006, from \texttt{repulsive\_ensembles.pdf}). \textbf{A, B:} temperature error (solid) and error bar (dashed) in bins of the
+true temperature; shaded: held out of training. \textbf{C:} how much the typical error (dots) and the error bar (triangles) grow on the held-out spectra, relative to an
+ensemble trained on all data. For the hot planets (every target) and for the temperature in the band the error bars fall far behind the errors.}
+\label{fig:problem}
+\end{figure}
+
+\textbf{2.\ Where the push acts.} Repulsion compares the networks' predictions at a list of inputs and pushes them apart there. In slice 006 that list was the
+training batch, where the labels pull every network back to the same answer. The toy of Fig.~\ref{fig:where} shows what changes when the list contains inputs
+\emph{in the gap} instead: the networks still agree on the data and now disagree in the gap. That is arm A of this slice. Arm A0, the control, is panel 2:
+the same push at the training batch. For a real planet the inputs in the gap are known: they are the spectra we want to retrieve (only their labels are unknown).
+In the hold-out test we use the held-out spectra of one set of planets (\texttt{ood\_val}) and judge on other planets (\texttt{ood\_test}).
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{intro_rep_toy2}
+\caption{A 1-D toy (from \texttt{repulsive\_ensembles.pdf}): ten networks, the same data and loss, trained in four ways; each line is one network's prediction,
+grey: the gap without data, pink ticks: the inputs at which the networks are compared and pushed apart. \textbf{2} is the push at the training points
+(our A0 and slice 006): almost nothing changes. \textbf{3} compares the networks also in the gap (our A): they spread out there, and only there.
+\textbf{4}: a push that is too strong breaks networks. Our first A runs ($\beta = 3\times10^5$, $3\times10^6$) did the analogue: error bars 20--80 times wider and worse predictions.}
+\label{fig:where}
+\end{figure}
+
+\textbf{3.\ One kernel or one per target.} Each network predicts six numbers per spectrum. A single kernel measures the distance between two networks over all
+six at once, so the push goes wherever the networks are easiest to move apart. In our data that was the temperature: it was pushed 13--15 times wider while water and
+\COtwo\ did not move at all. One kernel per target (``Apt'') gives each target its own push, scaled to its own spread (Fig.~\ref{fig:kernel}).
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{s008_kernel_toy}
+\caption{Toy (computed by \texttt{make\_slice008\_figures.py}, no network): ten members in a two-target $\mu$ space, in units of the $\beta = 0$ spread of each target.
+Each member is pulled back to its own $\beta = 0$ position (open circles), 100 times harder along the stiff target (``\HtwoO'') than along the soft one (``T''), and pushed by the
+repulsion with a fixed bandwidth from the $\beta = 0$ spread. Shaded ellipse: the spread we get (one standard deviation); dashed circle: three times the $\beta = 0$ spread,
+standing for the spread we need. \textbf{B:} one kernel over both targets pushes along the soft direction only. \textbf{C:} one kernel per target, same $\beta$: both open.}
+\label{fig:kernel}
+\end{figure}
+
+\textbf{4.\ How we judge an error bar.} For every held-out spectrum the \emph{pull} is the distance from the prediction to the truth in units of the error bar
+(Fig.~\ref{fig:pull}). With honest error bars the pulls have width 1; our measure $w$ is a robust width (median $|\text{pull}|/0.6745$). $w = 2$ means error bars half the size
+they should be, $w = 0.5$ twice too wide. At $\beta = 0$ the hot planets have $w = 1.6$--$2.9$, the band temperature $w = 3.8$; the goal is $w$ near 1 without hurting
+the predictions or the normal (validation) spectra.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.9\linewidth]{check_pull}
+\caption{The pull (from \texttt{repulsive\_ensembles.pdf}). \textbf{A:} eight predictions with error bars; the numbers below are their pulls. \textbf{B:} the
+distribution of pulls over many spectra for error bars that are too wide (width 0.4), right (1) and too narrow (2).}
+\label{fig:pull}
+\end{figure}
+\FloatBarrier
 
 \section{Setup in one page}
 \textbf{Hold-out test (from slice 006).} A region of the label space is removed from training, validation and test; the network has to predict it.
@@ -183,13 +246,40 @@ A $\beta$ near $2\times10^3$ might centre it; with three seeds of spread this la
 \textbf{Caveat for both settings.} $\beta$ was chosen on \texttt{ood\_test} at seed 0, and seeds 1, 2 are judged on the same spectra. The seeds confirm that the result
 is not one lucky network, but not that it carries over to a region nobody tuned on (question~1 below).
 
+\subsection{Controls: the same push at the training batch does nothing}\label{sec:controls}
+A0 for the two passing settings: the same kernel, $\beta$ and $h$, but the networks are compared and pushed apart on the training batch (seed 0, 7 December).
+\begin{center}\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{llccccc}
+\toprule
+region & pushed apart at & cost & spread & $w$ off data & mean $|\log w|$ & P1 / P2 / P3 \\
+\midrule
+hot & -- ($\beta = 0$, 3 seeds) & -- & 1 & 1.55--2.92 & 0.659 & -- \\
+per-target, $\beta = 50$ & \textbf{training batch} (A0) & +0.016 & $\times$0.95--1.08 & 1.67--2.73 & 0.678 & \fail\ / \fail\ / \pass \\
+ & unlabeled (A, 3 seeds) & +0.018 & $\times$1.5--2.4 & 0.91--1.90 & 0.262 & \pass\ / \pass\ / \pass \\
+\midrule
+band & -- ($\beta = 0$, 3 seeds) & -- & 1 & T 3.82 & 1.340 & -- \\
+$\beta = 3\times10^3$, $h_0$ & \textbf{training batch} (A0) & $-0.021$ & T $\times$0.86 & T 3.50 & 1.252 & \fail\ / \fail\ / \pass \\
+ & unlabeled (A, 3 seeds) & +0.215 & T $\times$5.0 & T 0.52 & 0.656 & \pass\ / \pass\ / \pass \\
+\bottomrule
+\end{tabular}\\[2pt]
+{\footnotesize cost: member val NLL minus $\beta = 0$ (nats); spread: $\sigma_\stat$ relative to $\beta = 0$, per target.}
+\end{center}
+\textbf{The place matters, in both regions.} On the training batch the labels hold the networks together: the push costs nothing and leaves the error bars off the
+data where they were at $\beta = 0$ (spread within $\pm15\,\%$). The slice's criterion (``A helps and A0 at the same $\beta$, $h$ does not'') holds for both settings, and so does
+its second form (A lowers $|\log w|$ by 0.40 in hot and 0.68 in band, A0 by $-0.02$ and 0.09). Unlike the first-round controls (one kernel, $\beta = 3\times10^4$: +1.1 nats),
+these are cheap, so A0 fails here for lack of effect, not for its cost. In the band this also locates the price of A: its +0.215 nats come from pushing at the unlabeled
+spectra between labeled ones, not from the kernel. The plan asks for seeds 1, 2 of the chosen A0 too; they were not run, because P1 needs a spread above the
+$\beta = 0$ seed range and the controls stay at $\times$0.86--1.08.
+
+\clearpage
 \section{All hot runs at a glance}
 \begin{figure}[h!]
 \centering
 \includegraphics[width=\linewidth]{s008_w_hot.png}
 \caption{Hot region, \texttt{ood\_test}: typical factor $w$ per target for every run (red: error bars too small; blue: too wide).
 Framed bold cells are inside the P2 window. Right: cost on validation (member val NLL minus $\beta = 0$), V, the number of targets passing P2, and P3.
-The settings with three seeds (A~$\beta$~3e4,~$h_0$ and the per-target kernel at $\beta$~5e1) are shown per seed; everything else is seed 0.}
+The settings with three seeds (A~$\beta$~3e4,~$h_0$ and the per-target kernel at $\beta$~5e1) are shown per seed; everything else is seed 0.
+A0pt: the per-target kernel at $\beta$~5e1 on the training batch (the control of 7 December).}
 \label{fig:w}
 \end{figure}
 
@@ -258,7 +348,7 @@ the abundance RMSE off the data is 1.8--2.5$\times$ worse (P3 fails). Its rule (
 \caption{Spread of the members at the repulsion points during training (standardized units; for A0 the repulsion points are the training batch).
 Left, hot: with one kernel over all targets (blue) the spread keeps growing to the last epoch; with one kernel per target (green) it saturates after about
 40 epochs, at a level set by $\beta$ (light to dark: $\beta$ = 5e1, 1.5e2, 5e2, 2e3, 5e3). Right, band: the push at the held-out band barely opens the ensemble
-(0.01--0.07, against 0.13--3.4 in hot), for every $\beta$ including the passing $3\times10^3$.}
+(0.01--0.07, against 0.13--3.4 in hot), for every $\beta$ including the passing $3\times10^3$. Orange and brown: A0; on the training batch the spread ends at 0.006--0.013 in both regions, the controls of 7 December lowest.}
 \label{fig:spread}
 \end{figure}
 
@@ -269,7 +359,8 @@ $\beta^{0.55}$ here, $\beta \approx 50$--150 should bring it to 0.3--0.5. \emph{
 \subsection{The place matters (hot, one seed)}
 A0 puts the same kernel at the same $\beta$, $h$ on the training batch. It costs +1.15 nats on validation (val RMSE $\times$1.12--1.69, three members picked at an earlier
 cycle) and spreads the members only $\times$1.2--1.5 off the data. A at unlabeled points costs +0.07. Repulsion at labeled points fights the NLL;
-at unlabeled points away from the data it does not. (The slice's formal criterion ``A helps and A0 does not'' now has an A setting that helps, the per-target kernel at $\beta = 50$, but A0 was never run with that kernel and $\beta$.)
+at unlabeled points away from the data it does not. \emph{Controls of 7 December:} with the per-target kernel at $\beta = 50$, A0 is free and does nothing
+(Section~\ref{sec:controls}).
 
 \subsection{Diversity without repulsion (B)}
 \textbf{Bootstrap} does nothing off the data ($\sigma_\stat \times$0.7--1.2) and costs +1.34 nats (each member sees $\approx$63\,\% of the distinct spectra).
@@ -305,6 +396,7 @@ which lies in this band. Only a much weaker $\beta$ can tell whether there is an
   accuracy and validation unchanged. The first setting of the slice that helps.
 \item \textbf{Band, A, $\beta = 3\times10^3$, three seeds: passes, at the edge}: validation cost +0.22 (limit 0.3), T $w$ 0.34--0.75, T RMSE better. Steep in $\beta$, noisy across seeds.
 \item Bootstrap and random priors: closed (no effect, or wider everywhere at a large cost; $s = 0.1$ still costs 2 nats).
+\item \textbf{The place matters:} the same pushes at the training batch (A0) cost nothing and change nothing off the data, in both regions.
 \item Both passing settings were tuned on the region they are judged on: an untuned region is still missing.
 \end{itemize}
 \end{takeaway}
@@ -317,11 +409,10 @@ step & question \\
 \midrule
 a third held-out region, the two settings unchanged & do they carry over to a region no $\beta$ was chosen on? (3 regions $\times$ 2 settings + $\beta = 0$, seed 0, $\approx$ 3.5\,h) \\
 band, A, $\beta = 2\times10^3$, three seeds & does a $\beta$ between too narrow and too wide centre T, and how large is the seed spread there? ($\approx$ 1.8\,h) \\
-hot, A0 with the per-target kernel, $\beta = 50$ & the slice's ``place matters'' criterion for the setting that helps ($\approx$ 35\,min) \\
 \bottomrule
 \end{tabular}
 \end{center}
-Not proposed: more B runs; tuning CO separately (it would be tuning on \texttt{ood\_test} again).
+Not proposed: more B runs; tuning CO separately (it would be tuning on \texttt{ood\_test} again); seeds 1, 2 of the two A0 controls (they cannot change the verdict).
 
 \section{Questions for Marco}
 \begin{enumerate}\setlength{\itemsep}{1pt}
