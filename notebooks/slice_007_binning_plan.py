@@ -37,6 +37,24 @@ def _():
 
 @app.cell
 def _(mo):
+    import re as _re
+
+    def show_table(df):
+        """Plain HTML table (renders in the live notebook and in the static HTML export, unlike mo.ui.table)."""
+        def cell(v):
+            s = "" if v is None else str(v)
+            return _re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+        head = "".join(f"<th style='text-align:left;padding:4px 10px;border-bottom:1.5px solid #1f2a44'>{c}</th>" for c in df.columns)
+        body = "".join("<tr>" + "".join(f"<td style='text-align:left;padding:4px 10px;border-bottom:1px solid #e6e6e6;vertical-align:top'>{cell(v)}</td>"
+                                        for v in row) + "</tr>" for row in df.iter_rows())
+        return mo.Html(f"<table style='border-collapse:collapse;font-size:13px;margin:6px 0'><thead><tr>{head}</tr></thead>"
+                       f"<tbody>{body}</tbody></table>")
+
+    return (show_table,)
+
+
+@app.cell
+def _(mo):
     mo.md(r"""
     # Slice 007: a plan for one network that reads any binning
 
@@ -90,7 +108,7 @@ def _(BLUE, INK, ORANGE, PLANS, alt, pl):
 
 
 @app.cell
-def _(PLANS, json, mo, pl):
+def _(PLANS, json, mo, pl, show_table):
     _p = json.loads((PLANS / "figures/wasp39b_predictions_2026_12_02.json").read_text())
     _names = ["T (K)", "log X H2O", "log X CO2", "log X CH4", "log X CO", "log X NH3"]
     _rows = []
@@ -105,7 +123,7 @@ def _(PLANS, json, mo, pl):
         the ensemble trained with input noise. A network trained on one fixed grid has no way to say which rebinning is right, or how much it
         should trust any of them; that is the motivation of the plan. (Old dropout-era ensembles: this shows sensitivity, not current results.)
         """),
-        mo.ui.table(wasp_table, selection=None, pagination=False),
+        show_table(wasp_table),
     ])
 
 
@@ -130,7 +148,7 @@ def _(PLANS, mo):
 
 
 @app.cell
-def _(mo, pl):
+def _(mo, pl, show_table):
     _rows = [
         ("Davey 2024 (MNRAS)", "binning studies", "confirmed; sharper: marginal widths settle above R ≈ 100, correlations only above R ≈ 500"),
         ("Schmidt 2025 (AJ)", "binning studies", "confirmed: DMS hint only at R ≈ 100–200 and with one pipeline; 60 data treatments"),
@@ -158,7 +176,7 @@ def _(mo, pl):
         tested on unseen layouts against a reference) is still open as far as we found; NEXONN and Dingo-T1 are now cited, and a citation search
         around them is the remaining step before claiming priority.
         """),
-        mo.ui.table(lit, selection=None, pagination=False),
+        show_table(lit),
     ])
 
 
@@ -185,7 +203,7 @@ def _(mo):
 
 
 @app.cell
-def _(ATTEMPTS, json, mo, pl):
+def _(ATTEMPTS, json, mo, pl, show_table):
     done = {k: v for k, v in ATTEMPTS.items() if (v / "eval/summary.json").exists()}
     mo.stop(not done, mo.md("**No evaluated Stage 0a run found** (`runs/2026_12_03_stage0a/out*/eval/summary.json`): run training and `eval0a` first."))
     _rows = []
@@ -213,7 +231,7 @@ def _(ATTEMPTS, json, mo, pl):
         rule fixed before attempt 2, 2b decides. Longer training fixed set A; wider bins in training halved the error on the coarse layout but did
         not remove it, and did nothing for the fine one (section 4g).
         """),
-        mo.ui.table(pl.DataFrame(_rows), selection=None, pagination=False),
+        show_table(pl.DataFrame(_rows)),
         run_choice,
     ])
     return done, run_choice
@@ -254,7 +272,7 @@ def _(BLUE, GREY, alt, hist, meta, mo, pl):
 
 
 @app.cell
-def _(mo, pl, summ):
+def _(mo, pl, show_table, summ):
     _sets = {"A": "A: random layouts (training distribution)", "B_fine": "B: Fig. 1 fine (20 bins)", "B_coarse": "B: Fig. 1 coarse (4 bins)",
              "C_finer": "C: finer than training (R 150–300)", "D_one_bin": "D: one bin over the full range"}
     _rows = []
@@ -281,7 +299,7 @@ def _(mo, pl, summ):
         Network = ensemble mixture; criteria fixed before the run (thresholds 0.05 / 5 % / 0.05 / 2 standard errors; coverage standard
         error ±1.0 % at 68 % and ±0.5 % at 95 % for n = 2000).
         """),
-        mo.ui.table(results_table, selection=None, pagination=False),
+        show_table(results_table),
     ])
 
 
