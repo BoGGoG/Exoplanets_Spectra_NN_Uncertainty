@@ -143,3 +143,81 @@ def test_training_smoke(tmp_path):
     models, s2, t2 = load(tmp_path)
     assert s2 == scfg and t2 == tcfg
     assert (tmp_path / "history.jsonl").read_text().count("\n") == 1
+
+
+def _random_layout_loop_merges(rng, r_range=(1.0, 100.0)):
+    """random_layout with the original (quadratic) merge loop, for the equivalence test of the vectorized merges (2026-12-08)."""
+    import inspect
+    src = inspect.getsource(L.random_layout)
+    new = "        ends = np.concatenate([starts[1:], [True]])"
+    assert new in src
+    old = ("        idx = np.cumsum(starts) - 1\n"
+           "        lo = np.array([lo[idx == k][0] for k in range(idx[-1] + 1)])\n"
+           "        hi = np.array([hi[idx == k][-1] for k in range(idx[-1] + 1)])\n")
+    lines = src.splitlines(keepends=True)
+    i = next(k for k, l in enumerate(lines) if l.startswith(new))
+    src = "".join(lines[:i]) + old + "".join(lines[i + 2:])
+    ns = dict(vars(L))
+    exec(src, ns)
+    return ns["random_layout"](rng, r_range=r_range)
+
+
+def test_vectorized_merges_match_loop():
+    for seed, rr in [(101, (1.0, 100.0)), (103, (150.0, 300.0)), (7, (0.5, 300.0))]:
+        r1, r2 = np.random.default_rng(seed), np.random.default_rng(seed)
+        for _ in range(400):
+            a, b = L.random_layout(r1, r_range=rr), _random_layout_loop_merges(r2, r_range=rr)
+            assert np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1])
+
+
+def _leaves(models):
+    import equinox as eqx
+    return [np.asarray(x) for x in jax.tree_util.tree_leaves(eqx.filter(models, eqx.is_inexact_array))]
+
+
+def test_training_resume_is_bitwise(tmp_path):
+    import shutil
+    from source_jax.binning.train0a import TrainConfig, train
+    tcfg = TrainConfig(n_members=2, steps=12, batch_size=8, warmup=2, eval_every=4, n_val=16, bucket_batches=4,
+                       grad_clip=1.0, ema_decay=0.9, checkpoint_every=4, keep_best=True)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16)
+    a = train(scfg, tcfg, tmp_path / "a", log=lambda *x: None)
+    shutil.copytree(tmp_path / "a", tmp_path / "b")  # the last checkpoint is after step 8: resuming redoes steps 9-12
+    import json
+    assert json.loads((tmp_path / "b" / "ckpt" / "state.json").read_text())["step"] == 8
+    b = train(scfg, tcfg, tmp_path / "b", log=lambda *x: None, resume=True)
+    for x, y in zip(_leaves(a), _leaves(b)):
+        assert np.array_equal(x, y)
+    ha, hb = ((tmp_path / d / "history.jsonl").read_text().splitlines() for d in "ab")
+    assert len(ha) == len(hb) == 3
+    strip = lambda l: {k: v for k, v in json.loads(l).items() if k != "time_s"}
+    assert [strip(l) for l in ha] == [strip(l) for l in hb]
+    meta = json.loads((tmp_path / "a" / "meta.json").read_text())
+    assert meta["selected"]["variant"] in ("raw", "ema") and (tmp_path / "a" / "ensemble_last.eqx").exists()
+    assert "ema" in json.loads(ha[-1]) and json.loads(ha[0])["frac_clipped"] >= 0.0
+
+
+def test_new_step_without_clip_and_ema_matches_old(tmp_path):
+    from source_jax.binning.train0a import TrainConfig, train
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16)
+    base = dict(n_members=2, steps=10, batch_size=8, warmup=2, eval_every=10, n_val=16, bucket_batches=5)
+    old = train(scfg, TrainConfig(**base), tmp_path / "old", log=lambda *x: None)
+    new = train(scfg, TrainConfig(**base, checkpoint_every=5), tmp_path / "new", log=lambda *x: None)  # v2 step, no clip, no EMA
+    for x, y in zip(_leaves(old), _leaves(new)):
+        np.testing.assert_allclose(x, y, rtol=1e-5, atol=1e-6)
+
+
+def test_gradient_clipping_clips():
+    import equinox as eqx
+    import optax
+    from source_jax.binning.train0a import batch_arrays, init_ensemble, make_step_v2, member_grad_norm
+    toy = Toy.make(); rng = np.random.default_rng(0)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16)
+    models = init_ensemble(scfg, 2, jax.random.PRNGKey(0))
+    _, arrs = batch_arrays(toy, *L.pad([L.random_layout(rng) for _ in range(8)]), rng)
+    opt = optax.sgd(1.0)
+    st = opt.init(eqx.filter(models, eqx.is_inexact_array))
+    new, *_ , gnorm = make_step_v2(opt, grad_clip=1e-3, ema_decay=0.0)(models, st, None, *arrs)
+    assert np.all(np.asarray(gnorm) > 1e-3)
+    delta = jax.tree_util.tree_map(lambda a, b: a - b, eqx.filter(new, eqx.is_inexact_array), eqx.filter(models, eqx.is_inexact_array))
+    np.testing.assert_allclose(np.asarray(member_grad_norm(delta)), 1e-3, rtol=1e-4)  # sgd(1): the step is the clipped gradient

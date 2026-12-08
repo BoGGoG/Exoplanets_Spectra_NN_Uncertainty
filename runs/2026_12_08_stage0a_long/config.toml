@@ -1,0 +1,27 @@
+# Slice 009 step 0: the Stage 0a model (same as 2b / D1 of slice 007), trained longer and on finer bins, with small training changes.
+# Settings agreed with Marco 2026-12-08 before the run (docs/slices/009-stage0a-followup.md, step 0).
+[model]
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 1000000
+batch_size = 128
+lr = 1e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 300.0
+eval_every = 10000
+n_val = 2048
+grad_clip = 100.0
+ema_decay = 0.9999
+checkpoint_every = 10000
+keep_best = true

@@ -24,7 +24,10 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - **Watchers and wait loops:** never `pgrep -f` for a pattern in the watcher's own command line (matches itself, waits forever). Wait on a file
   (`until [ -f ... ]`, `grep -q "^saved to" train.log`) or a PID (`while kill -0 <pid>`). **Every wait loop needs a timeout and a failure check**
   (a crash marker, `Traceback` in the log, or the PID gone without the output): on 2026-12-03 a loop waited a day for a run that had crashed at step 0.
-- `pkill -f <pattern>` also matches the invoking shell if the pattern is in its command line; anchor with `^`.
+- `pkill -f <pattern>` also matches the invoking shell if the pattern is in its command line; anchor with `^`, or better kill by PID
+  (`ps -eo pid,args | grep [t]rain0a`). 2026-12-08: `pkill -f run009.sh` killed the runner *and* the calling shell, leaving the training orphaned.
+- **A watchdog on `train.log` needs unbuffered output** (`PYTHONUNBUFFERED=1` or `python -u`): redirected to a file, Python's `print` is
+  block-buffered and the log changes only at exit, so the watchdog kills a healthy run (`source_jax.run` flushes; `binning.train0a` does not).
 - **zsh does not word-split** `$overrides` (a CPU smoke test silently trained full N with all overrides in one argument). `queue.sh` runs in bash; test
   override strings with `bash -c`.
 - `rm` inside `bash -c '...'` is blocked by a Claude Code safety check: write over the target or use paths without variables.

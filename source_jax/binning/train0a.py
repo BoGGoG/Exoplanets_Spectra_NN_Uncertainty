@@ -2,10 +2,18 @@
 Train the Stage 0a ensemble (Deep Sets + full-covariance Gaussian) on the exact linear toy, on the fly (fresh theta, layout and noise
 per example), and save it.
 
-    JAX_PLATFORMS=cpu $JPY -m source_jax.binning.train0a --config runs/2026_12_03_stage0a/config.toml [--out DIR] [--set train.steps=100]
+    JAX_PLATFORMS=cpu $JPY -m source_jax.binning.train0a --config runs/2026_12_03_stage0a/config.toml [--out DIR] [--set train.steps=100] [--resume]
 
 Writes to OUT (default: <config dir>/out): ``ensemble.eqx`` (stacked members), ``meta.json`` (configs, timing), ``history.jsonl``.
 Members share the batches and differ in their initialization.
+
+Options added 2026-12-08 (slice 009; all off by default, so older configs train exactly as before):
+- ``grad_clip``: clip the gradient of each member to this global norm (per member, so a spike in one member does not slow the others).
+- ``ema_decay``: keep an exponential moving average of the weights (evaluated on validation next to the raw weights).
+- ``checkpoint_every``: save the full training state (weights, optimizer, EMA, numpy RNG) to OUT/ckpt every this many steps; ``--resume``
+  continues from it bit for bit (must be a multiple of ``bucket_batches``, so the layout queue is empty at a checkpoint).
+- ``keep_best``: keep the weights with the lowest validation KL (raw and EMA separately); at the end ``ensemble.eqx`` holds the better of the
+  two (by validation KL), ``ensemble_last.eqx`` the raw weights of the last step, and ``meta.json`` says which was selected.
 """
 
 from __future__ import annotations
@@ -47,6 +55,10 @@ class TrainConfig:
     bucket_batches: int = 50   # layouts for this many batches are drawn at once and sorted by length
     eval_every: int = 1000
     n_val: int = 512
+    grad_clip: float = 0.0     # per-member global-norm clipping; 0 = off
+    ema_decay: float = 0.0     # EMA of the weights; 0 = off
+    checkpoint_every: int = 0  # full-state checkpoint for --resume; 0 = off
+    keep_best: bool = False    # keep the weights with the lowest validation KL
 
 
 def init_ensemble(cfg: SetConfig, n: int, key):
@@ -75,6 +87,42 @@ def make_step(optimizer):
         models = eqx.apply_updates(models, updates)
         return models, opt_state, per_member
     return step
+
+
+def member_grad_norm(grads):
+    """Global gradient norm of each member [M] (every array leaf has the member axis first)."""
+    leaves = jax.tree_util.tree_leaves(eqx.filter(grads, eqx.is_inexact_array))
+    return jnp.sqrt(sum(jnp.sum(g.reshape(g.shape[0], -1) ** 2, axis=1) for g in leaves))
+
+
+def make_step_v2(optimizer, grad_clip: float, ema_decay: float):
+    """As make_step, plus per-member gradient clipping and an EMA of the weights. Returns (models, opt_state, ema, per_member, grad_norm)."""
+    @eqx.filter_jit
+    def step(models, opt_state, ema, LO, HI, Y, S, M, Z):
+        def loss_fn(ms):
+            mu, L = ensemble_apply(ms, LO, HI, Y, S, M)
+            nll = jax.vmap(jax.vmap(gaussian_nll), in_axes=(0, 0, None))(mu, L, Z)
+            per_member = nll.mean(1)
+            return per_member.sum(), per_member
+        (loss, per_member), grads = eqx.filter_value_and_grad(loss_fn, has_aux=True)(models)
+        gnorm = member_grad_norm(grads)
+        if grad_clip > 0:
+            scale = jnp.minimum(1.0, grad_clip / (gnorm + 1e-12))
+            grads = jax.tree_util.tree_map(lambda g: g * scale.reshape((-1,) + (1,) * (g.ndim - 1)),
+                                           eqx.filter(grads, eqx.is_inexact_array))
+        params = eqx.filter(models, eqx.is_inexact_array)
+        updates, opt_state = optimizer.update(grads, opt_state, params)
+        models = eqx.apply_updates(models, updates)
+        if ema_decay > 0:
+            new = eqx.filter(models, eqx.is_inexact_array)
+            ema = jax.tree_util.tree_map(lambda e, p: ema_decay * e + (1.0 - ema_decay) * p, ema, new)
+        return models, opt_state, ema, per_member, gnorm
+    return step
+
+
+def with_params(models, params):
+    """models with their array leaves replaced by params (e.g. the EMA)."""
+    return eqx.combine(params, eqx.filter(models, eqx.is_inexact_array, inverse=True))
 
 
 @eqx.filter_jit
@@ -121,7 +169,17 @@ def evaluate_val(models, val):
                 rho_err_absmedian=float(np.median(np.abs(ens["rho_err"]))))
 
 
-def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print):
+def _save_state(out: Path, s: int, models, opt_state, ema, rng, best: dict, elapsed: float):
+    """Full training state after step s (atomic: write to temporaries, then rename)."""
+    ck = out / "ckpt"
+    ck.mkdir(exist_ok=True)
+    eqx.tree_serialise_leaves(ck / "state.eqx.tmp", (models, opt_state, ema))
+    (ck / "state.json.tmp").write_text(json.dumps(dict(step=s, rng=rng.bit_generator.state, best=best, elapsed_s=elapsed)))
+    os.replace(ck / "state.eqx.tmp", ck / "state.eqx")
+    os.replace(ck / "state.json.tmp", ck / "state.json")
+
+
+def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print, resume: bool = False):
     out.mkdir(parents=True, exist_ok=True)
     toy = Toy.make()
     key = jax.random.PRNGKey(tcfg.seed)
@@ -132,32 +190,73 @@ def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print):
         [tcfg.warmup])
     optimizer = optax.adamw(sched, weight_decay=tcfg.weight_decay)
     opt_state = optimizer.init(eqx.filter(models, eqx.is_inexact_array))
-    step = make_step(optimizer)
+    v2 = tcfg.grad_clip > 0 or tcfg.ema_decay > 0 or tcfg.checkpoint_every > 0 or tcfg.keep_best
+    if tcfg.checkpoint_every and tcfg.checkpoint_every % tcfg.bucket_batches:
+        raise ValueError("checkpoint_every must be a multiple of bucket_batches")
+    step = make_step_v2(optimizer, tcfg.grad_clip, tcfg.ema_decay) if v2 else make_step(optimizer)
+    ema = eqx.filter(models, eqx.is_inexact_array) if tcfg.ema_decay > 0 else None
     rng = np.random.default_rng(tcfg.seed + 1000)
     val = validation_set(toy, tcfg, seed=tcfg.seed + 2000)
-    hist = open(out / "history.jsonl", "w")
-    t0 = time.time()
+    start, elapsed0 = 1, 0.0
+    best = {"raw": dict(kl=float("inf"), step=0), "ema": dict(kl=float("inf"), step=0)}
+    if resume and (out / "ckpt" / "state.json").exists():
+        st = json.loads((out / "ckpt" / "state.json").read_text())
+        models, opt_state, ema = eqx.tree_deserialise_leaves(out / "ckpt" / "state.eqx", (models, opt_state, ema))
+        rng.bit_generator.state = st["rng"]
+        start, best, elapsed0 = st["step"] + 1, st["best"], st["elapsed_s"]
+        lines = [l for l in (out / "history.jsonl").read_text().splitlines() if json.loads(l)["step"] <= st["step"]]
+        (out / "history.jsonl").write_text("".join(l + "\n" for l in lines))
+        log(f"resumed after step {st['step']}")
+    hist = open(out / "history.jsonl", "a" if start > 1 else "w")
+    t0 = time.time() - elapsed0
     queue: list = []
-    running = []
-    for s in range(1, tcfg.steps + 1):
+    running, gnorms = [], []
+    for s in range(start, tcfg.steps + 1):
         if not queue:
             queue = bucketed_batches(rng, tcfg.bucket_batches, tcfg.batch_size, r_range=(tcfg.r_min, tcfg.r_max))
         LO, HI, M = queue.pop()
         _, arrs = batch_arrays(toy, LO, HI, M, rng)
-        models, opt_state, per_member = step(models, opt_state, *arrs)
-        running.append(np.asarray(per_member))
+        if v2:
+            models, opt_state, ema, per_member, gnorm = step(models, opt_state, ema, *arrs)
+            gnorms.append(gnorm)
+        else:
+            models, opt_state, per_member = step(models, opt_state, *arrs)
+        running.append(per_member)
         if s % tcfg.eval_every == 0 or s == tcfg.steps:
             rec = dict(step=s, time_s=round(time.time() - t0, 1), lr=float(sched(s)),
-                       train_nll_members=[float(v) for v in np.mean(running, 0)], **evaluate_val(models, val))
-            running = []
+                       train_nll_members=[float(v) for v in np.mean(np.asarray(running), 0)], **evaluate_val(models, val))
+            if v2:
+                g = np.asarray(gnorms)
+                rec.update(grad_norm_median=[float(v) for v in np.median(g, 0)], grad_norm_max=[float(v) for v in g.max(0)],
+                           frac_clipped=float(np.mean(g > tcfg.grad_clip)) if tcfg.grad_clip > 0 else 0.0)
+            if ema is not None:
+                rec["ema"] = evaluate_val(with_params(models, ema), val)
+            if tcfg.keep_best:
+                for var, m_, r_ in (("raw", models, rec), ("ema", with_params(models, ema) if ema is not None else None, rec.get("ema"))):
+                    if m_ is not None and r_["kl_median_ensemble"] < best[var]["kl"]:
+                        best[var] = dict(kl=r_["kl_median_ensemble"], step=s)
+                        eqx.tree_serialise_leaves(out / f"best_{var}.eqx", m_)
+            running, gnorms = [], []
             hist.write(json.dumps(rec) + "\n"); hist.flush()
-            log(f"step {s:6d}  {rec['time_s']:7.0f}s  train nll {np.mean(rec['train_nll_members']):+.4f}  "
-                f"val KL median ens {rec['kl_median_ensemble']:.4f}  sd ratio {rec['sd_ratio_median']}")
-    eqx.tree_serialise_leaves(out / "ensemble.eqx", models)
+            log(f"step {s:7d}  {rec['time_s']:7.0f}s  train nll {np.mean(rec['train_nll_members']):+.4f}  "
+                f"val KL median ens {rec['kl_median_ensemble']:.4f}" + (f" (EMA {rec['ema']['kl_median_ensemble']:.4f})" if 'ema' in rec else "")
+                + f"  sd ratio {np.round(rec['sd_ratio_median'], 4).tolist()}")
+        if tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < tcfg.steps:
+            _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0)
+    selected = dict(variant="last", step=tcfg.steps)
+    final = models
+    if tcfg.keep_best:
+        eqx.tree_serialise_leaves(out / "ensemble_last.eqx", models)
+        var = min(best, key=lambda k: best[k]["kl"])
+        selected = dict(variant=var, step=best[var]["step"], val_kl_median=best[var]["kl"], best=best)
+        final = eqx.tree_deserialise_leaves(out / f"best_{var}.eqx", models)
+    elif ema is not None:
+        eqx.tree_serialise_leaves(out / "ensemble_ema.eqx", with_params(models, ema))
+    eqx.tree_serialise_leaves(out / "ensemble.eqx", final)
     meta = dict(set_config=asdict(scfg), train_config=asdict(tcfg), train_time_s=round(time.time() - t0, 1),
-                jax_version=jax.__version__, backend=jax.default_backend())
+                jax_version=jax.__version__, backend=jax.default_backend(), selected=selected)
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
-    return models
+    return final
 
 
 def load(out: Path):
@@ -178,6 +277,7 @@ def main(argv=None):
     p.add_argument("--config", required=True)
     p.add_argument("--out")
     p.add_argument("--set", action="append", default=[])
+    p.add_argument("--resume", action="store_true", help="continue from OUT/ckpt if it exists")
     a = p.parse_args(argv)
     cfg = tomllib.loads(Path(a.config).read_text())
     for item in a.set:
@@ -186,7 +286,7 @@ def main(argv=None):
     tcfg = TrainConfig(**cfg.get("train", {}))
     out = Path(a.out) if a.out else Path(a.config).parent / "out"
     print(f"backend {jax.default_backend()}; out {out}")
-    train(scfg, tcfg, out)
+    train(scfg, tcfg, out, resume=a.resume)
 
 
 if __name__ == "__main__":

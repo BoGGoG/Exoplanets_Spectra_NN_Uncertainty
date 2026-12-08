@@ -1,5 +1,5 @@
 # 009: Why Stage 0a learns slowly, and a revised Stage 0a
-Status: planned (proposed 2026-12-08 by Claude at the end of slice 007; nothing fixed or run yet) | Created: 2026-12-08 | Depends on: 007
+Status: in progress (started 2026-12-08) | Created: 2026-12-08 | Depends on: 007 | Branch: `slice-009-stage0a-followup` (worktree `../Exoplanets_Marco_009`, from `main` at `eafc491`)
 Branch / worktree (when started, after 007 is closed into `main`): `git worktree add ../Exoplanets_Marco_009 -b slice-009-stage0a-followup main`,
 then `ln -s ../Exoplanets_Marco/data data` inside it.
 
@@ -23,6 +23,21 @@ average, the pooling, or the optimization), fix what is cheap, and then run a **
 - Out: Stage 0b (nonlinear spectra; its own slice afterwards), simulators, real data, the 52-bin pilot.
 
 ## Plan (each step with Marco's OK; reading rules fixed in this file before the runs)
+- [ ] **0. A model that performs well (Marco, 2026-12-08), before steps 1–2.** The same model as 2b / D1 (Deep Sets, 24 fixed token features,
+  φ 128-128-128→64, ρ 256×3, full-covariance Gaussian, M = 5, seed 0, batch 128, cosine lr 1e-3 → 1e-5), trained longer and on finer bins.
+  Proposed settings (waiting for Marco's OK):
+  - **R range [0.5, 300]** (2b / D1: [0.5, 100]): at most 884 bins over the full range (99th percentile 665; before 294 / 231). R ≤ 300 covers
+    NIRSpec PRISM (R ≈ 30–300) and puts the old set C (R 150–300) inside the training range.
+  - **1M steps** (D1: 270k, still improving at the end; the wider R range spends 17 % of the steps above R = 100). ≈ 2.5–3 h on the GPU.
+  - Small changes (proposed; none changes the model): checkpoint + resume (the 2b run died in a PC hang); vectorized bin merges in
+    `random_layout` (identical layouts on all test seeds, 3–10× faster host side, which limits the speed: GPU step 3 ms, host 18 ms at R ≤ 300);
+    validation set of 2048 spectra from the new R range, every 10k steps, keep the best weights by validation KL; an exponential moving average (EMA)
+    of the weights, evaluated next to the raw weights, the better one on validation is used; gradient clipping at global norm 1.
+  - Not proposed: a wider network (out of GPU memory at 900 bins in a benchmark, and D2 helped little); batch 512 (same memory problem; it is step 2);
+    a precision token feature 1/σ², y/σ² (probably a large gain, but it changes the model: steps 1 / 3).
+  - Evaluation: the 0a sets A–E unchanged (C is now inside the training range; B diagnostic only), plus **C2** R ∈ [300, 1000] (beyond training) and
+    **S**, a scan of regular full-range layouts from 1 to ≈ 3000 bins (loss and KL against the number of bins), for this model, 2b and D1.
+  - Notebook `notebooks/slice_009_stage0a_long.py`, like `slice_007_stage0a_explained.py` (results part), with the loss against the number of bins.
 - [ ] **1. Oracle bin average (O1).** As attempt 2b (R ∈ [0.5, 100], 90k steps, batch 128, seed 0, GPU), but the token gets the exact bin average f̄ᵢ
   as a 25th feature. Tells apart "learning the bin physics f̄(λ, Δλ) is slow" from "pooling / head / optimization is slow".
 - [ ] **2. Larger batch (O2).** As 2b, but batch 512 (4× the spectra per step, same 90k steps). Compare with 2b (same steps) and D1 (3× steps):
@@ -50,6 +65,19 @@ Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra wi
 - Notebook with the results; next step (Stage 0b slice, or a further 0a revision) proposed to Marco.
 
 ## Log
+- 2026-12-08: slice started (worktree `../Exoplanets_Marco_009`). Marco: first one model like the previous ones that performs well (longer training,
+  more bins), with a notebook like the 007 explainer and a plot of the loss against the number of bins; then steps 1–2. Benchmark (GPU, batch 128,
+  M = 5): R ≤ 100: layouts 7.3 + simulation 2.8 ms (host), step 2.2 ms (device); R ≤ 300: 14.0 + 4.0 ms, step 3.1 ms, peak 2.7 GiB. Batch 256 / 512 and
+  φ 256 at R ≤ 300 run out of GPU memory (5.5–7.5 GiB single allocations; 6 GiB of the card used by other processes). The bin merges in `random_layout`
+  were quadratic in the number of bins: vectorized, 128 layouts at R ≤ 300 take 3.8 ms instead of 14 ms, identical output (sha256 on seeds 101, 103, 0).
+- 2026-12-08: Marco agreed to all of step 0. Code: vectorized merges in `layouts.py` (test against the old loop); `train0a.py` options
+  `grad_clip` (per member), `ema_decay`, `checkpoint_every` + `--resume` (bit-for-bit, tested), `keep_best` (all off by default: old configs unchanged,
+  tested); `eval0a.py` sets C2 (R 300–1000, seed 105) and S (bin-number scan 1–3000 bins, 400 paired spectra, seed 106) in `eval/new_sets.*`,
+  `--only-new` for old runs. 20 binning tests pass. A 6k-step GPU test: median gradient norm per member 5 → 17, spikes 50–550 → clip at 100;
+  12.7 ms per step (≈ 3.7 h for 1M steps with validation). Run `runs/2026_12_08_stage0a_long/` started 11:17 from a code snapshot in `out/code`
+  (`run.sh`: resume + stall watchdog). Restarted 11:2x from the step-10k checkpoint: the watchdog watched `train.log`, which Python buffered
+  (no line until exit), so it would have killed a healthy run; now `PYTHONUNBUFFERED=1` (RUNBOOK). 2b and D1 on the new sets: fine up to ≈ 300 bins,
+  then the KL explodes (2b: 0.05 at 300 bins, 0.33 at 500, 2.4 at 800, 8.7 at 3000; D1 similar).
 - 2026-12-08: proposed at the end of slice 007 (Claude), after Marco asked how to make the toy more useful (more complicated data or longer training?).
   Recommendation: neither yet; first find out why it learns slowly (steps 1–2), then a revised 0a, then Stage 0b.
 

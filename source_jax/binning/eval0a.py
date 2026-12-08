@@ -10,6 +10,10 @@ Test sets (theta from the prior, fresh noise and layouts, seeds fixed here):
   C  finer than training: R log-uniform in [150, 300], 1000        (report only)
   D  one bin over the full range, 1000                             (report only)
   E  merge check on the spectra of A: neighbouring pairs merged, y' = B y, sigma' from B C B^T  (report only)
+Added 2026-12-08 (slice 009), written to OUT/eval/new_sets.{json,npz} (``--only-new`` computes only these, for older runs):
+  C2 beyond the slice 009 training range: R log-uniform in [300, 1000], 1000                (report only)
+  S  bin-number scan: regular full-range layouts (log-spaced edges, no jitter / merges / gaps) with 1 ... 3000 bins, the same
+     400 (theta, exposure) at every bin number and fresh noise: KL, NLL of the true theta (network and exact), widths vs number of bins
 """
 
 from __future__ import annotations
@@ -26,14 +30,16 @@ from .toy import Toy, exact_posterior, simulate_np
 from .train0a import load, predict
 
 THRESH = dict(kl=0.05, sd=0.05, rho=0.05, cov_se=2.0)
-SEEDS = dict(A=101, B=102, C=103, D=104)
+SEEDS = dict(A=101, B=102, C=103, D=104, C2=105, S=106)
+S_N_BINS = (1, 2, 3, 5, 8, 12, 20, 30, 50, 80, 120, 200, 300, 500, 800, 1200, 2000, 3000)
 R_RANGE_A = (1.0, 100.0)  # set A = the training distribution of attempt 1 (protocol), the same for every attempt
 
 
-def run_set(models, toy, lays, rng, n_pad=None):
+def run_set(models, toy, lays, rng, n_pad=None, theta=None, exposure=None):
     LO, HI, M = L.pad(lays, n_pad=n_pad)
-    sim = simulate_np(toy, LO, HI, M, rng)
-    means, covs = predict(models, LO, HI, sim["y"], sim["sigma"], M)
+    sim = simulate_np(toy, LO, HI, M, rng, theta=theta, exposure=exposure)
+    chunk = int(max(16, min(512, 512 * 256 // LO.shape[1])))  # bound the memory for long layouts
+    means, covs = predict(models, LO, HI, sim["y"], sim["sigma"], M, chunk=chunk)
     em, ec = exact_posterior(sim["fbar"], sim["y"], sim["sigma"], M)
     mm, mc = mixture_moments(means, covs)
     return dict(LO=LO, HI=HI, M=M, sim=sim, means=means, covs=covs, exact_mean=em, exact_cov=ec, mix_mean=mm, mix_cov=mc)
@@ -100,17 +106,75 @@ def merge_check(models, toy, rA):
                 frac_net_narrower_by_more_than_5pct_area=float(np.mean(d_net < 2 * np.log(0.95)))), (keep, d_net, d_exact)
 
 
+def nll_gauss(theta, mean, cov):
+    """-log N(theta; mean, cov) per spectrum (full, with the 2 pi term)."""
+    d = theta.shape[-1]
+    diff = theta - mean
+    chi2 = np.einsum("bi,bij,bj->b", diff, np.linalg.inv(cov), diff)
+    return 0.5 * chi2 + 0.5 * np.linalg.slogdet(cov)[1] + 0.5 * d * np.log(2 * np.pi)
+
+
+def new_sets(models, toy, n_c2: int = 1000, n_s: int = 400):
+    """Sets C2 and S (slice 009). Returns (summary dict, arrays dict)."""
+    summary, arrays = {}, {}
+    rng = np.random.default_rng(SEEDS["C2"])
+    r = run_set(models, toy, [L.random_layout(rng, r_range=(300.0, 1000.0)) for _ in range(n_c2)], rng)
+    ens, summ, members, spread = metrics(r)
+    summary["C2_beyond"] = summ
+    for k, v in dict(kl=ens["kl"], sd_ratio=ens["sd_ratio"], rho_err=ens["rho_err"], mean_err_sd=ens["mean_err_sd"],
+                     n_bins=r["M"].sum(1), exposure=r["sim"]["exposure"]).items():
+        arrays[f"C2_beyond__{k}"] = v
+    rng = np.random.default_rng(SEEDS["S"])
+    from .toy import EXPOSURE_RANGE, PRIOR_MEAN, PRIOR_SD
+    theta = PRIOR_MEAN + PRIOR_SD * rng.standard_normal((n_s, 2))
+    exposure = np.exp(rng.uniform(*np.log(EXPOSURE_RANGE), size=n_s))
+    rows = {k: [] for k in ("kl", "nll_net", "nll_exact", "sd_ratio", "mean_err_sd", "rho_err", "in68_net", "in68_exact", "R")}
+    for n in S_N_BINS:
+        R = (n - 0.5) / np.log(9.5 / 0.5)
+        edges = L.log_edges(0.5, 9.5, R)
+        assert edges.size - 1 == n, (n, edges.size)
+        r = run_set(models, toy, [L.from_edges(edges)] * n_s, rng, theta=theta, exposure=exposure)
+        c = compare(theta, r["exact_mean"], r["exact_cov"], r["mix_mean"], r["mix_cov"])
+        rows["kl"].append(c["kl"]); rows["sd_ratio"].append(c["sd_ratio"]); rows["mean_err_sd"].append(c["mean_err_sd"])
+        rows["rho_err"].append(c["rho_err"]); rows["R"].append(R)
+        rows["nll_net"].append(nll_gauss(theta, r["mix_mean"], r["mix_cov"]))
+        rows["nll_exact"].append(nll_gauss(theta, r["exact_mean"], r["exact_cov"]))
+        q68 = -2 * np.log(1 - 0.683)
+        rows["in68_net"].append(c["chi2_net"] <= q68); rows["in68_exact"].append(c["chi2_exact"] <= q68)
+    for k, v in rows.items():
+        arrays[f"S__{k}"] = np.array(v)
+    arrays["S__n_bins"] = np.array(S_N_BINS)
+    summary["S_scan"] = dict(n_bins=list(S_N_BINS), kl_median=[float(v) for v in np.median(arrays["S__kl"], 1)],
+                             kl_mean=[float(v) for v in arrays["S__kl"].mean(1)],
+                             nll_net_mean=[float(v) for v in arrays["S__nll_net"].mean(1)],
+                             nll_exact_mean=[float(v) for v in arrays["S__nll_exact"].mean(1)])
+    return summary, arrays
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
     p.add_argument("--n-a", type=int, default=2000)
     p.add_argument("--n-other", type=int, default=1000)
+    p.add_argument("--only-new", action="store_true", help="only the slice 009 sets C2 and S (eval/new_sets.*)")
+    p.add_argument("--no-new", action="store_true", help="skip the slice 009 sets C2 and S")
     a = p.parse_args(argv)
     out = Path(a.out)
     models, scfg, tcfg = load(out)
     toy = Toy.make()
     ev = out / "eval"
     ev.mkdir(exist_ok=True)
+    if not a.no_new:
+        s_new, arr_new = new_sets(models, toy)
+        (ev / "new_sets.json").write_text(json.dumps(s_new, indent=1))
+        np.savez_compressed(ev / "new_sets.npz", **arr_new)
+        s = s_new["C2_beyond"]
+        print(f"C2_beyond  KL med {s['kl_median']:.4f}  |sd-1| med {np.round(s['sd_ratio_absdev_median'], 4)}")
+        print("S scan     n bins", s_new["S_scan"]["n_bins"])
+        print("           KL med", np.round(s_new["S_scan"]["kl_median"], 4).tolist())
+        print("           NLL net - exact", np.round(np.subtract(s_new["S_scan"]["nll_net_mean"], s_new["S_scan"]["nll_exact_mean"]), 4).tolist())
+    if a.only_new:
+        return
     res, summary, arrays = {}, {}, {}
 
     rng = np.random.default_rng(SEEDS["A"])

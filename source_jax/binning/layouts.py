@@ -57,9 +57,8 @@ def random_layout(rng: np.random.Generator, r_range=(1.0, 100.0), p_full=0.5, mi
     if lo.size > 1 and rng.random() < 0.5:  # random merges of neighbours
         keep = rng.random(lo.size - 1) >= rng.uniform(0.0, 0.3)  # keep edge between bin j and j+1?
         starts = np.concatenate([[True], keep])
-        idx = np.cumsum(starts) - 1
-        lo = np.array([lo[idx == k][0] for k in range(idx[-1] + 1)])
-        hi = np.array([hi[idx == k][-1] for k in range(idx[-1] + 1)])
+        ends = np.concatenate([starts[1:], [True]])  # bin j ends a merged group if bin j+1 starts one (vectorized 2026-12-08, same output)
+        lo, hi = lo[starts], hi[ends]
     if lo.size > 1 and rng.random() < 0.5:  # randomly dropped bins
         drop = rng.random(lo.size) < rng.uniform(0.0, 0.3)
         if drop.all():
