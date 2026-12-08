@@ -105,3 +105,9 @@ Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra wi
 - 2026-12-08 (17:11): **restart schedule** (Marco): `train0a.make_schedule` with `restarts` / `restart_decay` (commit `07fa623`, off by default,
   tests). 3 runs at the 2e-3 + clip base: R = 2, g = 0.5; R = 4, g = 0.5; R = 4, g = 0.7 (`runs/2026_12_08_stage0a_restarts/`, rule in its Readme).
   Also: PDF of the 007 notebook (`notebooks/slice_007_stage0a_explained.pdf`, A2, untracked).
+- 2026-12-08 (17:28): **restart runs done** (`runs/2026_12_08_stage0a_restarts/`, result in its Readme, RESULTS 2026-12-08 restarts): A at 90k
+  0.0285 (R = 2, g = 0.5), 0.0303 (R = 4, g = 0.5), 0.0301 (R = 4, g = 0.7) vs cosine 0.025: worse by the rule, also on B coarse / C / D; the cycle
+  ends are 2–6× better than the cosine at the same step up to 60k. Proposal: plain cosine for steps 1–2 (Marco to decide).
+- 2026-12-08 (17:35): **Marco decided: plain cosine (peak 2e-3, clipping at 100) for steps 1–2**; restarts stay in the code, off by default.
+  Notebook `slice_009_stage0a_long.py`: new section 11 (lr test and restarts: validation KL against the step with cycle ends marked, the
+  schedules, table of all test sets at 90k); summary is now section 12.

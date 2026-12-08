@@ -30,4 +30,29 @@ cp runs/2026_12_08_stage0a_restarts/run_batch.sh /tmp/rs.sh && nohup bash /tmp/r
 Also reported, as information: the validation KL at the end of each cycle against the cosine baseline at the same step (what an early stop or a
 snapshot ensemble would get), and B coarse / C (diagnostic only).
 
-**Result:** (filled in after the run)
+**Result (2026-12-08, batch 17:11–17:28, code `07fa623`): restarts are worse at the end of training (rule: A > 0.028 for all three, r2_g0.5 at the border).**
+
+| run | A median KL | A mean of members | val KL 90k | B fine | B coarse | C | D |
+|---|---|---|---|---|---|---|---|
+| cosine 2e-3 + clip, seed 0 / 1 | 0.0253 / 0.0245 | 0.036 / 0.036 | 0.0248 / 0.0231 | 0.038 / 0.034 | 0.058 / 0.053 | 0.51 / 0.56 | 0.009 / 0.009 |
+| `out_r2_g0.5` | **0.0285** | 0.037 | 0.0268 | 0.043 | 0.088 | 0.86 | 0.016 |
+| `out_r4_g0.5` | **0.0303** | 0.038 | 0.0308 | 0.047 | 0.150 | 0.77 | 0.021 |
+| `out_r4_g0.7` | **0.0301** | 0.040 | 0.0286 | 0.051 | 0.090 | 0.92 | 0.017 |
+
+Validation KL at the cycle ends (baseline seed 0 / 1 at the nearest logged step):
+
+| step | cosine | r2_g0.5 | r4_g0.5 | r4_g0.7 |
+|---|---|---|---|---|
+| 18k (base 20k) | 0.55 / 0.71 | | 0.090 | 0.087 |
+| 30k | 0.30 / 0.34 | 0.054 | | |
+| 36k (base 35k) | 0.29 / 0.27 | | 0.056 | 0.054 |
+| 54k (base 55k) | 0.13 / 0.093 | | 0.046 | 0.038 |
+| 60k | 0.11 / 0.097 | 0.034 | | |
+| 72k (base 70k) | 0.056 / 0.062 | | 0.036 | 0.035 |
+| 90k | 0.025 / 0.023 | 0.027 | 0.031 | 0.029 |
+
+- At 90k all three are above the eight cosine runs (A 0.0245–0.0270); B coarse, C and D are worse too (B coarse 1.5–2.8×, D ≈ 2×).
+  Calibration on A is unchanged (σ ratios +3 %, coverage 0.70 / 0.96 in all runs).
+- Before the end, every cycle end is far better than the cosine at the same step (2–6× lower val KL up to 60k): a restart schedule gives a good
+  model at any time, but does not reach a better one at a fixed budget. The total time at low lr matters more than the number of low-lr phases.
+- One seed each; the differences to the cosine at 90k (0.003–0.006) are about two cosine seed spreads, so "worse" is weak for r2_g0.5, clear for R = 4.

@@ -758,9 +758,84 @@ def _(example_grid, mo, test_spectra):
 
 
 @app.cell
+def _(BLUE, GREY, INK, MAGENTA, ORANGE, alt, json, mo, np, pl, show_table):
+    import jax.numpy as _jnp
+    from source_jax.binning.train0a import TrainConfig as _TrainConfig
+    from source_jax.binning.train0a import make_schedule as _make_schedule
+
+    # restart test (runs/2026_12_08_stage0a_restarts) against the plain cosine at the same settings (runs/2026_12_08_stage0a_lr, 2e-3 + clip)
+    _sched_runs = {
+        "cosine, seed 0": "runs/2026_12_08_stage0a_lr/out_lr2e-3_clip",
+        "cosine, seed 1": "runs/2026_12_08_stage0a_lr/out_lr2e-3_clip_seed1",
+        "2 restarts, peaks × 0.5": "runs/2026_12_08_stage0a_restarts/out_r2_g0.5",
+        "4 restarts, peaks × 0.5": "runs/2026_12_08_stage0a_restarts/out_r4_g0.5",
+        "4 restarts, peaks × 0.7": "runs/2026_12_08_stage0a_restarts/out_r4_g0.7",
+    }
+    _sched_colors = [INK, INK, BLUE, ORANGE, MAGENTA]
+    _hist, _lr, _ends, _final = [], [], [], []
+    for _name, _p in _sched_runs.items():
+        _cfg = _TrainConfig(**json.loads(open(f"{_p}/meta.json").read())["train_config"])
+        # cycle boundaries as in make_schedule (the cosine has a single cycle)
+        _n = _cfg.restarts + 1
+        _cycle_ends = {round(_k * _cfg.steps / _n) for _k in range(1, _n + 1)}
+        _run_hist = [json.loads(_l) for _l in open(f"{_p}/history.jsonl").read().splitlines()]
+        for _r in _run_hist:
+            _row = {"run": _name, "step": _r["step"], "val KL": _r["kl_median_ensemble"]}
+            _hist.append(_row)
+            if _cfg.restarts and _r["step"] in _cycle_ends:
+                _ends.append(_row)
+        _steps = np.arange(0, _cfg.steps + 1, 250)
+        _vals = np.asarray(_make_schedule(_cfg)(_jnp.asarray(_steps)))
+        _lr += [{"run": _name, "step": int(_s), "lr": float(_v)} for _s, _v in zip(_steps, _vals)]
+        _s = json.loads(open(f"{_p}/eval/summary.json").read())
+        _final.append({"run": _name, "A: median KL": round(_s["A"]["kl_median"], 4),
+                       "validation KL at 90k": round(_run_hist[-1]["kl_median_ensemble"], 4),
+                       "B coarse": round(_s["B_coarse"]["kl_median"], 3), "C: R 150–300": round(_s["C_finer"]["kl_median"], 2),
+                       "D: one bin": round(_s["D_one_bin"]["kl_median"], 4)})
+    _col = alt.Color("run:N", scale=alt.Scale(domain=list(_sched_runs), range=_sched_colors), legend=alt.Legend(orient="top", title=None, columns=5))
+    _dash = alt.StrokeDash("run:N", scale=alt.Scale(domain=list(_sched_runs), range=[[1, 0], [4, 3], [1, 0], [1, 0], [1, 0]]), legend=None)
+    _x = alt.X("step:Q", title="training step", scale=alt.Scale(domain=[0, 90000]), axis=alt.Axis(format="~s"))
+    _yscale = alt.Scale(type="log", domain=[0.015, 2])  # the same explicit scale in every layer, else the domain is ignored
+    _band = alt.Chart(pl.DataFrame({"y": [0.023], "y2": [0.028]})).mark_rect(color=GREY, opacity=0.18).encode(
+        y=alt.Y("y:Q", scale=_yscale), y2="y2:Q")
+    _kl_lines = alt.Chart(pl.DataFrame(_hist)).mark_line(strokeWidth=2, clip=True).encode(
+        x=_x, y=alt.Y("val KL:Q", title="validation: median KL to the exact posterior", scale=_yscale),
+        color=_col, strokeDash=_dash, tooltip=["run", "step", alt.Tooltip("val KL:Q", format=".4f")])
+    _kl_pts = alt.Chart(pl.DataFrame(_ends)).mark_point(filled=True, size=55, clip=True).encode(
+        x=_x, y=alt.Y("val KL:Q", scale=_yscale), color=_col, tooltip=["run", "step", alt.Tooltip("val KL:Q", format=".4f")])
+    _kl_chart = (_band + _kl_lines + _kl_pts).properties(
+        width=760, height=320, title="validation KL (log scale); dots = end of a cycle; grey band = the 'no gain' zone of the reading rule (rule on A)")
+    _lr_chart = alt.Chart(pl.DataFrame(_lr)).mark_line(strokeWidth=2).encode(
+        x=_x, y=alt.Y("lr:Q", title="learning rate", scale=alt.Scale(type="log", domain=[1e-5, 3e-3])), color=_col, strokeDash=_dash,
+        tooltip=["run", "step", alt.Tooltip("lr:Q", format=".2e")]).properties(width=760, height=160, title="learning-rate schedule (log scale)")
+    mo.vstack([
+        mo.md(r"""
+        ## 11. Learning-rate schedule: does a cosine with warm restarts help?
+
+        Two follow-up tests at the 2b settings (R ≤ 100, 90k steps, batch 128). **The peak learning rate is not why 0a learns slowly:** peaks
+        of 1e-3, 2e-3 and 3e-3 end equal on A (median KL 0.025–0.027), lower peaks are worse, 5e-3 diverges; 2e-3 with gradient clipping
+        at 100 halves the error on the coarse fixed layout and is the base of steps 1–2.
+
+        **Restarts** (Marco's request): the 90k steps are split into equal cycles, each a cosine from its peak down to 1e-5, the peaks
+        decaying by a factor g per restart (2e-3 first). The rule, fixed before the run, on test set A at 90k: below 0.023 the restarts help,
+        0.023–0.028 no gain, above 0.028 worse.
+
+        **Result: worse at the end, better at every point before.** At the end of each cycle the model is 2–6× closer to the exact posterior
+        than the cosine at the same step (which is still at a high learning rate there), so a restart schedule gives a usable model at any
+        time. At 90k all three are above 0.028 on A (two restarts only just), and worse on B coarse, C and D too: the total time at a low
+        learning rate matters more than the number of low-learning-rate phases. One seed each. **Marco's decision: plain cosine for steps 1–2.**
+        """),
+        _kl_chart,
+        _lr_chart,
+        mo.md("**At 90k steps** (median KL to the exact posterior per test set; validation = the same 512 spectra in every run):"),
+        show_table(pl.DataFrame(_final)),
+    ])
+
+
+@app.cell
 def _(mo):
     mo.md(r"""
-    ## 11. Summary and next steps
+    ## 12. Summary and next steps
 
     **Result.** The Stage 0a model trained for 1M steps (128 M spectra, 3.8 h on the GPU) on bins up to R = 300 returns the exact posterior
     to within 1–2 % in width and a median KL ≤ 0.02 on every test set inside its training range, and degrades gracefully up to about
@@ -776,6 +851,9 @@ def _(mo):
     enormous loss (gradient norms up to 1e18), less often towards the end. Clipping kept training stable and the test sets show no trace of
     it, but before larger or longer runs we should find out which spectra cause them (a near-singular predicted covariance is the likely
     cause).
+
+    **Learning rate (section 11).** Neither the peak learning rate nor a schedule with warm restarts makes 0a learn faster at a fixed
+    budget; steps 1–2 use a plain cosine from 2e-3 with gradient clipping at 100.
 
     **Next (with Marco's OK):** steps 1–2 of the slice (oracle bin average, batch 512), with their reading rules fixed first. Decide whether
     they run at R ≤ 100 (as planned, comparable with 2b) or at R ≤ 300 (comparable with this run; batch 512 needs memory work there), and

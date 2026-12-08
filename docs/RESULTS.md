@@ -977,3 +977,13 @@ Same run directory and protocol as the entry above (`runs/2026_12_08_stage0a_lr/
   both seed-1 runs below all 1e-3 runs). B fine 0.039–0.044 → 0.034–0.038. C (R 150–300): 0.59–1.00 → 0.48–0.56.
 - Conclusion with the entry above: **the peak learning rate is not why Stage 0a learns slowly** (flat from 1e-3 to 3e-3 on A, worse below,
   diverges at 5e-3). 2e-3 is the best tested value: same on A, better on the hard fixed layouts. 3e-3 meets non-finite gradients (clipped).
+
+## 2026-12-08: Stage 0a, cosine with warm restarts and decaying peaks (slice 009): worse at the end of training, better at any intermediate step
+Run `runs/2026_12_08_stage0a_restarts/` (Readme: schedule, reading rule fixed before the run, tables): base of steps 1–2 (2b settings, R ∈ [0.5, 100],
+90k steps, batch 128, peak 2e-3, per-member clipping at 100, seed 0), schedule `train0a.make_schedule` (code `07fa623`): R + 1 equal cycles, cycle k
+peaks at 2e-3 · g^k, cosine to 1e-5. Three runs in parallel, ≈ 17 min. Baseline: the cosine runs of the lr test (`out_lr2e-3_clip`, seeds 0 / 1).
+Metric: median KL(exact ‖ ensemble) on test set A (2000 spectra) and on the 512 validation spectra.
+- A at 90k: R = 2, g = 0.5 **0.0285**; R = 4, g = 0.5 **0.0303**; R = 4, g = 0.7 **0.0301**; cosine 0.0253 / 0.0245 (eight cosine runs at peak 1e-3 to
+  3e-3: 0.0245–0.0270). Rule: > 0.028 = worse, for all three (R = 2 at the border). B coarse 0.088 / 0.150 / 0.090 vs 0.058 / 0.053; D 0.016–0.021 vs 0.009.
+- Validation KL at the cycle ends is 2–6× below the cosine at the same step up to 60k (e.g. 30k: 0.054 vs 0.30 / 0.34), still lower at 72k (0.035 vs 0.056 / 0.062), higher at 90k.
+- Reading: restarts give an anytime model, not a better one at a fixed budget. Marco (2026-12-08): plain cosine for steps 1–2. One seed per arm.
