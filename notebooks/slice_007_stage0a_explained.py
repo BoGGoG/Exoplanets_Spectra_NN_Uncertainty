@@ -131,8 +131,10 @@ def _(
     predict,
     toy,
 ):
-    def ellipse(mean, cov, nsig=1.0, n=90):
-        """Points on the nsig-sigma contour of a 2-d Gaussian."""
+    def ellipse(mean, cov, region=1, n=90):
+        """Points on the boundary of the central 68.3 % (region=1) or 95.4 % (region=2) probability region of a 2-d Gaussian.
+        In 2-d these are the ellipses at sqrt(chi2_2 quantile) = 1.52 and 2.48 'sigma' (the 1-sigma ellipse holds only 39 %)."""
+        nsig = np.sqrt(-2.0 * np.log(1.0 - (0.683, 0.954)[region - 1]))
         t = np.linspace(0, 2 * np.pi, n)
         vals, vecs = np.linalg.eigh(cov)
         pts = vecs @ (np.sqrt(np.maximum(vals, 0))[:, None] * np.vstack([np.cos(t), np.sin(t)])) * nsig
@@ -209,15 +211,25 @@ def _(alt, pl):
         return (line + hbar + vbar).properties(width=width, height=height, title=title)
 
     def ellipse_chart(rows, domain, colors, dashes, title, width=330, height=260, truth=None):
-        """Contours (rows: who, curve, r, a, o) + optional true theta as a cross."""
+        """Contours (rows: who, curve, r, a, o; inner = 68 %, outer = 95 % region), a dot at each posterior mean,
+        and optionally the true theta as a cross."""
         df = pl.DataFrame(rows)
+        # centre of each posterior = mean of its contour points without the repeated end point (exact for an ellipse)
+        centres = (df.filter(pl.col("o") < pl.col("o").max().over("curve")).group_by("curve", maintain_order=True)
+                   .agg(pl.col("who").first(), pl.col("r").mean(), pl.col("a").mean())
+                   .filter(~pl.col("who").str.contains("member")).unique("who", maintain_order=True))
+        cscale = alt.Scale(domain=domain, range=colors)
+        dots = alt.Chart(centres).mark_circle(size=55, opacity=1).encode(
+            x="r:Q", y="a:Q", color=alt.Color("who:N", scale=cscale, legend=None),
+            tooltip=["who", alt.Tooltip("r:Q", title="mean r", format=".3f"), alt.Tooltip("a:Q", title="mean a", format=".3f")])
+        sub = "inner / outer contour: 68 % / 95 % region · dot: posterior mean (the prediction)" + (" · ✚ true θ" if truth is not None else "")
         ch = alt.Chart(df).mark_line(strokeWidth=2).encode(
             x=alt.X("r:Q", title="r (continuum level)", scale=alt.Scale(zero=False)),
             y=alt.Y("a:Q", title="a (band strength)", scale=alt.Scale(zero=False)),
             order="o:Q", detail="curve:N",
-            color=alt.Color("who:N", scale=alt.Scale(domain=domain, range=colors), legend=alt.Legend(orient="top", title=None)),
+            color=alt.Color("who:N", scale=cscale, legend=alt.Legend(orient="top", title=None)),
             strokeDash=alt.StrokeDash("who:N", scale=alt.Scale(domain=domain, range=dashes), legend=None),
-            tooltip=["who", "curve"])
+            tooltip=["who", "curve"]) + dots
         if truth is not None:
             lab = "true θ"
             tdf = pl.DataFrame({"r": [truth[0]], "a": [truth[1]], "what": [lab]})
@@ -225,7 +237,8 @@ def _(alt, pl):
                 x="r:Q", y="a:Q", color=alt.value("#f47230"),
                 shape=alt.Shape("what:N", scale=alt.Scale(domain=[lab], range=["cross"]), legend=alt.Legend(orient="top", title=None, labelLimit=0)),
                 tooltip=["what", alt.Tooltip("r:Q", format=".3f"), alt.Tooltip("a:Q", format=".3f")])
-        return ch.properties(width=width, height=height, title=title)
+        return ch.properties(width=width, height=height,
+                             title=alt.TitleParams(title, subtitle=sub, subtitleFontSize=10, subtitleColor="#555555"))
 
     return ellipse_chart, spectrum_chart
 
@@ -269,18 +282,20 @@ def _(
     for _lab, _sp in [("exact posterior, fine bins", spec_fine), ("exact posterior, coarse bins", spec_coarse)]:
         for _ns in (1, 2):
             _x, _y = ellipse(_sp["exact_mean"], _sp["exact_cov"], _ns)
-            _rows += [{"who": _lab, "curve": f"{_lab} {_ns}σ", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
+            _rows += [{"who": _lab, "curve": f"{_lab} {(68, 95)[_ns - 1]} %", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
     _right = ellipse_chart(_rows, ["exact posterior, fine bins", "exact posterior, coarse bins"], [BLUE, ORANGE], [[1, 0], [1, 0]],
-                           "the right answers (1σ and 2σ)", truth=THETA_DEMO)
+                           "the right answers", truth=THETA_DEMO)
     mo.vstack([
         alt.hconcat(_left, _right).resolve_scale(color="independent", shape="independent"),
         mo.md(f"""
         Coarse bins give a posterior that is {np.sqrt(spec_coarse['exact_cov'][0, 0] / spec_fine['exact_cov'][0, 0]):.1f}× wider in r and strongly
         tilted (correlation {spec_coarse['exact_cov'][0, 1] / np.sqrt(spec_coarse['exact_cov'][0, 0] * spec_coarse['exact_cov'][1, 1]):+.2f}:
         a higher continuum can be traded for weaker bands). The network has to produce **both** ellipses, from the bins alone.
-        The orange cross is the true θ used to simulate the spectrum. The noise moves each posterior away from it; a correct posterior
-        contains it inside the 1σ contour in 39 % of spectra and inside the 2σ contour in 86 % (2-d Gaussian), so a cross outside an
-        ellipse is not an error. The same cross is used in every posterior plot below.
+        **How to read the posterior plots (here and below):** the inner contour encloses 68 % of the posterior probability, the outer one 95 %.
+        The dot is the posterior mean, i.e. the predicted θ. The orange cross is the true θ used to simulate the spectrum. The noise moves
+        the posterior away from it, so for a correct posterior the cross lies outside the inner contour in about one spectrum in three and
+        outside the outer one in one in twenty: a cross outside the inner contour is normal. (The familiar 1σ ellipse would hold
+        only 39 % in two dimensions, which is why it is not drawn.)
         """),
     ])
     return spec_coarse, spec_fine
@@ -864,7 +879,7 @@ def _(
     for _who, _mm, _cc in [("exact", spec_fine["exact_mean"], spec_fine["exact_cov"]), ("network, member 1", _mean, _cov)]:
         for _ns in (1, 2):
             _x, _y = ellipse(_mm, _cc, _ns)
-            _rows += [{"who": _who, "curve": f"{_who} {_ns}σ", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
+            _rows += [{"who": _who, "curve": f"{_who} {(68, 95)[_ns - 1]} %", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
     _ell = ellipse_chart(_rows, ["exact", "network, member 1"], [INK, BLUE], [[1, 0], [6, 3]], "step 4: the answer", truth=spec_fine["theta"])
     mo.vstack([
         _heat, _bars,
@@ -897,12 +912,12 @@ def _(
         _rows = []
         for _k in range(_mm.shape[0]):
             _x, _y = ellipse(_mm[_k], _cc[_k], 1)
-            _rows += [{"who": "5 members (1σ)", "curve": f"member {_k + 1}", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
+            _rows += [{"who": "5 members (68 %)", "curve": f"member {_k + 1}", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
         for _who, _m, _c in [("exact", _sp["exact_mean"], _sp["exact_cov"]), ("ensemble (mixture)", _mixm, _mixc)]:
             for _ns in (1, 2):
                 _x, _y = ellipse(_m, _c, _ns)
-                _rows += [{"who": _who, "curve": f"{_who} {_ns}σ", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
-        _charts.append(ellipse_chart(_rows, ["exact", "ensemble (mixture)", "5 members (1σ)"], [INK, BLUE, GREY], [[1, 0], [6, 3], [2, 2]],
+                _rows += [{"who": _who, "curve": f"{_who} {(68, 95)[_ns - 1]} %", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
+        _charts.append(ellipse_chart(_rows, ["exact", "ensemble (mixture)", "5 members (68 %)"], [INK, BLUE, GREY], [[1, 0], [6, 3], [2, 2]],
                                      _lab, truth=_sp["theta"]))
     mo.vstack([
         mo.md(r"""
@@ -1023,17 +1038,17 @@ def _(
     _rows = []
     for _k in range(_mm.shape[0]):
         _x, _y = ellipse(_mm[_k], _cc[_k], 1)
-        _rows += [{"who": "members (1σ)", "curve": f"member {_k + 1}", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
+        _rows += [{"who": "members (68 %)", "curve": f"member {_k + 1}", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
     for _who, _m, _c in [("exact", _sp["exact_mean"], _sp["exact_cov"]), ("network", _mixm, _mixc)]:
         for _ns in (1, 2):
             _x, _y = ellipse(_m, _c, _ns)
-            _rows += [{"who": _who, "curve": f"{_who} {_ns}σ", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
+            _rows += [{"who": _who, "curve": f"{_who} {(68, 95)[_ns - 1]} %", "r": a, "a": b, "o": i} for i, (a, b) in enumerate(zip(_x, _y))]
     _kl = float(kl_gauss(_sp["exact_mean"][None], _sp["exact_cov"][None], _mixm[None], _mixc[None])[0])
     _sde, _rhoe = sd_corr(_sp["exact_cov"][None])
     _sdn, _rhon = sd_corr(_mixc[None])
     mo.vstack([
         alt.hconcat(spectrum_chart(curve_df(_th), bins_df(_sp, f"{_lo.size} bins"), [BLUE], "the spectrum the network sees"),
-                   ellipse_chart(_rows, ["exact", "network", "members (1σ)"], [INK, BLUE, GREY], [[1, 0], [6, 3], [2, 2]],
+                   ellipse_chart(_rows, ["exact", "network", "members (68 %)"], [INK, BLUE, GREY], [[1, 0], [6, 3], [2, 2]],
                                  run_pick.value, truth=_th)).resolve_scale(color="independent", shape="independent"),
         mo.md(f"KL(exact ‖ network) = **{_kl:.3f}** nats · width network/exact: r **{_sdn[0, 0] / _sde[0, 0]:.3f}**, "
               f"a **{_sdn[0, 1] / _sde[0, 1]:.3f}** · correlation exact {_rhoe[0]:+.3f}, network {_rhon[0]:+.3f}"),
@@ -1217,14 +1232,14 @@ def _(BLUE, INK, alt, ellipse, ellipse_chart, kl_gauss, mo, np, spec_fine):
         for _who, _a, _b in [("exact", _m, _c), ("a network answer (made up)", _mm, _cc)]:
             for _ns in (1, 2):
                 _x, _y = ellipse(_a, _b, _ns)
-                _rows += [{"who": _who, "curve": f"{_who} {_ns}σ", "r": u, "a": v, "o": i} for i, (u, v) in enumerate(zip(_x, _y))]
+                _rows += [{"who": _who, "curve": f"{_who} {(68, 95)[_ns - 1]} %", "r": u, "a": v, "o": i} for i, (u, v) in enumerate(zip(_x, _y))]
         _charts.append(ellipse_chart(_rows, ["exact", "a network answer (made up)"], [INK, BLUE], [[1, 0], [6, 3]],
                                      f"{_title}: KL = {_kl:.3f}", width=250, height=210))
     mo.vstack([
         mo.md(r"""
         ### 5.1 How to read the numbers
 
-        Four made-up "network answers" for the fine spectrum of section 1 (1σ and 2σ contours), with their KL divergence from the exact posterior:
+        Four made-up "network answers" for the fine spectrum of section 1 (68 % and 95 % regions), with their KL divergence from the exact posterior:
         """),
         alt.hconcat(*_charts),
         mo.md(r"""
@@ -1514,7 +1529,7 @@ def _(
     EX_RUNS = {"attempt 2b": BLUE, "D1: 3× longer": AQUA}
 
     def example_panel(spec, label):
-        """Spectrum (left) and posteriors (right): exact, attempt 2b, D1 (1σ and 2σ)."""
+        """Spectrum (left) and posteriors (right): exact, attempt 2b, D1 (68 % and 95 % regions, means, true theta)."""
         rows, kls = [], []
         for who, m, c in [("exact", spec["exact_mean"], spec["exact_cov"])] + [
                 (run, *network_posterior(run, spec)[2:]) for run in EX_RUNS]:
@@ -1522,18 +1537,18 @@ def _(
                 kls.append(f"{who.split(':')[0]} {float(kl_gauss(spec['exact_mean'][None], spec['exact_cov'][None], m[None], c[None])[0]):.3f}")
             for ns in (1, 2):
                 x, y = ellipse(m, c, ns)
-                rows += [{"who": who, "curve": f"{who} {ns}σ", "r": u, "a": v, "o": i} for i, (u, v) in enumerate(zip(x, y))]
+                rows += [{"who": who, "curve": f"{who} {(68, 95)[ns - 1]} %", "r": u, "a": v, "o": i} for i, (u, v) in enumerate(zip(x, y))]
         n = spec["lo"].size
         R = float(np.median(0.5 * (spec["lo"] + spec["hi"]) / (spec["hi"] - spec["lo"])))
         sp = spectrum_chart(curve_df(spec["theta"], step=24), bins_df(spec, "measured bins"), [INK],
                             f"{label}: {n} bins, R ≈ {R:.0f}, m = {spec['exposure']:.2f}", width=330, height=170)
         el = ellipse_chart(rows, ["exact", *EX_RUNS], [INK, *EX_RUNS.values()], [[1, 0], [6, 3], [6, 3]],
-                           "KL: " + ", ".join(kls), width=230, height=170)
-        return alt.hconcat(sp, el).resolve_scale(color="independent", strokeDash="independent")
+                           "KL: " + ", ".join(kls), width=230, height=170, truth=spec["theta"])
+        return alt.hconcat(sp, el).resolve_scale(color="independent", strokeDash="independent", shape="independent")
 
     def example_grid(specs, labels, per_row=2):
         panels = [example_panel(s, l) for s, l in zip(specs, labels)]
-        ind = dict(color="independent", strokeDash="independent")
+        ind = dict(color="independent", strokeDash="independent", shape="independent")
         return alt.vconcat(*[alt.hconcat(*panels[i:i + per_row]).resolve_scale(**ind) for i in range(0, len(panels), per_row)]).resolve_scale(**ind)
 
     return (example_grid,)
@@ -1546,8 +1561,8 @@ def _(example_grid, mo, test_spectra):
         mo.md(r"""
         ### 5.7 Examples from the test sets
 
-        Left: what the network sees (bins with ±1σ; grey: the true spectrum, which it does not see). Right: 1σ and 2σ contours of the exact
-        posterior (dark) and of the ensembles of attempt 2b (blue, dashed) and D1 (aqua, dashed); KL of each in the title.
+        Left: what the network sees (bins with ±1σ; grey: the true spectrum, which it does not see). Right: 68 % and 95 % regions and means (dots) of the exact
+        posterior (dark) and of the ensembles of attempt 2b (blue, dashed) and D1 (aqua, dashed); ✚ = true θ; KL of each in the title.
 
         **Typical: the first four spectra of set A** (random layouts, not picked):
         """),
