@@ -219,9 +219,12 @@ def _(alt, pl):
             strokeDash=alt.StrokeDash("who:N", scale=alt.Scale(domain=domain, range=dashes), legend=None),
             tooltip=["who", "curve"])
         if truth is not None:
-            tdf = pl.DataFrame({"r": [truth[0]], "a": [truth[1]], "what": ["true θ"]})
-            ch = ch + alt.Chart(tdf).mark_point(shape="cross", size=160, strokeWidth=2.5, color="#f47230").encode(
-                x="r:Q", y="a:Q", tooltip=["what", alt.Tooltip("r:Q", format=".3f"), alt.Tooltip("a:Q", format=".3f")])
+            lab = "true θ"
+            tdf = pl.DataFrame({"r": [truth[0]], "a": [truth[1]], "what": [lab]})
+            ch = ch + alt.Chart(tdf).mark_point(size=160, strokeWidth=2.5, filled=False).encode(
+                x="r:Q", y="a:Q", color=alt.value("#f47230"),
+                shape=alt.Shape("what:N", scale=alt.Scale(domain=[lab], range=["cross"]), legend=alt.Legend(orient="top", title=None, labelLimit=0)),
+                tooltip=["what", alt.Tooltip("r:Q", format=".3f"), alt.Tooltip("a:Q", format=".3f")])
         return ch.properties(width=width, height=height, title=title)
 
     return ellipse_chart, spectrum_chart
@@ -270,11 +273,14 @@ def _(
     _right = ellipse_chart(_rows, ["exact posterior, fine bins", "exact posterior, coarse bins"], [BLUE, ORANGE], [[1, 0], [1, 0]],
                            "the right answers (1σ and 2σ)", truth=THETA_DEMO)
     mo.vstack([
-        alt.hconcat(_left, _right).resolve_scale(color="independent"),
+        alt.hconcat(_left, _right).resolve_scale(color="independent", shape="independent"),
         mo.md(f"""
         Coarse bins give a posterior that is {np.sqrt(spec_coarse['exact_cov'][0, 0] / spec_fine['exact_cov'][0, 0]):.1f}× wider in r and strongly
         tilted (correlation {spec_coarse['exact_cov'][0, 1] / np.sqrt(spec_coarse['exact_cov'][0, 0] * spec_coarse['exact_cov'][1, 1]):+.2f}:
         a higher continuum can be traded for weaker bands). The network has to produce **both** ellipses, from the bins alone.
+        The orange cross is the true θ used to simulate the spectrum. The noise moves each posterior away from it; a correct posterior
+        contains it inside the 1σ contour in 39 % of spectra and inside the 2σ contour in 86 % (2-d Gaussian), so a cross outside an
+        ellipse is not an error. The same cross is used in every posterior plot below.
         """),
     ])
     return spec_coarse, spec_fine
@@ -905,7 +911,7 @@ def _(
         5 copies of the network, trained together on the same data from different random starting weights. Their 5 Gaussians are combined into one
         (same mean and covariance as the equal mixture): mean = average of the means; covariance = average covariance + spread of the means.
         """),
-        alt.hconcat(*_charts),
+        alt.hconcat(*_charts).resolve_scale(shape="independent"),
     ])
 
 
@@ -1028,7 +1034,7 @@ def _(
     mo.vstack([
         alt.hconcat(spectrum_chart(curve_df(_th), bins_df(_sp, f"{_lo.size} bins"), [BLUE], "the spectrum the network sees"),
                    ellipse_chart(_rows, ["exact", "network", "members (1σ)"], [INK, BLUE, GREY], [[1, 0], [6, 3], [2, 2]],
-                                 run_pick.value, truth=_th)).resolve_scale(color="independent"),
+                                 run_pick.value, truth=_th)).resolve_scale(color="independent", shape="independent"),
         mo.md(f"KL(exact ‖ network) = **{_kl:.3f}** nats · width network/exact: r **{_sdn[0, 0] / _sde[0, 0]:.3f}**, "
               f"a **{_sdn[0, 1] / _sde[0, 1]:.3f}** · correlation exact {_rhoe[0]:+.3f}, network {_rhon[0]:+.3f}"),
     ])
