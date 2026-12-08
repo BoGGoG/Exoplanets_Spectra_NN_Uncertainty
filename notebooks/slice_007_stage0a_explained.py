@@ -650,26 +650,108 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
-    _box = ("display:inline-block;border:1.5px solid {c};border-radius:6px;padding:6px 10px;margin:4px;text-align:center;"
-            "font-size:13px;line-height:1.35;vertical-align:middle;background:{bg}")
-    _arrow = "<span style='font-size:20px;color:#666;vertical-align:middle;margin:0 2px'>→</span>"
-    _parts = [
-        ("#1f2a44", "#ffffff", "<b>spectrum</b><br>n bins, each<br>(lo, hi, y, σ)"),
-        ("#257de0", "#eef5fd", "<b>token per bin</b><br>24 numbers<br>(position, width, y, σ)"),
-        ("#257de0", "#eef5fd", "<b>φ</b>: one MLP for every bin<br>24→128→128→128→64<br>→ a 64-number code per bin"),
-        ("#f47230", "#fef3ec", "<b>sum over bins</b><br>64 numbers<br>then sign·log(1+|x|)"),
-        ("#f47230", "#fef3ec", "<b>ρ</b>: MLP<br>64→256→256→256→5"),
-        ("#1f2a44", "#ffffff", "<b>Gaussian for θ</b><br>mean (2)<br>covariance Σ = L Lᵀ (3)"),
-    ]
-    _html = _arrow.join(f"<div style='{_box.format(c=c, bg=bg)}'>{t}</div>" for c, bg, t in _parts)
+def _(BLUE, DeepSetsGaussian, GREY, INK, ORANGE, SetConfig, jax, mo):
+    # drawn from the model itself: layer widths and parameter counts are read from a freshly built member
+    _m = DeepSetsGaussian(SetConfig(), key=jax.random.PRNGKey(0))
+
+    def _layers(mlp):
+        dims = [mlp.layers[0].weight.shape[1]] + [lin.weight.shape[0] for lin in mlp.layers]
+        return dims, [lin.weight.size + lin.bias.size for lin in mlp.layers]
+
+    _phi_dims, _phi_par = _layers(_m.phi)
+    _rho_dims, _rho_par = _layers(_m.rho)
+    _n_member = sum(_phi_par) + sum(_rho_par)
+    _dmax = max(_phi_dims + _rho_dims)
+    _CY, _HMAX, _Y0, _H = 252, 190, 70, 360   # centre line, bar height of the widest layer, top and height of the panels
+    _svg = []
+
+    def _text(x, y, s, size=12, weight="normal", color=INK, anchor="middle", italic=False):
+        _svg.append(f"<text x='{x:.1f}' y='{y:.1f}' font-size='{size}' font-weight='{weight}' fill='{color}' text-anchor='{anchor}'"
+                    + (" font-style='italic'" if italic else "") + f">{s}</text>")
+
+    def _arrow(x, label, length=58):
+        _svg.append(f"<line x1='{x + 4}' y1='{_CY}' x2='{x + length - 6}' y2='{_CY}' stroke='{INK}' stroke-width='1.5' marker-end='url(#arr)'/>")
+        _text(x + length / 2, _CY - 9, label, 11.5, color=INK)
+        return x + length
+
+    def _box(x, w, title, lines, data=False):
+        """A fixed operation (dashed, no parameters) or the data (solid ink)."""
+        y0, h = _Y0 + 40, _H - 80
+        style = f"stroke='{INK}' stroke-width='1.5'" if data else f"stroke='{GREY}' stroke-width='1.5' stroke-dasharray='6 4'"
+        _svg.append(f"<rect x='{x}' y='{y0}' width='{w}' height='{h}' rx='8' fill='white' {style}/>")
+        _text(x + w / 2, y0 + 24, title, 13, "bold")
+        for _k, _line in enumerate(lines):
+            _text(x + w / 2, y0 + 54 + 19 * _k, _line, 12)
+        if not data:
+            _text(x + w / 2, y0 + h - 14, "0 parameters (fixed)", 11.5, color="#6b7177", italic=True)
+        return x + w
+
+    def _network(x, color, bg, name, sub, dims, par, copies=False):
+        """A learned MLP: one bar per layer of neurons (height ∝ width), one band per linear layer W x + b."""
+        gap, bw, pad = 100, 14, 34
+        w = gap * (len(dims) - 1) + bw + 2 * pad
+        if copies:  # the same φ runs on every bin: shadow copies behind the panel
+            for _o in (16, 8):
+                _svg.append(f"<rect x='{x + _o}' y='{_Y0 - _o}' width='{w}' height='{_H}' rx='10' fill='{bg}' stroke='{color}' stroke-width='1' opacity='0.6'/>")
+            _text(x + w + 16, _Y0 - 22, "× n bins, same weights", 11.5, color=color, anchor="end", italic=True)
+        _svg.append(f"<rect x='{x}' y='{_Y0}' width='{w}' height='{_H}' rx='10' fill='{bg}' stroke='{color}' stroke-width='2'/>")
+        _text(x + w / 2, _Y0 + 22, name, 14, "bold", color)
+        _text(x + w / 2, _Y0 + 40, sub, 11.5)
+        xs = [x + pad + i * gap for i in range(len(dims))]
+        hs = [max(5.0, _HMAX * d / _dmax) for d in dims]
+        for i in range(len(dims) - 1):  # bands: one dense linear layer each
+            x1, x2 = xs[i] + bw, xs[i + 1]
+            _svg.append(f"<polygon points='{x1},{_CY - hs[i] / 2} {x2},{_CY - hs[i + 1] / 2} {x2},{_CY + hs[i + 1] / 2} {x1},{_CY + hs[i] / 2}' "
+                        f"fill='{color}' fill-opacity='0.16'/>")
+            _text((x1 + x2) / 2, _CY + 4, f"{par[i]:,}", 11, "bold")
+        for i, (d, hh) in enumerate(zip(dims, hs)):  # bars: the layers of neurons
+            _svg.append(f"<rect x='{xs[i]}' y='{_CY - hh / 2}' width='{bw}' height='{hh}' rx='2' fill='{color}'/>")
+            _text(xs[i] + bw / 2, _CY - hh / 2 - 7, str(d), 12, "bold")
+            _text(xs[i] + bw / 2, _CY + hh / 2 + 16, "in" if i == 0 else ("out" if i == len(dims) - 1 else "GELU"), 10.5, color="#6b7177")
+        _text(x + w / 2, _Y0 + _H - 32, f"{sum(par):,} learned parameters", 13, "bold", color)
+        _text(x + w / 2, _Y0 + _H - 14, "number in a band = weights + biases of that linear layer", 10.5, color="#6b7177")
+        return x + w
+
+    _x = 10
+    _x_start = _x
+    _x = _box(_x, 132, "spectrum", ["n bins, any n,", "in any order;", "each bin:", "(lo, hi, y, σ)"], data=True)
+    _x = _arrow(_x, "n × 4")
+    _x_member = _x
+    _x = _box(_x, 150, "token per bin", ["position (1)", "relative width (1)", "depth y (1)", "error bar ln σ (1)", "sin / cos of position (20)"])
+    _x = _arrow(_x, "n × 24")
+    _x = _network(_x, BLUE, "#eef5fd", "φ: neural network", "applied to each bin on its own", _phi_dims, _phi_par, copies=True)
+    _x = _arrow(_x + 16, "n × 64")
+    _x = _box(_x, 150, "pool over bins", ["s = Σᵢ mᵢ cᵢ", "(mask m: padding → 0)", "h = sign(s) · ln(1 + |s|)", "n × 64 → 64", "order and n drop out"])
+    _x = _arrow(_x, "64")
+    _x = _network(_x, ORANGE, "#fef3ec", "ρ: neural network", "once per spectrum", _rho_dims, _rho_par)
+    _x = _arrow(_x, "5")
+    _x = _box(_x, 178, "Gaussian for θ", ["mean μ = (o₁, o₂)", "L₁₁ = softplus(o₃) + 0.001", "L₂₁ = o₄", "L₂₂ = softplus(o₅) + 0.001", "covariance Σ = L Lᵀ"])
+    _W = _x + 10
+    # bracket: one member of the ensemble
+    _yb = _Y0 + _H + 22
+    _svg.append(f"<path d='M{_x_member},{_yb - 8} V{_yb} H{_x} V{_yb - 8}' fill='none' stroke='{INK}' stroke-width='1.2'/>")
+    _text((_x_member + _x) / 2, _yb + 20, f"one member of the ensemble: {_n_member:,} learned parameters (φ {sum(_phi_par):,} + ρ {sum(_rho_par):,})", 13, "bold")
+    _text((_x_member + _x) / 2, _yb + 40, f"the ensemble: 5 members (own random start weights, same batches); their 5 Gaussians are merged into one; "
+          f"{5 * _n_member:,} parameters in total", 12)
+    # legend
+    _svg.append(f"<rect x='{_x_start}' y='8' width='26' height='14' rx='3' fill='{BLUE}'/><rect x='{_x_start + 28}' y='8' width='26' height='14' rx='3' fill='{ORANGE}'/>")
+    _text(_x_start + 62, 20, "learned (neural network; trained). Blue: runs per bin; orange: runs once per spectrum", 12, anchor="start")
+    _svg.append(f"<rect x='{_x_start + 600}' y='8' width='40' height='14' rx='3' fill='white' stroke='{GREY}' stroke-width='1.5' stroke-dasharray='6 4'/>")
+    _text(_x_start + 648, 20, "fixed operation (formula, nothing learned)", 12, anchor="start")
+    _Hsvg = _yb + 52
+    _diagram = (f"<div style='overflow-x:auto'><svg viewBox='0 0 {_W} {_Hsvg}' width='100%' style='max-width:{_W}px;min-width:1100px;font-family:sans-serif'>"
+                f"<defs><marker id='arr' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'>"
+                f"<path d='M0,0 L10,5 L0,10 z' fill='{INK}'/></marker></defs>{''.join(_svg)}</svg></div>")
     mo.vstack([
         mo.md("### 3.1 Overview (one member of the ensemble)"),
-        mo.Html(f"<div style='white-space:nowrap;overflow-x:auto'>{_html}</div>"),
+        mo.Html(_diagram),
         mo.md("""
-        - **Blue part (per bin):** the same small network φ looks at each bin on its own.
+        - **Filled panels = the two neural networks**, the only parts with trainable weights. Each bar is a layer of neurons (its height ∝ the number,
+          printed above it); each shaded band between two bars is one dense linear layer W x + b, with its number of weights + biases.
+        - **Dashed boxes = fixed operations** (formulas; nothing in them is learned): the token features (3.2), the pooling, and the read-out of the Gaussian.
+        - **Blue part (per bin):** the same small network φ looks at each bin on its own (the shadow copies: one per bin, all with the same weights).
         - **Orange part (whole spectrum):** the codes are **added up**; the sum does not depend on the order or the number of bins. ρ turns it into the answer.
-        - Activation: GELU everywhere; no activation after the last layer of φ and ρ.
+        - Activation: GELU after every hidden layer; no activation after the last layer of φ and ρ.
         - Why a sum: in this toy the exact posterior depends on the data only through five sums over bins (Σw, Σw f̄, Σw f̄², Σw y, Σw f̄ y with w = 1/σ²),
           so a summed encoder *can* represent it exactly. Passing is necessary, not sufficient for real spectra.
         """),

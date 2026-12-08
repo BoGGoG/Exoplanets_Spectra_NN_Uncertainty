@@ -92,3 +92,13 @@ Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra wi
   **Loss spikes** in single members (47 of 100 windows of 10k steps from step 130k on, gradient norms up to 1e18), contained by the clipping, no trace in
   the test sets; cause not examined (to do before larger runs). Notebook `notebooks/slice_009_stage0a_long.py` finished (reading cells, learning-rate and
   spike panels in section 2); RESULTS 2026-12-08 (slice 009). Open for Marco: steps 1–2 at R ≤ 100 or ≤ 300; final R range (step 4).
+- 2026-12-08 (15:31–15:47): **lr test** (Marco: was the lr what kept learning slow? before steps 1–2). `runs/2026_12_08_stage0a_lr/`: 2b with peak lr 3e-4
+  and 1e-4. Validation KL at 90k: 0.0528 and 0.1835 vs 2b 0.0247 (same validation set): a lower peak lr is worse; the lr is not the brake in that
+  direction (RESULTS 2026-12-08, lr test). Also: section 3.1 of `notebooks/slice_007_stage0a_explained.py` now has a diagram of the model (learned vs
+  fixed parts, layer widths, parameter counts read from the model).
+- 2026-12-08 (15:56–16:31, Marco away, "start one or more runs"): **lr test batches 1–2** (`runs/2026_12_08_stage0a_lr/`, 8 runs, rules in the Readme
+  before each batch): peak lr 1e-3 / 2e-3 / 3e-3 equal on A (0.025–0.027, 4 seeds of 1e-3 for the spread), 5e-3 diverges; 2e-3 and 3e-3 halve the
+  B coarse error (0.081–0.088 → 0.045–0.058, two seeds each). The lr is not the brake. Open for Marco: 2e-3 as the base lr for steps 1–2?
+- 2026-12-08 (17:00): **Marco decided: base lr for steps 1–2 = peak 2e-3 + per-member gradient clipping at 100** (baseline already run:
+  `runs/2026_12_08_stage0a_lr/out_lr2e-3_clip`, seeds 0 and 1). Next (Marco): test a warmup + cosine-with-restarts schedule whose restart peaks decay
+  exponentially (number of restarts and decay as hyperparameters), 2–3 runs.

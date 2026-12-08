@@ -1,0 +1,23 @@
+# Slice 009, lr test: attempt 2b of slice 007 (R in [0.5, 100], 90k steps, batch 128, seed 0, 512 validation spectra = the same set as 2b),
+# with only the peak learning rate changed on the command line: --set train.lr=3e-4 / 1e-4 (2b: 1e-3). Cosine to lr_final = 1e-5 as in 2b.
+[model]
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 90000
+batch_size = 128
+lr = 1e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 512

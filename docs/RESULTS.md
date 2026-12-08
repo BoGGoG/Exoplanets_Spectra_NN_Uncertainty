@@ -957,3 +957,23 @@ D1 0.012 / 0.010 / 0.044 / 0.27 / 2.5 / 6.5 / 10 / 13, width 1.00 / 1.01 / 1.05 
   (window-mean NLL up to 1e12, gradient norms up to 1e18; per 200k steps: 2, 15, 15, 9, 6 windows). Clipping kept training stable; no trace in the
   test sets (largest KL in A 0.67, D1 on the same spectrum 1.31; KL > 0.2 in 0.75 % of A, D1 1.5 %). Cause not yet examined.
 - Ensemble vs members on A: median KL 0.009 vs 0.0125–0.014 per member.
+
+## 2026-12-08: Stage 0a, lower peak learning rate (slice 009, lr test): slower, not faster
+Run `runs/2026_12_08_stage0a_lr/` (`out_lr3e-4`, `out_lr1e-4`): attempt 2b of slice 007 (R ∈ [0.5, 100], 90k steps, batch 128, seed 0, cosine to 1e-5,
+no clipping / EMA) with only the peak lr changed; both on the GPU in parallel, ≈ 16 min; code `2db0124`. Metric: median KL(exact ‖ ensemble) on the
+512 validation spectra of 2b and D1 (same seed, same set). Reading rule fixed in the run's Readme before the run.
+- At 90k steps: peak 1e-3 (2b) **0.0247**, peak 3e-4 **0.0528**, peak 1e-4 **0.1835** (D1, 1e-3 for 270k steps: 0.0125). Member KLs do not overlap
+  (2b 0.032–0.036, 3e-4 0.058–0.068, 1e-4 0.19–0.22). Median σ ratios +3 %, +5 %, +15 %.
+- A lower peak lr is worse at every step from 60k on. The high-lr phase is where the progress is made; the low-lr phase removes the lr noise and makes
+  it visible (the "most gain at low lr" of D1 and the 1M run). Too high a peak lr is **not** why Stage 0a learns slowly. Untested: a higher peak lr. One seed.
+
+## 2026-12-08: Stage 0a, higher peak learning rate and seed spread (slice 009, lr test batches 1–2): peak lr flat from 1e-3 to 3e-3 on the training distribution; 2e-3 halves the error on the coarse fixed layout
+Same run directory and protocol as the entry above (`runs/2026_12_08_stage0a_lr/`, Readme: reading rules fixed before each batch; 2b settings, 90k steps,
+4 runs in parallel on the GPU, ≈ 17 min per batch; `eval0a --no-new`, test sets A–E). Higher lr arms with per-member gradient clipping at norm 100
+(control: 1e-3 + clip = 2b within seed noise).
+- Test set A (2000 random layouts of the training distribution), median KL at 90k: 1e-3 four runs (seeds 0, 0 + clip, 1, 2) 0.025–0.027;
+  2e-3 (seeds 0, 1) 0.025, 0.025; 3e-3 (seeds 0, 1) 0.026, 0.027; 5e-3 1.11 (diverged: non-finite gradient norms in 13 of 18 windows). D1 (270k): 0.014.
+- B coarse (diagnostic only): 1e-3 0.081–0.088 (σ error 13–16 %), 2e-3 0.058 / 0.053, 3e-3 0.048 / 0.045 (σ error 7–8 %): a real gain (rule:
+  both seed-1 runs below all 1e-3 runs). B fine 0.039–0.044 → 0.034–0.038. C (R 150–300): 0.59–1.00 → 0.48–0.56.
+- Conclusion with the entry above: **the peak learning rate is not why Stage 0a learns slowly** (flat from 1e-3 to 3e-3 on A, worse below,
+  diverges at 5e-3). 2e-3 is the best tested value: same on A, better on the hard fixed layouts. 3e-3 meets non-finite gradients (clipped).
