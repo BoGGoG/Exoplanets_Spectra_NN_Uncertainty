@@ -16,3 +16,7 @@ JAX_PLATFORMS=cpu $JPY -m source_jax.binning.eval0a --out runs/2026_12_08_stage0
 ```
 Outputs (`out/`, gitignored): `ensemble.eqx`, `ensemble_last.eqx`, `best_{raw,ema}.eqx`, `meta.json`, `history.jsonl`, `train.log`, `runner.log`,
 `sysmon.csv`, `ckpt/`, `code/`, `eval/`. Notebook: `notebooks/slice_009_stage0a_long.py`.
+
+**Result (2026-12-08):** done at 15:07 (3.8 h); selected EMA weights of step 990k. Close to exact inside the training range (A KL 0.009, widths +1.5 %;
+C KL 0.021, +4 %); 0a pass rule missed by σ_r on B fine (+6.1 %, limit 5 %); bin-number scan: within 1.5 % up to 300 bins, +9 % at 1200, breaks beyond.
+Loss spikes in single members from step 130k (clipped). Details: `docs/RESULTS.md` 2026-12-08 (slice 009).

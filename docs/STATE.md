@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-12-08 (slices 007 and 008 closed with Marco's OK and merged into `main`; follow-up of 007 proposed as slice 009)._
+_Last updated: 2026-12-08 (slices 007 and 008 closed and merged into `main`; slice 009 step 0 done: Stage 0a model trained 1M steps on bins up to R = 300)._
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -62,6 +62,11 @@ _Last updated: 2026-12-08 (slices 007 and 008 closed with Marco's OK and merged 
   Fig. 1 layouts; 3× longer training halves the errors (D1), 2× wider helps little (D2); no extrapolation to finer bins. Re-analysis (RESULTS 2026-12-08):
   the error is largest where the exact posterior is narrowest. Explainer notebook `notebooks/slice_007_stage0a_explained.py` (data, model, training,
   "good or bad"). **Slice 007 closed** (Marco's OK; the plan review moves to 009 / Stage 1). Next: **slice 009** (planned): why it learns slowly, then a revised Stage 0a, then Stage 0b.
+- **2026-12-08 (slice 009, step 0):** the Stage 0a model trained 1M steps (128 M spectra, 3.8 h GPU) on bins up to R = 300 is **close to exact inside its
+  training range** (A: KL 0.009, widths +1.5 %, coverage nominal; finer bins R 150–300: +4 % instead of D1's +41 %; within 1.5 % up to 300 bins) and degrades
+  gradually up to ≈ 1200 bins, then breaks (no generalization in the number of bins). The 0a pass rule is formally missed by one criterion on the
+  now diagnostic-only fixed layout B fine (σ_r +6.1 %, limit 5 %). Rare loss spikes in single members (contained by clipping, no trace in the tests) are
+  not yet understood. RESULTS 2026-12-08 (slice 009), notebook `notebooks/slice_009_stage0a_long.py`. Next: steps 1–2 (oracle bin average, batch 512).
 
 ## Active / next slices
 | Slice | Status |
@@ -74,7 +79,7 @@ _Last updated: 2026-12-08 (slices 007 and 008 closed with Marco's OK and merged 
 | [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **done** 2026-12-07 (reviewed by Marco): A: schedule stays cosine (default for new configs again); B not needed; C: off the data a typical error bar is ≈ 2× too small (hot, every target) and ≈ 4× for T (band); repulsion on the training batch does not help (→ slice 008) |
 | [007 binning-independent plan](slices/007-binning-independent-plan.md) | **done** 2026-12-08 (Marco's OK): plan + summary, WASP-39b rebinning diagnostic, Stage 0a **not passed** (2026-12-07; diagnostics D1/D2), explainer notebook, Outcome; plan review moved to 009 |
 | [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **done** 2026-12-08 (Marco's OK). Runs and write-up 2026-12-07, waiting for Marco's OK to close** (main checkout): hot per-target β 5e1 and band β 3e3 help (3 seeds); the place matters (A0 controls); B closed |
-| [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **planned** (2026-12-08): oracle bin average and larger batch (why 0a learns slowly), then a revised Stage 0a (3 seeds, fresh fixed layouts), then Stage 0b |
+| [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **in progress** (worktree `../Exoplanets_Marco_009`): step 0 done 2026-12-08 (1M steps, R ≤ 300: close to exact in range, B fine σ_r +6.1 %); next steps 1–2 (oracle bin average, larger batch), then a revised Stage 0a (3 seeds, fresh fixed layouts), then Stage 0b |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats

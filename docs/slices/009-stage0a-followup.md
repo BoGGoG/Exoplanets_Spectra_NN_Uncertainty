@@ -23,7 +23,7 @@ average, the pooling, or the optimization), fix what is cheap, and then run a **
 - Out: Stage 0b (nonlinear spectra; its own slice afterwards), simulators, real data, the 52-bin pilot.
 
 ## Plan (each step with Marco's OK; reading rules fixed in this file before the runs)
-- [ ] **0. A model that performs well (Marco, 2026-12-08), before steps 1–2.** The same model as 2b / D1 (Deep Sets, 24 fixed token features,
+- [x] **0. A model that performs well (Marco, 2026-12-08), before steps 1–2.** _Done 2026-12-08 (result in the log and RESULTS 2026-12-08)._ The same model as 2b / D1 (Deep Sets, 24 fixed token features,
   φ 128-128-128→64, ρ 256×3, full-covariance Gaussian, M = 5, seed 0, batch 128, cosine lr 1e-3 → 1e-5), trained longer and on finer bins.
   Proposed settings (waiting for Marco's OK):
   - **R range [0.5, 300]** (2b / D1: [0.5, 100]): at most 884 bins over the full range (99th percentile 665; before 294 / 231). R ≤ 300 covers
@@ -83,3 +83,12 @@ Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra wi
 
 ## Outcome
 (filled in when done)
+- 2026-12-08 (afternoon): run `runs/2026_12_08_stage0a_long/` done at 15:07 (1M steps, 3.8 h GPU, no crash after the 11:22 restart); selected weights: EMA
+  of step 990k (val KL 0.0095). `eval0a` (A–E, C2, S) with `b27552b`. **Close to exact inside the training range:** A KL 0.009, widths +1.4 / +1.6 %,
+  coverage 68.3 / 96.0 %; C (R 150–300) KL 0.021, +4 / +5 % (D1 +41 %); D KL 0.001. **0a pass rule formally not passed by one criterion:** σ_r on
+  B fine +6.1 % (limit 5 %, all members 5.5–6.4 %); B is diagnostic-only in this slice, so no verdict. B fine error is an offset of that layout
+  (+8 % at m < 0.6, +5 % at m > 1.6, as in D1), B coarse's low-noise excess halved. **Bin-number scan S:** within 1.5 % up to 300 bins, then +4 % at 800,
+  +9 % at 1200, +42 % at 2000, ×7.5 at 3000 (2b, D1 break after 294): no generalization in the number of bins. C2 (R 300–1000): KL 0.18, +20 %.
+  **Loss spikes** in single members (47 of 100 windows of 10k steps from step 130k on, gradient norms up to 1e18), contained by the clipping, no trace in
+  the test sets; cause not examined (to do before larger runs). Notebook `notebooks/slice_009_stage0a_long.py` finished (reading cells, learning-rate and
+  spike panels in section 2); RESULTS 2026-12-08 (slice 009). Open for Marco: steps 1–2 at R ≤ 100 or ≤ 300; final R range (step 4).

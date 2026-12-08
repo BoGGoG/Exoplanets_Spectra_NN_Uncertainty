@@ -244,49 +244,76 @@ def _(RUNS, json, mo, pl, show_table):
 
 
 @app.cell
-def _(GREY, RNEW, RUNS, RUN_COLORS, alt, json, mo, pl):
+def _(GREY, RNEW, RUNS, RUN_COLORS, alt, json, mo, np, pl):
     _rows, _grad = [], []
     for _name, _d in RUNS.items():
         for _l in (_d / "history.jsonl").read_text().splitlines():
             _r = json.loads(_l)
+            _m = np.asarray(_r["train_nll_members"])
             _base = {"step": _r["step"], "spectra seen (millions)": _r["step"] * 128 / 1e6}
+            # training loss: median over the members of their mean over the 10k-step window (one batch with a huge loss in one
+            # member would dominate the mean); "spiking members" = members whose window mean is above 0 (typical values: -3)
             _rows.append({"run": _name, "weights": "raw", **_base, "KL": _r["kl_median_ensemble"],
-                          "train NLL": sum(_r["train_nll_members"]) / len(_r["train_nll_members"]), "lr": _r["lr"]})
+                          "train NLL": float(np.median(_m)), "largest member NLL": float(_m.max()), "spiking members": int((_m > 0).sum()),
+                          "lr": _r["lr"]})
             if "ema" in _r:
-                _rows.append({"run": _name, "weights": "EMA", **_base, "KL": _r["ema"]["kl_median_ensemble"], "train NLL": None, "lr": _r["lr"]})
+                _rows.append({"run": _name, "weights": "EMA", **_base, "KL": _r["ema"]["kl_median_ensemble"], "train NLL": None,
+                              "largest member NLL": None, "spiking members": None, "lr": _r["lr"]})
             if "grad_norm_median" in _r:
                 _grad.append({**_base, "median norm": sum(_r["grad_norm_median"]) / len(_r["grad_norm_median"]),
                               "largest norm": max(_r["grad_norm_max"]), "clipped (%)": 100 * _r["frac_clipped"]})
     _df = pl.DataFrame(_rows)
     _df = _df.with_columns((pl.col("run") + pl.when(pl.col("weights") == "EMA").then(pl.lit(" (EMA)")).otherwise(pl.lit(""))).alias("curve"))
+    _raw = _df.filter(pl.col("weights") == "raw")
     _dom = [*RUNS, f"{RNEW} (EMA)"]
     _col = alt.Color("curve:N", scale=alt.Scale(domain=_dom, range=[*RUN_COLORS.values(), RUN_COLORS[RNEW]]), legend=alt.Legend(orient="top", title=None))
     _dash = alt.StrokeDash("curve:N", scale=alt.Scale(domain=_dom, range=[[1, 0], [1, 0], [1, 0], [4, 3]]), legend=None)
+    _xs = alt.X("spectra seen (millions):Q", scale=alt.Scale(type="log"))
     _rule = alt.Chart(pl.DataFrame({"y": [0.05]})).mark_rule(color=GREY, strokeDash=[4, 3]).encode(y="y:Q")
     _kl = (alt.Chart(_df).mark_line(strokeWidth=2, clip=True).encode(
-        x=alt.X("spectra seen (millions):Q", scale=alt.Scale(type="log")), y=alt.Y("KL:Q", title="validation: median KL to the exact posterior",
-                                                                                   scale=alt.Scale(type="log")),
+        x=_xs, y=alt.Y("KL:Q", title="validation: median KL to the exact posterior", scale=alt.Scale(type="log")),
         color=_col, strokeDash=_dash, tooltip=["curve", "step", alt.Tooltip("KL:Q", format=".4f"), alt.Tooltip("lr:Q", format=".1e")])
         + _rule).properties(width=470, height=280, title="validation KL (log–log)")
-    _nll = alt.Chart(_df.filter(pl.col("weights") == "raw")).mark_line(strokeWidth=2).encode(
-        x=alt.X("spectra seen (millions):Q", scale=alt.Scale(type="log")), y=alt.Y("train NLL:Q", title="training loss (NLL, member mean)", scale=alt.Scale(zero=False)),
-        color=_col, tooltip=["curve", "step", alt.Tooltip("train NLL:Q", format=".3f")]).properties(width=420, height=280, title="training loss")
+    _nll = alt.Chart(_raw).mark_line(strokeWidth=2, clip=True).encode(
+        x=_xs, y=alt.Y("train NLL:Q", title="training loss (NLL, median over members)", scale=alt.Scale(domain=[-3.5, -1.0])),
+        color=_col, tooltip=["curve", "step", alt.Tooltip("train NLL:Q", format=".3f"), alt.Tooltip("largest member NLL:Q", format=".3g"),
+                             "spiking members"]).properties(width=420, height=280, title="training loss")
+    _lr = alt.Chart(_raw).mark_line(strokeWidth=2).encode(
+        x=_xs, y=alt.Y("lr:Q", title="learning rate", scale=alt.Scale(type="log", domain=[1e-5, 2e-3])),
+        color=alt.Color("run:N", scale=alt.Scale(domain=list(RUNS), range=list(RUN_COLORS.values())), legend=alt.Legend(orient="top", title=None)),
+        tooltip=["curve", "step", alt.Tooltip("lr:Q", format=".2e")]).properties(width=470, height=220, title="learning rate (log–log)")
     _charts = [alt.hconcat(_kl, _nll)]
     if _grad:
         _g = pl.DataFrame(_grad).unpivot(index=["step", "spectra seen (millions)", "clipped (%)"], on=["median norm", "largest norm"], variable_name="which", value_name="norm")
         _gn = alt.Chart(_g).mark_line(strokeWidth=2, color=RUN_COLORS[RNEW]).encode(
-            x=alt.X("step:Q", title="training step"), y=alt.Y("norm:Q", title="gradient norm per member (per 10k steps)", scale=alt.Scale(type="log")),
-            strokeDash=alt.StrokeDash("which:N", legend=alt.Legend(orient="top", title=None, symbolType="stroke")),
-            tooltip=["step", "which", alt.Tooltip("norm:Q", format=".1f"), alt.Tooltip("clipped (%):Q", format=".2f")])
+            x=_xs, y=alt.Y("norm:Q", title="gradient norm per member (per 10k steps)", scale=alt.Scale(type="log")),
+            strokeDash=alt.StrokeDash("which:N", scale=alt.Scale(domain=["median norm", "largest norm"], range=[[1, 0], [4, 3]]), legend=None),
+            tooltip=["step", "which", alt.Tooltip("norm:Q", format=".3g"), alt.Tooltip("clipped (%):Q", format=".2f")])
         _clip = alt.Chart(pl.DataFrame({"y": [100.0]})).mark_rule(color=GREY, strokeDash=[4, 3]).encode(y="y:Q")
-        _charts.append((_gn + _clip).properties(width=470, height=220, title="new run: gradient norms (dashed grey: the clipping threshold)"))
+        _sp = _raw.filter(pl.col("run") == RNEW)
+        _spikes = alt.Chart(_sp).mark_bar(color=RUN_COLORS[RNEW], opacity=0.7, width=3).encode(
+            x=_xs, y=alt.Y("spiking members:Q", title="members with a loss spike", scale=alt.Scale(domain=[0, 5]), axis=alt.Axis(tickMinStep=1)),
+            tooltip=["step", "spiking members", alt.Tooltip("largest member NLL:Q", format=".3g")]).properties(
+            width=420, height=220, title="new run: members whose mean loss over the 10k steps is above 0")
+        _charts.append(alt.hconcat(_lr, (_gn + _clip).properties(
+            width=420, height=220, title="new run: gradient norm per member, solid = median, dashed = largest (grey: clipping at 100)")))
+        _charts.append(_spikes)
+    else:
+        _charts.append(_lr)
     mo.vstack([
         mo.md(r"""
         ## 2. Training
 
         Against the number of training spectra (log scale; 2b and D1 stop at 11.5 M and 35 M). Dashed line in the KL panel: the 0a bar 0.05.
         The validation spectra follow each run's own recipe (R up to 100 for 2b and D1, up to 300 for the new run), so the curves are not on
-        the same set; section 3 compares all runs on the same test sets.
+        the same set; section 3 compares all runs on the same test sets. The learning rate follows the same schedule in every run (500 warm-up
+        steps, then a cosine from 1e-3 to 1e-5 over the run), so the longer run stays longer at a high learning rate.
+
+        **Loss spikes.** Now and then one member gets a batch with an enormous loss (a spectrum whose true θ lies far outside a very narrow
+        predicted ellipse); its gradient norm then reaches 1e6–1e18. The clipping at norm 100 limits the step it causes, and the other
+        members are unaffected. The training-loss panel therefore shows the median over the five members (cut at −1: when three or more
+        members spiked in the same window, the line leaves the panel at the top; the last panel counts the spiking members per window): the
+        mean over the members of the 10k-step window means, which `train.log` prints, is dominated by such a batch.
         """),
         *_charts,
     ])
@@ -341,7 +368,23 @@ def _(R2B, RD1, RNEW, SUMM, mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    _(Reading of the results: written after the run.)_
+    **Reading.** Same model, trained 11× longer than 2b (3.7× D1) and on bins up to R = 300: every number improves.
+
+    - **Inside the training range it is close to exact.** Set A: KL 0.009 (D1 0.014, 2b 0.027), error bars 1–2 % too wide, coverage
+      exactly nominal (68.3 % / 96.0 %). Set C (R 150–300), which 2b and D1 never saw, is now inside the range: KL 0.021 (D1 0.61), widths
+      +4 % / +5 % instead of +41 % / +46 %. One bin over everything (D) is practically exact (KL 0.001).
+    - **The 0a pass rule is formally not passed, by one criterion:** on B fine the error bar of r is 6.1 % too wide (bar 5 %; D1 7.1 %,
+      2b 11.6 %); a on B fine (+1 %) and all of A and B coarse pass. All five members are 5.5–6.4 % too wide, so this is not noise between
+      members. Since slice 009 B is a diagnostic set, not a pass test (it was looked at by 2b, D1 and D2), so this does not decide anything by
+      itself. Section 7: on B fine the error of r is mostly a constant offset of that layout (+8 % at the lowest noise, +5 % at the highest),
+      as it was in D1 (+10 % / +6 %); the strong excess at low noise on B coarse (D1 +14 % at m < 0.6) has shrunk to +7 %.
+    - **Beyond the training range (C2, R 300–1000) it degrades gracefully:** KL 0.18, widths +20 % / +22 %, while 2b and D1 there are
+      20–100× too wide.
+    - **Merging bins (E):** the network's ellipse still gets slightly smaller in 20 % of the merges (D1 27 %, 2b 32 %), but only 0.7 %
+      by more than 5 % in area (D1 5 %, 2b 11 %).
+    - **The loss spikes of training (section 2) leave no trace here:** the largest KL in set A is 0.67 (D1 on the same spectrum: 1.31); 0.75 %
+      of set A has KL > 0.2 (D1 1.5 %). The worst spectra are the same kind as for D1: a few wide bins or low noise (a narrow exact posterior), and a mean that is off
+      by a fraction of the exact sd, not a collapsed ellipse.
     """)
 
 
@@ -390,16 +433,16 @@ def _(EVAL, GREY, INK, RUNS, RUN_COLORS, alt, mo, np, pl):
             x=_x, y=alt.Y("KL mean:Q", title="excess loss = mean KL(exact ‖ network)", scale=_yl), color=_col, tooltip=_tt),
     ).properties(width=430, height=290, title="… minus the best possible loss")
     _w = _ex.unpivot(index=["curve", "bins"], on=["width r", "width a"], variable_name="parameter", value_name="width")
-    _yw = alt.Scale(type="log", domain=[0.8, 3])
+    _yw = alt.Scale(type="log", domain=[0.95, 2])
     _width = alt.layer(
         alt.Chart(pl.DataFrame({"y": [0.95], "y2": [1.05]})).mark_rect(color=GREY, opacity=0.15).encode(y=alt.Y("y:Q", scale=_yw), y2="y2:Q"),
         _rules,
         alt.Chart(_w).mark_line(strokeWidth=2, clip=True, point=alt.OverlayMarkDef(size=20)).encode(
             x=_x, y=alt.Y("width:Q", title="median width: network / exact", scale=_yw), color=_col,
             strokeDash=alt.StrokeDash("parameter:N", scale=alt.Scale(domain=["width r", "width a"], range=[[1, 0], [4, 3]]),
-                                      legend=alt.Legend(orient="top", title=None, symbolType="stroke")),
+                                      legend=None),
             tooltip=["curve", "parameter", "bins", alt.Tooltip("width:Q", format=".3f")]),
-    ).properties(width=430, height=290, title="error-bar width (grey band: ±5 %)")
+    ).properties(width=430, height=290, title="error-bar width: solid = r, dashed = a (grey band: ±5 %)")
     S_TABLE = _df
     mo.vstack([
         mo.md(r"""
@@ -422,7 +465,13 @@ def _(EVAL, GREY, INK, RUNS, RUN_COLORS, alt, mo, np, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    _(Reading of section 4: written after the run.)_
+    **Reading.** Up to 300 bins the new run's excess loss is 0.003–0.017 nats per spectrum, below D1 at every number of bins (1.1–4.4× lower, most at the fine end: 4× at 200–300 bins), with
+    error bars within 1.5 % of exact. Beyond the most bins it saw in training (884) it does not fail at once, unlike 2b and D1 beyond their
+    294 (KL 0.27–0.41 at 500 bins): 0.017 at 500 bins, 0.026 at 800, 0.067 at 1200 (widths +4 %, +9 %), then 0.62 at 2000 (+42 %) and 5.1 at
+    3000 (7.5× too wide). So the network extends somewhat past its training range and then breaks down; it does not generalize in the number of
+    bins. With the summed (then log-compressed) code this is expected: more bins give a code it never saw. To apply it at R ≈ 1000
+    (≈ 3000 bins), the training range has to cover it (slice plan, step 4). All three runs have a small bump at 2 bins (the split then lies
+    at 2.2 µm, on the flank of the strong band).
     """)
 
 
@@ -511,6 +560,7 @@ def _(EVAL, RUNS, RUN_COLORS, SET_LABELS, alt, mo, np, pl):
         ## 6. Per spectrum, not only the median
 
         Line: 10–90 % of the spectra of a set; bar: 25–75 %; dark tick: median. Dashed: the bars of the pass rule.
+        On C2 (R 300–1000), 2b and D1 lie far above the top of the axes (median widths ×20 to ×100, section 5); only their whiskers show.
         """),
         alt.vconcat(alt.hconcat(_panel("width of r", (0.8, 5.0), [0.95, 1.05]), _panel("width of a", (0.8, 5.0), [0.95, 1.05])),
                     alt.hconcat(_panel("KL", (0.0005, 5.0), [0.05]), _panel("|mean error| of r (in exact sd)", (0.003, 5.0), None))),
@@ -526,7 +576,7 @@ def _(EVAL, GREY, RUNS, RUN_COLORS, alt, mo, np, pl):
         _lam_w = []
         _R = np.concatenate([_z["A__R_median"], _z["C_finer__R_median"]])
         _w = np.concatenate([_z["A__sd_ratio"][:, 0], _z["C_finer__sd_ratio"][:, 0]])
-        # C2 has no R_median array: use n_bins over the full log range as a proxy is not exact; C2 layouts have R in [300, 1000]
+        # C2 is not binned by R (no R_median array for it): one point for the whole set, plotted at the geometric middle of R 300-1000
         for _a, _b in zip(_edges[:-1], _edges[1:]):
             _k = (_R >= _a) & (_R < _b)
             if _k.sum() >= 20:
@@ -560,9 +610,9 @@ def _(EVAL, GREY, RUNS, RUN_COLORS, alt, mo, np, pl):
         alt.Chart(_bdf).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=30)).encode(
             x=alt.X("m:Q", title="exposure factor m (σ ∝ m: right = noisier)", scale=alt.Scale(type="log", domain=[0.5, 2])),
             y=alt.Y("median:Q", title="width of r: network / exact", scale=alt.Scale(zero=False)), color=_col,
-            strokeDash=alt.StrokeDash("layout:N", scale=alt.Scale(domain=["B fine", "B coarse"], range=[[1, 0], [5, 3]]), legend=alt.Legend(orient="top", title=None, symbolType="stroke")),
+            strokeDash=alt.StrokeDash("layout:N", scale=alt.Scale(domain=["B fine", "B coarse"], range=[[1, 0], [5, 3]]), legend=None),
             tooltip=["run", "layout", alt.Tooltip("m:Q", format=".2f"), alt.Tooltip("median:Q", format=".3f")]),
-    ).properties(width=400, height=260, title="set B: error against the noise level")
+    ).properties(width=400, height=260, title="set B: error against the noise level (solid = B fine, dashed = B coarse)")
     mo.vstack([
         mo.md(r"""
         ## 7. Where the error comes from
@@ -712,7 +762,24 @@ def _(mo):
     mo.md(r"""
     ## 11. Summary and next steps
 
-    _(Written after the run.)_
+    **Result.** The Stage 0a model trained for 1M steps (128 M spectra, 3.8 h on the GPU) on bins up to R = 300 returns the exact posterior
+    to within 1–2 % in width and a median KL ≤ 0.02 on every test set inside its training range, and degrades gracefully up to about
+    1.4× its largest training spectrum (1200 bins). By the 0a rule it formally does not pass, by one criterion on the now diagnostic-only
+    set B fine (width of r +6.1 %, bar 5 %).
+
+    **What this says about the slice question (why 0a learns slowly).** Longer training does work, but slowly: median KL on A 0.027 →
+    0.014 → 0.009 for 90k → 270k → 1M steps (the last also had to cover R up to 300). The remaining B fine error of r has the same
+    shape as in D1, only smaller: an offset of +5–8 % at every noise level, in all five members, while a on the same layout is right.
+    A bias tied to one layout is the kind of thing a better token (step 1, the oracle bin average) could remove, or not.
+
+    **Open: the loss spikes.** From step 130k to the end, in 47 of 100 windows of 10k steps, one or more members met a batch with an
+    enormous loss (gradient norms up to 1e18), less often towards the end. Clipping kept training stable and the test sets show no trace of
+    it, but before larger or longer runs we should find out which spectra cause them (a near-singular predicted covariance is the likely
+    cause).
+
+    **Next (with Marco's OK):** steps 1–2 of the slice (oracle bin average, batch 512), with their reading rules fixed first. Decide whether
+    they run at R ≤ 100 (as planned, comparable with 2b) or at R ≤ 300 (comparable with this run; batch 512 needs memory work there), and
+    which R range the network should finally cover (step 4).
     """)
 
 

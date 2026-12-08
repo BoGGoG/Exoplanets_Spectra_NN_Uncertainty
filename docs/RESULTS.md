@@ -916,3 +916,44 @@ both on more than half of the hard targets (hot: all six, band: T), P3 ood RMSE 
 - **Diversity without repulsion:** bootstrap (B1) does nothing off the data (σ_stat ×0.7–1.2) and costs +1.34; random priors (B2, s = 0.1 / 0.3 / 1 / 3) cost +2.1 / +5.0 / +9.9 / +15.4
   nats and widen more on validation than off the data.
 - **Caveat:** β was chosen on `ood_test` at seed 0 and seeds 1, 2 are judged on the same spectra. Noise-free simulated spectra.
+
+
+## 2026-12-08: Stage 0a model trained 1M steps on bins up to R = 300 (slice 009, step 0): close to exact inside the training range; formally not passed by one criterion on the diagnostic set B fine
+_Slice 009. Same toy, network (Deep Sets, φ 128-128-128→64, ρ 256×3, full-covariance Gaussian), loss, AdamW, batch 128, cosine lr 1e-3 → 1e-5, seed 0,
+ensemble of 5, test sets A–E, metrics and pass rule as in the entry 2026-12-03/04. New: training layouts R ∈ [0.5, 300] (≤ 884 bins; 2b / D1: [0.5, 100],
+≤ 294), 1M steps (n_train = 1M × 128 = 128 M fresh simulations), per-member gradient clipping at norm 100, EMA of the weights (0.9999), validation every 10k
+steps on 2048 spectra from the training range, weights with the lowest validation KL kept: **EMA weights of step 990k** (val KL 0.0095).
+`runs/2026_12_08_stage0a_long/out`, GPU, 3.8 h; code `b27552b` (training snapshot in `out/code` identical), evaluated on the CPU with `b27552b`.
+New test sets (`eval/new_sets.*`, also computed for 2b and D1): **C2** R log-uniform in [300, 1000] (beyond every training range, 1000 spectra, seed 105);
+**S** regular full-range layouts with 1–3000 bins, the same 400 (θ, exposure) at every bin number, fresh noise (seed 106).
+Width = network sd / exact sd; KL = KL(exact ‖ network). Notebook `notebooks/slice_009_stage0a_long.py`._
+
+| run | A: KL, sd r / a, cov 68 / 95 | A: % \|σ_r ratio − 1\| > 0.1; % within ±5 % (r / a) | B fine: KL, sd r / a | B coarse: KL, sd r / a | C: KL, sd r / a | C2: KL, sd r / a | D KL | E: Δlogdet net (exact 0.342), % narrower (> 5 % in area) |
+|---|---|---|---|---|---|---|---|---|
+| 2b (90k, R ≤ 100) | 0.027, 0.031 / 0.030, 0.692 / 0.955 | 11.3; 63.7 / 64.6 | 0.044, 0.116 / 0.027 | 0.081, 0.130 / 0.130 | 0.91, 0.64 / 0.74 | 6.1, ×38 / ×19 | 0.011 | 0.329 ± 0.015, 32 % (11 %) |
+| D1 (270k, R ≤ 100) | 0.014, 0.019 / 0.027, 0.691 / 0.960 | 3.4; 81.0 / 75.0 | 0.022, 0.071 / 0.028 | 0.035, 0.032 / 0.037 | 0.61, 0.41 / 0.46 | 8.6, ×105 / ×87 | 0.006 | 0.334 ± 0.014, 27 % (5 %) |
+| **new (1M, R ≤ 300)** | **0.009, 0.014 / 0.016, 0.683 / 0.960** | **2.0; 88.8 / 86.4** | **0.018, 0.061 / 0.011** | **0.015, 0.013 / 0.015** | **0.021, 0.040 / 0.049** | **0.18, 0.20 / 0.22** | **0.001** | **0.342 ± 0.014, 20 % (0.7 %)** |
+
+(sd columns: median width − 1, signed; all positive = too wide.) Set S, mean KL (= excess NLL over the exact posterior) and median width of r at
+1 / 30 / 300 / 500 / 800 / 1200 / 2000 / 3000 bins:
+2b 0.026 / 0.013 / 0.075 / 0.41 / 2.5 / 5.1 / 7.4 / 8.9, width 1.01 / 1.02 / 1.09 / 1.28 / 3.4 / 17 / 58 / 149;
+D1 0.012 / 0.010 / 0.044 / 0.27 / 2.5 / 6.5 / 10 / 13, width 1.00 / 1.01 / 1.05 / 1.20 / 2.9 / 27 / 174 / 453;
+**new 0.003 / 0.004 / 0.010 / 0.017 / 0.026 / 0.067 / 0.62 / 5.1, width 1.00 / 1.01 / 1.01 / 1.02 / 1.04 / 1.09 / 1.42 / 7.5.**
+
+- **Pass rule (C1–C4 on A, B fine, B coarse): NOT PASSED, by one criterion:** σ_r on B fine +6.1 % (limit 5 %; all five members +5.5–6.4 %). A and
+  B coarse pass every criterion; a on B fine +1 %. Since slice 009, B is a diagnostic set (looked at by 2b, D1, D2), so this is not a Stage 0a verdict;
+  the revised protocol (slice plan, step 5) decides on fresh layouts.
+- **Inside the training range the network is close to exact:** C (R 150–300, inside the new range) went from +41 % (D1) to +4 %; on S the width
+  stays within 1.5 % up to 300 bins and the excess loss is below D1's at every number of bins (1.1–4.4×).
+- **Beyond the training range (884 bins) it degrades gradually, then breaks:** +4 % at 800, +9 % at 1200, +42 % at 2000, ×7.5 at 3000 bins
+  (2b and D1 break right after their 294). No generalization in the number of bins; to apply it at R ≈ 1000 the training must reach there.
+- **Noise dependence (B, median width of r at m < 0.6 / m > 1.6, corr with ln m):** B fine 1.079 / 1.052, −0.32 (D1 1.102 / 1.060, −0.32): mostly
+  a constant offset of that layout, as before. B coarse 1.067 / 0.980, −0.59 (D1 1.137 / 0.979, −0.71): the low-noise excess halves.
+  C split by R: 1.033 (150–200), 1.046 (200–300) (D1 1.22, 1.84).
+- **Training is slow but keeps improving:** median KL on A 0.027 → 0.014 → 0.009 for 90k → 270k → 1M steps. Validation KL of the raw weights
+  falls slowly and noisily while the lr is high (0.06–0.25 between 100k and 500k steps) and steadily in the decay phase (0.053 at 600k, 0.020 at 800k,
+  0.010 at 1M); the EMA weights are 2–3× lower mid-run and equal at the end.
+- **Loss spikes:** from step 130k to the end, in 47 of 100 windows of 10k steps, one to four members met a batch with an enormous loss
+  (window-mean NLL up to 1e12, gradient norms up to 1e18; per 200k steps: 2, 15, 15, 9, 6 windows). Clipping kept training stable; no trace in the
+  test sets (largest KL in A 0.67, D1 on the same spectrum 1.31; KL > 0.2 in 0.75 % of A, D1 1.5 %). Cause not yet examined.
+- Ensemble vs members on A: median KL 0.009 vs 0.0125–0.014 per member.
