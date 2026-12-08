@@ -14,7 +14,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 006 hold-out test | (none; closed) | `slice-006-hold-out` (pushed) | [`handoff/006.md`](handoff/006.md) | **done** 2026-12-07 (Marco's review); `main` fast-forwarded to `a9f31ee` and pushed |
 | 007 binning-independent plan | (none; closed) | `slice-007-binning-plan` (pushed) | [`handoff/007.md`](handoff/007.md) | **done** 2026-12-08 (Marco's OK); rebased onto `main`, merged |
 | 008 repulsion at unlabeled points | (none; closed) | `slice-008-repulsion-unlabeled` (pushed) | [`handoff/008.md`](handoff/008.md) | **done** 2026-12-08 (Marco's OK); rebased onto 007, merged; report questions open |
-| 009 Stage 0a follow-up | `../Exoplanets_Marco_009` | `slice-009-stage0a-followup` | [`handoff/009.md`](handoff/009.md) | **in progress**: step 0 done 2026-12-08 (1M steps, R ≤ 300: close to exact in range; B fine σ_r +6.1 %), write-up done, commit waiting for Marco's OK; next steps 1–2 |
+| 009 Stage 0a follow-up | `../Exoplanets_Marco_009` | `slice-009-stage0a-followup` | [`handoff/009.md`](handoff/009.md) | **in progress**: step 0 done and committed 2026-12-08 (`573a1f9`; 1M steps, R ≤ 300: close to exact in range; B fine σ_r +6.1 %); next steps 1–2, waiting for Marco's answers |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-08 every slice up to 008 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;

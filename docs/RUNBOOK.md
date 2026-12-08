@@ -91,6 +91,9 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - Static HTML export (skill `marimo-to-html`, `--no-code`; run with `PATH=~/miniconda3/envs/exoplanets-jax/bin:$PATH JAX_PLATFORMS=cpu`):
   `mo.ui.table` is dropped (render tables as plain HTML); charts inside `mo.hstack` are shrunk (use `alt.hconcat`); a cell output over ~10 MB is replaced
   by an error (thin the chart data, split the output over several cells). Check the result with a headless-browser screenshot.
+  Legends of a strokeDash-only encoding (solid vs dashed, no colour) render without line symbols in the static SVG: set `legend=None` and say
+  "solid = …, dashed = …" in the chart title. Screenshot without installing anything: `~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell
+  --headless --no-sandbox --hide-scrollbars --window-size=1500,16000 --screenshot=out.png file:///path.html`, then crop with PIL.
 - Altair 6: in a layered chart give every layer the same explicit `scale=`, else the domain is ignored; concatenated charts share colour / shape /
   strokeDash scales unless `resolve_scale(...="independent")` is set at every concat level; `clip=True` on marks keeps points inside the domain;
   avoid field names with spaces in `alt.datum` conditions.
