@@ -38,9 +38,9 @@ average, the pooling, or the optimization), fix what is cheap, and then run a **
   - Evaluation: the 0a sets A–E unchanged (C is now inside the training range; B diagnostic only), plus **C2** R ∈ [300, 1000] (beyond training) and
     **S**, a scan of regular full-range layouts from 1 to ≈ 3000 bins (loss and KL against the number of bins), for this model, 2b and D1.
   - Notebook `notebooks/slice_009_stage0a_long.py`, like `slice_007_stage0a_explained.py` (results part), with the loss against the number of bins.
-- [ ] **1. Oracle bin average (O1).** As attempt 2b (R ∈ [0.5, 100], 90k steps, batch 128, seed 0, GPU), but the token gets the exact bin average f̄ᵢ
+- [x] **1. Oracle bin average (O1).** _Done 2026-12-08: part of the brake (A 0.015, two seeds)._ As attempt 2b (R ∈ [0.5, 100], 90k steps, batch 128, seed 0, GPU), but the token gets the exact bin average f̄ᵢ
   as a 25th feature. Tells apart "learning the bin physics f̄(λ, Δλ) is slow" from "pooling / head / optimization is slow".
-- [ ] **2. Larger batch (O2).** As 2b, but batch 512 (4× the spectra per step, same 90k steps). Compare with 2b (same steps) and D1 (3× steps):
+- [x] **2. Larger batch (O2).** _Done 2026-12-08: the main brake (A 0.0118, two seeds); not cheaper per hour._ As 2b, but batch 512 (4× the spectra per step, same 90k steps). Compare with 2b (same steps) and D1 (3× steps):
   tells apart "gradient noise / number of spectra" from "number of steps / length of the low-lr phase".
   O1 and O2 are independent, ≈ 20–30 min each on the GPU; can run back to back.
 - [ ] **3. Depending on 1–2:** if the bottleneck is the pooling or head: plain sum without the log, and attention pooling (Set Transformer PMA, plan
@@ -52,12 +52,24 @@ average, the pooling, or the optimization), fix what is cheap, and then run a **
   layouts; A, C, D and the merge check E reported as before. Same thresholds as 007 unless Marco changes them.
 - [ ] Notebook `notebooks/slice_009_stage0a_followup.py` (results of 1–5), `marimo check --fix`; RESULTS entries.
 
-## Draft reading rules for steps 1–2 (proposal, to be fixed with Marco before the runs)
-Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra with |σ_r ratio − 1| > 0.1: 11 %) and D1 (7.1 %, 3.6 %, 3.5 %):
-- O1 reaches ≤ 5 % on both B layouts at 90k steps → the bin average is the bottleneck: for real spectra, physics-informed token features or a
-  learned per-bin response come first. O1 within ~2 points of 2b → the bottleneck is elsewhere: go to step 3.
-- O2 at least as good as D1 → the number of spectra (gradient noise) matters: larger batches are the cheap fix. O2 ≈ 2b → steps or the low-lr phase matter.
-- One seed each: differences of ~1 point are within seed noise; anything decisive gets 2 more seeds before step 5.
+## Reading rules for steps 1–2 (fixed 2026-12-08, 17:50, before the runs; Marco: R ≤ 100, two seeds per arm)
+Settings: the base of 2026-12-08 (2b settings: R ∈ [0.5, 100], 90k steps, plain cosine from peak 2e-3 to 1e-5, per-member clipping at 100, the same
+512 validation spectra), seeds 0 and 1. O1 = base + the exact bin average f̄ᵢ as a 25th token feature (`SetConfig.oracle_fbar`). O2 = base with
+batch 512 as 4 micro-batches of 128 with gradient accumulation (`train.grad_accum = 4`: the same update; one batch of 512 runs out of
+GPU memory next to other jobs); the lr stays 2e-3 (√4 scaling would give 4e-3, next to the 5e-3 that diverged). Run `runs/2026_12_08_stage0a_steps12/`.
+Baseline (base, seeds 0 / 1; `runs/2026_12_08_stage0a_lr/out_lr2e-3_clip{,_seed1}`): median KL on A 0.0253 / 0.0245 (eight cosine runs at peak
+1e-3 to 3e-3: 0.0245–0.0270); B fine σ_r error +11.0 / +10.5 % (every cosine run +8.8 to +11.1 %); B coarse σ_r +8.1 / +7.4 %; share of A with
+|σ_r ratio − 1| > 0.1: 13.6 / 16.2 %. D1 (2b for 270k steps): A 0.0137, B fine σ_r +7.1 %. Metrics: `runs/2026_12_08_stage0a_steps12/rule_metrics.py`.
+**Primary: median KL on A at 90k, both seeds.**
+- **O1 (bin physics).** Both seeds ≤ 0.014 (as good as D1 with a third of the steps) → learning f̄(λ, Δλ) is the main brake: for real spectra,
+  physics-informed token features or a learned per-bin response come first. Both in (0.014, 0.022) → part of the brake. Both ≥ 0.022 → not the
+  brake: go to step 3 (pooling / head). Secondary: B fine σ_r ≤ 5 % in both seeds → the +11 % bias of every cosine run comes from the bin physics;
+  still ≥ 8 % → it comes from elsewhere.
+- **O2 (number of spectra / gradient noise).** Same thresholds on A. ≤ 0.014 → the number of spectra matters: larger batches are the cheap fix
+  (then also compared at equal training time, since a batch of 512 costs more host time). ≥ 0.022 → the number of steps or the low-lr phase matters,
+  not the gradient noise (step 3, optimization branch). In between → part of it.
+- Seeds disagreeing across a threshold → "unclear", a third seed before any conclusion. Also reported (information): validation KL against the
+  step for all arms, B coarse, C, D, calibration on A, time per run.
 
 ## Definition of done
 - Steps 1–2 run and read against the rules fixed beforehand; step 3–4 decided (run or dropped, with reason).
@@ -111,3 +123,15 @@ Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra wi
 - 2026-12-08 (17:35): **Marco decided: plain cosine (peak 2e-3, clipping at 100) for steps 1–2**; restarts stay in the code, off by default.
   Notebook `slice_009_stage0a_long.py`: new section 11 (lr test and restarts: validation KL against the step with cycle ends marked, the
   schedules, table of all test sets at 90k); summary is now section 12.
+- 2026-12-08 (17:45–18:17, Marco away until ≈ 21:45; "R ≤ 100 with two seeds, go ahead"): **steps 1–2.** Reading rules fixed in this file before
+  the runs (against the 2e-3 + clip baseline). Code (uncommitted, tests in `tests_jax/test_binning_stage0.py`): `SetConfig.oracle_fbar` (exact bin
+  average as the 25th token feature, computed in the model; float32 error ≤ 1.3e-5 at R ≤ 100) and `TrainConfig.grad_accum` (gradient
+  accumulation; a real batch of 512 needs > 4 GB at 320 bins and ran out of GPU memory next to ≈ 11 GB of another job). Both off by default; the
+  full JAX suite passes. 4 runs started 18:17 (`runs/2026_12_08_stage0a_steps12/`: O1 and O2, seeds 0 and 1).
+- 2026-12-08 (18:38 / 19:28): **steps 1–2 done** (`runs/2026_12_08_stage0a_steps12/`, Readme, RESULTS 2026-12-08 steps 1–2, notebook
+  `notebooks/slice_009_stage0a_followup.py`). By the rules above: **O1 part of the brake** (A 0.0154 / 0.0152; B fine σ_r +7 %, between the
+  marks; B coarse +1–2.5 %); **O2 the main brake** (A 0.0118 / 0.0118, better than D1 at 270k). O2 and D1 end close at similar cost (46 M vs
+  35 M spectra, 70 vs 62 min): the number of spectra seen matters, not the number of steps, and a spectrum costs the same either way
+  (profile: host 4.4 ms + GPU 2.7 ms per 128, not overlapped). Step 3 as planned (pooling / head, or a longer low-lr phase) is not what the
+  results point to; proposal for Marco: make spectra cheaper (prefetch, layout pool, real batch 512 when the GPU is free) and/or physics-like
+  token features a real spectrum has. Nothing run beyond steps 1–2.

@@ -987,3 +987,17 @@ Metric: median KL(exact ‖ ensemble) on test set A (2000 spectra) and on the 51
   3e-3: 0.0245–0.0270). Rule: > 0.028 = worse, for all three (R = 2 at the border). B coarse 0.088 / 0.150 / 0.090 vs 0.058 / 0.053; D 0.016–0.021 vs 0.009.
 - Validation KL at the cycle ends is 2–6× below the cosine at the same step up to 60k (e.g. 30k: 0.054 vs 0.30 / 0.34), still lower at 72k (0.035 vs 0.056 / 0.062), higher at 90k.
 - Reading: restarts give an anytime model, not a better one at a fixed budget. Marco (2026-12-08): plain cosine for steps 1–2. One seed per arm.
+
+## 2026-12-08: Stage 0a, why it learns slowly (slice 009, steps 1–2): the number of spectra seen is the main brake, the bin physics a part
+Run `runs/2026_12_08_stage0a_steps12/` (Readme: settings, table; reading rules fixed beforehand in `docs/slices/009-stage0a-followup.md`).
+Base of all arms: 2b settings (R ∈ [0.5, 100], 90k steps, batch 128, plain cosine from peak 2e-3 to 1e-5, per-member clipping at 100), seeds 0 and 1;
+baseline = the two lr-test runs at these settings. Four runs in parallel on the shared GPU, code `07fa623` + uncommitted diff (snapshot in the run).
+Metric: median KL(exact ‖ ensemble) on test set A (2000 spectra) at 90k; B = the two fixed layouts of plan Fig. 1 (diagnostic).
+- **O1, exact bin average as a 25th token feature** (`SetConfig.oracle_fbar`): A **0.0154 / 0.0152** (base 0.0253 / 0.0245) → rule: part of the
+  brake. B coarse σ_r +1.0 / +2.5 % (base +8.1 / +7.4 %), B fine +6.7 / +7.1 % (base +11.0 / +10.5 %, between the rule's marks). C (R 150–300,
+  beyond training) 0.22 / 0.21 vs 0.51 / 0.56. 20.5 min vs 17.
+- **O2, batch 512** (4 micro-batches of 128, `TrainConfig.grad_accum = 4`; a real batch of 512 ran out of GPU memory): A **0.0118 / 0.0118** →
+  rule: the main brake. Share of A with σ_r off > 10 %: 3.8 / 3.0 % (base 13.6 / 16.2 %). 70 min, 46 M spectra. D1 (base model, peak 1e-3,
+  270k steps, 35 M spectra, 62 min, one seed): A 0.0137. O2 and D1 end close at similar cost: spectra seen matter, not steps; per hour a larger
+  batch is not cheaper (profile, one run alone: host 4.4 ms + GPU 2.7 ms per batch of 128, not overlapped).
+- Calibration on A unchanged in all arms (coverage 0.69–0.70 / 0.96).

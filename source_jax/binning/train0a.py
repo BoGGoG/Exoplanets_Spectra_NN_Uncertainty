@@ -18,6 +18,10 @@ Option added 2026-12-08 (slice 009; off by default):
 - ``restarts`` R and ``restart_decay`` g: cosine with warm restarts whose peaks decay exponentially (``make_schedule``). The steps are split into
   R + 1 cycles of equal length (the first starts with the linear warmup); cycle k starts at lr * g**k and decays (cosine) to lr_final.
   R = 0 is the plain warmup + cosine schedule.
+Option added 2026-12-08 (slice 009, step 2; off by default):
+- ``grad_accum`` k: each optimizer step averages the gradients of k micro-batches of ``batch_size`` (effective batch k * batch_size), then
+  clips and updates once (``make_accum_steps``). The same update as one batch of k * batch_size (the loss is a mean over equal-size batches),
+  with the memory of one micro-batch: a batch of 512 at R <= 100 does not fit next to other jobs on the shared GPU.
 """
 
 from __future__ import annotations
@@ -65,6 +69,7 @@ class TrainConfig:
     keep_best: bool = False    # keep the weights with the lowest validation KL
     restarts: int = 0          # cosine restarts after the first cycle (make_schedule); 0 = one cosine
     restart_decay: float = 1.0 # peak of cycle k = lr * restart_decay**k
+    grad_accum: int = 1        # micro-batches per optimizer step (effective batch grad_accum * batch_size); 1 = off
 
 
 def init_ensemble(cfg: SetConfig, n: int, key):
@@ -124,6 +129,35 @@ def make_step_v2(optimizer, grad_clip: float, ema_decay: float):
             ema = jax.tree_util.tree_map(lambda e, p: ema_decay * e + (1.0 - ema_decay) * p, ema, new)
         return models, opt_state, ema, per_member, gnorm
     return step
+
+
+def make_accum_steps(optimizer, grad_clip: float, ema_decay: float):
+    """For grad_accum > 1: (grad_fn, apply_fn). grad_fn(models, *batch) -> (grads, per_member) of one micro-batch; apply_fn(models, opt_state,
+    ema, grads) -> (models, opt_state, ema, grad_norm) clips (per member) and applies the averaged gradient, as make_step_v2 does for one batch."""
+    @eqx.filter_jit
+    def grad_fn(models, LO, HI, Y, S, M, Z):
+        def loss_fn(ms):
+            mu, L = ensemble_apply(ms, LO, HI, Y, S, M)
+            per_member = jax.vmap(jax.vmap(gaussian_nll), in_axes=(0, 0, None))(mu, L, Z).mean(1)
+            return per_member.sum(), per_member
+        (_, per_member), grads = eqx.filter_value_and_grad(loss_fn, has_aux=True)(models)
+        return eqx.filter(grads, eqx.is_inexact_array), per_member
+
+    @eqx.filter_jit
+    def apply_fn(models, opt_state, ema, grads):
+        gnorm = member_grad_norm(grads)
+        if grad_clip > 0:
+            scale = jnp.minimum(1.0, grad_clip / (gnorm + 1e-12))
+            grads = jax.tree_util.tree_map(lambda g: g * scale.reshape((-1,) + (1,) * (g.ndim - 1)), grads)
+        params = eqx.filter(models, eqx.is_inexact_array)
+        updates, opt_state = optimizer.update(grads, opt_state, params)
+        models = eqx.apply_updates(models, updates)
+        if ema_decay > 0:
+            new = eqx.filter(models, eqx.is_inexact_array)
+            ema = jax.tree_util.tree_map(lambda e, p: ema_decay * e + (1.0 - ema_decay) * p, ema, new)
+        return models, opt_state, ema, gnorm
+
+    return grad_fn, apply_fn
 
 
 def with_params(models, params):
@@ -212,10 +246,16 @@ def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print, resume: bool
     sched = make_schedule(tcfg)
     optimizer = optax.adamw(sched, weight_decay=tcfg.weight_decay)
     opt_state = optimizer.init(eqx.filter(models, eqx.is_inexact_array))
-    v2 = tcfg.grad_clip > 0 or tcfg.ema_decay > 0 or tcfg.checkpoint_every > 0 or tcfg.keep_best
-    if tcfg.checkpoint_every and tcfg.checkpoint_every % tcfg.bucket_batches:
-        raise ValueError("checkpoint_every must be a multiple of bucket_batches")
-    step = make_step_v2(optimizer, tcfg.grad_clip, tcfg.ema_decay) if v2 else make_step(optimizer)
+    accum = tcfg.grad_accum
+    if accum < 1:
+        raise ValueError("grad_accum must be >= 1")
+    v2 = tcfg.grad_clip > 0 or tcfg.ema_decay > 0 or tcfg.checkpoint_every > 0 or tcfg.keep_best or accum > 1
+    if tcfg.checkpoint_every and (tcfg.checkpoint_every * accum) % tcfg.bucket_batches:
+        raise ValueError("checkpoint_every * grad_accum must be a multiple of bucket_batches")
+    if accum > 1:
+        grad_fn, apply_fn = make_accum_steps(optimizer, tcfg.grad_clip, tcfg.ema_decay)
+    else:
+        step = make_step_v2(optimizer, tcfg.grad_clip, tcfg.ema_decay) if v2 else make_step(optimizer)
     ema = eqx.filter(models, eqx.is_inexact_array) if tcfg.ema_decay > 0 else None
     rng = np.random.default_rng(tcfg.seed + 1000)
     val = validation_set(toy, tcfg, seed=tcfg.seed + 2000)
@@ -233,16 +273,29 @@ def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print, resume: bool
     t0 = time.time() - elapsed0
     queue: list = []
     running, gnorms = [], []
-    for s in range(start, tcfg.steps + 1):
+    def next_batch():
+        nonlocal queue
         if not queue:
             queue = bucketed_batches(rng, tcfg.bucket_batches, tcfg.batch_size, r_range=(tcfg.r_min, tcfg.r_max))
         LO, HI, M = queue.pop()
-        _, arrs = batch_arrays(toy, LO, HI, M, rng)
-        if v2:
-            models, opt_state, ema, per_member, gnorm = step(models, opt_state, ema, *arrs)
+        return batch_arrays(toy, LO, HI, M, rng)[1]
+
+    for s in range(start, tcfg.steps + 1):
+        if accum > 1:
+            gsum, psum = None, 0.0
+            for _ in range(accum):
+                g, pm = grad_fn(models, *next_batch())
+                gsum = g if gsum is None else jax.tree_util.tree_map(jnp.add, gsum, g)
+                psum = psum + pm
+            grads = jax.tree_util.tree_map(lambda x: x / accum, gsum)
+            models, opt_state, ema, gnorm = apply_fn(models, opt_state, ema, grads)
+            per_member = psum / accum
+            gnorms.append(gnorm)
+        elif v2:
+            models, opt_state, ema, per_member, gnorm = step(models, opt_state, ema, *next_batch())
             gnorms.append(gnorm)
         else:
-            models, opt_state, per_member = step(models, opt_state, *arrs)
+            models, opt_state, per_member = step(models, opt_state, *next_batch())
         running.append(per_member)
         if s % tcfg.eval_every == 0 or s == tcfg.steps:
             rec = dict(step=s, time_s=round(time.time() - t0, 1), lr=float(sched(s)),

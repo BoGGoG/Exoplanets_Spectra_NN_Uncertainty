@@ -1,0 +1,26 @@
+# Slice 009, steps 1-2 (O1 oracle bin average, O2 batch 512), Marco 2026-12-08: R <= 100, two seeds per arm.
+# The base of steps 1-2: attempt 2b of slice 007 (R in [0.5, 100], 90k steps, batch 128, the same 512 validation spectra) with a plain cosine from
+# peak 2e-3 and per-member gradient clipping at 100 (= runs/2026_12_08_stage0a_lr/out_lr2e-3_clip). The arms are set on the command line:
+# O1: --set model.oracle_fbar=true;  O2: --set train.grad_accum=4 (batch 512 as 4 micro-batches of 128);  seed: --set train.seed=1.
+[model]
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 90000
+batch_size = 128
+lr = 2e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 512
+grad_clip = 100.0

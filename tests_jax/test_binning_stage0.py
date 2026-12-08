@@ -248,3 +248,75 @@ def test_schedule_restarts_peaks_decay_exponentially():
     assert all(a >= b for a, b in zip(vals, vals[1:]))   # monotone within a cycle
     with pytest.raises(ValueError):
         make_schedule(TrainConfig(steps=1000, warmup=500, restarts=3))
+
+
+def test_oracle_fbar_matches_float64_bin_average():
+    """Slice 009 step 1: the in-model bin average (float32, jit) agrees with the float64 toy (largest error 1.3e-5 at R <= 100)."""
+    from source_jax.binning.model import exact_fbar
+    toy, rng = Toy.make(), np.random.default_rng(7)
+    lays = [L.random_layout(rng, r_range=(0.5, 100.0)) for _ in range(50)]
+    lo, hi = np.concatenate([l[0] for l in lays]), np.concatenate([l[1] for l in lays])
+    got = np.asarray(jax.jit(exact_fbar)(jnp.asarray(lo, jnp.float32), jnp.asarray(hi, jnp.float32)))
+    np.testing.assert_allclose(got, toy.fbar(lo, hi), atol=5e-5)
+
+
+def test_oracle_model_has_25_features_and_ignores_padding():
+    """oracle_fbar adds one token feature; padding and order still do not matter; the default model is unchanged (24 features)."""
+    assert DeepSetsGaussian(SetConfig(), key=jax.random.PRNGKey(0)).phi.in_size == 24
+    model = DeepSetsGaussian(SetConfig(oracle_fbar=True), key=jax.random.PRNGKey(0))
+    assert model.phi.in_size == 25
+    (lo, hi, y, s, m), _ = _model_inputs(64)
+    mu1, L1 = model(lo, hi, y, s, m)
+    (lo2, hi2, y2, s2, m2), _ = _model_inputs(128)
+    mu2, L2 = model(lo2, hi2, y2, s2, m2)
+    np.testing.assert_allclose(mu1, mu2, atol=1e-5); np.testing.assert_allclose(L1, L2, atol=1e-5)
+    import equinox as eqx
+    grads = eqx.filter_grad(lambda mdl: mdl(lo2, hi2, y2, s2, m2)[0].sum())(model)  # padded bins give no NaN in the gradient
+    assert all(np.all(np.isfinite(np.asarray(g))) for g in jax.tree_util.tree_leaves(grads))
+
+
+def test_oracle_training_smoke(tmp_path):
+    from source_jax.binning.train0a import TrainConfig, load, train
+    tcfg = TrainConfig(n_members=2, steps=20, batch_size=16, warmup=5, eval_every=20, n_val=32, bucket_batches=4, grad_clip=100.0)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16, oracle_fbar=True)
+    train(scfg, tcfg, tmp_path, log=lambda *a: None)
+    models, s2, _ = load(tmp_path)
+    assert s2.oracle_fbar and models.phi.in_size == 25
+
+
+def test_grad_accum_step_matches_one_big_batch():
+    """Slice 009 step 2: averaging the gradients of two micro-batches of 8 and clipping once = one step on the batch of 16 (with clipping active)."""
+    import equinox as eqx
+    import optax
+    from source_jax.binning.train0a import batch_arrays, init_ensemble, make_accum_steps, make_step_v2
+    toy, rng = Toy.make(), np.random.default_rng(11)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16)
+    models = init_ensemble(scfg, 2, jax.random.PRNGKey(0))
+    opt = optax.adamw(1e-3, weight_decay=1e-4)
+    st = opt.init(eqx.filter(models, eqx.is_inexact_array))
+    LO, HI, M = L.pad([L.random_layout(rng) for _ in range(16)], n_pad=320)
+    _, big = batch_arrays(toy, LO, HI, M, rng)
+    halves = [tuple(a[k * 8:(k + 1) * 8] for a in big) for k in range(2)]
+    clip = 0.5  # small, so that clipping acts
+    m1, _, _, pm1, g1 = make_step_v2(opt, clip, 0.0)(models, st, None, *big)
+    grad_fn, apply_fn = make_accum_steps(opt, clip, 0.0)
+    gs, pms = zip(*(grad_fn(models, *h) for h in halves))
+    grads = jax.tree_util.tree_map(lambda a, b: (a + b) / 2, *gs)
+    m2, _, _, g2 = apply_fn(models, st, None, grads)
+    assert np.all(np.asarray(g1) > clip)
+    np.testing.assert_allclose(np.asarray(g2), np.asarray(g1), rtol=1e-5)
+    np.testing.assert_allclose(np.asarray((pms[0] + pms[1]) / 2), np.asarray(pm1), rtol=1e-5)
+    for a, b in zip(jax.tree_util.tree_leaves(eqx.filter(m1, eqx.is_inexact_array)), jax.tree_util.tree_leaves(eqx.filter(m2, eqx.is_inexact_array))):
+        np.testing.assert_allclose(np.asarray(a), np.asarray(b), atol=1e-6)
+
+
+def test_grad_accum_training_smoke(tmp_path):
+    import json
+    from source_jax.binning.train0a import TrainConfig, load, train
+    tcfg = TrainConfig(n_members=2, steps=20, batch_size=8, warmup=5, eval_every=20, n_val=32, bucket_batches=4, grad_clip=100.0, grad_accum=3)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16)
+    train(scfg, tcfg, tmp_path, log=lambda *a: None)
+    _, _, t2 = load(tmp_path)
+    assert t2.grad_accum == 3
+    rec = json.loads((tmp_path / "history.jsonl").read_text())
+    assert all(np.isfinite(rec["train_nll_members"]))
