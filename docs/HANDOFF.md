@@ -12,7 +12,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | slice | worktree | branch | handoff | status |
 |---|---|---|---|---|
 | 006 hold-out test | (none; closed) | `slice-006-hold-out` (pushed) | [`handoff/006.md`](handoff/006.md) | **done** 2026-12-07 (Marco's review); `main` fast-forwarded to `a9f31ee` and pushed |
-| 007 binning-independent plan | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | [`handoff/007.md`](handoff/007.md) | Stage 0a **not passed**; explainer notebook done; Outcome written 2026-12-08; **closing waits for Marco's OK**, then rebase onto `main` and close (handoff/007.md, Next) |
+| 007 binning-independent plan | (none; closed) | `slice-007-binning-plan` (pushed) | [`handoff/007.md`](handoff/007.md) | **done** 2026-12-08 (Marco's OK); rebased onto `main`, `main` fast-forwarded and pushed |
 | 009 Stage 0a follow-up | (not created) | (none yet) | (none yet; plan in `docs/slices/009-stage0a-followup.md`) | **planned** 2026-12-08: why 0a learns slowly, then a revised 0a; starts from `main` after 007 is closed |
 | 008 repulsion at unlabeled points | main checkout `Exoplanets_Marco/` | `slice-008-repulsion-unlabeled` | [`handoff/008.md`](handoff/008.md) | runs and write-up done 2026-12-07 (hot Apt 5e1 and band A 3e3 help; the place matters); waiting for 007, then rebase and close with OK |
 | (no slice) repo cleanup, agentic setup | main checkout | `slice-008-repulsion-unlabeled` | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
@@ -26,7 +26,7 @@ Pushed: `main`, `slice-006-hold-out`, `slice-008-repulsion-unlabeled` (008's lat
 ## Marco's own to-do
 - Run `python3 /tmp/move_holoml_automode.py` (HoloML auto-mode settings; `handoff/cleanup.md`, Next 3).
 - Slice 008 is written up (report, notes section 13): decide on 007 (close or merge as is) so 008 can close; open report questions in `handoff/008.md`.
-- Slice 007: OK to close (and review the plan PDF `docs/plans/BinningIndependent.pdf` before or after); Stage 0a explained in `notebooks/slice_007_stage0a_explained.html` (007 worktree).
+- Review the plan PDF `docs/plans/BinningIndependent.pdf` (007 closed; review moved to slice 009 / Stage 1); Stage 0a explained in `notebooks/slice_007_stage0a_explained.py` (HTML export: skill `marimo-to-html`).
 - Open since 2026-12-02: who generated our 105,887 spectra, and do the per-spectrum R_p, R_⋆, M_p still exist? (Slice 007, Stage 1.)
 - Paper ideas `docs/notes/paper_ideas_sbi.pdf`: pick one (Claude suggested idea 1, after 006, idea 3 and the noise slice). Novelty not verified yet
   (web snippets only, 2026-12-01): before committing, download and summarize Hermans 2022 (arXiv:2110.06581), Delaunoy 2024 (2408.15136), DRO-NPE

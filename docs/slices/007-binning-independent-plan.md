@@ -1,5 +1,5 @@
 # 007: Plan for a binning-independent retrieval model
-Status: in progress (closing: Outcome written 2026-12-08, waiting for Marco's OK) | Created: 2026-12-02 | Depends on: – (the pilot runs depend on the noise slice) | Branch: `slice-007-binning-plan` (from `slice-006-hold-out` at `db1deae`)
+Status: done (2026-12-08, Marco's OK; plan review moved to slice 009 / Stage 1) | Created: 2026-12-02 | Depends on: – (the pilot runs depend on the noise slice) | Branch: `slice-007-binning-plan` (from `slice-006-hold-out` at `db1deae`)
 
 ## Goal
 Decide whether and how to build a network that reads a transmission spectrum on the bins it was published with (any layout, with per-bin errors) and
@@ -20,7 +20,7 @@ This slice is the **planning** stage: a reviewed plan, the WASP-39b rebinning di
 - [x] Revise success criteria (native vs coarse; posterior fidelity vs ensemble disagreement), pilot scope, Part II framing (2026-12-02, after review).
 - [x] Rewrite for Marco's first comments: simulator(s) assumed available, no history of the draft, glossary for non-statisticians, new Figure 1 (2026-12-02).
 - [x] Review by Claude (10 points) worked into the plan; Stage 0 extended by an own-data prototype (0b) at Marco's request (2026-12-02).
-- [ ] Marco reviews the plan (PDF). (Still open 2026-12-08: close after the review, or close and review the plan in the follow-up?)
+- [ ] Marco reviews the plan (PDF). → moved to slice 009 / Stage 1 (Marco closed 007 before the review, 2026-12-08).
 - [ ] Provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges). → carried over (Outcome; IDEAS), Stage 1.
 - [ ] Identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024); bin widths and published uncertainties. → carried over, Stage 1 / 3.
 - [ ] Sensitivity control: perturbations like linear-vs-top-hat on held-out simulated spectra, current JAX ensemble. → carried over, Stage 1.
@@ -223,10 +223,10 @@ encoder is fixed before Stage 0b; any further attempt is a new protocol, fixed b
   Re-analysis numbers in RESULTS 2026-12-08. `slice_007_binning_plan.py`: tables as plain HTML (mo.ui.table is dropped by the static export).
   References: Lecavelier des Etangs 2008, Carnall 2017 (SpectRes) with summaries; Bishop 2006 listed. Commits `4bf2ce7`, `0c865d5`, `b406a26`, `0bb703f` (Marco's OK each).
   Marco asked how to continue (more complicated data or longer training?): proposed slice 009 (find out why it learns slowly, then a revised 0a,
-  then Stage 0b). Closing bookkeeping (this Outcome, handoff, STATE, slice index) prepared; closing waits for Marco's OK.
+  then Stage 0b). Closing bookkeeping (this Outcome, handoff, STATE, slice index) prepared and committed (`b34f452`). **Closed** with Marco's OK (plan review moved to 009 / Stage 1); rebased onto `main`, merged, pushed.
 
 ## Outcome
-Written 2026-12-08 (status stays "in progress" until Marco's OK).
+Written 2026-12-08; slice closed 2026-12-08 with Marco's OK.
 
 **Delivered.**
 - The plan `docs/plans/BinningIndependent.{tex,pdf}` (30 pages) and its summary (5 pages): one network that reads a spectrum on its own bins and returns
@@ -246,7 +246,7 @@ Written 2026-12-08 (status stays "in progress" until Marco's OK).
   merging two bins narrows the network's posterior in ~30 % of spectra, the width error seen from another side.
 - The cost is the warning: 35 M training spectra (D1) for two parameters and a five-number sufficient statistic.
 
-**Carried over** (not done here): Marco's review of the plan (if not done before closing); provenance of the TauREx-binned WASP-39b files; the WASP-39b
+**Carried over** (not done here): Marco's review of the plan (moved to slice 009 / Stage 1); provenance of the TauREx-binned WASP-39b files; the WASP-39b
 source data products; the sensitivity control; the Ariel planet table (R_p, R⋆, M_p) for Stage 1 (IDEAS, "Binning-independent retrieval").
 
 **Next:** slice 009 (planned, `docs/slices/009-stage0a-followup.md`): find out why Stage 0a learns slowly (oracle bin average, larger batch), then a
