@@ -193,6 +193,24 @@ encoder is fixed before Stage 0b; any further attempt is a new protocol, fixed b
   Candidates for a revised attempt (not run; Marco decides): longer training or a larger φ / code, fixed realistic layouts mixed into training
   (Dingo-T1: realistic masks beat uniform ones), a criterion per fixed layout instead of a median over random ones, the Transformer encoder (c2).
   Run worktree removed. Notebook section 4 updated (verdict, per-layout spread on A vs the Fig. 1 layouts).
+- 2026-12-07 (Marco: add the result to the plan; run diagnostics while he reviews it): one sentence on the 0a result in plan Sec. 6 (0a), status
+  lines in Sec. 7 and in the summary; PDFs rebuilt (30 / 5 pages). **Two diagnostic runs (not attempts; they decide nothing)**, to tell training
+  length from capacity before a revised 0a protocol is written. Both as 2b (R ∈ [0.5, 100], seed 0, GPU, commit `96beb9b`) except:
+  **D1** `out_diag_270k`: 270k steps (3× 2b); **D2** `out_diag_wide`: φ width 256, code 128 (2× 2b), 90k steps. Evaluated with `eval0a` (all sets).
+  Reading, fixed now: B fine σ_r error (2b: 11.6 %) clearly lower in D1 only → training length; in D2 only → capacity; in neither → encoder type or
+  the layout distribution. **Consequence:** these runs look at set B again, so B (the Fig. 1 layouts) cannot be the pass test of a revised 0a;
+  a revised protocol needs fresh fixed layouts (drawn before its run) as its fixed-layout test.
+- 2026-12-07 (evening): **diagnostics D1, D2 done** (GPU, in parallel, 63 / 23 min; max 161 W, 63 °C). B fine σ_r error (2b 11.6 %): **D1 7.1 %, D2 8.3 %**;
+  B coarse σ error (2b 13 %): **D1 3.6 / 4.0 % (KL 0.035, would pass)**, D2 12.1 / 12.7 %. A: D1 KL 0.014, share of spectra with |σ_r ratio − 1| > 0.1
+  11.3 % → 3.5 % (D2 11.1 %). C finer KL 0.91 → 0.61 (D1) / 0.50 (D2). D one bin ≈ 0.006 both. E: net narrower after merging 27 % (D1; > 5 % area 5 %),
+  31 % (D2). Both still NOT PASSED by the 0a rule (B fine C2; D2 also B coarse), as diagnostics they decide nothing.
+  **Reading (rule fixed before the runs):** training length is the main factor (D1 helps both fixed layouts, fixes the coarse one and shrinks A's tail
+  3×); capacity helps a little on the fine layout and on finer bins (C), not on the coarse one. Neither is "clearly only one"; the encoder type is
+  not shown to be the limit. Single seed each, so differences of ~1 point (7.1 vs 8.3 %) are within unknown seed noise.
+  Observation: D1's validation KL stays at ≈ 0.2 while the cosine lr is high (to ~120k steps) and falls only in the decay phase (0.08 at 150k, 0.0125
+  at 270k, still falling): the gain may come from the length of the low-lr phase rather than the step count as such. Not separated.
+  Suggestion for a revised 0a protocol (Marco decides): longer training (≥ 270k, both wider and longer, or a longer decay phase), fresh fixed
+  test layouts drawn before the run, 3 seeds. Run worktree removed.
 
 ## Outcome
 (filled in when done)

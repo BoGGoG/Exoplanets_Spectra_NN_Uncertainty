@@ -841,3 +841,20 @@ The first start of 2b (CPU, 2026-12-04) died in a PC hang at step ≈ 15k; this 
   (2a and 2b alike).
 - Posteriors are too wide almost everywhere (median σ ratio > 1 on all sets), strongly on finer bins than in training (C: 1.64 / 1.74).
   Merging neighbouring bins narrows the network's posterior in 32 % of spectra (11 % by > 5 % in area); the exact one never narrows.
+
+
+## 2026-12-07: Stage 0a diagnostics (not attempts): 3× longer training fixes the coarse Fig. 1 layout and shrinks the fine one's error; 2× wider helps little
+_Slice 007. As 2b (`out_90k_rmin05`: R ∈ [0.5, 100], seed 0, ensemble of 5, toy, test sets, metrics as in the entry 2026-12-03/04), GPU, commit `96beb9b`,
+each run once (one seed). D1 `runs/2026_12_03_stage0a/out_diag_270k`: 270k steps (n_train = 270k × 128 fresh simulations). D2 `out_diag_wide`:
+φ width 256, code 128 (2b: 128, 64), 90k steps. These runs look at set B, which therefore cannot be the fixed-layout test of a revised 0a._
+
+| run | A: KL, sd r / a, cov 68 / 95 | A: % with \|σ_r ratio − 1\| > 0.1 | B fine: KL, sd r / a | B coarse: KL, sd r / a | C KL | D KL | E: Δlogdet net (exact 0.342), % narrower |
+|---|---|---|---|---|---|---|---|
+| 2b (90k) | 0.027, 0.036 / 0.035, 0.692 / 0.955 | 11.3 | 0.044, 0.116 / 0.028 | 0.081, 0.130 / 0.130 | 0.91 | 0.011 | 0.329 ± 0.015, 32 % |
+| D1 (270k) | 0.014, 0.023 / 0.029, 0.691 / 0.960 | 3.5 | 0.022, 0.071 / 0.028 | 0.035, 0.036 / 0.040 | 0.61 | 0.006 | 0.334 ± 0.014, 27 % |
+| D2 (wide, 90k) | 0.021, 0.035 / 0.032, 0.699 / 0.961 | 11.1 | 0.030, 0.083 / 0.023 | 0.066, 0.121 / 0.127 | 0.50 | 0.005 | 0.325 ± 0.014, 31 % |
+
+- Training length is the main factor: D1 passes every criterion on the coarse layout and on A, cuts A's tail 3×, and leaves only σ_r on the fine layout
+  (7.1 %, limit 5 %). Width helps the fine layout a little and finer bins (C) most, the coarse layout hardly.
+- D1's validation KL stays at ≈ 0.2 while the cosine learning rate is high and drops only in the decay phase (0.0125 at the end, still falling).
+- Posteriors still too wide on average (all median σ ratios > 1); merging still narrows the network's posterior in 27–31 % of spectra.

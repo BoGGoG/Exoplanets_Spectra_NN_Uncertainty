@@ -739,7 +739,9 @@ so 0a needs no flow.
 $P=\big(S^{-1}+\sum_i h_ih_i^\top/\sigma_i^2\big)^{-1}$, mean $=P\big(S^{-1}m_0+\sum_ih_iy_i/\sigma_i^2\big)$, with $h_i=(1,\bar f_i)$ and $m_0$ the prior
 mean: it depends on the data only through two \emph{sums over bins} (a sufficient statistic of five numbers). That is exactly what a summed encoder computes,
 and the covariance does not even depend on $y$. So passing 0a shows that the machinery works (binning operator, noise, tokens, training); it says little
-about whether the architecture is good enough. Failing it would be decisive. Cheap: minutes of training.
+about whether the architecture is good enough. Failing it would be decisive. Cheap: minutes of training. \textbf{Result (7 Dec 2026): not passed.} On random layouts the network
+matches the formula (median KL 0.027 nats), but on the two fixed layouts of Fig.~\ref{fig:toy} its error bar for $r$ is 12--13\,\% too wide, and
+merging bins makes its posterior narrower in a third of the spectra (\texttt{docs/RESULTS.md}, 7 Dec 2026); Stage~0b waits for a revised 0a.
 
 \subsubsection*{0b: nonlinear synthetic spectra with several absorbers}
 \label{sec:proto}
@@ -892,7 +894,7 @@ Report Q2 whatever its answer: it decides whether the ensemble spread can be use
   \item \textbf{Scope (decided 3 Dec 2026): a paper of its own.} The transfer between simulators (Appendix~\ref{app:cross}) is a further direction;
   making it a separate paper is optional, and Stages 0--3 do not depend on it.
   \item \textbf{Stage 0 needs no simulator}: our own generator (Sec.~\ref{sec:proto}) and, for 0b, a nested-sampling package for its reference
-  (e.g.\ \texttt{dynesty}; not yet installed in \texttt{exoplanets-jax}). Stage~0a is implemented (\texttt{source\_jax/binning/}, 3 Dec 2026).
+  (e.g.\ \texttt{dynesty}; not yet installed in \texttt{exoplanets-jax}). Stage~0a is implemented (\texttt{source\_jax/binning/}, 3 Dec 2026) and not passed (7 Dec 2026, Sec.~\ref{sec:toy}).
   \item \textbf{Simulator setup.} Which simulator(s) and versions, which opacity data, where they run (our GPU machine or a cluster), and the compute
   budget for reference retrievals (Stage~1 timing). Open; not needed before Stage~1. The first check is that the setup reproduces our 105\,887 spectra;
   for that we need the per-spectrum planet parameters ($R_p$, $R_\star$, $M_p$), which our files lack. Open: who generated our spectra, and do these
