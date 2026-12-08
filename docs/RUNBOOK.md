@@ -38,6 +38,14 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   Bugcheck 0 / PowerButton 0 looks the same for a hang and a power cut, so the earlier "PSU" reading is a guess: ask Marco whether the screen froze or went black.
   Driver updated to 621.47 the same evening. Since then overnight queues run with a logger (`nvidia-smi` temperature / power / clocks / throttle reasons, load,
   free RAM every 10 s, fsynced, follows the queue PID): script `runs/2026_12_02_repulsion_unlabeled/checks/sysmon.sh` (copy it to `/tmp` before use), output `out/sysmon_<date>.csv`.
+- **2026-12-08 ≈ 00:06 (Windows time): a hang at idle**, about 4 h after the last GPU job ended (slice 007 diagnostics, done 20:05); black screen,
+  forced off by hand. Kernel-Power 41 has `ConnectedStandbyInProgress = true` (the PC was in a standby / display-off state), Bugcheck 0, no `nvlddmkm`
+  or WHEA event. The 2026-11-25 crash has the same flag; the other five (11-11 ×3, 11-23, 12-04) do not. So not every crash is GPU load: at least
+  some happen in or on waking from standby. List the flag for all crashes: read `ConnectedStandbyInProgress` / `SleepInProgress` from the event 41 XML
+  (`([xml]$e.ToXml()).Event.EventData.Data`). Before leaving runs unattended, consider disabling sleep / standby.
+  **Marco (2026-12-08):** when he had turned the screen off for a long run, it did not come back (black, forced off); with the screen on, the picture
+  froze. A frozen picture means the machine hung with power on, not a power cut (that would drop the signal). So the crashes are hangs (driver,
+  GPU or standby wake), and the PSU reading of 2026-11 is unlikely for those. Cause still open.
 - **GPU resets** (Windows `nvlddmkm` Event 153; also many Event 13 since 2026-11-23, often without a crash): with driver 621.47 the PC survived one
   (2026-12-04 22:59, at 230 W / 61 °C, far from power and thermal limits), but the CUDA process spun forever on one core (47 h). Slice 008's `queue.sh`
   has a stall watchdog (`train.log` unchanged `STALL_MIN` = 10 min → kill and resume, at most `MAX_STALLS` = 3); copy it into other queues.
