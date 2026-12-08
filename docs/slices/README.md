@@ -30,8 +30,9 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 004 | [Paper writeup](004-paper-writeup.md) | planned (on hold: draft stale) |
 | 005 | [Ensembles and repulsion without dropout](005-no-dropout-repulsion.md) | done |
 | 006 | [Repulsion away from the training data (hold-out test)](006-repulsion-hold-out.md) | done |
-| 007 | [Plan for a binning-independent retrieval model](007-binning-independent-plan.md) | in progress (planning) |
+| 007 | [Plan for a binning-independent retrieval model](007-binning-independent-plan.md) | in progress (Outcome written 2026-12-08; closing waits for Marco's OK) |
 | 008 | [Repulsion at unlabeled points off the data](008-repulsion-unlabeled.md) | planned (waiting for Marco's OK) |
+| 009 | [Why Stage 0a learns slowly, and a revised Stage 0a](009-stage0a-followup.md) | planned (proposed 2026-12-08) |
 
 ## Template
 ```markdown

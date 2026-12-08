@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-12-03 (slice 007: plan revised after Marco's four points: exact file names, WASP-39b with the TauREx files in the correct order (Sec. 2 rewritten to mention the old order once), layout-shortcut paragraph + layout-diversity scan, Gaussian output first; in the worktree `../Exoplanets_Marco_007`; slice 008 in a parallel session; earlier: slice 006 committed, waits for Marco's review)_
+_Last updated: 2026-12-08 (slice 007: Stage 0a explainer notebook, re-analysis, Outcome written; closing waits for Marco's OK; follow-up proposed as slice 009; in the worktree `../Exoplanets_Marco_007`)._
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -50,6 +50,11 @@ _Last updated: 2026-12-03 (slice 007: plan revised after Marco's four points: ex
   milder (error bars 1.3–2.1× too small). The T RMSE of ≈ 50 K quoted so far is set by the 2 % of spectra above 3000 K (≈ 2 K below 2000 K). RESULTS 2026-11-26/27,
   notes section "Away from the training data", notebook `notebooks/slice_006_repulsion_hold_out.py`. Slice outcome drafted; open until Marco's OK.
 - From now on: new code in JAX, one marimo notebook per slice, no commits, pushes or slice closures without approval.
+- **2026-12-08 (slice 007, closing prepared):** Stage 0a of the binning-independent plan (exact linear toy) is **not passed** (2026-12-07): one Deep Sets
+  network matches the exact posterior on random layouts like the training ones (widths +3 %, coverage right), but is 12–13 % too wide on the two fixed
+  Fig. 1 layouts; 3× longer training halves the errors (D1), 2× wider helps little (D2); no extrapolation to finer bins. Re-analysis (RESULTS 2026-12-08):
+  the error is largest where the exact posterior is narrowest. Explainer notebook `notebooks/slice_007_stage0a_explained.py` (data, model, training,
+  "good or bad"). Outcome written; closing waits for Marco's OK. Next: **slice 009** (planned): why it learns slowly, then a revised Stage 0a, then Stage 0b.
 
 ## Active / next slices
 | Slice | Status |
@@ -60,7 +65,8 @@ _Last updated: 2026-12-03 (slice 007: plan revised after Marco's four points: ex
 | [004 paper writeup](slices/004-paper-writeup.md) | on hold: draft stale (dropout ensembles); new paper later |
 | [005 no-dropout ensembles + repulsion](slices/005-no-dropout-repulsion.md) | **done** 2026-11-26. History: step 1 done (σ calibrated per member, RMSE much better); loglik (to 1e5, incl. 3e4) and μ scan (seed 0) done 2026-11-25: no run passes; head (3 seeds) slightly better; lr schedule tests done: no change of the picture; N_train scan done 2026-11-26 (results above); notebook, notes, slides done; all steps done, committed 2026-11-26; **done** 2026-11-26 (Marco's OK); repulsion away from the data → 006 |
 | [006 repulsion hold-out test](slices/006-repulsion-hold-out.md) | **done** 2026-12-07 (reviewed by Marco): A: schedule stays cosine (default for new configs again); B not needed; C: off the data a typical error bar is ≈ 2× too small (hot, every target) and ≈ 4× for T (band); repulsion on the training batch does not help (→ slice 008) |
-| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress (planning)**: plan with glossary and computed Figure 1, assumes access to the simulator(s) (2026-12-02); WASP-39b rebinning diagnostic; network figure (Fig. 5: tokens, encoder variants Deep Sets / Transformer / RNN) added 2026-12-03; revised 2026-12-03 (Gaussian output first, random layouts + layout-diversity scan, WASP-39b TauREx files reversed); waiting for Marco's review and decisions; short summary `docs/plans/BinningIndependent_summary.pdf` (5 pages, 2026-12-02 evening) |
+| [007 binning-independent plan](slices/007-binning-independent-plan.md) | **in progress, closing prepared** (2026-12-08): plan + summary, WASP-39b rebinning diagnostic, Stage 0a **not passed** (2026-12-07; diagnostics D1/D2), explainer notebook, Outcome written; waiting for Marco's OK |
+| [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **planned** (2026-12-08): oracle bin average and larger batch (why 0a learns slowly), then a revised Stage 0a (3 seeds, fresh fixed layouts), then Stage 0b |
 | [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **planned** (2026-12-02): repulsion at unlabeled held-out spectra vs at the training batch, per-spectrum kernel with fixed bandwidth, bootstrap / random-prior controls; β may slightly hurt validation (Marco); rules fixed; waiting for Marco's OK |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 

@@ -858,3 +858,26 @@ each run once (one seed). D1 `runs/2026_12_03_stage0a/out_diag_270k`: 270k steps
   (7.1 %, limit 5 %). Width helps the fine layout a little and finer bins (C) most, the coarse layout hardly.
 - D1's validation KL stays at ≈ 0.2 while the cosine learning rate is high and drops only in the decay phase (0.0125 at the end, still falling).
 - Posteriors still too wide on average (all median σ ratios > 1); merging still narrows the network's posterior in 27–31 % of spectra.
+
+
+## 2026-12-08: Stage 0a re-analysis (no new runs): the network is most off where the exact posterior is narrowest; the plotted 1σ ellipses had misled
+_Slice 007. Per-spectrum arrays of `runs/2026_12_03_stage0a/{out_90k_rmin05,out_diag_270k}/eval/arrays.npz` (2b and D1; test sets, seeds and metrics as in
+the entry 2026-12-03/04), read in `notebooks/slice_007_stage0a_explained.py` (section 5). Width = network sd / exact sd, per spectrum._
+
+| | 2b (90k) | D1 (270k) |
+|---|---|---|
+| A: share of spectra with width of r / a within ±5 % | 63.7 / 64.6 % | 81.0 / 75.0 % |
+| A: median width of r, layouts with median R < 30 / 30–100 | 1.026 / 1.047 | 1.016 / 1.027 |
+| C: median width of r, R 150–200 / 200–300 | 1.32 / 2.46 | 1.21 / 1.84 |
+| B coarse: median width of r at exposure m < 0.6 / m > 1.6 (σ ∝ m); corr(width, ln m) | 1.36 / 1.01; −0.77 | 1.14 / 0.98; −0.71 |
+| B fine: same | 1.17 / 1.10; −0.22 | 1.10 / 1.06; −0.32 |
+| E: spectra whose exact posterior widens by < 2 % (in area) on merging: share where the network narrows | 65 % (of 841) | 54 % |
+| E: same for 2–5 % / > 5 % | 23 % / ≈ 1 % | 18 % / ≈ 1 % |
+
+- On the fixed layouts the network is most off for the **least noisy** spectra, where the exact posterior is narrowest: it does not get narrow enough.
+- Inside the training range the width error grows slowly with R; above it (C) it grows fast: no extrapolation.
+- The merge violation sits where merging changes the exact posterior by less than the network's own width error (median |Δ ln area| net − exact 0.035, D1 0.023).
+- The four largest KL of A (2b) are spectra with a long, thin exact posterior (correlation −0.70 to −0.98).
+- **Plots:** the posterior figures showed the 1σ / 2σ ellipses, which in two dimensions hold 39 / 86 % of the probability, so the true θ looked "off"
+  in most of them. The exact posterior is calibrated (20,000 fresh spectra on the fine layout: 39.2 % inside 1σ, 86.6 % inside 2σ, 68.2 % / 95.4 % inside
+  the 68.3 / 95.4 % regions). All posterior plots of the notebook now show the 68 % / 95 % regions.

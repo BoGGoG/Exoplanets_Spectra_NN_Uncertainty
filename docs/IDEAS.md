@@ -133,6 +133,14 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - Make the ablations fair (same input mapping and noise in the quantum and NoQ variants).
 - Parameter-matched classical baselines.
 
+## Binning-independent retrieval (carried over from slice 007, 2026-12-08)
+- Next: slice 009 (planned): why Stage 0a learns slowly (oracle bin average, larger batch), then a revised Stage 0a, then Stage 0b (own slice).
+- Stage 1 prerequisites, not done in 007: provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges); the Ariel Big Challenge
+  planet table (R_p, R⋆, M_p per spectrum; who generated our 105,887 spectra); a sensitivity control (perturbations like linear vs top-hat rebinning on
+  held-out simulated spectra, current JAX ensemble).
+- Stage 3: identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024), their bin widths and published uncertainties.
+- Encoder for long spectra (native JWST resolution, thousands of bins): Perceiver-style latent cross-attention (plan Sec. 5), if Deep Sets is too slow or too coarse.
+
 ## Paper
 - **The paper draft (`Writeup/LaTeX/`) is stale** (Marco, 2026-11-26): its ensembles use dropout. Do not refer to it in notes or slides. A new paper is written
   once there are enough good results. Until then `docs/notes/repulsive_ensembles.tex` is the running document, updated with new findings.
