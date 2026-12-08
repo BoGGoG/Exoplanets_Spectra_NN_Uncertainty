@@ -12,23 +12,21 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | slice | worktree | branch | handoff | status |
 |---|---|---|---|---|
 | 006 hold-out test | (none; closed) | `slice-006-hold-out` (pushed) | [`handoff/006.md`](handoff/006.md) | **done** 2026-12-07 (Marco's review); `main` fast-forwarded to `a9f31ee` and pushed |
-| 007 binning-independent plan | `../Exoplanets_Marco_007` | `slice-007-binning-plan` | in its worktree: `docs/HANDOFF.md` (old format) and the slice log | Stage 0a **not passed** (2026-12-07, 2b rerun on the GPU); diagnostics: 3× longer training fixes the coarse layout, 2× wider helps little; Marco reviews the plan; then follow-ups and close |
-| 008 repulsion at unlabeled points | main checkout `Exoplanets_Marco/` | `slice-008-repulsion-unlabeled` | [`handoff/008.md`](handoff/008.md) | runs and write-up done 2026-12-07 (hot Apt 5e1 and band A 3e3 help; the place matters); waiting for 007, then rebase and close with OK |
-| (no slice) repo cleanup, agentic setup | main checkout | `slice-008-repulsion-unlabeled` | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
+| 007 binning-independent plan | (none; closed) | `slice-007-binning-plan` (pushed) | [`handoff/007.md`](handoff/007.md) | **done** 2026-12-08 (Marco's OK); rebased onto `main`, merged |
+| 008 repulsion at unlabeled points | (none; closed) | `slice-008-repulsion-unlabeled` (pushed) | [`handoff/008.md`](handoff/008.md) | **done** 2026-12-08 (Marco's OK); rebased onto 007, merged; report questions open |
+| 009 Stage 0a follow-up | (not created) | (none yet) | plan in `docs/slices/009-stage0a-followup.md` | **planned** 2026-12-08: why 0a learns slowly, then a revised 0a; create its worktree from `main` when it starts |
+| (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
-Since 2026-12-07 `main` = `origin/main` = `a9f31ee` (006 closed). 007 (… `96beb9b` + the plan-review commit) and 008 still sit on the old 006 tip `db1deae`: rebase 007 onto `main`,
-then 008 onto 007, and close in that order, each step with Marco's OK (see `handoff/006.md` for the expected conflicts).
-Pushed: `main`, `slice-006-hold-out`, `slice-008-repulsion-unlabeled` (008's latest commits not yet).
+Since 2026-12-08 every slice up to 008 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
+there are no other worktrees. Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
+New slices branch from `main` in their own worktree (CLAUDE.md).
 
-**Slice 007 (2026-12-08):** Stage 0a code, run and verdict committed in the 007 worktree (`96beb9b` and later); no run active, the run worktree
-`../Exoplanets_Marco_run007` is removed. Attempt 2b died in the 2026-12-04 hang and was rerun on the GPU on 2026-12-07.
-When 007 next writes its handoff, use the new format (`docs/handoff/007.md`); on the later rebase of 008 onto 007, take this index and put 007's
-content into `handoff/007.md`.
 
 ## Marco's own to-do
 - Run `python3 /tmp/move_holoml_automode.py` (HoloML auto-mode settings; `handoff/cleanup.md`, Next 3).
-- Slice 008 is written up (report, notes section 13): decide on 007 (close or merge as is) so 008 can close; open report questions in `handoff/008.md`.
-- Review the slice 007 plan `docs/plans/BinningIndependent.pdf` and the Stage 0a results (007 worktree; notebook HTML `notebooks/slice_007_binning_plan.html` there).
+- Slice 008 report questions (`handoff/008.md`): band result good enough for WASP-39b, or first a β scan with more seeds there? Third held-out region as the next slice?
+- Review the plan `docs/plans/BinningIndependent.pdf` (007 closed without it; moved to slice 009 / Stage 1); Stage 0a explained in `notebooks/slice_007_stage0a_explained.py`.
+- Slice 009: agree on steps 1–2 (oracle bin average, batch 512) and their reading rules before any run; which R range should the network finally cover?
 - Open since 2026-12-02: who generated our 105,887 spectra, and do the per-spectrum R_p, R_⋆, M_p still exist? (Slice 007, Stage 1.)
 - Paper ideas `docs/notes/paper_ideas_sbi.pdf`: pick one (Claude suggested idea 1, after 006, idea 3 and the noise slice). Novelty not verified yet
   (web snippets only, 2026-12-01): before committing, download and summarize Hermans 2022 (arXiv:2110.06581), Delaunoy 2024 (2408.15136), DRO-NPE

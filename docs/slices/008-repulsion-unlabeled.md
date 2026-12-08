@@ -1,5 +1,5 @@
 # 008: Repulsion at unlabeled points off the data (and diversity controls)
-Status: in progress | Created: 2026-12-02 | Depends on: 006 (hold-out code and β = 0 references) | Branch: `slice-008-repulsion-unlabeled` (from `slice-007-binning-plan` at `6105e2b`, which contains all of slice 006 incl. `f2fb135` and this plan)
+Status: done (2026-12-08, Marco's OK) | Created: 2026-12-02 | Depends on: 006 (hold-out code and β = 0 references) | Branch: `slice-008-repulsion-unlabeled` (from `slice-007-binning-plan` at `6105e2b`, which contains all of slice 006 incl. `f2fb135` and this plan)
 
 ## Goal
 Slice 006 found that repulsion does not widen the error bars off the training data. Re-analysis (RESULTS 2026-12-02) showed that at the β used it barely acts at all
@@ -353,9 +353,12 @@ Runs in `runs/2026_12_XX_repulsion_unlabeled/` (config, queue with retries, Read
   spectra between the labeled ones, not from the kernel as such.
   **Deviation from the plan:** stage 3 asks for seeds 1, 2 of the chosen A0 setting too (the choice rule now picks both controls: they pass V and P3). Not run: P1 needs
   σ_stat above the β = 0 seed range on the hard targets, and the controls stay at ×0.86–1.08, so two more seeds cannot change the verdict (≈ 70 min each pair; Marco to decide).
+- 2026-12-08: **closed** with Marco's OK, after 007: 007 rebased onto `main` and merged; this branch rebased onto it
+  (`git rebase --onto main 1db9efb`, its own 20 commits; conflicts only in docs: STATE, RESULTS, slice index, the notes intro bullet, the notes PDF);
+  JAX tests 96 passed (CPU); notes PDF rebuilt from the merged source; `main` fast-forwarded and pushed. Open report questions stay in `handoff/008.md`.
 
 ## Outcome
-_Written 2026-12-07; the slice is closed only with Marco's OK._ Answers to the definition of done (3 seeds, `ood_test`, rules fixed beforehand; 31 runs):
+_Written 2026-12-07; slice closed 2026-12-08 with Marco's OK._ Answers to the definition of done (3 seeds, `ood_test`, rules fixed beforehand; 31 runs):
 1. **Does repulsion at unlabeled held-out spectra make the error bars there more honest, at an acceptable price on validation? Yes, with one kernel per target.**
    Hot, per target, β = 5e1, h₀,d: V and P1–P4 pass; w = 1.42, 1.36, 0.93, 1.12, 1.90, 0.91 (β = 0: 1.72, 1.85, 1.55, 1.91, 2.92, 1.90), mean |log w| 0.262 (0.659),
    val NLL +0.018, validation RMSE and w unchanged, ood RMSE ×0.90–1.12. CO stays too narrow. Band (T), β = 3e3, h₀: passes at the edge (+0.215 nats, T w 0.52,

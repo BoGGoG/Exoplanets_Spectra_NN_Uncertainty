@@ -85,6 +85,13 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - Reusing a notebook's data in a script: `spec_from_file_location(...)`, `exec_module`, then `_, defs = mod.app.run()` gives every non-underscore name.
 - The HTML export puts all paragraphs of one `mo.md` inside `mo.vstack` into one paragraph; split into several `mo.md` if that matters.
 - vl_convert: `register_font_directory('/mnt/c/Windows/Fonts')` for Calibri.
+- Static HTML export (skill `marimo-to-html`, `--no-code`; run with `PATH=~/miniconda3/envs/exoplanets-jax/bin:$PATH JAX_PLATFORMS=cpu`):
+  `mo.ui.table` is dropped (render tables as plain HTML); charts inside `mo.hstack` are shrunk (use `alt.hconcat`); a cell output over ~10 MB is replaced
+  by an error (thin the chart data, split the output over several cells). Check the result with a headless-browser screenshot.
+- Altair 6: in a layered chart give every layer the same explicit `scale=`, else the domain is ignored; concatenated charts share colour / shape /
+  strokeDash scales unless `resolve_scale(...="independent")` is set at every concat level; `clip=True` on marks keeps points inside the domain;
+  avoid field names with spaces in `alt.datum` conditions.
+- 2-d Gaussian posterior plots: the 1σ / 2σ ellipses hold only 39 % / 86 %; draw the 68 % / 95 % regions (radius √(−2 ln(1−p)) in σ units).
 
 ## Notes and slides
 **Marco's wishes.** Notes (`docs/notes/repulsive_ensembles.tex`, the running document): introduction first, then what we did and found; no story arc;
