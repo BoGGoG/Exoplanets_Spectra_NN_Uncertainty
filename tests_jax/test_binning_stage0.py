@@ -221,3 +221,30 @@ def test_gradient_clipping_clips():
     assert np.all(np.asarray(gnorm) > 1e-3)
     delta = jax.tree_util.tree_map(lambda a, b: a - b, eqx.filter(new, eqx.is_inexact_array), eqx.filter(models, eqx.is_inexact_array))
     np.testing.assert_allclose(np.asarray(member_grad_norm(delta)), 1e-3, rtol=1e-4)  # sgd(1): the step is the clipped gradient
+
+
+def test_schedule_without_restarts_is_the_old_cosine():
+    import optax
+
+    from source_jax.binning.train0a import TrainConfig, make_schedule
+    cfg = TrainConfig(steps=9000, warmup=500, lr=2e-3, lr_final=1e-5)
+    old = optax.join_schedules([optax.linear_schedule(0.0, cfg.lr, cfg.warmup),
+                                optax.cosine_decay_schedule(cfg.lr, cfg.steps - cfg.warmup, alpha=cfg.lr_final / cfg.lr)], [cfg.warmup])
+    new = make_schedule(cfg)
+    steps = np.arange(0, cfg.steps + 1, 37)
+    np.testing.assert_array_equal([float(new(s)) for s in steps], [float(old(s)) for s in steps])
+
+
+def test_schedule_restarts_peaks_decay_exponentially():
+    from source_jax.binning.train0a import TrainConfig, make_schedule
+    cfg = TrainConfig(steps=9000, warmup=500, lr=2e-3, lr_final=1e-5, restarts=2, restart_decay=0.5)
+    f = lambda s: float(make_schedule(cfg)(s))  # noqa: E731
+    assert f(0) == 0.0 and f(250) == pytest.approx(1e-3, rel=1e-6) and f(500) == pytest.approx(2e-3, rel=1e-6)
+    for k, b in enumerate((3000, 6000)):          # cycle boundaries: lr_final just before, the decayed peak at the boundary
+        assert f(b - 1) == pytest.approx(1e-5, rel=1e-3, abs=1e-8)
+        assert f(b) == pytest.approx(2e-3 * 0.5 ** (k + 1), rel=1e-6)
+    assert f(9000) == pytest.approx(1e-5, rel=1e-6)
+    vals = [f(s) for s in range(500, 3000, 50)]
+    assert all(a >= b for a, b in zip(vals, vals[1:]))   # monotone within a cycle
+    with pytest.raises(ValueError):
+        make_schedule(TrainConfig(steps=1000, warmup=500, restarts=3))

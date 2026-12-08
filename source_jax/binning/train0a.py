@@ -14,6 +14,10 @@ Options added 2026-12-08 (slice 009; all off by default, so older configs train 
   continues from it bit for bit (must be a multiple of ``bucket_batches``, so the layout queue is empty at a checkpoint).
 - ``keep_best``: keep the weights with the lowest validation KL (raw and EMA separately); at the end ``ensemble.eqx`` holds the better of the
   two (by validation KL), ``ensemble_last.eqx`` the raw weights of the last step, and ``meta.json`` says which was selected.
+Option added 2026-12-08 (slice 009; off by default):
+- ``restarts`` R and ``restart_decay`` g: cosine with warm restarts whose peaks decay exponentially (``make_schedule``). The steps are split into
+  R + 1 cycles of equal length (the first starts with the linear warmup); cycle k starts at lr * g**k and decays (cosine) to lr_final.
+  R = 0 is the plain warmup + cosine schedule.
 """
 
 from __future__ import annotations
@@ -59,6 +63,8 @@ class TrainConfig:
     ema_decay: float = 0.0     # EMA of the weights; 0 = off
     checkpoint_every: int = 0  # full-state checkpoint for --resume; 0 = off
     keep_best: bool = False    # keep the weights with the lowest validation KL
+    restarts: int = 0          # cosine restarts after the first cycle (make_schedule); 0 = one cosine
+    restart_decay: float = 1.0 # peak of cycle k = lr * restart_decay**k
 
 
 def init_ensemble(cfg: SetConfig, n: int, key):
@@ -179,15 +185,31 @@ def _save_state(out: Path, s: int, models, opt_state, ema, rng, best: dict, elap
     os.replace(ck / "state.json.tmp", ck / "state.json")
 
 
+def make_schedule(tcfg: TrainConfig):
+    """Learning rate per optimizer step: linear warmup 0 -> lr, then cosine to lr_final. With restarts = R > 0: R + 1 cycles of equal
+    length (boundaries at round(k * steps / (R + 1))); the first holds the warmup; cycle k starts at lr * restart_decay**k and decays to lr_final."""
+    warm = optax.linear_schedule(0.0, tcfg.lr, tcfg.warmup)
+    if tcfg.restarts == 0:
+        return optax.join_schedules(
+            [warm, optax.cosine_decay_schedule(tcfg.lr, tcfg.steps - tcfg.warmup, alpha=tcfg.lr_final / tcfg.lr)], [tcfg.warmup])
+    n = tcfg.restarts + 1
+    edges = [0] + [round(k * tcfg.steps / n) for k in range(1, n)] + [tcfg.steps]
+    if edges[1] <= tcfg.warmup:
+        raise ValueError("the first cycle must be longer than the warmup")
+    parts = [warm]
+    for k in range(n):
+        peak = tcfg.lr * tcfg.restart_decay**k
+        length = edges[k + 1] - edges[k] - (tcfg.warmup if k == 0 else 0)
+        parts.append(optax.cosine_decay_schedule(peak, length, alpha=min(1.0, tcfg.lr_final / peak)))
+    return optax.join_schedules(parts, [tcfg.warmup] + edges[1:-1])
+
+
 def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print, resume: bool = False):
     out.mkdir(parents=True, exist_ok=True)
     toy = Toy.make()
     key = jax.random.PRNGKey(tcfg.seed)
     models = init_ensemble(scfg, tcfg.n_members, key)
-    sched = optax.join_schedules(
-        [optax.linear_schedule(0.0, tcfg.lr, tcfg.warmup),
-         optax.cosine_decay_schedule(tcfg.lr, tcfg.steps - tcfg.warmup, alpha=tcfg.lr_final / tcfg.lr)],
-        [tcfg.warmup])
+    sched = make_schedule(tcfg)
     optimizer = optax.adamw(sched, weight_decay=tcfg.weight_decay)
     opt_state = optimizer.init(eqx.filter(models, eqx.is_inexact_array))
     v2 = tcfg.grad_clip > 0 or tcfg.ema_decay > 0 or tcfg.checkpoint_every > 0 or tcfg.keep_best
