@@ -1,0 +1,26 @@
+# Slice 009, restart schedule test: the base of steps 1-2 (Marco, 2026-12-08): attempt 2b of slice 007 (R in [0.5, 100], 90k steps, batch 128,
+# seed 0, the same 512 validation spectra) with peak lr 2e-3 and per-member gradient clipping at 100. The schedule is set per run on the command
+# line: --set train.restarts=R --set train.restart_decay=g (cosine with warm restarts, peaks lr * g**k; source_jax/binning/train0a.make_schedule).
+# eval_every = 3000 so that every cycle boundary (30k or 18k steps) is a validation point.
+[model]
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 90000
+batch_size = 128
+lr = 2e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 3000
+n_val = 512
+grad_clip = 100.0

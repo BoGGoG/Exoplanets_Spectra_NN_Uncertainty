@@ -102,3 +102,6 @@ Compared with 2b (B fine σ_r error 11.6 %, B coarse 13 %, A share of spectra wi
 - 2026-12-08 (17:00): **Marco decided: base lr for steps 1–2 = peak 2e-3 + per-member gradient clipping at 100** (baseline already run:
   `runs/2026_12_08_stage0a_lr/out_lr2e-3_clip`, seeds 0 and 1). Next (Marco): test a warmup + cosine-with-restarts schedule whose restart peaks decay
   exponentially (number of restarts and decay as hyperparameters), 2–3 runs.
+- 2026-12-08 (17:11): **restart schedule** (Marco): `train0a.make_schedule` with `restarts` / `restart_decay` (commit `07fa623`, off by default,
+  tests). 3 runs at the 2e-3 + clip base: R = 2, g = 0.5; R = 4, g = 0.5; R = 4, g = 0.7 (`runs/2026_12_08_stage0a_restarts/`, rule in its Readme).
+  Also: PDF of the 007 notebook (`notebooks/slice_007_stage0a_explained.pdf`, A2, untracked).
