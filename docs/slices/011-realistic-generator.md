@@ -1,0 +1,68 @@
+# 011: A simple spectrum generator in the right ballpark, for the binning-independent model
+Status: planned (plan agreed with Marco 2026-12-09) | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
+
+## Goal
+A cheap generator of transmission spectra with **the same parameters and ranges as the simulator data** (T, log X of H2O, CO2, CH4, CO, NH3)
+on **any binning** in Ariel's range (0.5–7.8 µm), whose spectra are only roughly right (band positions, feature sizes, depth levels). No real
+simulator, no opacity data (Marco, 2026-12-09: "something that generates data that is kind of in the correct ballpark … until we get access to the
+correct simulators"). With it, continue the binning-independent Deep Sets model of slices 007–010 on data with the real problem's structure:
+six targets instead of the toy's (r, a), many binnings as in 009.
+
+## Decisions (Marco, 2026-12-09)
+- Network: the **Deep Sets model** (binning line), not the 52-bin CNN.
+- Targets: the **six** (T, five log X); R_p is a nuisance, not an output.
+- Wavelength range: **Ariel, 0.5–7.8 µm**, with different binnings (random layouts as in 009; the Ariel 52 bins as one test layout).
+- No TauREx or other simulator, no opacity downloads in this slice.
+
+## The model
+One formula per spectrum: the isothermal, isobaric transit radius (Heng & Kitzmann 2017, MNRAS 470, 2972; within ≈ 10 ppm of full
+calculations for real opacities), with **made-up but physically placed cross sections**:
+- R(λ) = R₀ + H [γ + ln(P₀ κ(λ) / g · √(2π R₀ / H))],  depth = (R(λ) / R⋆)²,  H = k T / (μ m_u g),  g = G M_p / R₀²,  μ = 2.3, γ = 0.577.
+- κ(λ) = Σ_k X_k σ_k(λ, T) / (μ m_u) + Rayleigh (H2, ∝ λ⁻⁴) + a smooth H2–H2 / H2–He continuum (stand-in for CIA).
+- σ_k: a few Gaussian bands per molecule (in log λ) at the real band centres, with rough peak cross sections and a line ripple (as the 0a template);
+  bands widen and weaken a little with T. Centres (µm): H2O 0.94, 1.14, 1.38, 1.87, 2.7, 6.3 · CO2 2.0, 2.7, 4.3 · CH4 1.7, 2.3, 3.3, 7.7 ·
+  CO 2.35, 4.6 · NH3 1.5, 2.0, 3.0, 6.1. Peak strengths tuned once (step 2), then frozen (version tag in the code).
+- What makes the real problem hard is in it: saturation (radius–abundance degeneracy), feature size ∝ H (T vs abundance), upper limits for small X,
+  overlapping bands (H2O / CO2 / CH4 near 2.7 and 3.3 µm, CO / CO2 near 4.5 µm).
+- **Parameters, as in ABC** (our data): log X_H2O ∈ (−9, −3), CO2 (−9, −4), CH4 (−9, −3), CO (−6, −3), NH3 (−9, −4), uniform in log X;
+  T from the empirical T distribution of our 105,887 labels (100–5500 K). Nuisance per spectrum (not outputs; the network averages over them, as
+  with our data): R_p, M_p, R⋆ from simple distributions around hot Jupiters to sub-Neptunes.
+- **Fine grid and binning:** log λ, 0.5–7.8 µm, a few thousand points (fixed by the convergence test of step 1); bin averages by the existing
+  operator (`source_jax/binning/operator.py`), so every layout of 009 works.
+- **Noise:** σ_i = σ_ref √(Δλ_ref / Δλ_i) · m · s(λ), with a slow rise to the red s(λ) (fewer stellar photons) and the exposure factor m of 0a;
+  ppm level like Ariel Tier 2. Optional switch: grey cloud deck (R ≥ R₀ + H ln(P₀/P_c)), off by default (our data are clear).
+- **Speed:** one log of a weighted sum and one binning per spectrum: microseconds; fresh spectra every batch on the GPU (no pool needed, to check).
+- Not in it: real opacities, line shapes, pressure dependence, CIA ∝ P², T–P profiles, chemistry, stellar contamination.
+
+## Plan (each step with Marco's OK)
+- [ ] 1. **Generator** `source_jax/atmo/` (band table, formula, nuisance and noise draws, batched on the GPU) with tests: grey opacity gives a flat
+  spectrum; Rayleigh slope dR/d ln λ = −4H; in a saturated band ×10 in X lifts R by H ln 10; a constant spectrum stays constant when binned;
+  fine-grid convergence. Timing: making a batch of 512 spectra on random layouts must cost well below one training step (≈ 16 ms now).
+- [ ] 2. **Ballpark check against our data** (on the Ariel 52 bins, no download; our 105,887 spectra): per-bin quantiles of the depth, feature
+  sizes (max − min per spectrum), and mean spectra of label slices (high vs low H2O, hot vs cool) side by side. Tune the band strengths once so the
+  orders of magnitude agree, then freeze them. Compares distributions, not single spectra (our data's R⋆, M_p are not available locally).
+- [ ] 3. **Deep Sets model on it:** model L of slice 009 (layout pool, precision features; TF32 off, matmul precision "highest"), d_out = 6,
+  full-covariance Gaussian head, trained on random layouts with R ≤ 100 in 0.5–7.8 µm. Test sets: random layouts, the Ariel 52 bins, merged bins,
+  layouts beyond the training range. No exact posterior any more: read accuracy (RMSE vs true θ, against the prior) and the calibration curves
+  against the true θ, upper limits (small X), and the member disagreement D. The reading rule is written down before the run.
+- [ ] 4. Notebook `notebooks/slice_011_toy_generator.py`: the model in short bullets, example spectra next to our data, the ballpark check,
+  timing, training results.
+- Optional, later: a reference posterior by nested sampling for a few spectra (the likelihood is cheap), if exact comparisons are needed;
+  then a new network structure (flow head, attention encoder) in its own slice, depending on what step 3 shows.
+
+## Scope
+- In: the generator, the ballpark check, the Deep Sets training on it, the notebook.
+- Out: real simulators and opacities, the 52-bin CNN, R_p as an output, new network structures (after step 3), WASP-39b.
+
+## Definition of done
+- Generator with tests and a frozen version; ballpark check shown; model L trained on it and evaluated; RESULTS entries; Outcome.
+- marimo notebook `notebooks/slice_011_toy_generator.py` (`marimo check` clean, HTML export).
+
+## Log
+- 2026-12-09: plan agreed (Marco: Deep Sets model, six targets, Ariel range with different binnings; commit). Before that: a first draft (TauREx-like
+  layer integral with ExoMol cross sections, validated against the ABC spectra) dropped on Marco's answer (no simulator, no opacity data, only the
+  right ballpark). Found while planning (IDEAS, Stage 1 prerequisites): our spectra are the public Ariel Big Challenge database (Changeat & Yip
+  2023; Zenodo 6770103; labels match its priors exactly), with the per-spectrum planet parameters and noise in its public files.
+
+## Outcome
+(filled in when done)

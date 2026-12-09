@@ -152,6 +152,10 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - Stage 1 prerequisites, not done in 007: provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges); the Ariel Big Challenge
   planet table (R_p, R⋆, M_p per spectrum; who generated our 105,887 spectra); a sensitivity control (perturbations like linear vs top-hat rebinning on
   held-out simulated spectra, current JAX ensemble).
+  **Found 2026-12-09 (slice 011 planning, web search):** our 105,887 spectra are the public ABC database (Changeat & Yip 2023, RASTI 2, 45; Zenodo 6770103,
+  CC-BY-4.0, Level 1 3.8 GB + Level 2 3.2 GB); labels match its priors exactly. Forward model: TauREx 3, isothermal at T_eq, 100 layers 10–1e-10 bar,
+  H2/He (He/H2 = 0.17), CIA, Rayleigh, clear, R = 10,000, ArielRad noise. Planet parameters and noise per spectrum in `all_data.csv` / `AuxillaryTable.csv`,
+  `SpectralData.hdf5` (not opened yet). TauREx 3 and the ExoMolOP cross sections are public.
 - Stage 3: identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024), their bin widths and published uncertainties.
 - Encoder for long spectra (native JWST resolution, thousands of bins): Perceiver-style latent cross-attention (plan Sec. 5), if Deep Sets is too slow or too coarse.
 

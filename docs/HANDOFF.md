@@ -16,10 +16,11 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 008 repulsion at unlabeled points | (none; closed) | `slice-008-repulsion-unlabeled` (pushed) | [`handoff/008.md`](handoff/008.md) | **done** 2026-12-08 (Marco's OK); rebased onto 007, merged; report questions open |
 | 009 Stage 0a follow-up | (none; closed) | `slice-009-stage0a-followup` (pushed) | [`handoff/009.md`](handoff/009.md) | **done** 2026-12-09 (Marco's OK); merged into `main` (fast-forward) and pushed |
 | 010 Stage 0a evaluation notebook | (none; closed) | `slice-010-stage0a-eval` (pushed) | [`handoff/010.md`](handoff/010.md) | **done** 2026-12-09 (Marco's OK); merged into `main` (fast-forward) and pushed |
+| 011 realistic generator | `../Exoplanets_Marco_011` | `slice-011-realistic-generator` | [`handoff/011.md`](handoff/011.md) | **planned** (plan agreed 2026-12-09): simple ballpark generator for the Deep Sets model; next: step 1 (generator) |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
-it is the only worktree (010 closed). Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
+the other worktree is `../Exoplanets_Marco_011` (slice 011). Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
 New slices branch from `main` in their own worktree (CLAUDE.md).
 
 
@@ -29,8 +30,8 @@ New slices branch from `main` in their own worktree (CLAUDE.md).
 - Review the plan `docs/plans/BinningIndependent.pdf` (007 closed without it; needed before Stage 1, not done in 009); Stage 0a explained in `notebooks/slice_007_stage0a_explained.py`.
 - Slice 010 questions (`handoff/010.md`): member disagreement D as the out-of-range check for WASP-39b / Stage 1? TF32 fix in `train0a` (and retrain)?
 - Slice 009 leftovers (IDEAS, binning section): the final R range for the binning-independent network.
-- Commit `notebooks/slice_007_stage0a_explained.pdf`? (Untracked in the main checkout; not decided at the 009 closing.)
-- Open since 2026-12-02: who generated our 105,887 spectra, and do the per-spectrum R_p, R_⋆, M_p still exist? (Slice 007, Stage 1.)
+- Push `main` (`1de3e61`, the 007 notebook PDF)?
+- Found 2026-12-09 (IDEAS, Stage 1 prerequisites): our spectra are the public Ariel Big Challenge database; the per-spectrum R_p, R_⋆, M_p appear to be in its public files.
 - Paper ideas `docs/notes/paper_ideas_sbi.pdf`: pick one (Claude suggested idea 1, after 006, idea 3 and the noise slice). Novelty not verified yet
   (web snippets only, 2026-12-01): before committing, download and summarize Hermans 2022 (arXiv:2110.06581), Delaunoy 2024 (2408.15136), DRO-NPE
   (2605.28516), Cobb 2019 (1905.10659), NEXONN (2611.23818), arXiv:2610.02245, Geffner 2023 (2209.14249) (the 007 literature check did some of these),

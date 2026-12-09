@@ -34,7 +34,8 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 007 | [Plan for a binning-independent retrieval model](007-binning-independent-plan.md) | done (2026-12-08) |
 | 008 | [Repulsion at unlabeled points off the data](008-repulsion-unlabeled.md) | done (2026-12-08) |
 | 009 | [Why Stage 0a learns slowly, and a revised Stage 0a](009-stage0a-followup.md) | done (2026-12-09) |
-| 010 | [A closer look at the Stage 0a models (evaluation notebook)](010-stage0a-eval.md) | in progress |
+| 010 | [A closer look at the Stage 0a models (evaluation notebook)](010-stage0a-eval.md) | done (2026-12-09) |
+| 011 | [A simple spectrum generator in the right ballpark, for the binning-independent model](011-realistic-generator.md) | planned |
 
 ## Template
 ```markdown
