@@ -23,6 +23,12 @@ No new training runs (Marco, 2026-12-09).
 - Findings that are new results go to RESULTS; the slice Outcome lists them.
 
 ## Log
+- 2026-12-09, feedback round 6 (Marco: true θ vs exact posterior mean still unclear; "why does the notebook say 'the network's target is
+  the exact posterior'?"; make clear what the training target is): the intro states the training target (the true θ, Gaussian NLL; the
+  exact posterior only for evaluation); section 1 explains how the exact posterior is computed, true θ vs posterior mean, why training on
+  θ teaches the posterior, and why evaluation uses the exact posterior; new chart: the chosen spectrum's θ and bins with 2000 new noise
+  draws (exact means scatter around θ by the posterior width; the network sits on the exact mean). The wrong wording "the network's target
+  is the exact posterior" is gone.
 - 2026-12-09, feedback round 5 (Marco: too much text; bullet points, not necessarily full sentences; long text only for difficult things,
   then with bold / italic highlights): every text cell of the notebook rewritten as short bullets. Fixed on the way: the KL-vs-spectra-seen
   chart did not draw the 0.05 line its text mentioned.

@@ -102,6 +102,8 @@ def _(mo):
     - **Toy:** spectrum d(λ) = r + a f(λ), averaged over arbitrary bins, plus noise → the network returns the posterior of θ = (r, a)
     - **Network:** Deep Sets over the bins, full-covariance Gaussian output, ensemble of 5
     - **Exact posterior known** → every error is measurable
+    - **Training target: the true θ** (loss = how likely the true θ is under the predicted Gaussian); the network *never sees the exact
+      posterior*. The exact posterior is used **only for evaluation** (section 1 explains why both fit together)
     - **L** = the model that passes the 007 rule at R ≤ 100 (slice 009); so far judged only by medians
     - **All runs tested on the same test spectra** (same θ, layouts, noise) → comparable spectrum by spectrum
     - nothing retrained: saved evaluations + the saved models run on 50 example spectra per set (`runs/2026_12_09_stage0a_examples/`)
@@ -156,7 +158,7 @@ def _(DATA, np):
     assert np.allclose(_sim["theta"], DATA["L s0"]["arr"]["A__theta"]), "regenerated set A differs from the evaluated one"
     # exact posterior sd relative to the prior sd (small = the spectrum is very informative)
     A_EXACT_SD_REL = np.sqrt(np.einsum("bii->bi", _ec)) / PRIOR_SD
-    return A_EXACT_SD_REL, template
+    return A_EXACT_SD_REL, exact_posterior, template
 
 
 @app.cell
@@ -316,17 +318,91 @@ def _(
 @app.cell
 def _(mo):
     mo.md(r"""
-    **True θ and exact posterior mean differ, and that is expected**
+    **True θ, exact posterior, and what the network is trained on**
 
-    - ◆ **true θ**: what the spectrum was simulated with, *before* the noise
-    - ■ **exact posterior mean**: best possible estimate from the *noisy* spectrum (weighted fit + prior)
-    - they differ because of
-      - **noise**: another noise draw → another estimate; scatter ≈ the posterior width
-      - **prior**: uninformative spectra are pulled towards the prior mean (1, 1)
-    - like a fair coin giving 6 heads in 10 flips: best estimate 0.6, truth 0.5
-    - check: true θ inside the 68 % contour for 68 % of the spectra (L on set A: 0.686)
-    - → **the network's target is the exact posterior (■), not the true θ (◆)**; every measure here compares with the exact posterior
+    How the exact posterior is computed (from the noisy spectrum only, *never from θ*):
+    - model: yᵢ = r + a f̄ᵢ + noise (σᵢ known) → a straight line in f̄ᵢ with intercept r and slope a
+    - **weighted straight-line fit** of the depths yᵢ against the bin averages f̄ᵢ (weights 1/σᵢ²)
+    - **plus the prior** (r ≈ 1.0 ± 0.35, a ≈ 1.0 ± 0.45), like two extra measurements; matters only for uninformative spectra
+    - linear model + Gaussian noise → the posterior is exactly Gaussian, in closed form; its width = how precisely *this* spectrum pins down (r, a)
+
+    True θ vs exact posterior mean:
+    - ◆ **true θ**: what the spectrum was simulated with, before the noise
+    - ■ **exact posterior mean ≈ true θ + this spectrum's noise passed through the fit** (+ a small pull towards the prior)
+    - *θ is not a function of the spectrum, the posterior mean is*: different θ can produce the same noisy spectrum
+    - chart below: the same θ and bins with 2000 new noise draws → the exact means scatter around θ by about the posterior width
+
+    **Training target: the true θ.** The network never sees the exact posterior.
+    - loss: how likely the true θ is under the Gaussian the network predicts (Gaussian NLL)
+    - spectra that look alike came from somewhat different θ; for such a spectrum the loss is smallest when
+      - the predicted mean = **the average of those θ** = the posterior mean
+      - the predicted width = **their spread** = the posterior width
+    - → **training on the true θ teaches the network the exact posterior**; hitting the true θ itself is impossible, the information is not in
+      the spectrum
+
+    **Evaluation: against the exact posterior** (possible only in this toy)
+    - separates the network's own error from the error no method can avoid
+    - against the true θ, even a perfect network misses by about one posterior width on every spectrum
+    - the true θ is still used for the coverage check: inside the 68 % contour for 68 % of the spectra (L on set A: 0.686)
+    - for real spectra only the true θ and the coverage will be available
     """)
+
+
+@app.cell
+def _(
+    EX,
+    INK,
+    RUN_COLOR,
+    alt,
+    ellipse,
+    exact_posterior,
+    idx_pick,
+    mo,
+    np,
+    pl,
+    run_pick,
+    set_pick,
+):
+    # the same theta and bins as the chosen spectrum, with new noise: where does the exact posterior mean land?
+    _s, _i = set_pick.value, idx_pick.value
+    _runs = list(run_pick.value) or ["L s0"]
+    _a = EX[_runs[0]]
+    _m = _a[f"ex_{_s}__M"][_i]
+    _fb, _sg, _th = _a[f"ex_{_s}__fbar"][_i][_m], _a[f"ex_{_s}__sigma"][_i][_m], _a[f"ex_{_s}__theta"][_i]
+    _n = 2000
+    _Y = _th[0] + _th[1] * _fb[None] + _sg[None] * np.random.default_rng(0).standard_normal((_n, _fb.size))
+    _M, _C = exact_posterior(np.repeat(_fb[None], _n, 0), _Y, np.repeat(_sg[None], _n, 0))
+    _d = _M - _th
+    _inside = float(np.mean(np.einsum("bi,bij,bj->b", _d, np.linalg.inv(_C), _d) <= -2 * np.log(1 - 0.683)))
+    _em, _ec = _a[f"ex_{_s}__exact_mean"][_i], _a[f"ex_{_s}__exact_cov"][_i]
+    _what = ["exact mean, new noise draw", "true θ", "exact posterior mean", "network estimate"]
+    _cloud = pl.DataFrame(dict(r=_M[:, 0], a=_M[:, 1]))
+    _cont = pl.DataFrame([dict(k=k, r=float(p[0]), a=float(p[1])) for k, p in enumerate(ellipse(_em, _ec))])
+    _pts = [dict(what="true θ", run="exact", r=float(_th[0]), a=float(_th[1])),
+            dict(what="exact posterior mean", run="exact", r=float(_em[0]), a=float(_em[1]))]
+    _pts += [dict(what="network estimate", run=r, r=float(EX[r][f"ex_{_s}__mix_mean"][_i][0]), a=float(EX[r][f"ex_{_s}__mix_mean"][_i][1]))
+             for r in _runs]
+    _x = alt.X("r:Q", title="r", scale=alt.Scale(zero=False))
+    _y = alt.Y("a:Q", title="a", scale=alt.Scale(zero=False))
+    _c1 = alt.Chart(_cloud).mark_circle(size=6, opacity=0.25, color="#9aa0a6").encode(x=_x, y=_y)
+    _c2 = alt.Chart(_cont).mark_line(color=INK, strokeDash=[6, 3], strokeWidth=2).encode(x=_x, y=_y, order="k:Q")
+    _c3 = alt.Chart(pl.DataFrame(_pts)).mark_point(filled=True, stroke="white", strokeWidth=1.2, opacity=1).encode(
+        x=_x, y=_y,
+        shape=alt.Shape("what:N", scale=alt.Scale(domain=_what[1:], range=["diamond", "square", "circle"]), title=None),
+        size=alt.Size("what:N", scale=alt.Scale(domain=_what[1:], range=[240, 110, 110]), title=None),
+        color=alt.Color("run:N", scale=alt.Scale(domain=["exact"] + _runs, range=[INK] + [RUN_COLOR[r] for r in _runs]), title=None),
+        tooltip=["what", "run", alt.Tooltip("r:Q", format=".4f"), alt.Tooltip("a:Q", format=".4f")])
+    _sd = np.sqrt(np.diag(_ec))
+    mo.vstack([
+        alt.layer(_c1, _c2, _c3).properties(width=440, height=400,
+                                             title=f"set {_s}, spectrum {_i}: the same θ and bins with {_n} new noise draws"),
+        mo.md(f"""
+    - **grey dots:** exact posterior means for {_n} new noise draws on the same θ and bins → *they scatter around ◆ the true θ*
+      (spread {_M[:, 0].std():.3f} in r, {_M[:, 1].std():.3f} in a; posterior width {_sd[0]:.3f}, {_sd[1]:.3f})
+    - **dashed contour, ■:** exact posterior of *this* noise draw (the test spectrum); ● the networks' estimates *sit on ■, not on ◆*
+    - ◆ inside the 68 % contour in {_inside:.0%} of the draws
+    """),
+    ])
 
 
 @app.cell
