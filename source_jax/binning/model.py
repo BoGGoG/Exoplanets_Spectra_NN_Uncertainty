@@ -7,6 +7,9 @@ relative width log(dlambda/lambda), depth y, error bar log sigma; each in fixed 
 Oracle option (slice 009, step 1; ``SetConfig.oracle_fbar``, off by default): the token also gets the exact bin average fbar_i of the toy
 template as a 25th feature, computed inside the model from (lo, hi). Diagnostic only (a real spectrum has no known template): it tells apart
 "learning the bin physics fbar(lambda, dlambda) is slow" from "pooling / head / optimization is slow".
+Precision option (slice 009, option (b); ``SetConfig.precision_feats``, off by default): two more token features that every real spectrum has,
+the inverse-variance weight w = (SIGMA_REF / sigma)^2 and w * (y - Y_CENTRE) / Y_SCALE. The exact posterior is built from sums of
+w h h^T and w h y over the bins (h = (1, fbar)); with w and w y as inputs, phi needs not learn exp(-2 log sigma) and its products.
 Output: mean mu (d) and a lower-triangular Cholesky factor L of the covariance (positive diagonal via softplus) in prior-standardized units
 z = (theta - m0) / s0. Loss: Gaussian NLL  0.5 |L^-1 (z - mu)|^2 + sum log diag L  (+ const).
 """
@@ -53,6 +56,7 @@ class SetConfig:
     rho_depth: int = 3
     min_diag: float = 1e-3
     oracle_fbar: bool = False  # slice 009 step 1: exact bin average as an extra token feature (diagnostic)
+    precision_feats: bool = False  # slice 009 option (b): w = (SIGMA_REF / sigma)^2 and w (y - Y_CENTRE) / Y_SCALE as token features
 
     @property
     def n_tril(self) -> int:
@@ -60,11 +64,11 @@ class SetConfig:
 
     @property
     def n_token(self) -> int:
-        return 4 + 2 * self.n_freq + (1 if self.oracle_fbar else 0)
+        return 4 + 2 * self.n_freq + (1 if self.oracle_fbar else 0) + (2 if self.precision_feats else 0)
 
 
-def tokens(lo, hi, y, sigma, n_freq: int, oracle_fbar: bool = False):
-    """Token features [..., n, 4 + 2 n_freq (+ 1 with oracle_fbar)] (jnp)."""
+def tokens(lo, hi, y, sigma, n_freq: int, oracle_fbar: bool = False, precision_feats: bool = False):
+    """Token features [..., n, 4 + 2 n_freq (+ 1 with oracle_fbar) (+ 2 with precision_feats)] (jnp)."""
     lam = 0.5 * (lo + hi)
     width = hi - lo
     u = (jnp.log(lam) - np.log(LAM_MIN)) / LOG_RANGE
@@ -80,6 +84,9 @@ def tokens(lo, hi, y, sigma, n_freq: int, oracle_fbar: bool = False):
     ]
     if oracle_fbar:
         feats.append(((exact_fbar(lo, hi) - FBAR_CENTRE) / FBAR_SCALE)[..., None])
+    if precision_feats:  # w: median 0.2, 99 % below 11 over the bins of random layouts with R in [0.5, 100]
+        w = (SIGMA_REF / sigma) ** 2
+        feats += [w[..., None], (w * (y - Y_CENTRE) / Y_SCALE)[..., None]]
     return jnp.concatenate(feats, -1)
 
 
@@ -100,7 +107,7 @@ class DeepSetsGaussian(eqx.Module):
 
     def summary(self, lo, hi, y, sigma, mask):
         """h-input for one spectrum: slog(sum of codes). Shapes [n]."""
-        t = tokens(lo, hi, y, sigma, self.cfg.n_freq, self.cfg.oracle_fbar)
+        t = tokens(lo, hi, y, sigma, self.cfg.n_freq, self.cfg.oracle_fbar, self.cfg.precision_feats)
         codes = jax.vmap(self.phi)(t)
         s = jnp.sum(jnp.where(mask[:, None], codes, 0.0), axis=0)
         return jnp.sign(s) * jnp.log1p(jnp.abs(s))

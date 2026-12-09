@@ -1,0 +1,32 @@
+# Slice 009, step 3' phase 2 (rules: docs/slices/009-stage0a-followup.md). Phase 1: pool equivalent, precision features a small gain -> both on.
+# 1M steps of effective batch 512 (2 x 256 with gradient accumulation: two runs with a real 512 ran 3x slower, GPU memory nearly full),
+# pool of 4M layouts (each reused ~128x; phase 1 tested ~46x), plain cosine 2e-3 -> 1e-5, clip 100, EMA 0.9999, keep_best, checkpoints.
+# Seeds 0 and 1 in parallel (seed: --set train.seed=1), started with --resume (continues from out_*/ckpt after a crash).
+[model]
+precision_feats = true
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 1000000
+batch_size = 256
+grad_accum = 2
+pool_size = 4000000
+lr = 2e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 10000
+n_val = 512
+grad_clip = 100.0
+ema_decay = 0.9999
+checkpoint_every = 10000
+keep_best = true

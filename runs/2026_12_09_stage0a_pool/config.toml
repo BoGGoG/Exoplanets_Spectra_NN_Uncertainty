@@ -1,0 +1,28 @@
+# Slice 009, step 3' phase 1 (Marco 2026-12-09: do both (a) cheaper spectra and (b) precision features). Rules: docs/slices/009-stage0a-followup.md.
+# The O2 settings (R in [0.5, 100], 90k steps, effective batch 512, plain cosine from 2e-3 to 1e-5, clip 100, the same 512 validation spectra),
+# with a pool of 1M layouts on the device (fresh theta, exposure, noise per batch) and the batch of 512 as 2 x 256 with gradient accumulation.
+# P: as is;  F: --set model.precision_feats=true;  seed: --set train.seed=1.
+[model]
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+
+[train]
+seed = 0
+n_members = 5
+steps = 90000
+batch_size = 256
+grad_accum = 2
+pool_size = 1000000
+lr = 2e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 512
+grad_clip = 100.0

@@ -22,6 +22,10 @@ Option added 2026-12-08 (slice 009, step 2; off by default):
 - ``grad_accum`` k: each optimizer step averages the gradients of k micro-batches of ``batch_size`` (effective batch k * batch_size), then
   clips and updates once (``make_accum_steps``). The same update as one batch of k * batch_size (the loss is a mean over equal-size batches),
   with the memory of one micro-batch: a batch of 512 at R <= 100 does not fit next to other jobs on the shared GPU.
+Option added 2026-12-09 (slice 009, option (a) "cheaper spectra"; off by default):
+- ``pool_size`` N > 0: draw N layouts once (``pool.LayoutPool``, numpy RNG seed + 4000) and keep them on the device; every batch takes random
+  layouts of one length group and fresh theta, exposure and noise drawn on the device (jax key from seed + 3000, folded with the batch number,
+  so ``--resume`` continues the same stream). The validation set is unchanged (fresh layouts, as before).
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ import optax
 from .gauss import compare, mixture_moments, to_theta_units
 from .layouts import bucketed_batches, pad, random_layout
 from .model import DeepSetsGaussian, SetConfig, gaussian_nll
+from .pool import LayoutPool
 from .toy import PRIOR_MEAN, PRIOR_SD, Toy, exact_posterior, simulate_np
 
 
@@ -70,6 +75,7 @@ class TrainConfig:
     restarts: int = 0          # cosine restarts after the first cycle (make_schedule); 0 = one cosine
     restart_decay: float = 1.0 # peak of cycle k = lr * restart_decay**k
     grad_accum: int = 1        # micro-batches per optimizer step (effective batch grad_accum * batch_size); 1 = off
+    pool_size: int = 0         # layouts drawn once and reused with fresh theta and noise, simulated on the device; 0 = fresh layouts (host)
 
 
 def init_ensemble(cfg: SetConfig, n: int, key):
@@ -250,7 +256,7 @@ def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print, resume: bool
     if accum < 1:
         raise ValueError("grad_accum must be >= 1")
     v2 = tcfg.grad_clip > 0 or tcfg.ema_decay > 0 or tcfg.checkpoint_every > 0 or tcfg.keep_best or accum > 1
-    if tcfg.checkpoint_every and (tcfg.checkpoint_every * accum) % tcfg.bucket_batches:
+    if tcfg.checkpoint_every and not tcfg.pool_size and (tcfg.checkpoint_every * accum) % tcfg.bucket_batches:
         raise ValueError("checkpoint_every * grad_accum must be a multiple of bucket_batches")
     if accum > 1:
         grad_fn, apply_fn = make_accum_steps(optimizer, tcfg.grad_clip, tcfg.ema_decay)
@@ -269,12 +275,22 @@ def train(scfg: SetConfig, tcfg: TrainConfig, out: Path, log=print, resume: bool
         lines = [l for l in (out / "history.jsonl").read_text().splitlines() if json.loads(l)["step"] <= st["step"]]
         (out / "history.jsonl").write_text("".join(l + "\n" for l in lines))
         log(f"resumed after step {st['step']}")
+    pool = None
+    if tcfg.pool_size:
+        tp = time.time()
+        pool = LayoutPool.build(toy, np.random.default_rng(tcfg.seed + 4000), tcfg.pool_size, r_range=(tcfg.r_min, tcfg.r_max))
+        log(f"layout pool: {tcfg.pool_size} layouts in {len(pool.groups)} length groups, {time.time() - tp:.0f}s")
+        pool_key = jax.random.PRNGKey(tcfg.seed + 3000)
     hist = open(out / "history.jsonl", "a" if start > 1 else "w")
     t0 = time.time() - elapsed0
     queue: list = []
+    n_batch = (start - 1) * accum  # micro-batches drawn so far (the pool's jax key is folded with it)
     running, gnorms = [], []
     def next_batch():
-        nonlocal queue
+        nonlocal queue, n_batch
+        if pool is not None:
+            n_batch += 1
+            return pool.batch(pool.choose(rng), jax.random.fold_in(pool_key, n_batch), tcfg.batch_size)
         if not queue:
             queue = bucketed_batches(rng, tcfg.bucket_batches, tcfg.batch_size, r_range=(tcfg.r_min, tcfg.r_max))
         LO, HI, M = queue.pop()

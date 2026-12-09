@@ -1001,3 +1001,26 @@ Metric: median KL(exact ‖ ensemble) on test set A (2000 spectra) at 90k; B = t
   270k steps, 35 M spectra, 62 min, one seed): A 0.0137. O2 and D1 end close at similar cost: spectra seen matter, not steps; per hour a larger
   batch is not cheaper (profile, one run alone: host 4.4 ms + GPU 2.7 ms per batch of 128, not overlapped).
 - Calibration on A unchanged in all arms (coverage 0.69–0.70 / 0.96).
+
+## 2026-12-09: Stage 0a, cheaper spectra and precision features (slice 009, step 3' phase 1): layout pool equivalent, precision features a small gain
+Run `runs/2026_12_09_stage0a_pool/` (Readme; rules fixed beforehand in `docs/slices/009-stage0a-followup.md`, "Reading rules for step 3'").
+O2 settings (R ∈ [0.5, 100], 90k steps, effective batch 512 as 2 × 256 with gradient accumulation, cosine 2e-3 → 1e-5, clip 100), seeds 0 and 1,
+four runs in parallel on the shared GPU, code `6423f8c` + uncommitted diff (snapshot `out_code_p1`). Metric: median KL on test set A at 90k.
+- **P, layout pool** (`train.pool_size = 1e6`: layouts drawn once, kept on the GPU, each reused ≈ 46×; θ, exposure, noise fresh on the GPU):
+  A **0.0125 / 0.0131** vs O2 with fresh layouts 0.0118 / 0.0118 → rule (≤ 0.0135): equivalent. B fine σ_r +7.2 / +6.9 %, C 0.54 / 0.59.
+- **F, pool + precision features** (`model.precision_feats`: w = (σ_ref/σ)², w (y − 1.5)/0.5): A **0.0111 / 0.0113** = 0.87 / 0.88 of the P mean
+  → rule: small gain. B fine σ_r +4.8 / +5.1 %, B coarse +2.4 / +4.9 %, C (R 150–300) 0.25 / 0.33. Coverage on A 0.68 / 0.96 in all runs.
+  007 pass rule: F seed 0 meets every criterion (first run to do so); seed 1 misses only B fine (median |σ_r ratio − 1| 5.1 % vs 5 %). All
+  earlier runs fail on B fine (1M-step run 6.1 %, O2 6.2 / 5.8 %, P 7.2 / 6.9 %).
+- Speed: one run alone (3k-step benchmark) fresh batch 128 ≈ 11 ms per step, pool batch 512 ≈ 7.5 ms (≈ 5.5× the spectra per second).
+  Four runs in parallel: 46 M spectra in 50 min (O2: 70 min next to the two O1 runs): with several runs the GPU is the limit. Two runs in
+  parallel with a real batch of 512 ran ≈ 3× slower than with 2 × 256 (GPU memory nearly full, 21 of 24.5 GB).
+
+## 2026-12-09: Stage 0a at R ≤ 100 passes (slice 009, step 3' phase 2: layout pool + precision features, 512 M spectra)
+Run `runs/2026_12_09_stage0a_pool/out_l_s{0,1}` (`config_phase2.toml`; rules fixed beforehand in the slice file). Pool of 4M layouts, precision features,
+1M steps of 512 (2 × 256), plain cosine 2e-3 → 1e-5, clip 100, EMA 0.9999, keep_best (by validation KL), seeds 0 and 1 in parallel, 4.5 h each.
+- **Both seeds meet every criterion of the 007 rule** (first time for two seeds): A median KL **0.0031 / 0.0032** (1M-step run of step 0: 0.0094),
+  B fine σ_r +2.0 / +2.1 % (every earlier run +4.8 to +11 %), B coarse −0.3 / +0.5 %, coverage on A 0.686 / 0.958–0.960. C (R 150–300) 0.12 / 0.13.
+- Not levelled off: raw validation KL −74 / −60 % over the last 20 % of the steps. Bin-number scan: KL ≤ 0.006 up to 300 bins, 0.03 at 500,
+  ≈ 0.4 at 800; C2 (R 300–1000) 7.4 / 3.2 → the range limit is the training range, as before.
+- Loss spikes in about half of the 10k-step member windows (1M run: 65 / 500; 90k runs: none), contained by clipping; cause not examined.

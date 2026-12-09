@@ -320,3 +320,56 @@ def test_grad_accum_training_smoke(tmp_path):
     assert t2.grad_accum == 3
     rec = json.loads((tmp_path / "history.jsonl").read_text())
     assert all(np.isfinite(rec["train_nll_members"]))
+
+
+def test_pool_batches_are_pool_layouts_with_fresh_simulation():
+    """Slice 009 option (a): pool rows keep their layouts and exact fbar; theta, exposure and noise follow the formulas of simulate_np."""
+    from source_jax.binning.pool import LayoutPool
+    toy = Toy.make()
+    pool = LayoutPool.build(toy, np.random.default_rng(3), 300, r_range=(0.5, 100.0))
+    assert sum(g["lo"].shape[0] for g in pool.groups) == 300 and np.isclose(pool.p.sum(), 1.0)
+    g = int(np.argmax(pool.p))
+    LO, HI, Y, S, M, Z = (np.asarray(a, np.float64) if a.dtype != bool else np.asarray(a) for a in pool.batch(g, jax.random.PRNGKey(0), 4000))
+    assert M.shape == LO.shape and M.any(1).all() and (Y[~M] == 0).all()
+    lo_s, hi_s = np.where(M, LO, 0.5), np.where(M, HI, 1.5)
+    fb = np.where(M, toy.fbar(lo_s, hi_s), 0.0)
+    theta = PRIOR_MEAN + PRIOR_SD * Z
+    expo = S / noise_sd(hi_s - lo_s, 1.0)  # constant along each row = the exposure factor
+    e = np.where(M, expo, np.nan)
+    assert np.allclose(np.nanmax(e, 1), np.nanmin(e, 1), rtol=1e-4)
+    assert (np.nanmin(e, 1) > 0.5 - 1e-4).all() and (np.nanmax(e, 1) < 2.0 + 1e-4).all()
+    eps = ((Y - theta[:, :1] - theta[:, 1:] * fb) / S)[M]
+    assert abs(eps.mean()) < 0.02 and abs(eps.std() - 1) < 0.02
+    assert np.allclose(Z.mean(0), 0, atol=0.06) and np.allclose(Z.std(0), 1, atol=0.05)
+    assert len({tuple(r) for r in LO}) <= pool.groups[g]["lo"].shape[0]  # rows come from the pool
+
+
+def test_precision_features_and_pool_training_smoke(tmp_path):
+    from source_jax.binning.model import tokens
+    from source_jax.binning.toy import SIGMA_REF
+    lo, hi = jnp.array([[0.5, 1.0]]), jnp.array([[1.0, 2.0]])
+    y, s = jnp.array([[1.0, 2.0]]), jnp.array([[0.15, 0.075]])
+    t = np.asarray(tokens(lo, hi, y, s, 10, precision_feats=True))
+    assert t.shape == (1, 2, 26)
+    assert np.allclose(t[0, :, -2], (SIGMA_REF / np.asarray(s[0])) ** 2) and np.allclose(t[0, :, -1], t[0, :, -2] * (np.asarray(y[0]) - 1.5) / 0.5)
+    from source_jax.binning.train0a import TrainConfig, load, train
+    tcfg = TrainConfig(n_members=2, steps=20, batch_size=16, warmup=5, eval_every=10, n_val=32, grad_clip=100.0, pool_size=200,
+                       checkpoint_every=10)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16, precision_feats=True)
+    train(scfg, tcfg, tmp_path, log=lambda *a: None)
+    models, s2, t2 = load(tmp_path)
+    assert s2.precision_feats and t2.pool_size == 200 and models.phi.in_size == 26
+
+
+def test_pool_training_resume_is_bitwise(tmp_path):
+    """The pool is rebuilt from its seed and the device key is folded with the batch number: resuming gives the same weights."""
+    import shutil
+    from source_jax.binning.train0a import TrainConfig, train
+    tcfg = TrainConfig(n_members=2, steps=12, batch_size=8, warmup=2, eval_every=4, n_val=16, grad_clip=1.0, checkpoint_every=4,
+                       pool_size=100, grad_accum=2)
+    scfg = SetConfig(phi_width=16, code_dim=8, rho_width=16)
+    a = train(scfg, tcfg, tmp_path / "a", log=lambda *x: None)
+    shutil.copytree(tmp_path / "a", tmp_path / "b")
+    b = train(scfg, tcfg, tmp_path / "b", log=lambda *x: None, resume=True)
+    for x, y in zip(_leaves(a), _leaves(b)):
+        assert np.array_equal(x, y)

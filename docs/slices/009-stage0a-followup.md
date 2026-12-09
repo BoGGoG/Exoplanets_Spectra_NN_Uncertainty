@@ -50,6 +50,10 @@ average, the pooling, or the optimization), fix what is cheap, and then run a **
 - [ ] **5. Revised Stage 0a protocol** (written and fixed here before its runs): train until the validation KL levels off (rule to be written), 3 seeds,
   a new fixed-layout test set F of ≈ 20 layouts drawn before the run (some instrument-like), criteria per layout instead of one median over random
   layouts; A, C, D and the merge check E reported as before. Same thresholds as 007 unless Marco changes them.
+- [x] **3'. (replaces 3 after steps 1–2; Marco 2026-12-09: "do both a and b", runs up to 7 h)** _Done 2026-12-09: pool equivalent, features a small
+  gain; phase 2 (both, 1M steps of 512): Stage 0a at R ≤ 100 passes in both seeds (A 0.0031 / 0.0032)._ (a) cheaper spectra: a layout pool on the device
+  with fresh θ, exposure and noise drawn on the device (`train.pool_size`); (b) precision token features w = (σ_ref/σ)², w·ỹ
+  (`model.precision_feats`). Phase 1 checks both at the O2 settings, phase 2 trains much longer with the cheap pipeline. Rules below.
 - [ ] Notebook `notebooks/slice_009_stage0a_followup.py` (results of 1–5), `marimo check --fix`; RESULTS entries.
 
 ## Reading rules for steps 1–2 (fixed 2026-12-08, 17:50, before the runs; Marco: R ≤ 100, two seeds per arm)
@@ -71,12 +75,45 @@ Baseline (base, seeds 0 / 1; `runs/2026_12_08_stage0a_lr/out_lr2e-3_clip{,_seed1
 - Seeds disagreeing across a threshold → "unclear", a third seed before any conclusion. Also reported (information): validation KL against the
   step for all arms, B coarse, C, D, calibration on A, time per run.
 
+## Reading rules for step 3' (fixed 2026-12-09, 01:00, before the runs; Marco: do both (a) and (b), runs up to 7 h)
+Run `runs/2026_12_09_stage0a_pool/`. Benchmark (one run alone, R ≤ 100, 3k steps): fresh layouts batch 128 ≈ 11 ms per step; pool batch 128
+≈ 4 ms; pool batch 512 ≈ 7.5 ms (≈ 5.5× the spectra per second of the fresh pipeline).
+**Phase 1** (four runs in parallel, seeds 0 / 1): the O2 settings (R ∈ [0.5, 100], 90k steps, effective batch 512, peak 2e-3, clip 100), with a
+pool of 1M layouts (each layout reused ≈ 46×; θ, exposure and noise always fresh), effective batch 512 as 2 × 256 with gradient accumulation
+(four runs with a real 512 could exceed the free GPU memory). Validation and test sets unchanged (fresh layouts, so overfitting to the pool shows).
+- **P (pool, no other change) vs O2 (fresh layouts; A 0.0118 / 0.0118).** Both seeds ≤ 0.0135 → the pool is equivalent: use it from now on.
+  Both ≥ 0.0150 → reusing layouts costs accuracy: phase 2 with a pool of 4M. Otherwise → unclear: phase 2 with a pool of 4M (safe side).
+- **F (pool + precision features) vs P̄ (mean of the two P seeds, same pipeline).** Both seeds ≤ 0.8 P̄ → the features help clearly; both in
+  (0.8, 0.9] P̄ → small gain; both in (0.9, 1.1) P̄ → no effect; both ≥ 1.1 P̄ → they hurt; seeds in different bands → unclear. Phase 2 uses the
+  features if "help clearly" or "small gain", else not. Secondary (information): B fine σ_r (O2 +6 %), B coarse, C, D, calibration.
+**Phase 2** (after phase 1; two seeds in parallel; settings from phase 1, real batch 512 if two runs fit, else 2 × 256): train much longer with
+the cheap pipeline. Steps chosen from the measured phase-1 speed so that both runs end within the 7 h (written into the log before the start);
+plain cosine over the whole run, peak 2e-3, clip 100, EMA 0.9999, keep_best and checkpoints (as the 1M run; validation on the same 512 spectra per seed as phase 1). Readings (both seeds):
+- All 007 criteria met on A, B fine and B coarse (KL ≤ 0.05, |σ ratio − 1| ≤ 5 %, |ρ error| ≤ 0.05, coverage) → Stage 0a at R ≤ 100 passes
+  with the cheap pipeline; next step 4 (R range) with this pipeline.
+- B fine σ_r still > 5 % → the bias is not a matter of data: architecture (pooling / head, old step 3) next.
+- Information: validation KL against spectra seen (with O2, D1, the 1M run); "levels off" = less than 5 % relative drop over the last 20 % of steps.
+
 ## Definition of done
 - Steps 1–2 run and read against the rules fixed beforehand; step 3–4 decided (run or dropped, with reason).
 - Revised Stage 0a protocol fixed before its runs; run with 3 seeds; verdict recorded (passed / not passed) in RESULTS, STATE and here.
 - Notebook with the results; next step (Stage 0b slice, or a further 0a revision) proposed to Marco.
 
 ## Log
+- 2026-12-09, 06:35–06:40: **phase 2 done, by the rule: both seeds meet every 007 criterion → Stage 0a at R ≤ 100 passes with the cheap
+  pipeline; next step 4 (R range).** A 0.0031 / 0.0032, B fine σ_r +2.0 / +2.1 %, B coarse −0.3 / +0.5 %, coverage 0.686 / 0.96; selected raw @ 990k
+  (s0), EMA @ 1M (s1); 4.5 h each. Not levelled off (raw val KL −74 / −60 % over the last 20 %). New sets: bin scan ≤ 0.006 up to 300 bins, then
+  as before; C2 7.4 / 3.2. Loss spikes in ≈ 280 of 500 member windows (1M run 65, 90k runs 0), contained by clipping (0.04 % of steps), cause not
+  examined. Phase 1 also by the 007 rule: F s0 passes, F s1 misses B fine by 0.1 pp; every earlier run fails on B fine. Correction: the validation
+  set depends on the seed (seed + 2000), so "the same 512 validation spectra" holds per seed only (notebook and Readme fixed). Notebook sections 5–6.
+- 2026-12-09, 01:00–02:00 (Marco: commit, then do both (a) and (b), runs up to 7 h): committed steps 1–2 (`6423f8c`). Code: `pool.py`
+  (`LayoutPool`, on-device simulation), `TrainConfig.pool_size`, `SetConfig.precision_feats` (3 new tests; full JAX suite passes). Rules for
+  step 3' fixed at 01:00, phase 1 started 01:01 (`runs/2026_12_09_stage0a_pool/`, 4 runs in parallel, 50 min). **Phase 1 by the rules:
+  P (pool of 1M) equivalent** (A 0.0125 / 0.0131 ≤ 0.0135; O2 0.0118), **F (precision features) small gain** (0.0111 / 0.0113 = 0.87 / 0.88 P̄).
+  Secondary: B fine σ_r P +7.2 / +6.9 %, F +4.8 / +5.1 %; C (R 150–300) P 0.54 / 0.59, F 0.25 / 0.33. Time: 50 min for four runs of 46 M spectra
+  (O2 next to O1: 70 min). **Phase 2 settings (fixed 01:58, before the start at 01:59):** features on, pool 4M (each layout reused ≈ 128× instead of the
+  512× a 1M pool would give at this length; phase 1 tested 46×), 1M steps of 2 × 256 (benchmark of two parallel runs: real 512 ≈ 46 ms per
+  step with the GPU memory nearly full, 2 × 256 ≈ 16 ms → ≈ 4.5 h), seeds 0 and 1, `config_phase2.toml`.
 - 2026-12-08: slice started (worktree `../Exoplanets_Marco_009`). Marco: first one model like the previous ones that performs well (longer training,
   more bins), with a notebook like the 007 explainer and a plot of the loss against the number of bins; then steps 1–2. Benchmark (GPU, batch 128,
   M = 5): R ≤ 100: layouts 7.3 + simulation 2.8 ms (host), step 2.2 ms (device); R ≤ 300: 14.0 + 4.0 ms, step 3.1 ms, peak 2.7 GiB. Batch 256 / 512 and

@@ -14,7 +14,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 006 hold-out test | (none; closed) | `slice-006-hold-out` (pushed) | [`handoff/006.md`](handoff/006.md) | **done** 2026-12-07 (Marco's review); `main` fast-forwarded to `a9f31ee` and pushed |
 | 007 binning-independent plan | (none; closed) | `slice-007-binning-plan` (pushed) | [`handoff/007.md`](handoff/007.md) | **done** 2026-12-08 (Marco's OK); rebased onto `main`, merged |
 | 008 repulsion at unlabeled points | (none; closed) | `slice-008-repulsion-unlabeled` (pushed) | [`handoff/008.md`](handoff/008.md) | **done** 2026-12-08 (Marco's OK); rebased onto 007, merged; report questions open |
-| 009 Stage 0a follow-up | `../Exoplanets_Marco_009` | `slice-009-stage0a-followup` | [`handoff/009.md`](handoff/009.md) | **in progress**: step 0, lr test, restarts (plain cosine kept, `9437172`); **steps 1–2 done** 2026-12-08 evening (number of spectra = main brake, bin physics = part; uncommitted, waiting for Marco's OK); next step for Marco to decide |
+| 009 Stage 0a follow-up | `../Exoplanets_Marco_009` | `slice-009-stage0a-followup` | [`handoff/009.md`](handoff/009.md) | **in progress**: steps 1–2 committed (`6423f8c`); **step 3' done** 2026-12-09 (layout pool + precision features, 1M steps: Stage 0a at R ≤ 100 passes in both seeds); uncommitted, waiting for Marco's OK; next step 4 (R range) |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-08 every slice up to 008 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
@@ -26,7 +26,7 @@ New slices branch from `main` in their own worktree (CLAUDE.md).
 - Run `python3 /tmp/move_holoml_automode.py` (HoloML auto-mode settings; `handoff/cleanup.md`, Next 3).
 - Slice 008 report questions (`handoff/008.md`): band result good enough for WASP-39b, or first a β scan with more seeds there? Third held-out region as the next slice?
 - Review the plan `docs/plans/BinningIndependent.pdf` (007 closed without it; moved to slice 009 / Stage 1); Stage 0a explained in `notebooks/slice_007_stage0a_explained.py`.
-- Slice 009: steps 1–2 done (number of spectra = main brake; notebook `slice_009_stage0a_followup`): approve the commit, pick the next step (cheaper spectra and/or token features; `handoff/009.md`); which R range should the network finally cover?
+- Slice 009: step 3' done, Stage 0a at R ≤ 100 passes (notebook `slice_009_stage0a_followup`, sections 5–6): approve the commit (`handoff/009.md`); which R range should the network finally cover (step 4)?
 - Open since 2026-12-02: who generated our 105,887 spectra, and do the per-spectrum R_p, R_⋆, M_p still exist? (Slice 007, Stage 1.)
 - Paper ideas `docs/notes/paper_ideas_sbi.pdf`: pick one (Claude suggested idea 1, after 006, idea 3 and the noise slice). Novelty not verified yet
   (web snippets only, 2026-12-01): before committing, download and summarize Hermans 2022 (arXiv:2110.06581), Delaunoy 2024 (2408.15136), DRO-NPE

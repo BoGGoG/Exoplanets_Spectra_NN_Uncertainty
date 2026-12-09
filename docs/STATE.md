@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-12-08 evening (slice 009: lr test, restarts, steps 1–2 done; the number of training spectra is the main brake of Stage 0a)._
+_Last updated: 2026-12-09 morning (slice 009: step 3' done; layout pool + precision features, 1M steps: Stage 0a at R ≤ 100 passes in both seeds)._
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -72,6 +72,11 @@ _Last updated: 2026-12-08 evening (slice 009: lr test, restarts, steps 1–2 don
   batch 512 (gradient accumulation) gives A 0.0118 at 90k (base 0.025), like D1 at 270k steps; but a spectrum costs the same either way (host +
   GPU), so it is not cheaper per hour. The exact bin average as an extra input (oracle) is part of the brake (A 0.015). Next (Marco to decide):
   cheaper spectra, physics-like token features. RESULTS 2026-12-08 (slice 009, steps 1–2), notebook `notebooks/slice_009_stage0a_followup.py`.
+- **2026-12-09 (slice 009, step 3' phase 1):** a pool of layouts kept on the GPU with fresh θ and noise drawn there (`train.pool_size`) is
+  **equivalent** to fresh layouts (A 0.0125 / 0.0131 vs 0.0118) and ≈ 5.5× faster for one run alone (with four runs the GPU is the limit: 50 vs 70 min).
+  Precision token features w = (σ_ref/σ)², w·ỹ (`model.precision_feats`) give a **small gain** (A 0.0111 / 0.0113; finer bins 0.25–0.33 vs 0.54–0.59).
+  **Phase 2 (pool 4M + features, 1M steps of 512, two seeds, 4.5 h): Stage 0a at R ≤ 100 passes** every 007 criterion in both seeds
+  (A KL 0.0031 / 0.0032, B fine σ_r +2 %); not levelled off; rare loss spikes contained by clipping. RESULTS 2026-12-09 (two entries).
 
 ## Active / next slices
 | Slice | Status |
