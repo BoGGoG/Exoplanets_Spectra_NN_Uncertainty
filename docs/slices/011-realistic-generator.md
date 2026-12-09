@@ -52,6 +52,32 @@ calculations for real opacities), with **made-up but physically placed cross sec
 - Optional, later: a reference posterior by nested sampling for a few spectra (the likelihood is cheap), if exact comparisons are needed;
   then a new network structure (flow head, attention encoder) in its own slice, depending on what step 3 shows.
 
+## Reading rules for step 3 (fixed 2026-12-09, 14:15, before the runs; Marco: "commit and start runs, but first runs so that we have first plots in 1–2 hours")
+Code: `source_jax/atmo/train.py` (model L machinery of `train0a`; model option `y_mode = "relative"`: tokens see y / c − 1 and σ / c with c the
+spectrum's mean depth, log c goes into ρ; d_out = 6; matmul precision "highest"), `source_jax/atmo/evaluate.py` (test sets and metrics, CPU).
+Run `runs/2026_12_09_atmo_deepsets/`: model L settings (precision features, 2 × 256, cosine 2e-3 → 1e-5, clip 100, EMA 0.9999, keep_best by
+validation NLL, checkpoints), pool of 1M layouts (4M does not fit next to the other job; each layout reused ≈ 500×, model L ≈ 128×;
+validation and test layouts are fresh, so overfitting to the pool would show), θ / planet / noise fresh every batch. Three runs in parallel:
+**G s0, G s1** (general: random layouts, R ∈ [0.5, 100], 0.5–7.8 µm) and **SP s0** (specialist: the same network trained only on the Ariel
+52 bins; the reference "what this network gets when it does not have to be binning independent"). Steps: 1M each (≈ 8 h: three runs in parallel take ≈ 28 ms per step each, measured 2026-12-09; one alone 22 ms; peak GPU memory
+21.4 of 24.5 GB with the other job's 7 GB).
+Test sets (`evaluate.py`, fixed seeds): A (5000, training distribution), ariel (5000, Ariel 52 bins), merged (the ariel spectra, pairs merged),
+C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Metrics in prior-standardized units; ensemble = moment-matched mixture.
+- **Q1 calibration (A and ariel, G both seeds).** 1D coverage of every parameter within ±3 pp of 68.3 % and ±2 pp of 95 %, joint χ² (6 d.o.f.)
+  68.3 % within ±3 pp → *calibrated*. Otherwise *miscalibrated* (name the parameters and the direction: too narrow / too wide).
+- **Q2 cost of binning independence (ariel set, G vs SP).** ΔNLL = NLL(G) − NLL(SP) per spectrum, RMSE ratio G / SP per parameter.
+  Both seeds ΔNLL ≤ 0.1 and every ratio ≤ 1.05 → *no cost* at this budget; ΔNLL ≤ 0.3 and every ratio ≤ 1.15 → *small cost*; otherwise
+  *large cost* → longer training or the encoder (attention) before Stage 1. If SP's validation NLL still drops by > 0.05 over the last 20 %
+  of the steps, both are undertrained: the comparison holds at equal budget only (said so in the verdict).
+- **Q3 upper limits (A, lowest third of each log X range; G both seeds).** 68 % coverage within ±5 pp and |mean pull| ≤ 0.2 for every
+  molecule → the Gaussian head is good enough for upper limits; otherwise → a non-Gaussian head (mixture or flow) is the next network change.
+- **Information (no verdict):** RMSE / prior sd per parameter on ariel (what the model extracts at this noise); merged vs ariel (NLL should
+  be worse, calibration as Q1); C, C2 and the scan S beyond ≈ 275 bins (the training maximum over the full range); D: flagged fraction
+  beyond the range (threshold = 95 % quantile on A) and on ariel; Spearman(D, error); training curves and loss spikes.
+- Seeds on different sides of a threshold → *unclear*; a third seed before any conclusion.
+- **First look first (Marco):** the same three runs with 150k steps (≈ 70 min + compile + evaluation; cosine over 150k, eval every 5k), tag
+  `first` (`out_first_*`). Read by the rules above, but the verdict is *preliminary*; the 1M runs (tag `step3`) give the verdict.
+
 ## Scope
 - In: the generator, the ballpark check, the Deep Sets training on it, the notebook.
 - Out: real simulators and opacities, the 52-bin CNN, R_p as an output, new network structures (after step 3), WASP-39b.
@@ -61,6 +87,16 @@ calculations for real opacities), with **made-up but physically placed cross sec
 - marimo notebook `notebooks/slice_011_toy_generator.py` (`marimo check` clean, HTML export).
 
 ## Log
+- 2026-12-09, afternoon, **step 3 prepared, not started** (Marco: "the notebook looks good and is close enough. Start with step 3"):
+  - `binning/model.py`: options `y_mode = "relative"` and `lam_min` / `lam_max` (defaults = the toy, so Stage 0a checkpoints compute exactly
+    as before; full JAX suite passes). Scales measured on 4000 generator spectra: y / c − 1 sd 0.068, σ / c median 0.014, ln c −6.0 ± 1.35.
+  - `atmo/train.py` (training on the generator, specialist option), `atmo/evaluate.py` (test sets, metrics), `tests_jax/test_atmo_train.py`
+    (8 tests: depth level enters only through log c, padding ignored, pools, merge = binning on the merged layout, metrics, tiny run).
+  - Smoke runs (scratch, not kept): 6000 steps alone, val NLL 2.76 → −0.36, RMSE / prior sd 0.65–0.85 after 6k steps; loss spikes
+    as with model L (clipped 0.02–0.08 % of steps). Small evaluation runs end to end (≈ 30 s on the CPU).
+  - Reading rules drafted above; run `runs/2026_12_09_atmo_deepsets/` ready (config, `run_batch.sh`, Readme).
+- 2026-12-09, 14:15 (Marco: "Yes, commit and start runs, but let's make the first runs so that we can have some first plots in 1-2 hours"):
+  rules fixed, step 3 code committed; first-look batch (150k steps, G s0, G s1, SP s0) started.
 - 2026-12-09, **step 2 done** (Marco: "commit and go on with step 2"): script `runs/2026_12_09_atmo_generator/ballpark.py` (20,000 draws vs our
   105,887 spectra on the Ariel bins, noise-free; mean depth, feature size / depth, shape s, signature per parameter = mean s of the top fifth
   minus the bottom fifth of its range). Tuned in four rounds by eye, then **frozen as bands-v1**:
