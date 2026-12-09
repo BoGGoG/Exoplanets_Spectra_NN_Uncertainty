@@ -165,3 +165,54 @@ def test_bounded_head():
         d = np.diag(L)
         assert np.all(d > 0) and np.allclose(np.triu(L, 1), 0)
         assert np.all(np.abs(np.tril(L, -1) / d[:, None]) < m.cfg.offdiag_max + 1e-6)
+
+
+def _resume_cfg():
+    return AtmoTrainConfig(n_members=2, steps=6, batch_size=8, grad_accum=2, pool_size=40, warmup=1, eval_every=2, n_val=16,
+                           keep_best=True, ema_decay=0.9, checkpoint_every=2)
+
+
+def _leaves(models):
+    return [np.asarray(x) for x in jax.tree_util.tree_leaves(eqx.filter(models, eqx.is_inexact_array))]
+
+
+def test_resume_after_crash_and_after_stop_equals_uninterrupted(tmp_path):
+    """Crash after step 5 (last checkpoint: step 4, truncated history line), resume; then stop on request after step 3 (checkpoint at 3),
+    resume: same final weights, best step and validation history as one uninterrupted run."""
+    quiet = dict(log=lambda *_: None)
+    ref = train(SetConfig(**SMALL), _resume_cfg(), tmp_path / "ref", **quiet)
+    ref_hist = [json.loads(l) for l in (tmp_path / "ref" / "history.jsonl").read_text().splitlines()]
+
+    out = tmp_path / "crash"
+    assert train(SetConfig(**SMALL), _resume_cfg(), out, stop_after=5, **quiet) is None
+    assert json.loads((out / "ckpt" / "state.json").read_text())["step"] == 4
+    assert [f.name for f in (out / "ckpt").glob("state*.eqx")] == ["state_4.eqx"]  # older checkpoints removed
+    with open(out / "history.jsonl", "a") as f:
+        f.write('{"step": 6, "trunc')
+    res = train(SetConfig(**SMALL), _resume_cfg(), out, resume=True, **quiet)
+
+    out2 = tmp_path / "stop"
+    calls = iter(range(100))
+    assert train(SetConfig(**SMALL), _resume_cfg(), out2, should_stop=lambda: next(calls) == 2, **quiet) is None  # true after step 3
+    assert json.loads((out2 / "ckpt" / "state.json").read_text())["step"] == 3
+    res2 = train(SetConfig(**SMALL), _resume_cfg(), out2, resume=True, **quiet)
+
+    for o, r in ((out, res), (out2, res2)):
+        for a, b in zip(_leaves(ref), _leaves(r)):
+            np.testing.assert_array_equal(a, b)
+        hist = [json.loads(l) for l in (o / "history.jsonl").read_text().splitlines()]
+        assert [h["step"] for h in hist] == [2, 4, 6]
+        np.testing.assert_allclose([h["nll_ensemble"] for h in hist], [h["nll_ensemble"] for h in ref_hist])
+        assert json.loads((o / "meta.json").read_text())["selected"] == json.loads((tmp_path / "ref" / "meta.json").read_text())["selected"]
+
+
+def test_resume_refuses_other_train_config(tmp_path):
+    import pytest
+
+    train(SetConfig(**SMALL), _resume_cfg(), tmp_path, stop_after=3, log=lambda *_: None)
+    cfg = _resume_cfg()
+    other = AtmoTrainConfig(**{**cfg.__dict__, "lr": 1e-3})
+    with pytest.raises(ValueError, match="different train config"):
+        train(SetConfig(**SMALL), other, tmp_path, resume=True, log=lambda *_: None)
+    # the intervals may change
+    train(SetConfig(**SMALL), AtmoTrainConfig(**{**cfg.__dict__, "eval_every": 3}), tmp_path, resume=True, log=lambda *_: None)

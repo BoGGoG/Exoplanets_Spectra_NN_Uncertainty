@@ -18,6 +18,9 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 
 - **Never edit a queue script while bash runs it**: bash reads it while running and executes garbled lines. Run queues from a copy.
 - A WSL restart clears `/tmp` (the queue copies are gone).
+- **Stoppable parallel batches** (slice 011, `runs/2026_12_09_atmo_deepsets/run_batch.sh` + `stop_batch.sh`): a stop *flag file* instead of
+  killing PIDs (a supervisor per run sends SIGTERM; the trainer finishes the step, checkpoints, exits 3); the resume reuses the first
+  code snapshot instead of re-copying `source_jax`; per-run stall watchdog and crash retries. Copy it for other parallel batches.
 - Several queues for one GPU: chain them with a waiter (`while kill -0 <pid>; do sleep 30; done; bash queue.sh ...`), not by starting a second `queue.sh`:
   its `pgrep` check runs only once at the start and can slip into the gap between two jobs of the first queue.
 - `queue.sh` waits on `pgrep -f "source_jax.run --config <cfg>"`, which also matches a shell whose command line contains that text.
@@ -54,6 +57,12 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   **Marco (2026-12-08):** when he had turned the screen off for a long run, it did not come back (black, forced off); with the screen on, the picture
   froze. A frozen picture means the machine hung with power on, not a power cut (that would drop the signal). So the crashes are hangs (driver,
   GPU or standby wake), and the PSU reading of 2026-11 is unlikely for those. Cause still open.
+- **Who uses the GPU memory** (WSL: `nvidia-smi` lists no processes). Linux side: processes holding `/dev/dxg`
+  (`for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q /dev/dxg && echo ${p#/proc/}; done`). Windows side (from WSL, `cd /mnt/c` first):
+  `powershell.exe -NoProfile -Command '(Get-Counter "\GPU Process Memory(*)\Dedicated Usage").CounterSamples | sort CookedValue -desc | select -first 12 InstanceName, CookedValue'`
+  (instance `pid_<PID>_…`; name it with `Get-CimInstance Win32_Process -Filter "ProcessId=<PID>"`), or Task Manager → Details → column
+  "Dedicated GPU memory". 2026-12-09: ≈ 10 GB used by desktop apps alone (Firefox 5 GB, dwm 5, NVIDIA Overlay 3, Chrome, PowerPoint;
+  per-process numbers overlap, their sum exceeds nvidia-smi's total). Close browsers / the overlay before big runs.
 - **GPU resets** (Windows `nvlddmkm` Event 153; also many Event 13 since 2026-11-23, often without a crash): with driver 621.47 the PC survived one
   (2026-12-04 22:59, at 230 W / 61 °C, far from power and thermal limits), but the CUDA process spun forever on one core (47 h). Slice 008's `queue.sh`
   has a stall watchdog (`train.log` unchanged `STALL_MIN` = 10 min → kill and resume, at most `MAX_STALLS` = 3); copy it into other queues.

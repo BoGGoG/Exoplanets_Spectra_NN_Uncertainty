@@ -671,6 +671,7 @@ def _(mo):
 
     Regular full-range layouts with 1 … 1200 bins, the same 500 spectra (θ, planet) at every bin number. Training reaches ≈ 275 bins
     over the full range ($R = 100$). Right: fraction flagged by the member disagreement $D$ (threshold: exceeded by 5 % of set A).
+    Below: RMSE per parameter.
     """)
 
 
@@ -694,6 +695,65 @@ def _(EVAL, RUN_COLORS, alt, mo, pl):
                                                      tooltip=["run", "bins", alt.Tooltip("flagged:Q", format=".3f")])
     alt.hconcat((_rule + _a).properties(width=380, height=240, title="NLL vs number of bins"),
                 (_rule + _b).properties(width=380, height=240, title="member disagreement flags"))
+
+
+@app.cell
+def _(EVAL_ARR, PNAMES, PRIOR_M0, PRIOR_S0, RUN_COLORS, alt, mo, np, pl):
+    mo.stop(not EVAL_ARR or PRIOR_M0 is None, mo.md("*No evaluation yet.*"))
+    _UNITS = ["T (K)"] + [f"log X {_p} (dex)" for _p in PNAMES[1:]]
+    _A_EDGES = [1, 2, 3, 5, 8, 12, 20, 30, 50, 80, 120, 200, 300]  # set A grouped by its number of bins
+
+    def _rmse(a, name, sel=slice(None)):
+        """RMSE of the ensemble mean (mean of the member means) per parameter, in θ units."""
+        th_hat = PRIOR_M0 + PRIOR_S0 * a[f"{name}__mu"][:, sel].astype(np.float64).mean(0)
+        return np.sqrt(np.mean((th_hat - a[f"{name}__theta"][sel]) ** 2, 0))
+
+    _rows = []
+    for _k, _a in EVAL_ARR.items():
+        _pts = [("Ariel 52 bins", 52, int(_a["ariel__n_bins"].size), _rmse(_a, "ariel"))]
+        if not _k.startswith("SP"):
+            _pts += [("regular layouts (S)", int(_n[1:]), int(_a[f"{_n}__n_bins"].size), _rmse(_a, _n))
+                     for _n in sorted({_key.split("__")[0] for _key in _a if _key.startswith("S") and _key.split("__")[0][1:].isdigit()},
+                                      key=lambda _s: int(_s[1:]))]
+            _nb = _a["A__n_bins"]
+            for _lo, _hi in zip(_A_EDGES[:-1], _A_EDGES[1:]):
+                _sel = np.flatnonzero((_nb >= _lo) & (_nb < _hi))
+                if _sel.size:
+                    _pts.append(("random layouts (A), grouped", float(np.median(_nb[_sel])), int(_sel.size), _rmse(_a, "A", _sel)))
+        for _test, _bins, _n, _r in _pts:
+            _rows += [dict(run=_k, test=_test, bins=_bins, n=_n, parameter=_p, rmse=float(_r[_j])) for _j, _p in enumerate(PNAMES)]
+    _df = pl.DataFrame(_rows).with_columns(pl.col("rmse").round(4))
+    _prior = pl.DataFrame(dict(parameter=PNAMES, rmse=[float(v) for v in PRIOR_S0]))
+
+    _x = alt.X("bins:Q", title="number of bins", scale=alt.Scale(type="log", domain=[1, 1200], nice=False), axis=alt.Axis(values=[1, 3, 10, 30, 100, 300, 1000], format="~g"))
+    _col = alt.Color("run:N", scale=alt.Scale(domain=list(RUN_COLORS), range=list(RUN_COLORS.values())), legend=alt.Legend(orient="top", title=None))
+    _y = alt.Y("rmse:Q", title="RMSE", scale=alt.Scale(zero=True))
+    _tip = ["run", "test", alt.Tooltip("bins:Q", format=".0f"), "n", "parameter", alt.Tooltip("rmse:Q", format=".3g")]
+    _lines = alt.Chart(_df).transform_filter(alt.datum.test != "Ariel 52 bins").mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=14)).encode(
+        x=_x, y=_y, color=_col,
+        strokeDash=alt.StrokeDash("test:N", scale=alt.Scale(domain=["regular layouts (S)", "random layouts (A), grouped"], range=[[1, 0], [5, 3]]),
+                                  legend=None),
+        detail="test:N", tooltip=_tip)
+    _ariel = alt.Chart(_df).transform_filter(alt.datum.test == "Ariel 52 bins").mark_point(shape="square", size=55, filled=True, opacity=0.85).encode(
+        x=_x, y=_y, color=_col, tooltip=_tip)
+    _rule_x = alt.Chart(pl.DataFrame(dict(bins=[275]))).mark_rule(color="#9aa0a6", strokeDash=[4, 3]).encode(x="bins:Q")
+    _rule_y = alt.Chart(_prior).mark_rule(color="#9aa0a6", strokeDash=[2, 2]).encode(y=_y, tooltip=[alt.Tooltip("rmse:Q", title="prior sd", format=".3g")])
+
+    def _panel(j):
+        _f = alt.datum.parameter == PNAMES[j]
+        return (_rule_x + _rule_y.transform_filter(_f) + _lines.transform_filter(_f) + _ariel.transform_filter(_f)).properties(
+            width=250, height=180, title=_UNITS[j])
+
+    mo.vstack([
+        mo.md(r"""
+        **RMSE of the ensemble mean vs number of bins, in θ units** (T in K, log X in dex)
+
+        - solid: G on the regular layouts (S, the same 500 spectra at every bin number); dashed: G on set A grouped by bin number
+        - squares: every run on the Ariel 52 bins (SP = specialist)
+        - grey dotted: prior sd (= RMSE of the prior mean); grey dashed: ≈ 275 bins (edge of training)
+        """),
+        alt.vconcat(alt.hconcat(*[_panel(j) for j in range(3)]), alt.hconcat(*[_panel(j) for j in range(3, 6)])).resolve_scale(color="shared"),
+    ])
 
 
 @app.cell
@@ -732,17 +792,22 @@ def _(G, GEN, jax, jnp, log_edges, np, random_layout):
         rng = np.random.default_rng(_SEEDS[name])
         return _pad([random_layout(rng, r_range=rr, lam_range=(G.LAM_MIN, G.LAM_MAX)) for _ in range(n)])
 
+    @_lru_cache(maxsize=None)
+    def _chunk_sim(src, c):
+        """The simulated chunk of a test set that starts at spectrum c (as in evaluate.build_sets)."""
+        LO, HI, M = _padded_set(src)
+        sl = slice(c, c + _CHUNK)
+        return G.simulate(jax.random.fold_in(jax.random.PRNGKey(_SEEDS[src]), c), GEN, jnp.asarray(LO[sl], jnp.float32),
+                          jnp.asarray(HI[sl], jnp.float32), jnp.asarray(M[sl]))
+
     def test_spectra(name, idx):
         """Spectra idx of a test set (A, ariel, merged, C, C2), regenerated as in evaluate.build_sets (same θ, planet, noise)."""
         src = "ariel" if name == "merged" else name
         LO, HI, M = _padded_set(src)
-        key = jax.random.PRNGKey(_SEEDS[src])
         out = []
         for b in idx:
             c = (b // _CHUNK) * _CHUNK
-            sl = slice(c, c + _CHUNK)
-            sim = G.simulate(jax.random.fold_in(key, c), GEN, jnp.asarray(LO[sl], jnp.float32), jnp.asarray(HI[sl], jnp.float32),
-                             jnp.asarray(M[sl]))
+            sim = _chunk_sim(src, c)
             j, n = b - c, int(M[b].sum())
             lo, hi = LO[b, :n].astype(np.float64), HI[b, :n].astype(np.float64)
             y, s = np.asarray(sim["y"][j, :n], np.float64), np.asarray(sim["sigma"][j, :n], np.float64)
@@ -835,9 +900,17 @@ def _(
 
 
 @app.cell
-def _(POST, example_block, mo, test_spectra):
+def _(EVAL_ARR, np):
+    # typical examples: the first 25 spectra of set A with at least 35 bins (index order, not picked; the layouts are the same in every run)
+    _nb = next(iter(EVAL_ARR.values()))["A__n_bins"] if EVAL_ARR else np.zeros(0)
+    TYPICAL_IDX = [int(i) for i in np.flatnonzero(_nb >= 35)[:25]]
+    return (TYPICAL_IDX,)
+
+
+@app.cell
+def _(POST, TYPICAL_IDX, example_block, mo, test_spectra):
     mo.stop(not POST, mo.md("*No evaluation yet.*"))
-    _typ = test_spectra("A", range(0, 5))
+    _typ = test_spectra("A", TYPICAL_IDX[0:5])
     mo.vstack([
         mo.md(r"""
         ### 4.5 Examples from the test sets
@@ -846,22 +919,35 @@ def _(POST, example_block, mo, test_spectra):
         - **right:** predicted marginal of each parameter (ensemble Gaussian) over the **full prior range**; dashed line = true value;
           NLL of the true θ in the title (standardized units, lower = better)
 
-        **Typical: the first 15 spectra of set A** (random layouts, not picked; in three cells, marimo caps the output size per cell):
+        **Typical: the first 25 spectra of set A with ≥ 35 bins** (index order, not picked; 28 % of set A has ≥ 35 bins; five cells of
+        five, marimo caps the output size per cell):
         """),
         example_block(_typ, [f"A #{s['index']}" for s in _typ], ["G s0", "G s1"]),
     ])
 
 
 @app.cell
-def _(POST, example_block, test_spectra):
-    _typ2 = test_spectra("A", range(5, 10)) if POST else []
+def _(POST, TYPICAL_IDX, example_block, test_spectra):
+    _typ2 = test_spectra("A", TYPICAL_IDX[5:10]) if POST else []
     example_block(_typ2, [f"A #{s['index']}" for s in _typ2], ["G s0", "G s1"]) if _typ2 else None
 
 
 @app.cell
-def _(POST, example_block, test_spectra):
-    _typ3 = test_spectra("A", range(10, 15)) if POST else []
+def _(POST, TYPICAL_IDX, example_block, test_spectra):
+    _typ3 = test_spectra("A", TYPICAL_IDX[10:15]) if POST else []
     example_block(_typ3, [f"A #{s['index']}" for s in _typ3], ["G s0", "G s1"]) if _typ3 else None
+
+
+@app.cell
+def _(POST, TYPICAL_IDX, example_block, test_spectra):
+    _typ4 = test_spectra("A", TYPICAL_IDX[15:20]) if POST else []
+    example_block(_typ4, [f"A #{s['index']}" for s in _typ4], ["G s0", "G s1"]) if _typ4 else None
+
+
+@app.cell
+def _(POST, TYPICAL_IDX, example_block, test_spectra):
+    _typ5 = test_spectra("A", TYPICAL_IDX[20:25]) if POST else []
+    example_block(_typ5, [f"A #{s['index']}" for s in _typ5], ["G s0", "G s1"]) if _typ5 else None
 
 
 @app.cell

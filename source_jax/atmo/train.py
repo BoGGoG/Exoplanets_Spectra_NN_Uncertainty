@@ -18,6 +18,12 @@ gradient accumulation), with:
 - matmul precision "highest" (no TF32 on the GPU; slice 010 found TF32 changes predictions).
 
 Writes OUT/ensemble.eqx, meta.json, history.jsonl (as train0a). ``load`` restores the ensemble with its configs.
+
+Stop and resume: every ``checkpoint_every`` steps the full state (models, optimizer, EMA, numpy rng, best-so-far) goes to OUT/ckpt
+(``state_<step>.eqx`` + ``state.json``, which names it; the json is replaced last, so a crash during a save leaves the previous checkpoint).
+SIGTERM / SIGINT: finish the current step, checkpoint it, exit with code 3 (no meta.json). ``--resume`` continues from OUT/ckpt with the
+same batches (the micro-batch counter and the rng state are restored); it refuses a checkpoint of another train config (except the
+eval / checkpoint intervals) and drops history lines after the checkpoint (and a truncated last line).
 """
 
 from __future__ import annotations
@@ -25,6 +31,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
+import sys
 import time
 import tomllib
 from dataclasses import asdict, dataclass, replace
@@ -192,13 +200,31 @@ def evaluate_val(models, val, m0, s0):
 
 # ------------------------------------------------------------------------------------------------------------------------ train
 
-def _save_state(out: Path, s: int, models, opt_state, ema, rng, best: dict, elapsed: float):
+RESUME_FREE = ("eval_every", "checkpoint_every")  # train-config fields that may differ between a checkpoint and the resumed run
+
+
+def _save_state(out: Path, s: int, models, opt_state, ema, rng, best: dict, elapsed: float, tcfg: AtmoTrainConfig):
+    """Checkpoint after step s: state_<s>.eqx, then state.json (names the file) replaced atomically, then the older state files removed."""
     ck = out / "ckpt"
     ck.mkdir(exist_ok=True)
-    eqx.tree_serialise_leaves(ck / "state.eqx.tmp", (models, opt_state, ema))
-    (ck / "state.json.tmp").write_text(json.dumps(dict(step=s, rng=rng.bit_generator.state, best=best, elapsed_s=elapsed)))
-    os.replace(ck / "state.eqx.tmp", ck / "state.eqx")
+    name = f"state_{s}.eqx"
+    eqx.tree_serialise_leaves(ck / (name + ".tmp"), (models, opt_state, ema))
+    os.replace(ck / (name + ".tmp"), ck / name)
+    (ck / "state.json.tmp").write_text(json.dumps(dict(step=s, file=name, rng=rng.bit_generator.state, best=best, elapsed_s=elapsed,
+                                                       train_config=asdict(tcfg))))
     os.replace(ck / "state.json.tmp", ck / "state.json")
+    for f in ck.glob("state*.eqx"):
+        if f.name != name:
+            f.unlink()
+
+
+def _check_resume_config(st: dict, tcfg: AtmoTrainConfig):
+    old = st.get("train_config")
+    if old is None:  # checkpoints written before 2026-12-09 evening carry no config
+        return
+    diff = {k: (old.get(k), v) for k, v in asdict(tcfg).items() if k not in RESUME_FREE and old.get(k) != v}
+    if diff:
+        raise ValueError(f"checkpoint has a different train config (checkpoint, now): {diff}")
 
 
 def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
@@ -210,7 +236,11 @@ def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
     return simulate_layouts(gen, lays, jax.random.PRNGKey(tcfg.seed + 2000))
 
 
-def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: bool = False):
+def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: bool = False, stop_after: int | None = None,
+          should_stop=None):
+    """Train (see the module docstring). Returns the selected ensemble, or None if stopped early:
+    ``should_stop()`` true after a step (main: SIGTERM / SIGINT) → checkpoint that step and return; ``stop_after`` = step after which
+    to return *without* a checkpoint (tests: simulates a crash)."""
     out.mkdir(parents=True, exist_ok=True)
     scfg = atmo_set_config(scfg)
     gen = G.make()
@@ -234,11 +264,20 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     best = {"raw": dict(nll=float("inf"), step=0), "ema": dict(nll=float("inf"), step=0)}
     if resume and (out / "ckpt" / "state.json").exists():
         st = json.loads((out / "ckpt" / "state.json").read_text())
-        models, opt_state, ema = eqx.tree_deserialise_leaves(out / "ckpt" / "state.eqx", (models, opt_state, ema))
+        _check_resume_config(st, tcfg)
+        models, opt_state, ema = eqx.tree_deserialise_leaves(out / "ckpt" / st.get("file", "state.eqx"), (models, opt_state, ema))
         rng.bit_generator.state = st["rng"]
         start, best, elapsed0 = st["step"] + 1, st["best"], st["elapsed_s"]
-        lines = [l for l in (out / "history.jsonl").read_text().splitlines() if json.loads(l)["step"] <= st["step"]]
-        (out / "history.jsonl").write_text("".join(l + "\n" for l in lines))
+        lines = []
+        hist_path = out / "history.jsonl"
+        for l in (hist_path.read_text().splitlines() if hist_path.exists() else []):
+            try:
+                rec = json.loads(l)
+            except json.JSONDecodeError:  # a line truncated by a crash
+                continue
+            if rec["step"] <= st["step"]:
+                lines.append(l)
+        hist_path.write_text("".join(l + "\n" for l in lines))
         log(f"resumed after step {st['step']}")
     tp = time.time()
     pool = AtmoPool.build(np.random.default_rng(tcfg.seed + 4000), tcfg.pool_size, r_range=(tcfg.r_min, tcfg.r_max),
@@ -289,8 +328,14 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
                 f"val nll ens {rec['nll_ensemble']:+.4f}" + (f" (EMA {rec['ema']['nll_ensemble']:+.4f})" if 'ema' in rec else "")
                 + f"  rmse/prior sd {np.round(rec['rmse_rel_prior'], 3).tolist()}  clipped {rec['frac_clipped']:.4f}"
                 + f"  skipped {rec['frac_skipped']:.5f}  grad max {max(rec['grad_norm_max']):.3g}")
-        if tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < tcfg.steps:
-            _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0)
+        requested = should_stop is not None and s < tcfg.steps and should_stop()
+        if (tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < tcfg.steps) or requested:
+            _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0, tcfg)
+        if requested or (stop_after is not None and s >= stop_after and s < tcfg.steps):
+            hist.close()
+            log(f"stopped after step {s}" + (" (checkpoint written; continue with --resume)" if requested else ""))
+            return None
+    hist.close()
     selected = dict(variant="last", step=tcfg.steps)
     final = models
     if tcfg.keep_best:
@@ -328,7 +373,16 @@ def main(argv=None):
     tcfg = AtmoTrainConfig(**cfg.get("train", {}))
     out = Path(a.out) if a.out else Path(a.config).parent / "out"
     print(f"backend {jax.default_backend()}; out {out}")
-    train(scfg, tcfg, out, resume=a.resume)
+    stop = {"signal": None}
+
+    def _on_signal(signum, _frame):  # finish the current step, checkpoint it, exit
+        stop["signal"] = signum
+        print(f"signal {signum}: stopping after the current step", flush=True)
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, _on_signal)
+    if train(scfg, tcfg, out, resume=a.resume, should_stop=lambda: stop["signal"] is not None) is None:
+        sys.exit(3)  # stopped: continue with --resume
 
 
 if __name__ == "__main__":

@@ -120,6 +120,24 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
   log X pulls flat-topped with cut-off tails (posteriors end at the prior bounds); T with a long tail to hot planets (worst spectra of A:
   T 4200 / 5100 K predicted ≈ 1400 ± 450 K, and a false CO2 detection). marimo caps the output per cell: chart data rounded, ≤ 3 examples per cell.
   Then (Marco): 15 typical examples of set A (three cells of five); committed with Marco's OK.
+- 2026-12-09, 17:45, **GPU memory before the 1M runs:** ≈ 9.8 GB in use after Marco closed the marimo kernel; no Linux process holds
+  the GPU, so it is Windows: Firefox 5.0 GB, dwm 4.9, NVIDIA Overlay 2.9, Explorer, Chrome, PowerPoint (per-process counters; recipe in
+  RUNBOOK). Marco starts the runs later.
+- 2026-12-09, 16:30–17:30, **notebook 4.4 / 4.5 and the 1M runs prepared** (Marco: "25 typical spectra, at least 35 bins; RMSE of the
+  different targets vs the number of bins in 4.4; start preparing the 1M runs; make sure we can resume them"):
+  - 4.5: the typical examples are now the first 25 spectra of set A with ≥ 35 bins (index order; 28 % of A), five cells of five;
+    `test_spectra` caches the simulated chunks.
+  - 4.4: RMSE of the ensemble mean in θ units (T in K, log X in dex) vs number of bins: S scan (regular layouts), set A grouped by bin number,
+    every run on the Ariel bins, prior sd as reference. First look: RMSE falls until ≈ 20–30 bins, then flat (T ≈ 250 K, H2O ≈ 0.7 dex,
+    CO2 ≈ 0.45, CH4 ≈ 0.55, CO ≈ 0.45, NH3 ≈ 0.8) up to the training edge (≈ 275 bins); beyond it worse again (C2 effect). Set A at the same bin
+    number is worse than S (half of the random layouts cover only part of the range; merged / dropped bins).
+  - Resume made safe (`atmo/train.py`): the checkpoint file is step-tagged and `state.json` (replaced last) names it, so a crash during a save
+    leaves the previous checkpoint (before: `state.eqx` and `state.json` replaced one after the other, a crash between them mixed two steps);
+    SIGTERM / SIGINT checkpoint the current step and exit 3; a truncated history line no longer breaks the resume; resume refuses another train
+    config. `run_batch.sh`: reuses the code snapshot on resume (before: re-copied the current `source_jax` over it), skips finished runs,
+    evaluates only unevaluated ones, stop flag (`stop_batch.sh`), stall watchdog and crash retries (RUNBOOK). 2 new tests (resume after a
+    crash and after a stop = uninterrupted, bit for bit; config mismatch refused); end-to-end smoke test on a tiny config (stall → kill →
+    resume, stop → resume → evaluation); full JAX suite passes. Training behaviour unchanged (same batches, same steps).
 - 2026-12-09, 15:28, **first look done** (v2, 100k steps; RESULTS 2026-12-09, `rules_first.txt`; preliminary): Q1 miscalibrated (log X
   posteriors flatter than a Gaussian: 68 % 0.62–0.65, 95 % 0.97–0.98 on A; T too wide), Q2 large cost (ΔNLL +0.77; RMSE G / SP 1.17 for T,
   1.03–1.05 for the molecules), Q3 fail either way (by predicted value: no bias, coverage 0.59–0.67). Merged bins: G fine, SP fails.
