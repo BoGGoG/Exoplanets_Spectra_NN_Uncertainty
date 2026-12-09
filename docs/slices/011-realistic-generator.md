@@ -69,8 +69,10 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
   Both seeds ΔNLL ≤ 0.1 and every ratio ≤ 1.05 → *no cost* at this budget; ΔNLL ≤ 0.3 and every ratio ≤ 1.15 → *small cost*; otherwise
   *large cost* → longer training or the encoder (attention) before Stage 1. If SP's validation NLL still drops by > 0.05 over the last 20 %
   of the steps, both are undertrained: the comparison holds at equal budget only (said so in the verdict).
-- **Q3 upper limits (A, lowest third of each log X range; G both seeds).** 68 % coverage within ±5 pp and |mean pull| ≤ 0.2 for every
-  molecule → the Gaussian head is good enough for upper limits; otherwise → a non-Gaussian head (mixture or flow) is the next network change.
+- **Q3 upper limits (A, lowest third of each log X range by the *predicted* value; G both seeds).** 68 % coverage within ±5 pp and
+  |mean pull| ≤ 0.2 for every molecule → the Gaussian head is good enough for upper limits; otherwise → a non-Gaussian head (mixture or flow)
+  is the next network change. *Amended 2026-12-09 (Marco's OK): grouped by the predicted value (`strata_pred`), not the true value; the
+  true-value grouping is information only (an exact posterior fails it, see the log).*
 - **Information (no verdict):** RMSE / prior sd per parameter on ariel (what the model extracts at this noise); merged vs ariel (NLL should
   be worse, calibration as Q1); C, C2 and the scan S beyond ≈ 275 bins (the training maximum over the full range); D: flagged fraction
   beyond the range (threshold = 95 % quantile on A) and on ariel; Spearman(D, error); training curves and loss spikes.
@@ -107,10 +109,17 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
     Cause: the free 6 × 6 Cholesky factor. Fix: **bounded head** (`SetConfig.head = "bounded"`, forced for the generator): L = D U, unit
     lower-triangular U with |U_ij| < 10 (2-d correlation up to ≈ 0.995).
   - v2 (14:39, 100k steps so that the first plots come in ≈ 1 h): G s0, G s1, SP s0 with both fixes.
-  - **Q3 as fixed is flawed (proposed amendment, needs Marco's OK):** grouped by the *true* value, an exact posterior also fails (shrinkage to the
+  - **Q3 as fixed is flawed (amendment approved by Marco, 2026-12-09, 16:00):** grouped by the *true* value, an exact posterior also fails (shrinkage to the
     prior mean; Bayesian intervals have nominal coverage on average over θ, not at fixed θ; `test_strata_by_prediction_are_calibrated_for_an_exact_posterior`
     shows it on a conjugate Gaussian). Proposal: group by the *predicted* value (`strata_pred` in `evaluate.py`; same thresholds), the
     true-value grouping as information.
+- 2026-12-09, 16:00–16:45, **Q3 amendment approved** (Marco: "Q3 amendment OK"; rule text above, `read_rules.py` labels, `rules_first.txt`
+  rewritten; verdicts unchanged). **Notebook 4.5 / 4.6** (Marco: examples as in slice 009 section 10; pulls against a Gaussian as in the
+  papers): test spectra regenerated exactly as in `evaluate.build_sets` (θ identical to the saved arrays) with the predicted marginals over
+  the prior range; pull histograms against N(0, 1) (Bahl 2025 / 2026, Butter 2026), globally and per predicted third. Readings (first look):
+  log X pulls flat-topped with cut-off tails (posteriors end at the prior bounds); T with a long tail to hot planets (worst spectra of A:
+  T 4200 / 5100 K predicted ≈ 1400 ± 450 K, and a false CO2 detection). marimo caps the output per cell: chart data rounded, ≤ 3 examples per cell.
+  Then (Marco): 15 typical examples of set A (three cells of five); committed with Marco's OK.
 - 2026-12-09, 15:28, **first look done** (v2, 100k steps; RESULTS 2026-12-09, `rules_first.txt`; preliminary): Q1 miscalibrated (log X
   posteriors flatter than a Gaussian: 68 % 0.62–0.65, 95 % 0.97–0.98 on A; T too wide), Q2 large cost (ΔNLL +0.77; RMSE G / SP 1.17 for T,
   1.03–1.05 for the molecules), Q3 fail either way (by predicted value: no bias, coverage 0.59–0.67). Merged bins: G fine, SP fails.

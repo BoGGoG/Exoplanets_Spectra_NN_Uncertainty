@@ -506,8 +506,8 @@ def _(mo):
 def _(Path, mo):
     _run = Path("runs/2026_12_09_atmo_deepsets")
     _tags = [t for t in ("first", "step3") if any(_run.glob(f"out_{'' if t == 'step3' else 'first_'}*/history.jsonl"))]
-    batch = mo.ui.dropdown(options={"first look (150k steps)": "first", "full (1M steps)": "step3"},
-                           value="first look (150k steps)" if "first" in _tags or not _tags else "full (1M steps)", label="runs")
+    batch = mo.ui.dropdown(options={"first look (100k steps)": "first", "full (1M steps)": "step3"},
+                           value="first look (100k steps)" if "first" in _tags or not _tags else "full (1M steps)", label="runs")
     batch
     return (batch,)
 
@@ -522,7 +522,11 @@ def _(Path, batch, json, np):
     EVAL = {k: json.loads((d / "eval" / "summary.json").read_text()) for k, d in RUNS.items() if (d / "eval" / "summary.json").exists()}
     EVAL_ARR = {k: dict(np.load(d / "eval" / "arrays.npz")) for k, d in RUNS.items() if (d / "eval" / "arrays.npz").exists()}
     PNAMES = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
-    return EVAL, HIST, PNAMES, RUN_COLORS
+    # prior moments used to standardize θ (the same for every run)
+    _meta = json.loads((next(iter(RUNS.values())) / "meta.json").read_text()) if (next(iter(RUNS.values())) / "meta.json").exists() else None
+    PRIOR_M0 = np.array(_meta["prior_mean"]) if _meta else None
+    PRIOR_S0 = np.array(_meta["prior_sd"]) if _meta else None
+    return EVAL, EVAL_ARR, HIST, PNAMES, PRIOR_M0, PRIOR_S0, RUN_COLORS
 
 
 @app.cell
@@ -693,6 +697,327 @@ def _(EVAL, RUN_COLORS, alt, mo, pl):
 
 
 @app.cell
+def _(EVAL_ARR, PRIOR_M0, PRIOR_S0, np):
+    from source_jax.atmo.train import mixture_z as _mixture_z
+    from source_jax.atmo.train import nll_z as _nll_z
+
+    def _post(a, name):
+        """Ensemble Gaussian (moment-matched member mixture) per spectrum: mean, sd (θ units), pull, NLL (standardized units)."""
+        mm, mc = _mixture_z(a[f"{name}__mu"].astype(np.float64), a[f"{name}__L"].astype(np.float64))
+        z = (a[f"{name}__theta"] - PRIOR_M0) / PRIOR_S0
+        sd = np.sqrt(np.einsum("bii->bi", mc))
+        return dict(mean=PRIOR_M0 + PRIOR_S0 * mm, sd=PRIOR_S0 * sd, pull=(z - mm) / sd, nll=_nll_z(z, mm, mc), theta=a[f"{name}__theta"])
+
+    # pull = (true - predicted mean) / predicted sd, as in evaluate.metrics (positive = estimate too low)
+    POST = {_k: {_s: _post(_a, _s) for _s in ("A", "ariel", "merged", "C2")} for _k, _a in EVAL_ARR.items()}
+    return (POST,)
+
+
+@app.cell
+def _(G, GEN, jax, jnp, log_edges, np, random_layout):
+    from functools import lru_cache as _lru_cache
+
+    from source_jax.atmo.evaluate import SEEDS as _SEEDS
+    from source_jax.binning.layouts import merge_pairs as _merge_pairs
+    from source_jax.binning.layouts import pad as _pad
+
+    _CHUNK = 256  # chunk of simulate_layouts in evaluate.build_sets: a spectrum's key is fold_in(set key, start of its chunk)
+
+    @_lru_cache(maxsize=None)
+    def _padded_set(name):
+        """Padded layouts LO, HI, M of a test set, drawn exactly as in evaluate.build_sets."""
+        if name == "ariel":
+            return _pad([G.ariel_layout()] * 5000)
+        rr, n = {"A": ((0.5, 100.0), 5000), "C": ((150.0, 300.0), 2000), "C2": ((300.0, 1000.0), 2000)}[name]
+        rng = np.random.default_rng(_SEEDS[name])
+        return _pad([random_layout(rng, r_range=rr, lam_range=(G.LAM_MIN, G.LAM_MAX)) for _ in range(n)])
+
+    def test_spectra(name, idx):
+        """Spectra idx of a test set (A, ariel, merged, C, C2), regenerated as in evaluate.build_sets (same θ, planet, noise)."""
+        src = "ariel" if name == "merged" else name
+        LO, HI, M = _padded_set(src)
+        key = jax.random.PRNGKey(_SEEDS[src])
+        out = []
+        for b in idx:
+            c = (b // _CHUNK) * _CHUNK
+            sl = slice(c, c + _CHUNK)
+            sim = G.simulate(jax.random.fold_in(key, c), GEN, jnp.asarray(LO[sl], jnp.float32), jnp.asarray(HI[sl], jnp.float32),
+                             jnp.asarray(M[sl]))
+            j, n = b - c, int(M[b].sum())
+            lo, hi = LO[b, :n].astype(np.float64), HI[b, :n].astype(np.float64)
+            y, s = np.asarray(sim["y"][j, :n], np.float64), np.asarray(sim["sigma"][j, :n], np.float64)
+            if name == "merged":  # neighbouring Ariel bins merged in pairs, noise propagated (evaluate.merge_set)
+                lo, hi, B = _merge_pairs(*G.ariel_layout())
+                y, s = B @ y, np.sqrt((B**2) @ s**2)
+            out.append(dict(set=name, index=int(b), lo=lo, hi=hi, y=y, sigma=s, theta=np.asarray(sim["theta"][j], np.float64),
+                            nuis={k: sim[k][j:j + 1] for k in ("r0", "g", "rstar", "exposure")}))
+        return out
+
+    _E300 = log_edges(0.5, 7.8, 300)
+
+    def true_curve(spec):
+        """Noise-free spectrum of a test spectrum in R = 300 bins (ppm), as the grey line of section 0.3."""
+        d = G.binned_depth(GEN, jnp.asarray(spec["theta"][None], jnp.float32), spec["nuis"],
+                           jnp.asarray(_E300[None, :-1], jnp.float32), jnp.asarray(_E300[None, 1:], jnp.float32))
+        return {"λ": np.round(np.sqrt(_E300[1:] * _E300[:-1]), 4), "ppm": np.round(1e6 * np.asarray(d, np.float64)[0], 2)}
+
+    return test_spectra, true_curve
+
+
+@app.cell
+def _(
+    G,
+    GREY,
+    INK,
+    LAM_TICKS,
+    PNAMES,
+    POST,
+    RUN_COLORS,
+    alt,
+    np,
+    pl,
+    true_curve,
+):
+    _T_Q = np.load("source_jax/atmo/t_quantiles.npy")
+    # x axis of every marginal = the full prior range
+    _PRIOR_RANGE = [(float(_T_Q[0]), float(_T_Q[-1]))] + [(float(_a), float(_b)) for _a, _b in G.LOGX_RANGES]
+    _AX_TITLES = ["T (K)"] + [f"log X {_p}" for _p in PNAMES[1:]]
+
+    def _run_col(runs):
+        return alt.Color("run:N", scale=alt.Scale(domain=list(runs), range=[RUN_COLORS[k] for k in runs]), legend=alt.Legend(orient="top", title=None))
+
+    def _spectrum_chart(spec, title):
+        # values rounded: the chart data are embedded in the output (marimo limits the output size per cell)
+        bins = pl.DataFrame({"lo": spec["lo"], "hi": spec["hi"], "c": np.sqrt(spec["lo"] * spec["hi"]), "y": 1e6 * spec["y"],
+                             "y_lo": 1e6 * (spec["y"] - spec["sigma"]), "y_hi": 1e6 * (spec["y"] + spec["sigma"])}).with_columns(
+            pl.col("lo", "hi", "c").round(4), pl.col("y", "y_lo", "y_hi").round(2))
+        x = alt.X("λ:Q", title="wavelength λ (µm)", scale=alt.Scale(type="log", domain=[0.5, 7.8], nice=False),
+                  axis=alt.Axis(values=LAM_TICKS, format="~g"))
+        line = alt.Chart(pl.DataFrame(true_curve(spec))).mark_line(color=GREY, strokeWidth=1).encode(
+            x=x, y=alt.Y("ppm:Q", title="depth (ppm)", scale=alt.Scale(zero=False)))
+        hbar = alt.Chart(bins).mark_rule(color=INK, strokeWidth=2).encode(x="lo:Q", x2="hi:Q", y="y:Q")
+        vbar = alt.Chart(bins).mark_rule(color=INK, strokeWidth=1).encode(x="c:Q", y="y_lo:Q", y2="y_hi:Q")
+        return (line + hbar + vbar).properties(width=340, height=190, title=title)
+
+    def _marginal_chart(spec, runs, j):
+        lo, hi = _PRIOR_RANGE[j]
+        rows = []
+        for k in runs:
+            m, s = POST[k][spec["set"]]["mean"][spec["index"], j], POST[k][spec["set"]]["sd"][spec["index"], j]
+            # fine points around the peak so that narrow posteriors are drawn smoothly; only inside the prior range
+            x = np.concatenate([np.linspace(lo, hi, 100), m + s * np.linspace(-4, 4, 41)])
+            x = np.sort(x[(x >= lo) & (x <= hi)])
+            rows.append(pl.DataFrame({"x": x, "density": np.exp(-0.5 * ((x - m) / s) ** 2) / s, "run": k}))
+        # density relative to the highest curve of the panel (y axis hidden), rounded: smaller embedded chart data
+        df = pl.concat(rows).with_columns((pl.col("density") / pl.col("density").max()).round(4), pl.col("x").round(2 if j == 0 else 4))
+        dens = alt.Chart(df).mark_line(strokeWidth=1.8).encode(
+            x=alt.X("x:Q", title=_AX_TITLES[j], scale=alt.Scale(domain=[lo, hi], nice=False),
+                    axis=alt.Axis(values=[1000, 3000, 5000], format="~s") if j == 0 else alt.Axis(tickCount=4, format="~g")),
+            y=alt.Y("density:Q", axis=None), color=_run_col(runs), detail="run:N")
+        truth = alt.Chart(pl.DataFrame({"x": [float(spec["theta"][j])]})).mark_rule(color=INK, strokeWidth=1.5, strokeDash=[4, 2]).encode(x="x:Q")
+        return (dens + truth).properties(width=125, height=62)
+
+    def example_row(spec, label, runs):
+        """One test spectrum: what the network sees (left) and the predicted marginals of the runs (right)."""
+        runs = [k for k in runs if k in POST]
+        n = spec["lo"].size
+        R = float(np.median(np.sqrt(spec["lo"] * spec["hi"]) / (spec["hi"] - spec["lo"])))
+        nll = " · ".join(f"{k} {POST[k][spec['set']]['nll'][spec['index']]:+.1f}" for k in runs)
+        panels = [_marginal_chart(spec, runs, j) for j in range(6)]
+        grid = alt.vconcat(alt.hconcat(*panels[:3]), alt.hconcat(*panels[3:])).properties(
+            title=alt.TitleParams(f"NLL of the true θ: {nll}", fontSize=11, fontWeight="normal"))
+        return alt.hconcat(_spectrum_chart(spec, f"{label}: {n} bin{'s' if n > 1 else ''}, R ≈ {R:.0f}"), grid)
+
+    def example_block(specs, labels, runs):
+        return alt.vconcat(*[example_row(s, l, runs) for s, l in zip(specs, labels)]).resolve_scale(color="shared")
+
+    return (example_block,)
+
+
+@app.cell
+def _(POST, example_block, mo, test_spectra):
+    mo.stop(not POST, mo.md("*No evaluation yet.*"))
+    _typ = test_spectra("A", range(0, 5))
+    mo.vstack([
+        mo.md(r"""
+        ### 4.5 Examples from the test sets
+
+        - **left:** what the network sees: bins (horizontal bar) with ±1σ; grey = the noise-free spectrum ($R = 300$), not seen by the network
+        - **right:** predicted marginal of each parameter (ensemble Gaussian) over the **full prior range**; dashed line = true value;
+          NLL of the true θ in the title (standardized units, lower = better)
+
+        **Typical: the first 15 spectra of set A** (random layouts, not picked; in three cells, marimo caps the output size per cell):
+        """),
+        example_block(_typ, [f"A #{s['index']}" for s in _typ], ["G s0", "G s1"]),
+    ])
+
+
+@app.cell
+def _(POST, example_block, test_spectra):
+    _typ2 = test_spectra("A", range(5, 10)) if POST else []
+    example_block(_typ2, [f"A #{s['index']}" for s in _typ2], ["G s0", "G s1"]) if _typ2 else None
+
+
+@app.cell
+def _(POST, example_block, test_spectra):
+    _typ3 = test_spectra("A", range(10, 15)) if POST else []
+    example_block(_typ3, [f"A #{s['index']}" for s in _typ3], ["G s0", "G s1"]) if _typ3 else None
+
+
+@app.cell
+def _(POST, example_block, mo, test_spectra):
+    mo.stop(not POST, None)
+    _ar = test_spectra("ariel", [0, 1]) + test_spectra("merged", [0])
+    mo.vstack([
+        mo.md("**Ariel 52 bins, G vs the specialist SP: the first two spectra; then the first one with neighbouring bins merged in pairs** "
+              "(a binning SP never saw):"),
+        example_block(_ar, ["Ariel #0", "Ariel #1", "Ariel #0, pairs merged"], ["G s0", "G s1", "SP s0"]),
+    ])
+
+
+@app.cell
+def _(POST, example_block, mo, np, test_spectra):
+    mo.stop(not POST or "G s0" not in POST, None)
+    _worst = [int(i) for i in np.argsort(POST["G s0"]["A"]["nll"])[::-1][:3]]
+    _bad = test_spectra("A", _worst)
+    mo.vstack([
+        mo.md("**The three worst spectra of set A for G s0** (largest NLL out of 5000):"),
+        example_block(_bad, [f"A #{s['index']} (worst)" for s in _bad], ["G s0", "G s1"]),
+    ])
+
+
+@app.cell
+def _(POST, example_block, mo, test_spectra):
+    mo.stop(not POST, None)
+    _c2 = test_spectra("C2", [0])
+    mo.vstack([
+        mo.md("**Beyond the training range: set C2** (R 300–1000), first spectrum:"),
+        example_block(_c2, ["C2 #0"], ["G s0", "G s1"]),
+    ])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    First look (100k steps):
+
+    - few bins → wide marginals; on the Ariel bins G ≈ SP (SP somewhat narrower for T)
+    - merged Ariel pairs: G hardly moves; SP's T and NH₃ shift and widen (NLL ≈ 0 vs −5)
+    - **worst spectra = overconfident:** two hot planets seen through 1–5 bins (true $T$ 4200 / 5100 K, predicted ≈ 1400 ± 450 K)
+      and a false CO₂ detection (true $\log X = -8.7$, predicted $-5.4 \pm 0.7$)
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.6 Pulls
+
+    - **pull** $t = (\theta_\text{true} - \hat\theta)/\hat\sigma$ per parameter (ensemble Gaussian); calibrated Gaussian posteriors → $t \sim \mathcal N(0, 1)$ (grey)
+    - the check of Bahl et al. 2025 / 2026 and Butter et al. 2026 (pulls against a unit Gaussian, globally and per region); here for
+      **G s0 on set A** and **G s0 vs SP s0 on the Ariel bins**
+    - top: shape (linear); bottom: tails (log scale); table: sd and kurtosis of $t$ (unit Gaussian: 1 and 3; uniform: 1.8)
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, PNAMES, POST, RUN_COLORS, alt, mo, np, pl):
+    mo.stop(not POST, mo.md("*No evaluation yet.*"))
+    _edges = np.linspace(-4.0, 4.0, 33)
+    _cases = [c for c in (("G s0", "A", "G s0, set A"), ("G s0", "ariel", "G s0, Ariel bins"), ("SP s0", "ariel", "SP s0, Ariel bins")) if c[0] in POST]
+    _labs = [c[2] for c in _cases]
+    _rows, _stats = [], []
+    for _k, _s, _lab in _cases:
+        _p = POST[_k][_s]["pull"]
+        _st = [_lab]
+        for _j, _name in enumerate(PNAMES):
+            _c, _ = np.histogram(_p[:, _j], _edges)
+            _rows.append(pl.DataFrame({"t": 0.5 * (_edges[1:] + _edges[:-1]), "density": _c / (_p.shape[0] * np.diff(_edges)),
+                                       "case": _lab, "parameter": _name}))
+            _d = _p[:, _j] - _p[:, _j].mean()
+            _st.append(f"{_p[:, _j].std():.2f} · {np.mean(_d**4) / np.mean(_d**2) ** 2:.1f}")
+        _stats.append(_st)
+    _df = pl.concat(_rows)
+    _x = np.linspace(-4, 4, 201)
+    _gauss = pl.DataFrame({"t": _x, "density": np.exp(-0.5 * _x**2) / np.sqrt(2 * np.pi)})
+    _palette = {"G s0, set A": BLUE, "G s0, Ariel bins": BLUE, "SP s0, Ariel bins": RUN_COLORS["SP s0"]}
+    _col = alt.Color("case:N", scale=alt.Scale(domain=_labs, range=[_palette[l] for l in _labs]), legend=alt.Legend(orient="top", title=None))
+    _dash = alt.StrokeDash("case:N", scale=alt.Scale(domain=_labs, range=[[5, 3] if l == "G s0, Ariel bins" else [1, 0] for l in _labs]), legend=None)
+    _xenc = alt.X("t:Q", title="pull t", scale=alt.Scale(domain=[-4, 4], nice=False))
+
+    def _panel(name, log):
+        ys = alt.Scale(type="log", domain=[1e-4, 1.0], nice=False) if log else alt.Scale(domain=[0, 0.75])
+        if log:
+            g = alt.Chart(_gauss.filter(pl.col("density") > 1e-4)).mark_line(color=GREY, strokeWidth=3, opacity=0.6, clip=True).encode(
+                x=_xenc, y=alt.Y("density:Q", scale=ys, title="density (log)"))
+        else:
+            g = alt.Chart(_gauss).mark_area(color=GREY, opacity=0.3, clip=True).encode(x=_xenc, y=alt.Y("density:Q", scale=ys, title="density"))
+        h = alt.Chart(_df.filter((pl.col("parameter") == name) & (pl.col("density") > 0))).mark_line(
+            interpolate="step", strokeWidth=1.6, clip=True).encode(
+            x=_xenc, y=alt.Y("density:Q", scale=ys), color=_col, strokeDash=_dash,
+            tooltip=["case", alt.Tooltip("t:Q", format=".2f"), alt.Tooltip("density:Q", format=".4f")])
+        return (g + h).properties(width=175, height=110 if log else 150, title="" if log else name)
+
+    _chart = alt.vconcat(alt.hconcat(*[_panel(n, False) for n in PNAMES]),
+                         alt.hconcat(*[_panel(n, True) for n in PNAMES])).resolve_scale(color="shared", strokeDash="shared")
+    _th = "".join(f"<th style='padding:3px 8px;border-bottom:1.5px solid #1f2a44;text-align:left'>{c}</th>" for c in ["sd · kurtosis of t"] + PNAMES)
+    _tr = "".join("<tr>" + "".join(f"<td style='padding:3px 8px;border-bottom:1px solid #e6e6e6'>{v}</td>" for v in r) + "</tr>" for r in _stats)
+    mo.vstack([_chart, mo.Html(f"<table style='border-collapse:collapse;font-size:12.5px'><tr>{_th}</tr>{_tr}</table>")])
+
+
+@app.cell
+def _(G, GREY, PNAMES, POST, alt, mo, np, pl):
+    mo.stop(not POST or "G s0" not in POST, None)
+    # thirds of the PREDICTED value, as strata_pred in evaluate.metrics (T: by quantile of the true values; log X: thirds of the prior range)
+    _P = POST["G s0"]["A"]
+    _edges = np.linspace(-4.0, 4.0, 33)
+    _rows = []
+    for _j, _name in enumerate(PNAMES):
+        _cut = np.quantile(_P["theta"][:, 0], [0, 1 / 3, 2 / 3, 1]) if _j == 0 else np.linspace(*G.LOGX_RANGES[_j - 1], 4)
+        _third = np.clip(np.searchsorted(_cut, _P["mean"][:, _j], side="right") - 1, 0, 2)
+        for _i, _lab in enumerate(["low", "middle", "high"]):
+            _p = _P["pull"][_third == _i, _j]
+            _c, _ = np.histogram(_p, _edges)
+            _rows.append(pl.DataFrame({"t": 0.5 * (_edges[1:] + _edges[:-1]), "density": _c / (max(_p.size, 1) * np.diff(_edges)),
+                                       "third": _lab, "n": _p.size, "parameter": _name}))
+    _df = pl.concat(_rows)
+    _x = np.linspace(-4, 4, 201)
+    _gauss = pl.DataFrame({"t": _x, "density": np.exp(-0.5 * _x**2) / np.sqrt(2 * np.pi)})
+    _xenc = alt.X("t:Q", title="pull t", scale=alt.Scale(domain=[-4, 4], nice=False))
+    _ys = alt.Scale(domain=[0, 0.8])
+    _col = alt.Color("third:N", scale=alt.Scale(domain=["low", "middle", "high"], range=["#08306b", "#4292c6", "#9ecae1"]),
+                     legend=alt.Legend(orient="top", title="predicted third"))
+
+    def _panel(name):
+        g = alt.Chart(_gauss).mark_area(color=GREY, opacity=0.3).encode(x=_xenc, y=alt.Y("density:Q", scale=_ys, title="density"))
+        h = alt.Chart(_df.filter(pl.col("parameter") == name)).mark_line(interpolate="step", strokeWidth=1.6, clip=True).encode(
+            x=_xenc, y=alt.Y("density:Q", scale=_ys), color=_col,
+            tooltip=["third", "n", alt.Tooltip("t:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")])
+        return (g + h).properties(width=175, height=150, title=name)
+
+    mo.vstack([
+        mo.md("**Per region (as in Butter et al. 2026): G s0 on set A, grouped by the predicted value** (thirds as in 4.3; low third of a "
+              "log X = an upper limit; spectra per third in the tooltip):"),
+        alt.hconcat(*[_panel(n) for n in PNAMES]).resolve_scale(color="shared"),
+    ])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    First look (100k steps):
+
+    - **log X: flat top, cut-off tails** (beyond $|t| = 2.5$: 0.3–0.6 % vs 1.2 % for a Gaussian; kurtosis 2.2–2.7): the true posteriors
+      end at the prior bounds, a Gaussian cannot → the same finding as the coverage in 4.2
+    - flattest in the **lowest predicted third** (upper limits): close to uniform in $\pm 2$
+    - **T: skewed, long right tail** (true $T$ above the estimate; 1 % beyond $t = 3$ vs 0.13 %): hot planets, rare in the prior
+      (99 % below 3300 K), pulled to the bulk with too small an sd (worst examples in 4.5)
+    - G and SP on the Ariel bins: the same shapes; G's pulls a bit narrower (sd 0.90–0.94 vs 0.97–1.01: intervals slightly too wide)
+    - → a non-Gaussian head (bounded / mixture / flow) should fix the log X shape; the T tail may need it too
+    """)
+
+
+@app.cell
 def _(mo):
     mo.md(r"""
     ## Summary and next step
@@ -706,7 +1031,10 @@ def _(mo):
        - **but costs NLL:** G − SP = +0.77 nats on the Ariel bins → *large cost* by rule Q2 (at 100k steps; SP still improves slowly)
        - **calibration: the shape is wrong, not the width:** log X: 68 % intervals hold too few (0.62–0.65 on A), 95 % too many (0.97–0.98)
          → the true posteriors are flatter than a Gaussian (e.g. "anything below 10⁻⁶"); $T$ intervals too wide (0.73) → *miscalibrated* (Q1)
-       - **upper limits:** no bias (mean pull |·| ≤ 0.06), coverage low as above (H₂O 0.59) → *fail* (Q3, grouped by predicted value)
+       - **pulls (4.6):** log X flat-topped with cut-off tails (posteriors end at the prior bounds); $T$ with a long tail to hot planets,
+         which the worst spectra show as overconfident estimates (4.5)
+       - **upper limits:** no bias (mean pull |·| ≤ 0.06), coverage low as above (H₂O 0.59) → *fail* (Q3, grouped by predicted value;
+         amendment approved by Marco 2026-12-09)
        - **beyond the range:** NLL rises past ≈ 300 bins; $D$ flags 80–100 % from 500 bins (5 % in range), but also 33 % of the Ariel spectra
        - **training:** loss spikes (gradient norms up to 1e13), contained by clipping; two earlier attempts needed fixes (slice log)
     4. **next:** the 1M-step runs (verdict); the shape problem points to a non-Gaussian head (mixture / flow), a new structure (own slice)

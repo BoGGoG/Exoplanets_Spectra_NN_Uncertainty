@@ -102,6 +102,8 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - Static HTML export (skill `marimo-to-html`, `--no-code`; run with `PATH=~/miniconda3/envs/exoplanets-jax/bin:$PATH JAX_PLATFORMS=cpu`):
   `mo.ui.table` is dropped (render tables as plain HTML); charts inside `mo.hstack` are shrunk (use `alt.hconcat`); a cell output over ~10 MB is replaced
   by an error (thin the chart data, split the output over several cells). Check the result with a headless-browser screenshot.
+  The script does **not** FAIL on such a cell (slice 011: two example blocks silently missing): compare its SVG count with the number of charts.
+  Charts inside `mo.vstack` are stored HTML-escaped (≈ 2–3× the JSON); round the chart data (`pl.col(...).round(n)`).
   Legends of a strokeDash-only encoding (solid vs dashed, no colour) render without line symbols in the static SVG: set `legend=None` and say
   "solid = …, dashed = …" in the chart title. Screenshot without installing anything: `~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell
   --headless --no-sandbox --hide-scrollbars --window-size=1500,16000 --screenshot=out.png file:///path.html`, then crop with PIL.

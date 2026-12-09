@@ -5,7 +5,7 @@
 Q1 calibration (G, sets A and ariel): 1D coverage within ±3 pp of 68.3 % and ±2 pp of 95 % for every parameter, joint 68.3 % within ±3 pp.
 Q2 cost of binning independence (ariel, G vs SP): ΔNLL ≤ 0.1 and RMSE ratios ≤ 1.05 → no cost; ≤ 0.3 and ≤ 1.15 → small; else large.
 Q3 upper limits (G, set A, lowest third of each log X): cov68 within ±5 pp and |mean pull| ≤ 0.2. Reported twice: grouped by the true value
-(as fixed) and by the predicted value (proposed amendment, 2026-12-09: an exact posterior fails the first).
+(information) and by the predicted value (the rule since the amendment of 2026-12-09, Marco's OK: an exact posterior fails the first).
 Seeds on different sides → unclear.
 """
 
@@ -71,7 +71,7 @@ out.append(f"Q2 verdict: {verdict(q2)}" + (f"  (SP still improving: val NLL −{
                                          f"  (SP val NLL change over the last 20 %: {-tail:+.3f})"))
 
 # Q3
-for key, label in (("strata", "by true value (as fixed)"), ("strata_pred", "by predicted value (proposed)")):
+for key, label in (("strata", "by true value (information)"), ("strata_pred", "by predicted value (rule, amended)")):
     q3 = []
     for s, e in G.items():
         ok, notes = True, []

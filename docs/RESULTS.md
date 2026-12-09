@@ -1085,3 +1085,15 @@ each parameter (RMSE / prior sd; NLL of the prior-standardized θ, without (d/2)
   from 500 bins; on ariel 32–36 %, C 86 %, C2 97–100 %. Spearman(D, error in standardized units) on A −0.63.
 - **Training:** ≈ 28 ms per step each (three runs on one RTX 4090), 48 min; loss spikes in most 5k windows up to 40k steps (gradient norms
   up to 1e13, clipped, no update skipped), none in the last 20k. Two earlier attempts (v0 NaN, v1 dead member) and their fixes: slice 011 log.
+
+## 2026-12-09: pulls of the first-look runs against a unit Gaussian (slice 011, step 3; 100k steps, preliminary)
+Same runs and test sets as the entry above (`runs/2026_12_09_atmo_deepsets/out_first_*`, saved `eval/arrays.npz`); computed in
+`notebooks/slice_011_toy_generator.py` section 4.6. Pull t = (θ_true − mean) / sd per parameter, moment-matched ensemble Gaussian
+(as `evaluate.metrics`). Q3 now grouped by the predicted value (amendment approved by Marco; verdict unchanged: fail).
+- **sd / kurtosis of t** (T, H2O, CO2, CH4, CO, NH3; unit Gaussian 1 / 3). G s0 on A: sd 0.97–0.99; kurtosis 6.8 (T), 2.2–2.7 (log X).
+  G s0 on ariel: sd 0.94 / 0.94 / 0.90 / 0.92 / 0.93 / 0.92; SP s0 on ariel: 0.97–1.01 (kurtosis of H2O 9–10 on ariel for both: a few outliers).
+  G s1 within 0.01 (sd) of G s0.
+- **log X:** flat-topped, tails cut off: |t| > 2.5 for 0.3–0.6 % of set A (Gaussian 1.2 %); flattest in the lowest predicted third.
+- **T:** right tail, t > 3 for 1.0 % of set A (Gaussian 0.13 %), half of them with T > 3000 K (99 % of the prior below 3300 K). The three
+  worst spectra of A by NLL (G s0): #2453 (5 bins, T 5087 K predicted 1365 ± 427), #4715 (1 bin, T 4175 K predicted 1411 ± 486),
+  #555 (10 bins, log X_CO2 −8.66 predicted −5.42 ± 0.66).
