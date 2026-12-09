@@ -15,10 +15,11 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 007 binning-independent plan | (none; closed) | `slice-007-binning-plan` (pushed) | [`handoff/007.md`](handoff/007.md) | **done** 2026-12-08 (Marco's OK); rebased onto `main`, merged |
 | 008 repulsion at unlabeled points | (none; closed) | `slice-008-repulsion-unlabeled` (pushed) | [`handoff/008.md`](handoff/008.md) | **done** 2026-12-08 (Marco's OK); rebased onto 007, merged; report questions open |
 | 009 Stage 0a follow-up | (none; closed) | `slice-009-stage0a-followup` (pushed) | [`handoff/009.md`](handoff/009.md) | **done** 2026-12-09 (Marco's OK); merged into `main` (fast-forward) and pushed |
+| 010 Stage 0a evaluation notebook | `../Exoplanets_Marco_010` | `slice-010-stage0a-eval` | [`handoff/010.md`](handoff/010.md) | **in progress**: first version of `notebooks/slice_010_stage0a_eval.py` (4 sections), waiting for Marco's feedback |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 009 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
-since 2026-12-09 (009 closed) it is the only worktree. Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
+the other worktree is `../Exoplanets_Marco_010` (slice 010). Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
 New slices branch from `main` in their own worktree (CLAUDE.md).
 
 
@@ -26,7 +27,7 @@ New slices branch from `main` in their own worktree (CLAUDE.md).
 - Run `python3 /tmp/move_holoml_automode.py` (HoloML auto-mode settings; `handoff/cleanup.md`, Next 3).
 - Slice 008 report questions (`handoff/008.md`): band result good enough for WASP-39b, or first a β scan with more seeds there? Third held-out region as the next slice?
 - Review the plan `docs/plans/BinningIndependent.pdf` (007 closed without it; needed before Stage 1, not done in 009); Stage 0a explained in `notebooks/slice_007_stage0a_explained.py`.
-- Slice 010 (evaluation notebook, no runs): tell Claude what the notebook should start with.
+- Slice 010: feedback on the first version of `notebooks/slice_010_stage0a_eval.py`.
 - Slice 009 leftovers (IDEAS, binning section): the final R range for the binning-independent network.
 - Commit `notebooks/slice_007_stage0a_explained.pdf`? (Untracked in the main checkout; not decided at the 009 closing.)
 - Open since 2026-12-02: who generated our 105,887 spectra, and do the per-spectrum R_p, R_⋆, M_p still exist? (Slice 007, Stage 1.)

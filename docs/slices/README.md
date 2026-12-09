@@ -33,7 +33,8 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 006 | [Repulsion away from the training data (hold-out test)](006-repulsion-hold-out.md) | done |
 | 007 | [Plan for a binning-independent retrieval model](007-binning-independent-plan.md) | done (2026-12-08) |
 | 008 | [Repulsion at unlabeled points off the data](008-repulsion-unlabeled.md) | done (2026-12-08) |
-| 009 | [Why Stage 0a learns slowly, and a revised Stage 0a](009-stage0a-followup.md) | planned (proposed 2026-12-08) |
+| 009 | [Why Stage 0a learns slowly, and a revised Stage 0a](009-stage0a-followup.md) | done (2026-12-09) |
+| 010 | [A closer look at the Stage 0a models (evaluation notebook)](010-stage0a-eval.md) | in progress |
 
 ## Template
 ```markdown

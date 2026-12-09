@@ -1,0 +1,51 @@
+# 010: A closer look at the Stage 0a models (evaluation notebook)
+Status: in progress (started 2026-12-09) | Created: 2026-12-09 | Depends on: 009 | Branch: `slice-010-stage0a-eval` (worktree `../Exoplanets_Marco_010`, from `main` at `8a91e3a`)
+
+## Goal
+Slice 009 ended with Stage 0a passing at R ≤ 100 (layout pool + precision features, 1M steps of 512) and many runs evaluated only through
+medians. Look at those models more closely in one notebook, built in rounds: Claude adds plots, Marco gives feedback, Claude adds more.
+No new training runs (Marco, 2026-12-09).
+
+## Scope
+- In: plots and tables from the saved evaluations of the slice 007 / 009 runs (`eval/arrays.npz`, `eval/new_sets.npz`, `summary.json`);
+  new inference on existing checkpoints if a question needs it (CPU or GPU, no training); small helpers in `source_jax/binning/` if needed (with tests).
+- Out: training runs, code changes to the model or the trainer, Stage 0b.
+
+## Plan (first version agreed with Marco, 2026-12-09; then rounds of feedback)
+- [x] 1. Single spectra up close: spectrum and binning, network posterior (mixture and members) next to the exact one, passing model vs earlier runs.
+- [x] 2. Where errors remain: per-spectrum KL and width errors of the passing models against noise level, number of bins, bin width, θ.
+- [x] 3. All runs side by side: every 009 run (and the 007 references) on the same test sets and metrics.
+- [x] 4. Beyond the training range: errors against the number of bins (set S) and R 300–1000 (C2), step 0 (R ≤ 300) vs phase 2 (R ≤ 100).
+- [ ] Rounds of feedback (logged below).
+
+## Definition of done
+- Marco is satisfied with the notebook `notebooks/slice_010_stage0a_eval.py` (`marimo check` clean, HTML export).
+- Findings that are new results go to RESULTS; the slice Outcome lists them.
+
+## Log
+- 2026-12-09, feedback round 5 (Marco: too much text; bullet points, not necessarily full sentences; long text only for difficult things,
+  then with bold / italic highlights): every text cell of the notebook rewritten as short bullets. Fixed on the way: the KL-vs-spectra-seen
+  chart did not draw the 0.05 line its text mentioned.
+- 2026-12-09, feedback round 4 (Marco asked why the true θ and the exact posterior mean differ; "yes, add it to section 1"): a paragraph in
+  section 1 explains it (noise, prior; the target is the exact posterior; coverage checks the size of the miss).
+- 2026-12-09, feedback round 3 (Marco: "What are s0 and s1? Add to the notebook"): intro explains s0 / s1 = training seed 0 / 1 (what the seed
+  changes: initial weights, training spectra and pool, validation set; same test spectra).
+- 2026-12-09, feedback round 2 (Marco: "Now the true theta is there, but not the predicted one. Please add"): section 1 marks the network's
+  estimate (ensemble mean, circle in the run's colour) and the exact posterior mean (black square) next to the true θ (diamond), with one
+  legend for the three markers, in the posterior plots and in the 50-spectrum grid.
+- 2026-12-09, feedback round 1 (Marco: "In 1., please add some marker for the true value that we want to predict. Also, please store more than
+  8 example spectra (30-50)"): the true θ is now a labelled black diamond with a legend entry in all section 1 charts; 50 example spectra per
+  test set for all 15 runs, from a new inference-only script `runs/2026_12_09_stage0a_examples/examples.py` (test sets regenerated as in
+  eval0a; the first 8 reproduce the stored examples in every run); the overview grid shows all 50 (8 columns, in numerical order).
+- 2026-12-09: **first version** of `notebooks/slice_010_stage0a_eval.py` (from the saved evaluations only, no inference; set A regenerated in
+  numpy for the exact widths, checked against the stored θ). Sections 1–4 as planned, 10 charts, commentary, questions for Marco at the end.
+  Findings: L's remaining error is mostly the mean position (74–85 % of the KL in every run; L 0.04 exact sd vs base 0.10), largest at low
+  noise (3.5× the KL of the noisiest tenth); flat in the number of bins and R inside the range (every earlier run worsens with more bins);
+  widths +0.3 to +0.9 % everywhere (base +8 % on informative spectra); the seeds fail on the same spectra (rank correlation 0.67). Beyond the
+  range: KL 0.03 at 500 bins, 0.4 at 800, useless from 1200; step 0 holds to 1200; coverage stays ≈ 0.7 and hides the failure; C2 spectra
+  with < 300 bins but R ≥ 300 fail too (median KL 2.7 / 1.6): the bin width breaks it, not the count. Waiting for Marco's feedback.
+- 2026-12-09: slice created after 009 closed (Marco: "a new notebook where you add stuff, I give feedback, you add more plots"; new slice; all four
+  proposed sections for the first version). Worktree `../Exoplanets_Marco_010` from `main` at `8a91e3a`; run outputs symlinked from the main checkout.
+
+## Outcome
+(filled in when done)

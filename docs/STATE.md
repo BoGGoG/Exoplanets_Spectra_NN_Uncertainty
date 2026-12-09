@@ -93,6 +93,7 @@ _Last updated: 2026-12-09 (slice 009 closed: Stage 0a at R ≤ 100 passes; next 
 | [007 binning-independent plan](slices/007-binning-independent-plan.md) | **done** 2026-12-08 (Marco's OK): plan + summary, WASP-39b rebinning diagnostic, Stage 0a **not passed** (2026-12-07; diagnostics D1/D2), explainer notebook, Outcome; plan review moved to 009 |
 | [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **done** 2026-12-08 (Marco's OK). Runs and write-up 2026-12-07, waiting for Marco's OK to close** (main checkout): hot per-target β 5e1 and band β 3e3 help (3 seeds); the place matters (A0 controls); B closed |
 | [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **done** 2026-12-09 (Marco's OK): number of spectra seen = main brake; layout pool + precision features → Stage 0a at R ≤ 100 passes (two seeds); R range, revised protocol, loss spikes → IDEAS |
+| [010 Stage 0a evaluation notebook](slices/010-stage0a-eval.md) | **in progress** (worktree `../Exoplanets_Marco_010`): a notebook on the slice 009 models, built in rounds with Marco's feedback; no training runs |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats
