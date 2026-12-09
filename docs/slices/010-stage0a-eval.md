@@ -23,6 +23,16 @@ No new training runs (Marco, 2026-12-09).
 - Findings that are new results go to RESULTS; the slice Outcome lists them.
 
 ## Log
+- 2026-12-09, feedback round 8 (Marco): estimate markers open (○ network, □ exact mean; ◆ true θ stays filled) so overlapping markers
+  stay visible; λ and d(λ) defined; all math in the text as LaTeX, Unicode subscripts (σᵣ, σₐ) in chart labels; tables that take long
+  to read removed or cut: the 10 worst spectra (dropped, the bullets keep the summary), the KL split (now a dot chart), the run table
+  (8 columns instead of 17).
+  Legend fix: Vega-Lite hides the legend symbol outline whenever the fill is field-encoded, so a legend cannot show filled ◆ and
+  open ○ □ together; the three marker charts now get a hand-made key (`marker_key` in the helper cell), and the run legends use line symbols.
+- 2026-12-09, feedback round 7 (Marco: a section at the top on how the data are generated, so that a physicist "more or less understands"
+  it; no code): new section 0 from the slice 007 explainer, condensed: the spectrum and template f (formula, envelope, lines, weak-band
+  physics, prior), bins and noise (bin average, photon noise, exposure; what the network sees), random layouts (6 steps), test sets
+  (A–E, C2, S); charts of f, of bins and noise, of 12 layouts and of 6 training examples.
 - 2026-12-09, feedback round 6 (Marco: true θ vs exact posterior mean still unclear; "why does the notebook say 'the network's target is
   the exact posterior'?"; make clear what the training target is): the intro states the training target (the true θ, Gaussian NLL; the
   exact posterior only for evaluation); section 1 explains how the exact posterior is computed, true θ vs posterior mean, why training on
