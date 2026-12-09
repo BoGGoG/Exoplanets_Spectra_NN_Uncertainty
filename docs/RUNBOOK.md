@@ -32,6 +32,11 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   override strings with `bash -c`.
 - `rm` inside `bash -c '...'` is blocked by a Claude Code safety check: write over the target or use paths without variables.
 - `train.log` starts with CUDA out-of-memory allocator lines: harmless.
+- **Full-covariance Gaussian heads beyond 2-d** (slice 011, 6-d): the free Cholesky factor can degenerate (diag at `min_diag`, off-diagonals
+  ~1e3 → NLL = inf on every spectrum). Use `SetConfig.head = "bounded"`. Before 2026-12-09 a non-finite gradient norm also turned into NaN
+  weights through the per-member clipping (inf × 0); `train0a.clip_members` now skips that member's update.
+- **Token inputs with long tails** (e.g. inverse-variance weights over planets of very different SNR) make training explode: measure the
+  quantiles up to the maximum over ~1e5 spectra before using a feature, and bound it.
 
 ## GPU, WSL, power
 - **The PC loses power under GPU load** (Windows Kernel-Power 41, BugcheckCode 0): 3× on 2026-11-11 after 30–65 min at full load; 2026-11-25 after ~8 min

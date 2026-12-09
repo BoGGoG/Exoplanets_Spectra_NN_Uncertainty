@@ -97,6 +97,24 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
   - Reading rules drafted above; run `runs/2026_12_09_atmo_deepsets/` ready (config, `run_batch.sh`, Readme).
 - 2026-12-09, 14:15 (Marco: "Yes, commit and start runs, but let's make the first runs so that we can have some first plots in 1-2 hours"):
   rules fixed, step 3 code committed; first-look batch (150k steps, G s0, G s1, SP s0) started.
+- 2026-12-09, 14:00–14:40, **first look restarted twice (training instability of G; SP always clean):**
+  - v0 (13:55, `out_v0_first_*`, stopped 14:02): G s0 NaN before step 5k, G s1 batch losses up to 1e28 (gradient norms inf). Causes: (1) the
+    relative precision weight w has a long tail (max per spectrum: median 2.5, 99.9 % 1.6e4, max 1.5e6; toy < 11) → **w squashed** in relative
+    mode, w / (1 + w / 100); (2) **bug** in the shared per-member clipping (`train0a`): a non-finite norm gave scale 0 and inf × 0 = NaN in the
+    weights → `clip_members` skips that member's update instead (finite gradients: bit for bit as before; Stage 0a unchanged).
+  - v1 (14:09, `out_v1_first_*`, stopped 14:34 at 40k, Marco: "stop them, fix it and restart"): G s0 batch losses up to 4e15; in G s1 one
+    member degenerate (all diag L at the floor 1e-3, off-diagonals 134–849, |μ| up to 1800; NLL = inf on every spectrum, every update skipped).
+    Cause: the free 6 × 6 Cholesky factor. Fix: **bounded head** (`SetConfig.head = "bounded"`, forced for the generator): L = D U, unit
+    lower-triangular U with |U_ij| < 10 (2-d correlation up to ≈ 0.995).
+  - v2 (14:39, 100k steps so that the first plots come in ≈ 1 h): G s0, G s1, SP s0 with both fixes.
+  - **Q3 as fixed is flawed (proposed amendment, needs Marco's OK):** grouped by the *true* value, an exact posterior also fails (shrinkage to the
+    prior mean; Bayesian intervals have nominal coverage on average over θ, not at fixed θ; `test_strata_by_prediction_are_calibrated_for_an_exact_posterior`
+    shows it on a conjugate Gaussian). Proposal: group by the *predicted* value (`strata_pred` in `evaluate.py`; same thresholds), the
+    true-value grouping as information.
+- 2026-12-09, 15:28, **first look done** (v2, 100k steps; RESULTS 2026-12-09, `rules_first.txt`; preliminary): Q1 miscalibrated (log X
+  posteriors flatter than a Gaussian: 68 % 0.62–0.65, 95 % 0.97–0.98 on A; T too wide), Q2 large cost (ΔNLL +0.77; RMSE G / SP 1.17 for T,
+  1.03–1.05 for the molecules), Q3 fail either way (by predicted value: no bias, coverage 0.59–0.67). Merged bins: G fine, SP fails.
+  Notebook section 4 (+ summary) and HTML export. Loss spikes until ≈ 40k steps, contained.
 - 2026-12-09, **step 2 done** (Marco: "commit and go on with step 2"): script `runs/2026_12_09_atmo_generator/ballpark.py` (20,000 draws vs our
   105,887 spectra on the Ariel bins, noise-free; mean depth, feature size / depth, shape s, signature per parameter = mean s of the top fifth
   minus the bottom fifth of its range). Tuned in four rounds by eye, then **frozen as bands-v1**:

@@ -6,6 +6,7 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
+    import json
     import os
     import sys
     from pathlib import Path
@@ -45,9 +46,11 @@ def _():
         INK,
         LAM_TICKS,
         MOL_COLORS,
+        Path,
         alt,
         jax,
         jnp,
+        json,
         log_edges,
         mo,
         np,
@@ -482,14 +485,231 @@ def _(mo):
     | speed | ≈ 2 ms per batch of 512 random layouts on the GPU (one training step ≈ 16 ms); CPU 16–23 ms |
 
     Tests: `tests_jax/test_atmo.py` (10); timing and the tuning script: `runs/2026_12_09_atmo_generator/`.
+    """)
 
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 4. Deep Sets model L trained on it (step 3)
+
+    - **model:** model L of slice 009 (Deep Sets, full-covariance Gaussian head, precision features), **six outputs**; tokens see
+      $y/c - 1$ and $\sigma/c$ with $c$ the spectrum's mean depth, $\log c$ enters after the pooling
+    - **training:** random layouts with $R \in [0.5, 100]$ in 0.5–7.8 µm, fresh $\theta$, planet and noise every batch
+    - **runs:** **G** (general; seeds 0, 1) and **SP** (specialist: the same network trained **only on the Ariel 52 bins**; the reference
+      for G on those bins)
+    - no exact posterior: accuracy and calibration **against the true θ**; units = prior sd (1 = no better than the prior mean)
+    """)
+
+
+@app.cell
+def _(Path, mo):
+    _run = Path("runs/2026_12_09_atmo_deepsets")
+    _tags = [t for t in ("first", "step3") if any(_run.glob(f"out_{'' if t == 'step3' else 'first_'}*/history.jsonl"))]
+    batch = mo.ui.dropdown(options={"first look (150k steps)": "first", "full (1M steps)": "step3"},
+                           value="first look (150k steps)" if "first" in _tags or not _tags else "full (1M steps)", label="runs")
+    batch
+    return (batch,)
+
+
+@app.cell
+def _(Path, batch, json, np):
+    _run = Path("runs/2026_12_09_atmo_deepsets")
+    _pre = "first_" if batch.value == "first" else ""
+    RUNS = {"G s0": _run / f"out_{_pre}g_s0", "G s1": _run / f"out_{_pre}g_s1", "SP s0": _run / f"out_{_pre}sp_s0"}
+    RUN_COLORS = {"G s0": "#257de0", "G s1": "#8cb8ee", "SP s0": "#c2185b"}
+    HIST = {k: [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines()] for k, d in RUNS.items() if (d / "history.jsonl").exists()}
+    EVAL = {k: json.loads((d / "eval" / "summary.json").read_text()) for k, d in RUNS.items() if (d / "eval" / "summary.json").exists()}
+    EVAL_ARR = {k: dict(np.load(d / "eval" / "arrays.npz")) for k, d in RUNS.items() if (d / "eval" / "arrays.npz").exists()}
+    PNAMES = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
+    return EVAL, HIST, PNAMES, RUN_COLORS
+
+
+@app.cell
+def _(HIST, RUN_COLORS, alt, mo, pl):
+    mo.stop(not HIST, mo.md("*No training history yet.*"))
+    _rows = []
+    for _k, _h in HIST.items():
+        for _r in _h:
+            _rows.append(dict(run=_k, step=_r["step"], weights="raw", nll=_r["nll_ensemble"]))
+            if "ema" in _r:
+                _rows.append(dict(run=_k, step=_r["step"], weights="EMA", nll=_r["ema"]["nll_ensemble"]))
+    _df = pl.DataFrame(_rows)
+    _col = alt.Color("run:N", scale=alt.Scale(domain=list(RUN_COLORS), range=list(RUN_COLORS.values())), legend=alt.Legend(orient="top", title=None))
+    _base = alt.Chart(_df).encode(x=alt.X("step:Q", title="training step"), y=alt.Y("nll:Q", title="validation NLL (prior-standardized θ)", scale=alt.Scale(zero=False)),
+                                  color=_col, strokeDash=alt.StrokeDash("weights:N", scale=alt.Scale(domain=["raw", "EMA"], range=[[1, 0], [5, 3]]),
+                                                                          legend=alt.Legend(orient="top", title=None)),
+                                  tooltip=["run", "step", "weights", alt.Tooltip("nll:Q", format=".3f")])
+    _chart = (_base.mark_line(strokeWidth=1.8) + _base.mark_point(size=14, filled=True)).properties(
+        width=620, height=280, title="validation NLL during training (lower = better; G on random layouts, SP on the Ariel bins)")
+    _chart
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.1 Accuracy: RMSE / prior sd per parameter
+    """)
+
+
+@app.cell
+def _(EVAL, PNAMES, RUN_COLORS, alt, mo, pl):
+    mo.stop(not EVAL, mo.md("*No evaluation yet (written after training).*"))
+    _rows = []
+    for _k, _e in EVAL.items():
+        for _set, _lab in (("A", "random layouts (A)"), ("ariel", "Ariel 52 bins"), ("merged", "Ariel, pairs merged")):
+            if _k.startswith("SP") and _set == "A":
+                continue
+            for _j, _p in enumerate(PNAMES):
+                _rows.append(dict(run=_k, test=_lab, parameter=_p, rmse=_e["sets"][_set]["rmse_rel_prior"][_j]))
+    _df = pl.DataFrame(_rows)
+    _chart = alt.Chart(_df).mark_point(filled=True, size=70).encode(
+        x=alt.X("parameter:N", sort=PNAMES, title=None), y=alt.Y("rmse:Q", title="RMSE / prior sd", scale=alt.Scale(zero=True)),
+        color=alt.Color("run:N", scale=alt.Scale(domain=list(RUN_COLORS), range=list(RUN_COLORS.values())), legend=alt.Legend(orient="top", title=None)),
+        xOffset="run:N", tooltip=["run", "test", "parameter", alt.Tooltip("rmse:Q", format=".3f")],
+    ).properties(width=260, height=240).facet(column=alt.Column("test:N", title=None, sort=["random layouts (A)", "Ariel 52 bins", "Ariel, pairs merged"]))
+    _chart
+
+
+@app.cell
+def _(EVAL, PNAMES, mo, np):
+    mo.stop(not EVAL, None)
+    _rows = []
+    for _k, _e in EVAL.items():
+        for _set in ("A", "ariel", "merged", "C", "C2"):
+            _s = _e["sets"][_set]
+            _rows.append([_k, _set, f"{_s['n_bins_median']:.0f}", f"{_s['nll']:+.2f}"] + [f"{v:.2f}" for v in _s["rmse_rel_prior"]]
+                         + [f"{_s['chi2_cov']['68.3']:.3f}", f"{_s.get('D_frac_flagged', np.nan):.2f}"])
+    _cols = ["run", "test set", "bins (median)", "NLL"] + [f"RMSE {p}" for p in PNAMES] + ["joint 68 % cov.", "D flagged"]
+    _th = "".join(f"<th style='padding:3px 8px;border-bottom:1.5px solid #1f2a44;text-align:left'>{c}</th>" for c in _cols)
+    _tr = "".join("<tr>" + "".join(f"<td style='padding:3px 8px;border-bottom:1px solid #e6e6e6'>{v}</td>" for v in r) + "</tr>" for r in _rows)
+    mo.Html(f"<table style='border-collapse:collapse;font-size:12.5px'><tr>{_th}</tr>{_tr}</table>")
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.2 Calibration against the true θ
+
+    Fraction of spectra whose true value lies inside the central interval of each level (ideal: the diagonal). Below the diagonal =
+    intervals too narrow (overconfident).
+    """)
+
+
+@app.cell
+def _(EVAL, PNAMES, RUN_COLORS, alt, mo, pl):
+    mo.stop(not EVAL, mo.md("*No evaluation yet.*"))
+    _rows = []
+    for _k, _e in EVAL.items():
+        for _set, _lab in (("A", "random layouts (A)"), ("ariel", "Ariel 52 bins")):
+            if _k.startswith("SP") and _set == "A":
+                continue
+            _c = _e["sets"][_set]["curve"]
+            for _j, _p in enumerate(PNAMES):
+                for _lev, _cov in zip(_c["levels"], _c["coverage"][_j]):
+                    _rows.append(dict(run=_k, test=_lab, parameter=_p, level=_lev, coverage=_cov))
+    _df = pl.DataFrame(_rows)
+    _diag = alt.Chart(pl.DataFrame(dict(level=[0.0, 1.0], coverage=[0.0, 1.0]))).mark_line(color="#9aa0a6", strokeDash=[4, 3]).encode(x="level:Q", y="coverage:Q")
+    _lines = alt.Chart(_df).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=12)).encode(
+        x=alt.X("level:Q", title="nominal level"), y=alt.Y("coverage:Q", title="coverage"),
+        color=alt.Color("run:N", scale=alt.Scale(domain=list(RUN_COLORS), range=list(RUN_COLORS.values())), legend=alt.Legend(orient="top", title=None)),
+        strokeDash=alt.StrokeDash("test:N", scale=alt.Scale(domain=["Ariel 52 bins", "random layouts (A)"], range=[[1, 0], [5, 3]]),
+                                  legend=alt.Legend(orient="top", title=None)),
+        detail="test:N",
+        tooltip=["run", "test", alt.Tooltip("level:Q", format=".3f"), alt.Tooltip("coverage:Q", format=".3f")])
+    _charts = [(_diag + _lines.transform_filter(alt.datum.parameter == _p)).properties(width=230, height=200, title=_p) for _p in PNAMES]
+    alt.vconcat(alt.hconcat(*_charts[:3]), alt.hconcat(*_charts[3:])).resolve_scale(color="shared")
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.3 Upper limits: small abundances
+
+    Spectra grouped by the **predicted** value, in thirds of each prior range (lowest third = "the network says small": an upper limit).
+    Per third: 68 % coverage (ideal 0.683) and the mean pull $(\theta - \hat\theta)/\hat\sigma$ (ideal 0; positive = estimate too low).
+    G on set A, SP on the Ariel bins.
+
+    - grouped by the **true** value instead, even an exact posterior fails (it shrinks towards the prior mean); so not by the true value
+    """)
+
+
+@app.cell
+def _(EVAL, PNAMES, RUN_COLORS, alt, mo, pl):
+    mo.stop(not EVAL, mo.md("*No evaluation yet.*"))
+    _rows = []
+    for _k, _e in EVAL.items():
+        _set = "ariel" if _k.startswith("SP") else "A"
+        for _j, (_p, _full) in enumerate(zip(PNAMES, ["T", "log_H2O", "log_CO2", "log_CH4", "log_CO", "log_NH3"])):
+            for _i, _st in enumerate(_e["sets"][_set].get("strata_pred", {}).get(_full, [])):
+                _rows.append(dict(run=f"{_k} ({'Ariel' if _set == 'ariel' else 'A'})", parameter=_p, third=["low", "middle", "high"][_i],
+                                  cov68=_st["cov68"], pull=_st["pull_mean"]))
+    _df = pl.DataFrame(_rows)
+    _dom = [f"{k} ({'Ariel' if k.startswith('SP') else 'A'})" for k in RUN_COLORS]
+    _col = alt.Color("run:N", scale=alt.Scale(domain=_dom, range=list(RUN_COLORS.values())), legend=alt.Legend(orient="top", title=None))
+    _x = alt.X("third:N", sort=["low", "middle", "high"], title="predicted value, third of the prior range")
+    _c1 = alt.Chart(_df).mark_line(point=True).encode(x=_x, y=alt.Y("cov68:Q", title="68 % coverage", scale=alt.Scale(domain=[0.4, 1.0])), color=_col,
+                                                     tooltip=["run", "parameter", "third", alt.Tooltip("cov68:Q", format=".3f")])
+    _r1 = alt.Chart(pl.DataFrame(dict(y=[0.683]))).mark_rule(color="#9aa0a6", strokeDash=[4, 3]).encode(y="y:Q")
+    _c2 = alt.Chart(_df).mark_line(point=True).encode(x=_x, y=alt.Y("pull:Q", title="mean pull"), color=_col,
+                                                     tooltip=["run", "parameter", "third", alt.Tooltip("pull:Q", format=".3f")])
+    _r2 = alt.Chart(pl.DataFrame(dict(y=[0.0]))).mark_rule(color="#9aa0a6", strokeDash=[4, 3]).encode(y="y:Q")
+    alt.vconcat(
+        alt.hconcat(*[(_r1 + _c1.transform_filter(alt.datum.parameter == _p)).properties(width=140, height=170, title=_p) for _p in PNAMES]),
+        alt.hconcat(*[(_r2 + _c2.transform_filter(alt.datum.parameter == _p)).properties(width=140, height=170) for _p in PNAMES]),
+    ).resolve_scale(color="shared")
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.4 Number of bins, and beyond the training range
+
+    Regular full-range layouts with 1 … 1200 bins, the same 500 spectra (θ, planet) at every bin number. Training reaches ≈ 275 bins
+    over the full range ($R = 100$). Right: fraction flagged by the member disagreement $D$ (threshold: exceeded by 5 % of set A).
+    """)
+
+
+@app.cell
+def _(EVAL, RUN_COLORS, alt, mo, pl):
+    mo.stop(not EVAL, mo.md("*No evaluation yet.*"))
+    _rows = []
+    for _k, _e in EVAL.items():
+        if _k.startswith("SP"):
+            continue
+        for _name, _s in _e["sets"].items():
+            if _name.startswith("S") and _name[1:].isdigit():
+                _rows.append(dict(run=_k, bins=int(_name[1:]), nll=_s["nll"], flagged=_s["D_frac_flagged"]))
+    _df = pl.DataFrame(_rows)
+    _col = alt.Color("run:N", scale=alt.Scale(domain=["G s0", "G s1"], range=[RUN_COLORS["G s0"], RUN_COLORS["G s1"]]), legend=alt.Legend(orient="top", title=None))
+    _x = alt.X("bins:Q", title="number of bins", scale=alt.Scale(type="log"), axis=alt.Axis(values=[1, 3, 10, 30, 100, 300, 1000], format="~g"))
+    _rule = alt.Chart(pl.DataFrame(dict(bins=[275]))).mark_rule(color="#9aa0a6", strokeDash=[4, 3]).encode(x="bins:Q")
+    _a = alt.Chart(_df).mark_line(point=True).encode(x=_x, y=alt.Y("nll:Q", title="NLL of the true θ"), color=_col,
+                                                     tooltip=["run", "bins", alt.Tooltip("nll:Q", format=".3f")])
+    _b = alt.Chart(_df).mark_line(point=True).encode(x=_x, y=alt.Y("flagged:Q", title="fraction flagged by D", scale=alt.Scale(domain=[0, 1])), color=_col,
+                                                     tooltip=["run", "bins", alt.Tooltip("flagged:Q", format=".3f")])
+    alt.hconcat((_rule + _a).properties(width=380, height=240, title="NLL vs number of bins"),
+                (_rule + _b).properties(width=380, height=240, title="member disagreement flags"))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     ## Summary and next step
 
     1. **A generator with our data's parameters and priors**, any binning in 0.5–7.8 µm, fresh spectra on the GPU at ≈ 2 ms per batch
     2. **in the ballpark of our data:** depth levels match, feature sizes in the middle, every molecule at the right wavelengths;
        bands somewhat too dominant, red end too low
-    3. **next (step 3):** model L of slice 009 with six outputs on it, trained on random layouts with $R \le 100$; read accuracy and
-       calibration against the true $\theta$, upper limits, member disagreement; the Ariel bins as one test layout
+    3. **step 3 (section 4), first look: 100k steps, preliminary** (rules in the slice file; `runs/2026_12_09_atmo_deepsets/rules_first.txt`)
+       - **binning independence works:** on the Ariel bins G is close to the specialist SP for the molecules (RMSE +3–5 %), worse for
+         $T$ (+17 %); on merged Ariel bins G is fine (NLL −3.9) and SP fails (+8.6, never saw that binning)
+       - **but costs NLL:** G − SP = +0.77 nats on the Ariel bins → *large cost* by rule Q2 (at 100k steps; SP still improves slowly)
+       - **calibration: the shape is wrong, not the width:** log X: 68 % intervals hold too few (0.62–0.65 on A), 95 % too many (0.97–0.98)
+         → the true posteriors are flatter than a Gaussian (e.g. "anything below 10⁻⁶"); $T$ intervals too wide (0.73) → *miscalibrated* (Q1)
+       - **upper limits:** no bias (mean pull |·| ≤ 0.06), coverage low as above (H₂O 0.59) → *fail* (Q3, grouped by predicted value)
+       - **beyond the range:** NLL rises past ≈ 300 bins; $D$ flags 80–100 % from 500 bins (5 % in range), but also 33 % of the Ariel spectra
+       - **training:** loss spikes (gradient norms up to 1e13), contained by clipping; two earlier attempts needed fixes (slice log)
+    4. **next:** the 1M-step runs (verdict); the shape problem points to a non-Gaussian head (mixture / flow), a new structure (own slice)
     """)
 
 

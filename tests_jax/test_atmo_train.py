@@ -2,6 +2,7 @@
 
 import json
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -96,7 +97,7 @@ def test_metrics_on_a_calibrated_gaussian():
     mu = np.zeros((M, b, d))
     z = 0.5 * rng.standard_normal((b, d))
     theta = z * 1.0
-    s, _ = metrics(dict(mu=mu, L=L, z=z, theta=theta, n_bins=np.full(b, 10)), flag=1.0)
+    s, _ = metrics(dict(mu=mu, L=L, z=z, theta=theta, n_bins=np.full(b, 10), m0=np.zeros(d), s0=np.ones(d)), flag=1.0)
     np.testing.assert_allclose(s["cov68"], 0.683, atol=0.01)
     np.testing.assert_allclose(s["cov95"], 0.95, atol=0.006)
     np.testing.assert_allclose(s["chi2_cov"]["68.3"], 0.683, atol=0.01)
@@ -116,3 +117,51 @@ def test_tiny_training_run(tmp_path):
     assert mu.shape == (2, 3, 6) and L.shape == (2, 3, 6, 6) and np.all(np.isfinite(mu))
     hist = [json.loads(l) for l in (tmp_path / "history.jsonl").read_text().splitlines()]
     assert [h["step"] for h in hist] == [2, 4] and np.isfinite(hist[-1]["nll_ensemble"])
+
+
+def test_clip_members_skips_nonfinite_member_and_keeps_others_bitwise():
+    from source_jax.binning.train0a import clip_members, member_grad_norm
+    g = {"a": jnp.asarray([[1.0, 2.0], [jnp.inf, 0.0], [300.0, 400.0]]), "b": jnp.asarray([[0.5], [1.0], [jnp.nan]])}
+    gn = member_grad_norm(g)
+    out = clip_members(g, gn, 100.0)
+    np.testing.assert_array_equal(np.asarray(out["a"][0]), np.asarray(g["a"][0]))  # below the clip: unchanged
+    assert np.all(np.asarray(out["a"][1]) == 0) and np.all(np.asarray(out["b"][2]) == 0) and np.all(np.asarray(out["a"][2]) == 0)
+    scale = np.minimum(1.0, 100.0 / (np.asarray(gn) + 1e-12))
+    np.testing.assert_array_equal(np.asarray(out["a"][0]), np.asarray(g["a"][0] * scale[0]))
+
+
+def test_relative_precision_weight_is_bounded():
+    from source_jax.binning.model import REL_W_CAP, tokens
+    lo, hi = jnp.asarray([1.0, 2.0]), jnp.asarray([2.0, 3.0])
+    y = jnp.asarray([1.0, 1.0]); s = jnp.asarray([1e-6, 1e-2])
+    t = np.asarray(tokens(lo, hi, y, s, 2, precision_feats=True, relative=True))
+    assert t[0, -2] < REL_W_CAP and t[0, -2] > 0.99 * REL_W_CAP and t[1, -2] < 0.4
+
+
+def test_strata_by_prediction_are_calibrated_for_an_exact_posterior():
+    """Conjugate Gaussian model: theta ~ N(0, 1), x = theta + N(0, 1); exact posterior N(x / 2, 1 / 2). Grouped by the true theta the
+    extreme thirds show shrinkage (pull != 0); grouped by the predicted mean the coverage is nominal (the reason for strata_pred)."""
+    rng = np.random.default_rng(1)
+    b, d = 60000, 6
+    theta = rng.standard_normal((b, d))
+    x = theta + rng.standard_normal((b, d))
+    mu = np.broadcast_to(x / 2, (2, b, d)).copy()
+    L = np.broadcast_to(np.sqrt(0.5) * np.eye(d), (2, b, d, d)).copy()
+    # theta in prior-standardized units; strata edges come from G.LOGX_RANGES, so place theta inside them via m0, s0
+    m0 = np.concatenate([[1000.0], G.LOGX_RANGES.mean(1)]); s0 = np.concatenate([[300.0], (G.LOGX_RANGES[:, 1] - G.LOGX_RANGES[:, 0]) / 6])
+    s, _ = metrics(dict(mu=mu, L=L, z=theta, theta=m0 + s0 * theta, n_bins=np.full(b, 10), m0=m0, s0=s0), flag=1.0)
+    for name in G.PARAM_NAMES[1:]:
+        low_true, low_pred = s["strata"][name][0], s["strata_pred"][name][0]
+        assert low_true["pull_mean"] < -0.3                       # shrinkage when grouped by the truth
+        assert abs(low_pred["pull_mean"]) < 0.05 and abs(low_pred["cov68"] - 0.683) < 0.02
+
+
+def test_bounded_head():
+    model = DeepSetsGaussian(atmo_set_config(SetConfig(**SMALL)), key=jax.random.PRNGKey(4))
+    assert model.cfg.head == "bounded"
+    big = jax.tree_util.tree_map(lambda a: a * 50.0 if eqx.is_inexact_array(a) else a, model)  # push the raw outputs far out
+    for m in (model, big):
+        mu, L = (np.asarray(a, np.float64) for a in m(*_spectrum(5)))
+        d = np.diag(L)
+        assert np.all(d > 0) and np.allclose(np.triu(L, 1), 0)
+        assert np.all(np.abs(np.tril(L, -1) / d[:, None]) < m.cfg.offdiag_max + 1e-6)

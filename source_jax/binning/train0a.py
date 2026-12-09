@@ -112,6 +112,20 @@ def member_grad_norm(grads):
     return jnp.sqrt(sum(jnp.sum(g.reshape(g.shape[0], -1) ** 2, axis=1) for g in leaves))
 
 
+def clip_members(grads, gnorm, grad_clip: float):
+    """Clip each member's gradient to the global norm grad_clip (gnorm [M] from ``member_grad_norm``). A member whose gradient is not finite
+    gets a zero gradient instead (its update is skipped). Bug fix 2026-12-09 (slice 011): before, a non-finite norm gave scale 0 and
+    inf * 0 = NaN reached the weights. For finite gradients the result is unchanged (bit for bit)."""
+    ok = jnp.isfinite(gnorm)
+    scale = jnp.minimum(1.0, grad_clip / (gnorm + 1e-12))
+
+    def one(g):
+        shape = (-1,) + (1,) * (g.ndim - 1)
+        return jnp.where(ok.reshape(shape), g * scale.reshape(shape), 0.0)
+
+    return jax.tree_util.tree_map(one, grads)
+
+
 def make_step_v2(optimizer, grad_clip: float, ema_decay: float):
     """As make_step, plus per-member gradient clipping and an EMA of the weights. Returns (models, opt_state, ema, per_member, grad_norm)."""
     @eqx.filter_jit
@@ -124,9 +138,7 @@ def make_step_v2(optimizer, grad_clip: float, ema_decay: float):
         (loss, per_member), grads = eqx.filter_value_and_grad(loss_fn, has_aux=True)(models)
         gnorm = member_grad_norm(grads)
         if grad_clip > 0:
-            scale = jnp.minimum(1.0, grad_clip / (gnorm + 1e-12))
-            grads = jax.tree_util.tree_map(lambda g: g * scale.reshape((-1,) + (1,) * (g.ndim - 1)),
-                                           eqx.filter(grads, eqx.is_inexact_array))
+            grads = clip_members(eqx.filter(grads, eqx.is_inexact_array), gnorm, grad_clip)
         params = eqx.filter(models, eqx.is_inexact_array)
         updates, opt_state = optimizer.update(grads, opt_state, params)
         models = eqx.apply_updates(models, updates)
@@ -153,8 +165,7 @@ def make_accum_steps(optimizer, grad_clip: float, ema_decay: float):
     def apply_fn(models, opt_state, ema, grads):
         gnorm = member_grad_norm(grads)
         if grad_clip > 0:
-            scale = jnp.minimum(1.0, grad_clip / (gnorm + 1e-12))
-            grads = jax.tree_util.tree_map(lambda g: g * scale.reshape((-1,) + (1,) * (g.ndim - 1)), grads)
+            grads = clip_members(grads, gnorm, grad_clip)
         params = eqx.filter(models, eqx.is_inexact_array)
         updates, opt_state = optimizer.update(grads, opt_state, params)
         models = eqx.apply_updates(models, updates)

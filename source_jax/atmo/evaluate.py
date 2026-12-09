@@ -20,7 +20,11 @@ Metrics per set (ensemble = moment-matched Gaussian of the equal-weight member m
   nll              mean Gaussian NLL of the true z (without (d/2) log 2 pi)
   cov68, cov95     1D central-interval coverage per parameter (|theta - mean| <= 1 / 1.96 sd); curve: coverage at LEVELS
   chi2_cov68/95    joint coverage (chi^2 with 6 degrees of freedom)
-  strata           per log X parameter (and T), the true values in thirds of the prior range: cov68 and mean pull (theta - mean) / sd
+  strata           per parameter, the TRUE values in thirds of the prior range (T: by quantile): cov68, mean pull (theta - mean) / sd.
+                   Information only: an exact posterior also fails here (shrinkage to the prior mean; Bayesian intervals have nominal coverage
+                   on average over theta, not at fixed theta).
+  strata_pred      the same with the PREDICTED value (ensemble mean) in thirds: a function of the data, so an exact posterior has nominal
+                   coverage and zero mean pull in every third. Lowest third of a log X = "the network says small": the upper-limit check.
   D                member disagreement (slice 010): rms Mahalanobis distance of the member means from the ensemble mean under the average
                    member covariance; flag threshold = 95 % quantile on set A; frac_flagged; Spearman correlation of D with the error
                    (|z - mean|_2 in standardized units)
@@ -50,7 +54,7 @@ def predict_set(models, d, m0, s0):
     n_pad = d["LO"].shape[1]
     chunk = int(max(16, min(512, 512 * 256 // n_pad)))
     mu, L = predict_z(models, d["LO"], d["HI"], d["y"], d["sigma"], d["M"], chunk=chunk)
-    return dict(mu=mu, L=L, theta=d["theta"], n_bins=d["M"].sum(1), z=(d["theta"] - m0) / s0)
+    return dict(mu=mu, L=L, theta=d["theta"], n_bins=d["M"].sum(1), z=(d["theta"] - m0) / s0, m0=m0, s0=s0)
 
 
 def metrics(r: dict, flag: float | None = None) -> tuple[dict, dict]:
@@ -68,7 +72,8 @@ def metrics(r: dict, flag: float | None = None) -> tuple[dict, dict]:
     D = np.sqrt(np.einsum("mbi,bij,mbj->b", dev, np.linalg.inv(covs.mean(0)), dev) / mu.shape[0])
     err = np.sqrt(np.sum(diff**2, 1))
     th = r["theta"]
-    strata = {}
+    strata, strata_pred = {}, {}
+    th_hat = r["m0"] + r["s0"] * mm  # predicted theta (ensemble mean)
     rng_lo = np.concatenate([[np.quantile(th[:, 0], 0.0)], G.LOGX_RANGES[:, 0]])
     rng_hi = np.concatenate([[np.quantile(th[:, 0], 1.0)], G.LOGX_RANGES[:, 1]])
     for j, name in enumerate(G.PARAM_NAMES):
@@ -76,10 +81,13 @@ def metrics(r: dict, flag: float | None = None) -> tuple[dict, dict]:
             edges = np.quantile(th[:, 0], [0, 1 / 3, 2 / 3, 1])
         else:
             edges = np.linspace(rng_lo[j], rng_hi[j], 4)
-        k = np.clip(np.searchsorted(edges, th[:, j], side="right") - 1, 0, 2)
-        strata[name] = [dict(lo=float(edges[i]), hi=float(edges[i + 1]), n=int(np.sum(k == i)),
-                             cov68=float(np.mean(np.abs(pull[k == i, j]) <= 1.0)), pull_mean=float(np.mean(pull[k == i, j])),
-                             rmse_rel_prior=float(np.sqrt(np.mean(diff[k == i, j] ** 2)))) for i in range(3)]
+        for out, val in ((strata, th[:, j]), (strata_pred, th_hat[:, j])):
+            k = np.clip(np.searchsorted(edges, val, side="right") - 1, 0, 2)
+            out[name] = [dict(lo=float(edges[i]), hi=float(edges[i + 1]), n=int(np.sum(k == i)),
+                              cov68=float(np.mean(np.abs(pull[k == i, j]) <= 1.0)) if np.any(k == i) else float("nan"),
+                              pull_mean=float(np.mean(pull[k == i, j])) if np.any(k == i) else float("nan"),
+                              rmse_rel_prior=float(np.sqrt(np.mean(diff[k == i, j] ** 2))) if np.any(k == i) else float("nan"))
+                         for i in range(3)]
     summ = dict(
         n=int(z.shape[0]),
         n_bins_median=float(np.median(r["n_bins"])),
@@ -94,6 +102,7 @@ def metrics(r: dict, flag: float | None = None) -> tuple[dict, dict]:
         pull_mean=[float(v) for v in pull.mean(0)],
         sd_rel_prior_median=[float(v) for v in np.median(sd, 0)],
         strata=strata,
+        strata_pred=strata_pred,
         D_median=float(np.median(D)),
         D_err_spearman=float(stats.spearmanr(D, err).statistic),
     )

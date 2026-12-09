@@ -1066,3 +1066,22 @@ of the spectra in the top fifth of its prior range minus the bottom fifth (T: ho
   3 % vs 10 %.
 - **Signatures:** correlation with our data H2O 0.81, CO2 0.70, CH4 0.91, CO 0.90, NH3 0.83, T 0.55; peak heights 1.2–1.5× ours (CO 2×).
 - **Shape median** at the last bin (7.3 µm): 0.46 vs 0.86 (weaker red continuum).
+
+## 2026-12-09: Deep Sets model L on the ballpark generator, first look (slice 011, step 3; 100k steps, preliminary)
+Run `runs/2026_12_09_atmo_deepsets/out_first_{g_s0,g_s1,sp_s0}` (code `6fa9727` + uncommitted fixes in `out_code_first/uncommitted.diff`:
+w squash, NaN-safe clipping, bounded covariance head). Model L settings (precision features, 2 × 256, cosine 2e-3 → 1e-5 over 100k steps,
+clip 100, EMA 0.9999, keep_best by validation NLL), pool 1M layouts; G = random layouts R ∈ [0.5, 100] (seeds 0, 1), SP = Ariel 52 bins only
+(seed 0). Test sets `source_jax/atmo/evaluate.py` (A 5000 random layouts, ariel 5000, merged, C, C2, bin scan S; CPU). Units: prior sd of
+each parameter (RMSE / prior sd; NLL of the prior-standardized θ, without (d/2) log 2π). Rules output: `rules_first.txt`.
+- **Ariel bins, RMSE / prior sd (T, H2O, CO2, CH4, CO, NH3):** G s0 0.456 / 0.430 / 0.325 / 0.332 / 0.531 / 0.571 (s1 within 0.003);
+  SP 0.389 / 0.410 / 0.309 / 0.321 / 0.514 / 0.550. Ratio G / SP 1.17 (T), 1.03–1.05 (molecules). NLL G −4.61 / −4.59, SP −5.38
+  (ΔNLL +0.77 / +0.79 → Q2 "large cost" at this budget; SP val NLL −0.035 over the last 20 % of steps).
+- **Merged Ariel bins (26 + lone bins):** G NLL −3.94 / −3.96; SP +8.61 (never trained on that binning).
+- **Calibration (Q1: miscalibrated, both seeds):** set A, log X: 68 % coverage 0.62–0.65, 95 % 0.97–0.98; T 0.73 / 0.96; joint 68 % 0.75.
+  Ariel: log X 68 % 0.68–0.71, 95 % 0.975–0.987; T 0.73; joint 0.80. Pattern: posteriors flatter than a Gaussian (log X), T too wide.
+- **Upper limits (lowest third of each log X, set A):** grouped by predicted value: mean pull −0.02 to −0.06, coverage 0.59 (H2O) to 0.67
+  (CO) → fail (proposed Q3); grouped by true value (rule as fixed; also fails for an exact posterior): pull −0.7 to −1.0, coverage 0.46–0.58.
+- **Beyond the range / D:** NLL vs bins minimal at ≈ 80–300 bins (−5.5), rises from 500 bins (−2.4 at 1200); D flags ≈ 5 % in range, 80–100 %
+  from 500 bins; on ariel 32–36 %, C 86 %, C2 97–100 %. Spearman(D, error in standardized units) on A −0.63.
+- **Training:** ≈ 28 ms per step each (three runs on one RTX 4090), 48 min; loss spikes in most 5k windows up to 40k steps (gradient norms
+  up to 1e13, clipped, no update skipped), none in the last 20k. Two earlier attempts (v0 NaN, v1 dead member) and their fixes: slice 011 log.

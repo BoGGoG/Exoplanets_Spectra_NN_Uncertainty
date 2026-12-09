@@ -15,6 +15,10 @@ orders of magnitude between planets (the ballpark generator, ``source_jax/atmo``
 y / c - 1 (in units of REL_Y_SCALE) and log(sigma / c) instead of y and log sigma (precision features with REL_SIGMA_REF), and the standardized
 log c goes into rho next to the pooled code (rho input code_dim + 1). The wavelength range of the position encoding is ``lam_min``, ``lam_max``
 (default the toy's 0.5-9.5 um).
+Bounded head (slice 011; ``SetConfig.head = "bounded"``, default "cholesky" = as before): L = D U with D = diag(softplus + min_diag) and
+U unit lower-triangular with |U_ij| = offdiag_max * |tanh(raw / offdiag_max)| < offdiag_max (2-d correlation up to ~0.995 for 10). With the
+free Cholesky factor, a member of a 6-d run drifted into diag L = 1e-3 with off-diagonals ~800 (covariance numerically singular, NLL = inf
+on every spectrum, every update skipped; 2026-12-09); with U bounded, L^-1 stays bounded and the NLL finite.
 Output: mean mu (d) and a lower-triangular Cholesky factor L of the covariance (positive diagonal via softplus) in prior-standardized units
 z = (theta - m0) / s0. Loss: Gaussian NLL  0.5 |L^-1 (z - mu)|^2 + sum log diag L  (+ const).
 """
@@ -40,6 +44,10 @@ FBAR_CENTRE, FBAR_SCALE = 0.25, 0.3
 # w = (REL_SIGMA_REF / (sigma / c))^2 at 0.2, as for the toy (its tail is longer: 99 % at ~160).
 REL_Y_SCALE = 0.1
 REL_SIGMA_REF = 0.0063
+# The relative w has a far longer tail than the toy's (max per spectrum: median 2.5, 99.9 % 1.6e4, max 1.5e6 over 256k training spectra;
+# very precise wide bins): raw, it made the training explode (slice 011, 2026-12-09). In relative mode the precision features use
+# w~ = w / (1 + w / REL_W_CAP), linear for w << REL_W_CAP and bounded by it (the token keeps log sigma, so precise bins stay visible).
+REL_W_CAP = 100.0
 LOGC_CENTRE, LOGC_SCALE = -6.0, 1.35   # mean and sd of fbar over random layouts with R in [0.5, 100]
 
 
@@ -71,6 +79,8 @@ class SetConfig:
     y_mode: str = "toy"        # "relative" (slice 011): depths relative to the spectrum's mean c, log c into rho
     lam_min: float = LAM_MIN   # wavelength range of the position encoding (um)
     lam_max: float = LAM_MAX
+    head: str = "cholesky"     # "bounded" (slice 011): L = D U, unit lower-triangular U with |U_ij| < offdiag_max
+    offdiag_max: float = 10.0
 
     @property
     def n_tril(self) -> int:
@@ -109,6 +119,8 @@ def tokens(lo, hi, y, sigma, n_freq: int, oracle_fbar: bool = False, precision_f
         feats.append(((exact_fbar(lo, hi) - FBAR_CENTRE) / FBAR_SCALE)[..., None])
     if precision_feats:  # w: median 0.2, 99 % below 11 over the bins of random layouts with R in [0.5, 100]
         w = (s_ref / sigma) ** 2
+        if relative:
+            w = w / (1.0 + w / REL_W_CAP)
         feats += [w[..., None], (w * (y - y_c) / y_s)[..., None]]
     return jnp.concatenate(feats, -1)
 
@@ -155,6 +167,12 @@ class DeepSetsGaussian(eqx.Module):
         rows, cols = np.tril_indices(d)
         L = jnp.zeros((d, d)).at[rows, cols].set(raw)
         diag = jax.nn.softplus(jnp.diag(L)) + self.cfg.min_diag
+        if self.cfg.head == "bounded":
+            k = self.cfg.offdiag_max
+            U = jnp.tril(k * jnp.tanh(L / k), -1) + jnp.eye(d)
+            return mu, diag[:, None] * U
+        if self.cfg.head != "cholesky":
+            raise ValueError(f"unknown head {self.cfg.head!r}")
         L = L.at[np.arange(d), np.arange(d)].set(diag)
         return mu, L
 

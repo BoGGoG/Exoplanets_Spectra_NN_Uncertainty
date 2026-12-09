@@ -9,7 +9,7 @@ gradient accumulation), with:
   and kept on the device, grouped by padded length; every micro-batch takes random layouts of one group and fresh theta, nuisance (planet,
   star, exposure) and noise from ``generator.simulate`` (jax key seed + 3000 folded with the micro-batch number).
 - targets: the six parameters (T, log X of H2O, CO2, CH4, CO, NH3), standardized with the prior moments (``generator.prior_moments``).
-- model: ``SetConfig`` with y_mode "relative" and the Ariel range (forced here; d_out = 6).
+- model: ``SetConfig`` with y_mode "relative", the Ariel range and the bounded covariance head (forced here; d_out = 6).
 - validation (no exact posterior): ``n_val`` spectra on fresh layouts (numpy seed + 2000, jax key seed + 2000), fixed for the run. Metrics:
   NLL of the true theta under the moment-matched ensemble Gaussian (standardized units, without the constant; the selection metric of keep_best),
   per-member NLL, RMSE per parameter relative to the prior sd.
@@ -78,7 +78,7 @@ class AtmoTrainConfig:
 
 def atmo_set_config(scfg: SetConfig) -> SetConfig:
     """The model settings this problem needs (d_out, relative depths, Ariel range), on top of the config's network sizes."""
-    return replace(scfg, d_out=D_OUT, y_mode="relative", lam_min=G.LAM_MIN, lam_max=G.LAM_MAX, oracle_fbar=False)
+    return replace(scfg, d_out=D_OUT, y_mode="relative", lam_min=G.LAM_MIN, lam_max=G.LAM_MAX, oracle_fbar=False, head="bounded")
 
 
 def prior_moments_f32():
@@ -274,7 +274,8 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
             rec = dict(step=s, time_s=round(time.time() - t0, 1), lr=float(sched(s)),
                        train_nll_members=[float(v) for v in np.mean(np.asarray(running), 0)], **evaluate_val(models, val, m0, s0),
                        grad_norm_median=[float(v) for v in np.median(g_, 0)], grad_norm_max=[float(v) for v in g_.max(0)],
-                       frac_clipped=float(np.mean(g_ > tcfg.grad_clip)) if tcfg.grad_clip > 0 else 0.0)
+                       frac_clipped=float(np.mean(g_ > tcfg.grad_clip)) if tcfg.grad_clip > 0 else 0.0,
+                       frac_skipped=float(np.mean(~np.isfinite(g_))))  # member updates skipped (non-finite gradient, train0a.clip_members)
             if ema is not None:
                 rec["ema"] = evaluate_val(with_params(models, ema), val, m0, s0)
             if tcfg.keep_best:
@@ -286,7 +287,8 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
             hist.write(json.dumps(rec) + "\n"); hist.flush()
             log(f"step {s:7d}  {rec['time_s']:7.0f}s  train nll {np.mean(rec['train_nll_members']):+.4f}  "
                 f"val nll ens {rec['nll_ensemble']:+.4f}" + (f" (EMA {rec['ema']['nll_ensemble']:+.4f})" if 'ema' in rec else "")
-                + f"  rmse/prior sd {np.round(rec['rmse_rel_prior'], 3).tolist()}  clipped {rec['frac_clipped']:.4f}")
+                + f"  rmse/prior sd {np.round(rec['rmse_rel_prior'], 3).tolist()}  clipped {rec['frac_clipped']:.4f}"
+                + f"  skipped {rec['frac_skipped']:.5f}  grad max {max(rec['grad_norm_max']):.3g}")
         if tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < tcfg.steps:
             _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0)
     selected = dict(variant="last", step=tcfg.steps)
