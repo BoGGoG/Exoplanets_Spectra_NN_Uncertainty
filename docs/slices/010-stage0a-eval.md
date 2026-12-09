@@ -1,5 +1,5 @@
 # 010: A closer look at the Stage 0a models (evaluation notebook)
-Status: in progress (started 2026-12-09) | Created: 2026-12-09 | Depends on: 009 | Branch: `slice-010-stage0a-eval` (worktree `../Exoplanets_Marco_010`, from `main` at `8a91e3a`)
+Status: done 2026-12-09 (Marco's OK) | Created: 2026-12-09 | Depends on: 009 | Branch: `slice-010-stage0a-eval` (worktree `../Exoplanets_Marco_010`, from `main` at `8a91e3a`)
 
 ## Goal
 Slice 009 ended with Stage 0a passing at R ≤ 100 (layout pool + precision features, 1M steps of 512) and many runs evaluated only through
@@ -16,13 +16,17 @@ No new training runs (Marco, 2026-12-09).
 - [x] 2. Where errors remain: per-spectrum KL and width errors of the passing models against noise level, number of bins, bin width, θ.
 - [x] 3. All runs side by side: every 009 run (and the 007 references) on the same test sets and metrics.
 - [x] 4. Beyond the training range: errors against the number of bins (set S) and R 300–1000 (C2), step 0 (R ≤ 300) vs phase 2 (R ≤ 100).
-- [ ] Rounds of feedback (logged below). Since round 9: the notebook is about L s0; new sections 4 (calibration) and 5 (member disagreement).
+- [x] Rounds of feedback (logged below; ten rounds). Since round 9: the notebook is about L s0; new sections 4 (calibration) and 5 (member disagreement).
 
 ## Definition of done
 - Marco is satisfied with the notebook `notebooks/slice_010_stage0a_eval.py` (`marimo check` clean, HTML export).
 - Findings that are new results go to RESULTS; the slice Outcome lists them.
 
 ## Log
+- 2026-12-09, **closed** (Marco: "Let's close the slice. Make sure the notebook is also exported as standalone html. Commit and merge the
+  branch to main"): HTML re-exported without code (19 charts, checked per section; gitignored); Outcome written; the run outputs
+  `runs/2026_12_09_stage0a_{examples,best}/out*` moved to the main checkout (symlinks in this worktree); merged into `main` (fast-forward).
+  Not done (offered in round 10): the worst spectra one by one, merge check E in detail, the learning curves.
 - 2026-12-09, feedback round 10 (Marco: "the calibration section does not say how well the model predicts the mean? The one-bin model looks
   quite good there. Add something that shows how well the model predicts"): section 4 is now **accuracy and calibration**. 4.1 (new): RMSE of
   the estimate against the true θ (prior-sd units) and area of the 68 % region, L vs the exact posterior (best possible) vs the prior, per test
@@ -81,4 +85,19 @@ No new training runs (Marco, 2026-12-09).
   proposed sections for the first version). Worktree `../Exoplanets_Marco_010` from `main` at `8a91e3a`; run outputs symlinked from the main checkout.
 
 ## Outcome
-(filled in when done)
+_Written 2026-12-09; slice closed the same day with Marco's OK. No training runs; two inference-only scripts._
+1. **Model L s0 (layout pool + precision features, 1M steps of 512) is as good as the exact posterior inside its training range:** RMSE against
+   the true θ and area of the 68 % region within 1–3 % of the exact posterior on A, B, D and on S up to 300 bins (+4 % at 500); calibrated at
+   every credible level (curve within ≈ 0.01 of exact; z mean 0.01, sd 1.00). The remaining error is mostly the position of the mean, largest at
+   low noise. Calibration alone says nothing about accuracy (a network returning the prior is calibrated): the notebook shows both.
+2. **Beyond the range it breaks, and the bin width breaks it, not the number of bins:** KL 0.03 at 500 bins, 0.4 at 800, useless from 1200;
+   C2 spectra with < 300 bins but R ≥ 300 fail too. The 68 % coverage stays ≈ 0.7 and hides the failure; the full calibration curve shows it
+   (30 % region holds 39–81 %).
+3. **The members' disagreement D flags it without the exact posterior:** with the threshold from set A, 89 % flagged at 500 bins, ≥ 97 % from
+   800, 97.5 % of C2, 1–3 % inside the range; weak for single bad spectra inside the range (55 %). Candidate out-of-range check for WASP-39b /
+   Stage 1 (IDEAS, binning section; Marco to decide).
+4. Smaller findings: set D (one bin) is calibrated and optimal but uninformative on r, a separately (ridge, correlation −0.99); set C has a few
+   far-off spectra (RMSE 1.3 / 3.4 prior sd). **`train0a` trained in TF32** (no `jax_default_matmul_precision`), and GPU inference does not
+   reproduce the CPU evaluation (RUNBOOK, analysis pitfalls; fix → IDEAS).
+Notebook `notebooks/slice_010_stage0a_eval.py` (sections 0–6; HTML export gitignored); RESULTS 2026-12-09 (slice 010); scripts
+`runs/2026_12_09_stage0a_examples/examples.py`, `runs/2026_12_09_stage0a_best/members.py`; their outputs (gitignored) in the main checkout.

@@ -143,6 +143,12 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   - Loss spikes in long runs (gradient norms up to 1e18 in single members, contained by clipping at 100): find the cause before larger runs.
   - A schedule with more time at low lr (most of the gain comes as the cosine anneals); the oracle bin average together with the precision features (never run).
   - Then Stage 0b (nonlinear spectra), own slice.
+- From slice 010 (done 2026-12-09):
+  - The members' disagreement D (rms Mahalanobis distance of the member means, threshold = 95 % quantile on set A) as the out-of-range check for
+    WASP-39b / Stage 1: flags 89 % at 500 bins, ≥ 97 % from 800, 1–3 % inside the range; weak for single bad spectra inside (55 %). Marco to decide.
+  - TF32: `train0a` never sets `jax_default_matmul_precision`, so Stage 0a was trained in TF32 (`source_jax.run` uses "highest"). Set it (and retrain?)
+    before the next Stage 0a runs; GPU inference must match the CPU evaluation.
+  - Not done in 010 (offered): the worst spectra one by one, merge check E in detail, the learning curves of L.
 - Stage 1 prerequisites, not done in 007: provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges); the Ariel Big Challenge
   planet table (R_p, R⋆, M_p per spectrum; who generated our 105,887 spectra); a sensitivity control (perturbations like linear vs top-hat rebinning on
   held-out simulated spectra, current JAX ensemble).

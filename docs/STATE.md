@@ -1,6 +1,6 @@
 # Project state
 
-_Last updated: 2026-12-09 (slice 009 closed: Stage 0a at R ≤ 100 passes; next slice 010, an evaluation notebook)._
+_Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as the exact posterior inside its range; member disagreement flags the outside)._
 
 ## Summary
 - **Classical pipeline: done.** CNNTimeSeriesRegressor + NLL loss + 10-15-member deep ensembles,
@@ -80,6 +80,10 @@ _Last updated: 2026-12-09 (slice 009 closed: Stage 0a at R ≤ 100 passes; next 
 - **2026-12-09 (slice 009 closed, Marco's OK):** Stage 0a learned slowly mainly for lack of spectra seen; with a layout pool on the GPU and precision
   token features it passes at R ≤ 100 (two seeds). Not done there (IDEAS, binning section): the final R range, a revised 0a protocol, the loss
   spikes; then Stage 0b. Next (Marco): slice 010, an evaluation notebook built step by step with Marco's feedback (no new runs).
+- **2026-12-09 (slice 010 closed, Marco's OK):** notebook `notebooks/slice_010_stage0a_eval.py` (ten rounds of feedback) on model L s0: inside the
+  training range as accurate and sharp as the exact posterior (RMSE, 68 % area within 1–3 %) and calibrated at every level; beyond it the bin width
+  breaks it (68 % coverage hides it, the full calibration curve shows it); the members' disagreement D flags it (89 % at 500 bins, ≥ 97 % from 800,
+  1–3 % inside). Stage 0a was trained in TF32. Open (IDEAS): D as the out-of-range check; TF32 fix. RESULTS 2026-12-09 (slice 010).
 
 ## Active / next slices
 | Slice | Status |
@@ -93,7 +97,7 @@ _Last updated: 2026-12-09 (slice 009 closed: Stage 0a at R ≤ 100 passes; next 
 | [007 binning-independent plan](slices/007-binning-independent-plan.md) | **done** 2026-12-08 (Marco's OK): plan + summary, WASP-39b rebinning diagnostic, Stage 0a **not passed** (2026-12-07; diagnostics D1/D2), explainer notebook, Outcome; plan review moved to 009 |
 | [008 repulsion at unlabeled points](slices/008-repulsion-unlabeled.md) | **done** 2026-12-08 (Marco's OK). Runs and write-up 2026-12-07, waiting for Marco's OK to close** (main checkout): hot per-target β 5e1 and band β 3e3 help (3 seeds); the place matters (A0 controls); B closed |
 | [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **done** 2026-12-09 (Marco's OK): number of spectra seen = main brake; layout pool + precision features → Stage 0a at R ≤ 100 passes (two seeds); R range, revised protocol, loss spikes → IDEAS |
-| [010 Stage 0a evaluation notebook](slices/010-stage0a-eval.md) | **in progress** (worktree `../Exoplanets_Marco_010`): a notebook on the slice 009 models, built in rounds with Marco's feedback; no training runs |
+| [010 Stage 0a evaluation notebook](slices/010-stage0a-eval.md) | **done** 2026-12-09 (Marco's OK): notebook on model L s0 (ten feedback rounds); as good as exact inside the range, calibrated; member disagreement D flags the out-of-range failure; D as a check and the TF32 fix → IDEAS |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats
