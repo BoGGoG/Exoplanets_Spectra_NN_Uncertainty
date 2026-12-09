@@ -74,6 +74,9 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - With `train.eval_every > 1`, `history.jsonl` has one record per *evaluated* epoch (use the `epoch` field, not the line number).
 - **Loss spikes without dropout:** single members can spike for one epoch, mostly early, and recover; not reproducible between runs of one seed.
   Look at the history before trusting a run with a late spike.
+- **Stage 0a inference: CPU, not GPU.** On the GPU JAX multiplies float32 in TF32 by default; `eval0a` ran on the CPU, so GPU predictions do not
+  reproduce the stored evaluations (slice 010: per-spectrum KL on A off by up to 0.01, far more beyond the training range). `train0a` does not set
+  `jax_default_matmul_precision` (`source_jax.run` sets "highest"): the Stage 0a models were trained in TF32.
 - Slicing pulls on the true value of the same target biases edge bins (conditions on noise); slice on another variable.
 - Reports on runs with outlier members (μ β ≥ 1e4, mu_logs2 β = 1e5) show huge RMSE; look at per-member RMSE first.
 - Old PyTorch ensembles: `ensemble_3` shares 5 of 10 members with `ensemble_2` (not independent); old `ensemble_predictions.npz` member order =

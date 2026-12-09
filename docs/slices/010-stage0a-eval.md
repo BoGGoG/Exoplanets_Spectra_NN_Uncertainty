@@ -16,13 +16,30 @@ No new training runs (Marco, 2026-12-09).
 - [x] 2. Where errors remain: per-spectrum KL and width errors of the passing models against noise level, number of bins, bin width, θ.
 - [x] 3. All runs side by side: every 009 run (and the 007 references) on the same test sets and metrics.
 - [x] 4. Beyond the training range: errors against the number of bins (set S) and R 300–1000 (C2), step 0 (R ≤ 300) vs phase 2 (R ≤ 100).
-- [ ] Rounds of feedback (logged below).
+- [ ] Rounds of feedback (logged below). Since round 9: the notebook is about L s0; new sections 4 (calibration) and 5 (member disagreement).
 
 ## Definition of done
 - Marco is satisfied with the notebook `notebooks/slice_010_stage0a_eval.py` (`marimo check` clean, HTML export).
 - Findings that are new results go to RESULTS; the slice Outcome lists them.
 
 ## Log
+- 2026-12-09, feedback round 10 (Marco: "the calibration section does not say how well the model predicts the mean? The one-bin model looks
+  quite good there. Add something that shows how well the model predicts"): section 4 is now **accuracy and calibration**. 4.1 (new): RMSE of
+  the estimate against the true θ (prior-sd units) and area of the 68 % region, L vs the exact posterior (best possible) vs the prior, per test
+  set and against the number of bins (set S); 4.2 = the calibration curves. Text: calibration alone says nothing about accuracy (a network
+  returning the prior is calibrated). Findings: L within 1–3 % of the exact RMSE and area on A, B, D and on S up to 300 bins (+4 % at 500);
+  D is calibrated and as good as possible but the data say little (one bin measures r + a f̄ only; ridge with correlation −0.99, RMSE of a 0.97
+  prior sd); C: median error near exact but a few spectra far off (RMSE 1.3 / 3.4 prior sd, worse than the prior).
+- 2026-12-09, feedback round 9 (Marco: "focus this notebook only on the best model; a small section comparing with the other models;
+  do 1. [member spread vs error] and 2. [calibration curve] for the best model"): **notebook restructured around L s0** (chosen by validation
+  KL 0.0029 vs 0.0032; s1 light dashed as the chance check). Sections now: 0 data · 1 single spectra (L only, run picker removed) · 2 where the
+  errors remain (L only) · 3 beyond the range (L only) · **4 calibration (new)** · **5 member disagreement (new)** · 6 comparison with the
+  earlier runs (table, quality vs spectra seen, bullets; cumulative-KL and B-layout charts dropped). New inference-only script
+  `runs/2026_12_09_stage0a_best/members.py` (every member's posterior on every test set; KL identical to the stored evaluation on the CPU).
+  Findings (RESULTS 2026-12-09): calibrated at every level inside the range; beyond it the curve bends (30 % region holds 39–81 %) while 68 %
+  stays ≈ 0.7; member spread ≈ error size (in range 0.05 vs 0.04 exact sd; C2 rank corr. 0.94); disagreement D with a threshold from A flags
+  89 % at 500 bins (32 % wrong), ≥ 97 % from 800, 97.5 % of C2, 1–3 % inside the range; weak for single bad spectra in the range (55 %).
+  Side finding: GPU inference (TF32) does not reproduce the CPU evaluation; `train0a` trained in TF32 (RUNBOOK, analysis pitfalls).
 - 2026-12-09, feedback round 8 (Marco): estimate markers open (○ network, □ exact mean; ◆ true θ stays filled) so overlapping markers
   stay visible; λ and d(λ) defined; all math in the text as LaTeX, Unicode subscripts (σᵣ, σₐ) in chart labels; tables that take long
   to read removed or cut: the 10 worst spectra (dropped, the bullets keep the summary), the KL split (now a dot chart), the run table

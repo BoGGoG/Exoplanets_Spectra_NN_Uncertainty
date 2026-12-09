@@ -1024,3 +1024,21 @@ Run `runs/2026_12_09_stage0a_pool/out_l_s{0,1}` (`config_phase2.toml`; rules fix
 - Not levelled off: raw validation KL −74 / −60 % over the last 20 % of the steps. Bin-number scan: KL ≤ 0.006 up to 300 bins, 0.03 at 500,
   ≈ 0.4 at 800; C2 (R 300–1000) 7.4 / 3.2 → the range limit is the training range, as before.
 - Loss spikes in about half of the 10k-step member windows (1M run: 65 / 500; 90k runs: none), contained by clipping; cause not examined.
+
+## 2026-12-09: Stage 0a model L: calibration at every level, and the members' disagreement flags the out-of-range failure (slice 010)
+Model L (`runs/2026_12_09_stage0a_pool/out_l_s{0,1}`, seed 0 = the chosen one by validation KL); every member's posterior re-predicted on the
+CPU on the `eval0a` test sets (`runs/2026_12_09_stage0a_best/`, identical KL to the stored evaluation); notebook `notebooks/slice_010_stage0a_eval.py`, sections 4–5.
+- **Calibration curve** (fraction of true θ inside the 2-d credible region of level p, p = 0.02 … 0.98): on A (2000), B fine, B coarse, D (1000 each)
+  L follows the exact posterior within ≈ 0.01 at every level (both seeds); per parameter z = (θ − μ_net)/σ_net on A: mean 0.01, sd 1.00.
+  C (R 150–300): regions too large in the middle (30 % → 0.35, 50 % → 0.55), z mean −0.29 / +0.22 (r / a).
+  Beyond: 30 % region holds 39 % at 800 bins (set S), 81 % at 2000, 69 % on C2; 95 % region 90 % at 1200 bins; the 68 % point stays 0.70–0.74 up to 1200 bins.
+- **Accuracy** (RMSE of the estimate against the true θ, prior sd; L s0 vs exact posterior mean): A 0.144 / 0.350 vs 0.144 / 0.349 (r / a),
+  B fine 0.066 / 0.148 (same), B coarse 0.170 / 0.501 vs 0.168 / 0.497, D 0.320 / 0.975 vs 0.319 / 0.973; median area of the 68 % region within
+  1–3 % of exact. Set S: equal to exact up to 300 bins, +4 % at 500, 1.7 / 4.8 at 800. C (R 150–300): 1.33 / 3.36 vs 0.117 / 0.235 (a few spectra
+  far off; median errors +10–30 %). D: calibrated and optimal, but one bin constrains only r + a f̄ (exact correlation −0.99).
+- **Member spread vs error** (sd of the 5 member means vs |ensemble mean − exact mean|, exact sd units): A 0.05 vs 0.04 (median), per-spectrum rank
+  corr. 0.25; C2 23 / 12 vs 13 / 6.5 (r / a), rank corr. 0.94. The spread is about the size of the error or larger.
+- **Member disagreement D** (rms Mahalanobis distance of the member means from the ensemble mean, average member covariance; needs no exact
+  posterior), threshold = 95 % quantile on A (0.19 / 0.19): flagged on S 1–3 % at 8–200 bins (6–19 % at 1–3 bins), 10 / 13 % at 300,
+  **89 / 91 % at 500 bins where 32 / 29 % have KL > 0.05**, 97–100 % at 800–3000 (s1: 82–88 % at 2000–3000); C2 97.5 / 91 %; C 95 / 97 %;
+  B coarse 22 %; single spectra of A with KL > 0.05: 55 / 60 % flagged. → an out-of-range warning that fires before the failure, weak inside the range.

@@ -58,16 +58,21 @@ def _():
         "L phase 2 (1M × 512)": "#c2185b",
     }
     RUN_COLOR = {k: ARM_COLORS[v["arm"]] for k, v in RUNS.items()}
+    # the model this notebook is about: L, seed 0 (lower validation KL than seed 1: 0.0029 vs 0.0032); seed 1 only as a check of chance
+    BEST, BEST_S1 = "L s0", "L s1"
+    S1_COLOR = "#e8a0bf"
     # most bins a training layout can have: a full-range regular layout at the largest R (n = R ln(9.5 / 0.5) + 0.5)
     MAX_BINS_R100, MAX_BINS_R300 = 294, 884
     return (
         ARM_COLORS,
+        BEST,
+        BEST_S1,
         GREY,
         INK,
         MAX_BINS_R100,
-        MAX_BINS_R300,
         RUNS,
         RUN_COLOR,
+        S1_COLOR,
         alt,
         json,
         mo,
@@ -97,33 +102,27 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    # Slice 010: a closer look at the Stage 0a models
+    # Slice 010: a closer look at the best Stage 0a model (L)
 
     - **Toy:** a spectrum $d(\lambda) = r + a\,f(\lambda)$ (depth against wavelength $\lambda$), averaged over arbitrary bins, plus noise →
       the network returns the posterior of $\theta = (r, a)$ (details: section 0)
-    - **Network:** Deep Sets over the bins, full-covariance Gaussian output, ensemble of 5
+    - **Network:** Deep Sets over the bins, full-covariance Gaussian output, **ensemble of 5 members**
     - **Exact posterior known** → every error is measurable
     - **Training target: the true $\theta$** (loss = how likely the true $\theta$ is under the predicted Gaussian); the network *never sees the
       exact posterior*. The exact posterior is used **only for evaluation** (section 1 explains why both fit together)
-    - **L** = the model that passes the 007 rule at $R \le 100$ (slice 009); so far judged only by medians
-    - **All runs tested on the same test spectra** (same $\theta$, layouts, noise) → comparable spectrum by spectrum
-    - nothing retrained: saved evaluations + the saved models run on 50 example spectra per set (`runs/2026_12_09_stage0a_examples/`)
 
-    | name | what |
-    |---|---|
-    | 2b, D1 | slice 007: 90k / 270k steps of 128 spectra, $R \le 100$ |
-    | base | 2b with lr 2e-3 and gradient clipping (baseline of 009) |
-    | O1, O2 | base + exact bin average as input / base with batch 512 |
-    | P, F | O2 with the layout pool on the GPU / plus the precision features |
-    | step 0 | 1M steps of 128 on $R \le 300$ (old pipeline) |
-    | **L** | F settings, 1M steps of 512 (**the passing model**) |
+    **The model: L, seed 0** (slice 009)
+    - layout pool + precision features ($1/\sigma_i^2$, $y_i/\sigma_i^2$ per bin); 1M steps of 512 spectra; trained on $R \in [0.5, 100]$
+    - the only model that passes the 007 rule
+    - **seed 1** (*L s1*: same settings; other initial weights, training spectra, validation set): light and dashed where shown →
+      *the gap between the seeds = how much a result is chance*
+    - seed 0 chosen by its validation KL (0.0029 vs 0.0032), not by the test sets
 
-    **s0 / s1 = training seed 0 / 1**
-    - same settings, different random numbers: initial weights, training spectra (and pool), validation set
-    - same test spectra → *the gap between s0 and s1 = how much a result is chance*
-    - 2b, D1, step 0: seed 0 only
+    Nothing retrained: saved evaluations + the saved models run again on the test sets (`runs/2026_12_09_stage0a_examples/`,
+    `runs/2026_12_09_stage0a_best/`)
 
-    Sections: 0 how the data are generated · 1 single spectra · 2 where L's errors remain · 3 all runs side by side · 4 beyond the training range
+    Sections: 0 how the data are generated · 1 single spectra · 2 where the errors remain · 3 beyond the training range ·
+    4 accuracy and calibration · 5 do the members disagree when the model is wrong? · 6 comparison with the earlier runs
     """)
 
 
@@ -391,24 +390,24 @@ def _(mo):
 
     - **Left:** measured depth $y_i \pm \sigma_i$ per bin (blue), true fine spectrum (grey), true bin averages (black ticks)
     - **Middle:** posterior of $(r, a)$, 68 % contours
-      - exact: black dashed · network ensemble: thick · its 5 members: thin
+      - exact: black dashed · L (ensemble): thick · its 5 members: thin
       - ◆ true $\theta$ (filled) · ○ network estimate (ensemble mean) · □ exact posterior mean
     - **Right:** the same in units of the exact posterior (exact = unit circle at the origin) → *small differences become visible*
     """)
 
 
 @app.cell
-def _(N_EX, RUNS, mo):
+def _(N_EX, mo):
     set_pick = mo.ui.dropdown({"A: random layouts": "A", "B fine (Fig. 1)": "B_fine", "B coarse (Fig. 1)": "B_coarse"},
                               value="A: random layouts", label="Test set")
     idx_pick = mo.ui.slider(0, N_EX - 1, value=0, label=f"Spectrum (0–{N_EX - 1})", show_value=True)
-    run_pick = mo.ui.multiselect(options=list(RUNS), value=["base s0", "F s0", "L s0"], label="Runs")
-    mo.hstack([set_pick, idx_pick, run_pick], justify="start", gap=2)
-    return idx_pick, run_pick, set_pick
+    mo.hstack([set_pick, idx_pick], justify="start", gap=2)
+    return idx_pick, set_pick
 
 
 @app.cell
 def _(
+    BEST,
     EX,
     GREY,
     INK,
@@ -419,13 +418,12 @@ def _(
     marker_key,
     np,
     pl,
-    run_pick,
     set_pick,
     template,
     whiten,
 ):
     _s, _i = set_pick.value, idx_pick.value
-    _runs = list(run_pick.value) or ["L s0"]
+    _runs = [BEST]
     _a = EX[_runs[0]]
     _m = _a[f"ex_{_s}__M"][_i]
     _lo, _hi = _a[f"ex_{_s}__LO"][_i][_m], _a[f"ex_{_s}__HI"][_i][_m]
@@ -533,6 +531,7 @@ def _(mo):
 
 @app.cell
 def _(
+    BEST,
     EX,
     INK,
     RUN_COLOR,
@@ -544,12 +543,11 @@ def _(
     mo,
     np,
     pl,
-    run_pick,
     set_pick,
 ):
     # the same theta and bins as the chosen spectrum, with new noise: where does the exact posterior mean land?
     _s, _i = set_pick.value, idx_pick.value
-    _runs = list(run_pick.value) or ["L s0"]
+    _runs = [BEST]
     _a = EX[_runs[0]]
     _m = _a[f"ex_{_s}__M"][_i]
     _fb, _sg, _th = _a[f"ex_{_s}__fbar"][_i][_m], _a[f"ex_{_s}__sigma"][_i][_m], _a[f"ex_{_s}__theta"][_i]
@@ -597,12 +595,13 @@ def _(mo):
     All 50 spectra of the chosen set (title: spectrum number, number of bins), in units of the exact posterior:
     - dashed circle and □ at the origin: exact
     - ◆ true $\theta$: about 68 % inside the circle
-    - ○ network estimates: *should sit on* □
+    - ○ L's estimate: *should sit on* □
     """)
 
 
 @app.cell
 def _(
+    BEST,
     EX,
     INK,
     RUN_COLOR,
@@ -611,12 +610,11 @@ def _(
     marker_key,
     np,
     pl,
-    run_pick,
     set_pick,
     whiten,
 ):
     _s = set_pick.value
-    _runs = list(run_pick.value) or ["L s0"]
+    _runs = [BEST]
     _a0 = EX[_runs[0]]
     _rows = []
     for _i in range(_a0[f"ex_{_s}__exact_mean"].shape[0]):
@@ -652,31 +650,41 @@ def _(
 @app.cell
 def _(mo):
     mo.md(r"""
-    Default view (set A; base, F, L; seed 0):
-    - **base:** off on several spectra, mostly a shifted mean (e.g. 1, 5, 15, 20), on few-bin spectra also in shape (3, 4)
-    - **F, L:** close to the exact; **L closest**
-    - the live notebook can switch set and runs; the static HTML shows the default only
+    Set A, the 50 spectra:
+    - **L on top of the exact on almost all**; median KL of the 50: 0.0025
+    - the largest misses: few-bin spectra (15, 30, 3: 2 bins; 4: 5 bins; 17: 4 bins; KL 0.016–0.024), shifted means rather than wrong shapes
+    - the live notebook can switch set and spectrum; the static HTML shows set A only
     """)
 
 
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 2. Where do the errors of L remain?
+    ## 2. Where do the errors remain?
 
     - set A: 2000 spectra, random layouts from the training distribution
     - per spectrum: **KL** from the exact to the network posterior (0 = exact; 007 rule: median ≤ 0.05)
     - below: median KL in 10 equal-count groups, against
       - number of bins · median $R = \lambda/\Delta\lambda$ · exposure $m$ (noise $\propto m$) · $\sigma_r^\text{exact}/\sigma_r^\text{prior}$
         (small = informative) · true $a$
-    - L (both seeds) vs base, O2, F (11–44× fewer spectra seen)
+    - L s0; L s1 light dashed
     """)
 
 
 @app.cell
-def _(A_EXACT_SD_REL, DATA, RUN_COLOR, alt, binned, pl):
-    _runs = ["base s0", "O2 s0", "F s0", "L s0", "L s1"]
-    _a = DATA["L s0"]["arr"]
+def _(
+    A_EXACT_SD_REL,
+    BEST,
+    BEST_S1,
+    DATA,
+    RUN_COLOR,
+    S1_COLOR,
+    alt,
+    binned,
+    pl,
+):
+    _runs = [BEST, BEST_S1]
+    _a = DATA[BEST]["arr"]
     PROPS = {
         "number of bins": (_a["A__n_bins"].astype(float), True),
         "median R of the bins": (_a["A__R_median"], True),
@@ -693,8 +701,8 @@ def _(A_EXACT_SD_REL, DATA, RUN_COLOR, alt, binned, pl):
         _df = pl.DataFrame(_rows)
         _xs = alt.X("x:Q", title=_p, scale=alt.Scale(type="log" if _log else "linear", zero=False, nice=False),
                     axis=alt.Axis(labelOverlap="greedy", tickCount=5))
-        _enc = dict(color=alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[r] for r in _runs]), title=None))
-        _ys = alt.Y("med:Q", title="median KL (per group)", scale=alt.Scale(type="log", domain=[0.0008, 0.2]))
+        _enc = dict(color=alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[BEST], S1_COLOR]), title=None))
+        _ys = alt.Y("med:Q", title="median KL (per group)", scale=alt.Scale(type="log", domain=[0.001, 0.02]))
         _line = alt.Chart(_df).mark_line(point=True, strokeWidth=1.8).encode(x=_xs, y=_ys, **_enc,
                                                                              strokeDash=alt.condition("datum.run == 'L s1'", alt.value([4, 2]), alt.value([1, 0])),
                                                                              tooltip=["run", "x", "med", "lo", "hi"])
@@ -705,17 +713,16 @@ def _(A_EXACT_SD_REL, DATA, RUN_COLOR, alt, binned, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **L: flat in the number of bins and in $R$** (0.0027–0.0036 in every group); base, O2, F get worse with more bins (base 0.014 → 0.044)
-    - **L's error depends on the noise:** least noisy tenth 3.5× the KL of the noisiest (0.0087 vs 0.0025)
+    - **flat in the number of bins and in $R$** (0.0027–0.0036 in every group); *every earlier run got worse with more bins*
+    - **the error depends on the noise:** least noisy tenth 3.5× the KL of the noisiest (0.0087 vs 0.0025)
     - most informative spectra similar (0.0049 vs 0.0026); noise and information correlated (rank corr. 0.64) → *largely one effect*
     - higher at the edges of the prior in $a$ (0.004–0.006)
-    - base: same shape, about 10× higher
     """)
 
 
 @app.cell
-def _(DATA, alt, kl_split, mo, np, pl):
-    _runs = ["2b", "base s0", "O2 s0", "F s0", "step 0", "L s0", "L s1"]
+def _(BEST, BEST_S1, DATA, alt, kl_split, mo, np, pl):
+    _runs = [BEST, BEST_S1]
     _parts = ["position (mean offset)", "shape (widths, correlation)"]
     _rows = []
     for _r in _runs:
@@ -728,7 +735,7 @@ def _(DATA, alt, kl_split, mo, np, pl):
         x=alt.X("v:Q", title="median over set A", scale=alt.Scale(type="log")),
         color=alt.Color("part:N", scale=alt.Scale(domain=_parts, range=["#257de0", "#f47230"]), title=None, legend=alt.Legend(orient="top")),
         shape=alt.Shape("part:N", scale=alt.Scale(domain=_parts, range=["circle", "square"]), legend=None),
-        tooltip=["run", "part", alt.Tooltip("v:Q", format=".4f")]).properties(width=420, height=230)
+        tooltip=["run", "part", alt.Tooltip("v:Q", format=".4f")]).properties(width=420, height=90)
     mo.vstack([
         mo.md(r"""
         **Position or shape?** KL of two Gaussians = *position* part (offset of the means) + *shape* part (widths, correlation).
@@ -741,16 +748,25 @@ def _(DATA, alt, kl_split, mo, np, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **the position dominates:** 74–85 % of the summed KL in every run
-    - L's mean off by 0.04 exact sd (base 0.10)
-    - shape part: 0.0048 → 0.0004
-    - L's widths: +0.7 to +0.9 % (base +3.5 %)
+    - **the position dominates:** 85 % of the summed KL (s1: 82 %); median position part 0.0025, shape part 0.0004
+    - typical mean offset: 0.04 exact sd in $r$, 0.045 in $a$ (median)
+    - widths: +0.7 % ($\sigma_r$), +0.9 % ($\sigma_a$) (median)
     """)
 
 
 @app.cell
-def _(A_EXACT_SD_REL, DATA, RUN_COLOR, alt, binned, pl):
-    _runs = ["base s0", "F s0", "L s0", "L s1"]
+def _(
+    A_EXACT_SD_REL,
+    BEST,
+    BEST_S1,
+    DATA,
+    RUN_COLOR,
+    S1_COLOR,
+    alt,
+    binned,
+    pl,
+):
+    _runs = [BEST, BEST_S1]
     _rows = []
     for _r in _runs:
         _sr = DATA[_r]["arr"]["A__sd_ratio"]
@@ -759,7 +775,7 @@ def _(A_EXACT_SD_REL, DATA, RUN_COLOR, alt, binned, pl):
                 _rows.append(dict(run=_r, width=_nm, **_b))
     _df = pl.DataFrame(_rows)
     _enc = dict(x=alt.X("x:Q", title="exact σᵣ / prior σᵣ (small = informative spectrum)", scale=alt.Scale(type="log", nice=False)),
-                color=alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[r] for r in _runs]), title=None))
+                color=alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[BEST], S1_COLOR]), title=None))
     _zero = alt.Chart(pl.DataFrame(dict(y=[0.0]))).mark_rule(color="#555", strokeDash=[3, 3]).encode(y="y:Q")
     _panels = []
     for _nm in ["σᵣ", "σₐ"]:
@@ -773,9 +789,8 @@ def _(A_EXACT_SD_REL, DATA, RUN_COLOR, alt, binned, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **base:** too cautious on informative spectra (+8 % vs +1 %), the 007 finding
-    - **F:** about half of that
-    - **L:** +0.3 to +0.9 % in every group → *the pattern is nearly gone*
+    - **+0.3 to +0.9 % in every group**, informative or not
+    - *the 007 problem (too wide on informative spectra, +8 % in the 009 baseline) is gone*
     """)
 
 
@@ -788,13 +803,11 @@ def _(mo):
 
 
 @app.cell
-def _(DATA, alt, mo, pl):
+def _(BEST, BEST_S1, DATA, alt, mo, pl):
     from scipy.stats import spearmanr as _spearman
 
-    _k0, _k1, _kb = DATA["L s0"]["arr"]["A__kl"], DATA["L s1"]["arr"]["A__kl"], DATA["base s0"]["arr"]["A__kl"]
+    _k0, _k1 = DATA[BEST]["arr"]["A__kl"], DATA[BEST_S1]["arr"]["A__kl"]
     _rho_seeds = _spearman(_k0, _k1).statistic
-    _rho_base = _spearman(_k0, _kb).statistic
-    _rho_base01 = _spearman(_kb, DATA["base s1"]["arr"]["A__kl"]).statistic
     _df = pl.DataFrame(dict(kl_s0=_k0, kl_s1=_k1))
     _sc = alt.Chart(_df).mark_circle(size=10, opacity=0.35, color="#c2185b").encode(
         x=alt.X("kl_s0:Q", title="KL, L seed 0", scale=alt.Scale(type="log", domain=[1e-5, 1]), axis=alt.Axis(values=[1e-5, 1e-4, 1e-3, 1e-2, 0.1, 1])),
@@ -803,7 +816,7 @@ def _(DATA, alt, mo, pl):
     mo.vstack([
         mo.md(rf"""
         **Same spectra in both seeds?** Per-spectrum KL, L seed 0 vs seed 1 (set A). Rank correlation (Spearman):
-        - L s0 vs L s1: **{_rho_seeds:.2f}** · L s0 vs base s0: {_rho_base:.2f} · base s0 vs base s1: {_rho_base01:.2f}
+        - L s0 vs L s1: **{_rho_seeds:.2f}**
         - *high* = the error is a property of the spectrum; *low* = noise of the training
         """),
         alt.layer(_sc, _diag).properties(width=330, height=330),
@@ -814,7 +827,7 @@ def _(DATA, alt, mo, pl):
 def _(mo):
     mo.md(r"""
     - **the seeds largely fail on the same spectra** (0.67) → much of the remaining error is a *property of the spectrum*
-    - KL > 0.05: 2 % of the spectra (base 26 %); largest 0.30 (base 1.46)
+    - KL > 0.05: 2 % of the spectra; largest 0.30 (both seeds)
     - 20 worst (both seeds summed): 16 low-noise ($m < 0.7$; 24 % of all), 10 with ≤ 6 bins (30 % of all)
     - their errors: mean offsets of 0.2–0.9 exact sd, some widths +10 to +30 %
     """)
@@ -823,9 +836,457 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 3. All runs side by side
+    ## 3. Beyond the training range
 
-    Table:
+    - **set S:** the same 400 $(\theta, m)$ on regular full-range layouts with 1–3000 bins (fresh noise)
+    - most bins seen in training (dotted): ≈ 294 (a full-range layout at $R = 100$)
+    """)
+
+
+@app.cell
+def _(BEST, BEST_S1, DATA, MAX_BINS_R100, RUN_COLOR, S1_COLOR, alt, np, pl):
+    _runs = [BEST, BEST_S1]
+    _rows = []
+    for _r in _runs:
+        _n = DATA[_r]["new"]
+        for _j, _nb in enumerate(_n["S__n_bins"]):
+            _rows.append(dict(run=_r, n=int(_nb), kl=float(np.median(_n["S__kl"][_j])),
+                              sd_r=float(np.median(_n["S__sd_ratio"][_j, :, 0])), sd_a=float(np.median(_n["S__sd_ratio"][_j, :, 1])),
+                              off=float(np.median(np.abs(_n["S__mean_err_sd"][_j]))),
+                              cov68=float(np.mean(_n["S__in68_net"][_j])), dnll=float(np.mean(_n["S__nll_net"][_j] - _n["S__nll_exact"][_j]))))
+    _df = pl.DataFrame(_rows)
+    _x = alt.X("n:Q", title="number of bins", scale=alt.Scale(type="log"))
+    _c = alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[BEST], S1_COLOR]), title=None)
+    _vr = alt.Chart(pl.DataFrame(dict(n=[MAX_BINS_R100]))).mark_rule(color="#555", strokeDash=[2, 3]).encode(x="n:Q")
+
+    def _panel(field, title, scale="linear", fmt=None, ref=None):
+        ax = alt.Axis(format=fmt) if fmt else alt.Axis()
+        sc = alt.Scale(type="symlog", constant=0.01) if scale == "symlog" else alt.Scale(type=scale)
+        line = alt.Chart(_df).mark_line(point=True).encode(
+            x=_x, y=alt.Y(f"{field}:Q", title=title, axis=ax, scale=sc), color=_c,
+            strokeDash=alt.condition("datum.run == 'L s1'", alt.value([4, 2]), alt.value([1, 0])), tooltip=["run", "n", field])
+        layers = [_vr, line]
+        if ref is not None:
+            layers.append(alt.Chart(pl.DataFrame(dict(y=[ref]))).mark_rule(color="#555", strokeDash=[4, 3]).encode(y="y:Q"))
+        return alt.layer(*layers).properties(width=300, height=230)
+
+    alt.vconcat(
+        alt.hconcat(_panel("kl", "median KL", scale="log"), _panel("off", "median |mean offset| (exact sd)", scale="log"),
+                    _panel("cov68", "68 % coverage of the network", fmt="%", ref=0.683)),
+        alt.hconcat(_panel("sd_r", "median σᵣ ratio (network / exact)", scale="log", ref=1.0),
+                    _panel("sd_a", "median σₐ ratio (network / exact)", scale="log", ref=1.0),
+                    _panel("dnll", "mean NLL of true θ: network − exact", scale="symlog", ref=0.0)),
+    ).resolve_scale(color="shared")
+
+
+@app.cell
+def _(BEST, BEST_S1, DATA, RUN_COLOR, S1_COLOR, alt, mo, np, pl):
+    _rows = []
+    _runs = [BEST, BEST_S1]
+    for _r in _runs:
+        _n = DATA[_r]["new"]
+        _rows += [dict(run=_r, n=int(b), kl=float(k)) for b, k in zip(_n["C2_beyond__n_bins"], _n["C2_beyond__kl"])]
+    _df = pl.DataFrame(_rows)
+    _ch = alt.Chart(_df).mark_circle(size=12, opacity=0.4).encode(
+        x=alt.X("n:Q", title="number of bins", scale=alt.Scale(type="log")),
+        y=alt.Y("kl:Q", title="KL per spectrum", scale=alt.Scale(type="log")),
+        color=alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[BEST], S1_COLOR]), title=None))
+    _med = {r: float(np.median(DATA[r]["new"]["C2_beyond__kl"])) for r in _runs}
+    mo.vstack([
+        mo.md(r"**Set C2:** random layouts, $R \in [300, 1000]$ (1000 spectra; beyond both training ranges). Median KL: "
+              + ", ".join(f"{r} {v:.2f}" for r, v in _med.items()) + "."),
+        _ch.properties(width=560, height=320),
+    ])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **beyond the range the model breaks fast:** 500 bins KL 0.03 (+6 % wide) · 800 bins 0.4 (+30 %, means off 0.5 sd) · ≥ 1200 useless (widths ×2–×800,
+      means off 2–100 sd; the seeds differ wildly)
+    - **coverage hides the failure:** stays ≈ 0.7 up to 1200 bins (the network is off *and* too wide); KL and NLL show it, and so do the
+      full calibration curve (section 4.2) and the members' disagreement (section 5)
+    - **the bin width breaks it, not the count:**
+      - in S, bins and resolution go together: $n$ bins ↔ $R = (n - 0.5)/\ln 19$ (294 bins ↔ $R = 100$)
+      - C2 separates them: 139 spectra with < 300 bins but $R \ge 300$ → L fails there too (median KL 2.7 / 1.6)
+      - → L tolerates bins only mildly narrower than seen (up to $R \approx 170$)
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 4. Accuracy and calibration
+
+    A posterior can be judged on three things:
+    - **accurate:** its mean close to the true $\theta$
+    - **sharp:** narrow
+    - **calibrated:** its width honest (the true $\theta$ inside the $p$ region for a fraction $p$ of the spectra)
+
+    *Calibration alone says nothing about the first two:* a network that ignores the spectrum and always returns the prior is perfectly calibrated.
+    Two references:
+    - **prior** = learned nothing (RMSE = 1 prior sd, area = the prior's)
+    - **exact posterior** = the best the data allow; *no method can be more accurate on average*
+
+    ### 4.1 Accuracy and sharpness
+    - RMSE of the estimate (ensemble mean, □ exact posterior mean) against the true $\theta$, in units of the prior sd ($r$: 0.35, $a$: 0.45)
+    - area of the 68 % region relative to the prior's (median over the spectra; $\sqrt{\det\Sigma}/(\sigma_r^\text{prior}\sigma_a^\text{prior})$)
+    - grey line at 1: the prior
+    """)
+
+
+@app.cell
+def _(BEST, BEST_S1, RUNS, np):
+    from source_jax.binning.gauss import kl_gauss as _kl_gauss
+    from source_jax.binning.gauss import mixture_moments as _mixture
+
+    def member_feats(z, s, j=None):
+        """Per-spectrum quantities of one test set from every member's posterior (runs/2026_12_09_stage0a_best/members.py)."""
+        g = {f: (z[f"{s}__{f}"] if j is None else z[f"{s}__{f}"][j]) for f in ("means", "covs", "exact_mean", "exact_cov", "theta", "n_bins")}
+        mm, mc = _mixture(g["means"], g["covs"])
+        sd_e = np.sqrt(np.einsum("bii->bi", g["exact_cov"]))
+        dev = g["means"] - mm
+        d_net, d_ex = g["theta"] - mm, g["theta"] - g["exact_mean"]
+        return dict(
+            kl=_kl_gauss(g["exact_mean"], g["exact_cov"], mm, mc),
+            err=np.abs(mm - g["exact_mean"]) / sd_e,  # ensemble mean vs exact mean, in exact sd
+            spread=g["means"].std(0) / sd_e,  # sd of the 5 member means, in exact sd
+            # network only: rms Mahalanobis distance of the member means from the ensemble mean, average member covariance
+            disagree=np.sqrt(np.einsum("mbi,bij,mbj->b", dev, np.linalg.inv(g["covs"].mean(0)), dev) / dev.shape[0]),
+            chi2_net=np.einsum("bi,bij,bj->b", d_net, np.linalg.inv(mc), d_net),
+            chi2_exact=np.einsum("bi,bij,bj->b", d_ex, np.linalg.inv(g["exact_cov"]), d_ex),
+            n_bins=g["n_bins"],
+            est=mm, cov_net=mc, theta=g["theta"], exact_mean=g["exact_mean"], exact_cov=g["exact_cov"],
+        )
+
+    # every member's posterior on every test set; regenerated on the CPU like eval0a (KL identical to the stored evaluation)
+    MEM = {}
+    for _r in (BEST, BEST_S1):
+        _z = dict(np.load(f"runs/2026_12_09_stage0a_best/out/{'__'.join(RUNS[_r]['dir'].parts[-2:])}.npz"))
+        MEM[_r] = {_s: member_feats(_z, _s) for _s in ("A", "B_fine", "B_coarse", "C_finer", "D_one_bin", "C2_beyond")}
+        MEM[_r]["S"] = {int(_n): member_feats(_z, "S", _j) for _j, _n in enumerate(_z["S__n_bins_scan"])}
+    # warning threshold per run: the member disagreement exceeded by 5 % of the set A spectra (the training distribution)
+    FLAG = {_r: float(np.quantile(MEM[_r]["A"]["disagree"], 0.95)) for _r in MEM}
+    LEVELS = np.round(np.arange(0.02, 0.99, 0.02), 2)
+
+    def coverage_curve(chi2):
+        """Fraction of spectra with the true theta inside the 2-d credible region of level p, for every p in LEVELS."""
+        return np.array([np.mean(chi2 <= -2 * np.log(1 - p)) for p in LEVELS])
+
+    return FLAG, LEVELS, MEM, coverage_curve
+
+
+@app.cell
+def _(BEST, GREY, INK, MEM, RUN_COLOR, alt, np, pl):
+    from source_jax.binning.toy import PRIOR_SD as _PSD
+
+    def rmse_prior(est, theta):
+        """RMSE of an estimate against the true theta, per parameter, in prior sd."""
+        return np.sqrt(np.mean((est - theta) ** 2, 0)) / _PSD
+
+    def area_prior(cov):
+        """Area of a Gaussian's credible regions relative to the prior's (per spectrum)."""
+        return np.sqrt(np.linalg.det(cov)) / np.prod(_PSD)
+
+    ACC_WHO = ["exact posterior (best possible)", BEST]
+    ACC_STYLE = dict(shape=alt.Scale(domain=ACC_WHO, range=["square", "circle"]), color=alt.Scale(domain=ACC_WHO, range=[INK, RUN_COLOR[BEST]]))
+    _sets = {"A": "A: random layouts", "B_fine": "B fine: 20 bins", "B_coarse": "B coarse: 4 bins", "D_one_bin": "D: one bin",
+             "C_finer": "C: finer bins, R 150–300"}
+    _rows = []
+    for _s, _lab in _sets.items():
+        _f = MEM[BEST][_s]
+        for _who, _est, _cov in ((ACC_WHO[0], _f["exact_mean"], _f["exact_cov"]), (ACC_WHO[1], _f["est"], _f["cov_net"])):
+            _r = rmse_prior(_est, _f["theta"])
+            _rows += [dict(set=_lab, who=_who, what="r", v=float(_r[0])), dict(set=_lab, who=_who, what="a", v=float(_r[1])),
+                      dict(set=_lab, who=_who, what="area", v=float(np.median(area_prior(_cov))))]
+    _df = pl.DataFrame(_rows)
+
+    def _dots(what, title, xt, dom):
+        pts = alt.Chart(_df.filter(pl.col("what") == what)).mark_point(filled=False, strokeWidth=2.2, size=120, opacity=1).encode(
+            x=alt.X("v:Q", title=xt, scale=alt.Scale(type="log", domain=dom, nice=False),
+                      axis=alt.Axis(values=[0.003, 0.01, 0.03, 0.1, 0.3, 1, 3], format="~g")),
+            y=alt.Y("set:N", sort=list(_sets.values()), title=None),
+            shape=alt.Shape("who:N", scale=ACC_STYLE["shape"], title=None, legend=alt.Legend(orient="top")),
+            color=alt.Color("who:N", scale=ACC_STYLE["color"], title=None),
+            tooltip=["set", "who", alt.Tooltip("v:Q", format=".4f")])
+        prior = alt.Chart(pl.DataFrame(dict(v=[1.0]))).mark_rule(color=GREY, strokeWidth=2).encode(x="v:Q")
+        return alt.layer(prior, pts).properties(width=250, height=170, title=title)
+
+    alt.hconcat(_dots("r", "accuracy in r", "RMSE / prior sd", [0.04, 5]), _dots("a", "accuracy in a", "RMSE / prior sd", [0.04, 5]),
+                _dots("area", "sharpness", "area of the 68 % region / prior's", [0.002, 1.5]))
+    return ACC_STYLE, ACC_WHO, rmse_prior
+
+
+@app.cell
+def _(ACC_STYLE, ACC_WHO, BEST, MAX_BINS_R100, MEM, alt, pl, rmse_prior):
+    _rows = []
+    for _n, _f in MEM[BEST]["S"].items():
+        for _who, _est in ((ACC_WHO[0], _f["exact_mean"]), (ACC_WHO[1], _f["est"])):
+            _r = rmse_prior(_est, _f["theta"])
+            _rows += [dict(n=_n, who=_who, param="r", v=float(_r[0])), dict(n=_n, who=_who, param="a", v=float(_r[1]))]
+    _df = pl.DataFrame(_rows)
+    _x = alt.X("n:Q", title="number of bins (set S)", scale=alt.Scale(type="log", domain=[1, 3000], nice=False),
+               axis=alt.Axis(values=[1, 3, 10, 30, 100, 300, 1000, 3000], format="~g"))
+    _vr = alt.Chart(pl.DataFrame(dict(n=[MAX_BINS_R100]))).mark_rule(color="#555", strokeDash=[2, 3]).encode(x="n:Q")
+    _panels = []
+    for _p in ["r", "a"]:
+        _l = alt.Chart(_df.filter(pl.col("param") == _p)).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(filled=False, size=45)).encode(
+            x=_x, y=alt.Y("v:Q", title=f"RMSE in {_p} / prior sd", scale=alt.Scale(type="log", domain=[0.04, 100], clamp=True),
+                          axis=alt.Axis(format="~g")),
+            color=alt.Color("who:N", scale=ACC_STYLE["color"], title=None, legend=alt.Legend(orient="top", symbolType="stroke", symbolStrokeWidth=2.5)),
+            strokeDash=alt.StrokeDash("who:N", scale=alt.Scale(domain=ACC_WHO, range=[[6, 3], [1, 0]]), legend=None),
+            shape=alt.Shape("who:N", scale=ACC_STYLE["shape"], legend=None),
+            tooltip=["who", "n", alt.Tooltip("v:Q", format=".4f")])
+        _panels.append(alt.layer(_vr, _l).properties(width=330, height=230, title=f"accuracy in {_p} against the number of bins"))
+    alt.hconcat(*_panels)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    Top: the test sets; bottom: set S (same 400 $\theta$ at every bin number; dotted: most bins seen in training).
+    - **L is as accurate and as sharp as the data allow:** RMSE and area within 1–3 % of the exact posterior's on A, B fine, B coarse, D;
+      on S up to 300 bins (+4 % at 500)
+    - *how much the data tell differs a lot between the sets* (RMSE in $r$ / $a$): B fine 0.07 / 0.15 prior sd · A 0.14 / 0.35 · D 0.32 / 0.97
+    - **D (one bin): calibrated and as good as possible, but the data say little.** One bin measures only the combination $r + a\bar f$:
+      the posterior is a thin ridge (correlation −0.99) → $a$ alone hardly better than the prior (RMSE 0.97 prior sd), $r$ 0.32; the region's
+      area still only 3.6 % of the prior's (the ridge is thin)
+    - **C (finer bins than in training):** the typical spectrum close to exact (median error +10–30 %), but a few far off → RMSE 1.3 / 3.4 prior sd,
+      *worse than the prior*; area 40 % larger than exact
+    - beyond 500 bins the error explodes (800 bins: 1.7 / 4.8 prior sd; exact 0.06 / 0.15)
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.2 Calibration: are the credible regions the right size?
+
+    - per spectrum and level $p$: is the true $\theta$ inside the network's $p$ credible region (2-d: $\chi^2$ of the true $\theta$ under the predicted Gaussian)?
+    - **calibrated = fraction inside equals $p$ at every level** (so far checked at 68 % and 95 % only)
+    - plotted: *fraction inside − $p$* (0 = calibrated; + = regions too large, − = too small)
+    - dashed black: the exact posterior on the same spectra, calibrated by construction → its wiggle = chance with 1000–2000 spectra;
+      grey band: ±2 standard errors of a perfect method
+    """)
+
+
+@app.cell
+def _(
+    BEST,
+    BEST_S1,
+    DATA,
+    GREY,
+    INK,
+    LEVELS,
+    MEM,
+    RUN_COLOR,
+    S1_COLOR,
+    alt,
+    coverage_curve,
+    np,
+    pl,
+):
+    assert np.allclose(MEM[BEST]["A"]["kl"], DATA[BEST]["arr"]["A__kl"]), "member file and stored evaluation differ"
+    _sets = {"A": "A: random layouts", "B_fine": "B fine: 20 bins", "B_coarse": "B coarse: 4 bins",
+             "D_one_bin": "D: one bin", "C_finer": "C: finer bins, R 150–300"}
+    _lines = [BEST, BEST_S1, "exact posterior"]
+    _panels = []
+    for _s, _title in _sets.items():
+        _n = MEM[BEST][_s]["chi2_net"].size
+        _rows = []
+        for _lab, _chi in ((BEST, MEM[BEST][_s]["chi2_net"]), (BEST_S1, MEM[BEST_S1][_s]["chi2_net"]), ("exact posterior", MEM[BEST][_s]["chi2_exact"])):
+            _rows += [dict(line=_lab, p=float(p), dev=float(c - p)) for p, c in zip(LEVELS, coverage_curve(_chi))]
+        _se2 = 2 * np.sqrt(LEVELS * (1 - LEVELS) / _n)
+        _x = alt.X("p:Q", title="level p", scale=alt.Scale(domain=[0, 1]))
+        _band = alt.Chart(pl.DataFrame(dict(p=LEVELS, lo=-_se2, hi=_se2))).mark_area(color=GREY, opacity=0.25).encode(x=_x, y="lo:Q", y2="hi:Q")
+        _l = alt.Chart(pl.DataFrame(_rows)).mark_line(strokeWidth=2).encode(
+            x=_x, y=alt.Y("dev:Q", title="fraction inside − p", scale=alt.Scale(domain=[-0.07, 0.07], clamp=True), axis=alt.Axis(format="+.2f")),
+            color=alt.Color("line:N", scale=alt.Scale(domain=_lines, range=[RUN_COLOR[BEST], S1_COLOR, INK]), title=None,
+                            legend=alt.Legend(orient="top", symbolType="stroke", symbolStrokeWidth=2.5)),
+            strokeDash=alt.StrokeDash("line:N", scale=alt.Scale(domain=_lines, range=[[1, 0], [4, 2], [6, 3]]), legend=None),
+            tooltip=["line", "p", alt.Tooltip("dev:Q", format="+.3f", title="fraction inside − p")])
+        _panels.append(alt.layer(_band, _l).properties(width=215, height=220, title=f"{_title} ({_n})"))
+    alt.hconcat(*_panels)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **inside the range (A, B, D): L follows the exact posterior within ≈ 0.01 at every level** → *calibrated at all levels, not only at 68 / 95 %*
+    - per parameter as well: $z = (\theta_\text{true} - \mu_\text{net})/\sigma_\text{net}$ on A has mean 0.01, sd 1.00 (exact: 0.01–0.02, 1.01)
+    - **C (finer bins than in training):** above the band in the middle (the 30 % region holds 35 %, the 50 % region 55 %) → regions too large,
+      means shifted ($z$ mean −0.29 in $r$, +0.22 in $a$)
+    """)
+
+
+@app.cell
+def _(BEST, GREY, LEVELS, MEM, alt, coverage_curve, mo, pl):
+    _ns = [300, 500, 800, 1200, 2000]
+    _ramp = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0e3d7e"]  # one-hue ordinal ramp (validated), light = fewer bins
+    _dom = [f"S: {n} bins" for n in _ns] + ["C2: R 300–1000"]
+    _rows = []
+    for _n in _ns:
+        _rows += [dict(curve=f"S: {_n} bins", p=float(p), frac=float(c)) for p, c in zip(LEVELS, coverage_curve(MEM[BEST]["S"][_n]["chi2_net"]))]
+    _rows += [dict(curve="C2: R 300–1000", p=float(p), frac=float(c)) for p, c in zip(LEVELS, coverage_curve(MEM[BEST]["C2_beyond"]["chi2_net"]))]
+    _x = alt.X("p:Q", title="level p of the credible region", scale=alt.Scale(domain=[0, 1]))
+    _y = alt.Y("frac:Q", title="fraction of true θ inside", scale=alt.Scale(domain=[0, 1]))
+    _diag = alt.Chart(pl.DataFrame(dict(p=[0.0, 1.0], frac=[0.0, 1.0]))).mark_line(color=GREY, strokeDash=[4, 3]).encode(x=_x, y=_y)
+    _r68 = alt.Chart(pl.DataFrame(dict(p=[0.683]))).mark_rule(color=GREY, strokeWidth=1).encode(x="p:Q")
+    _lab = alt.Chart(pl.DataFrame(dict(p=[0.683], frac=[0.04]))).mark_text(align="left", dx=4, fontSize=11, color="#555").encode(
+        x="p:Q", y="frac:Q", text=alt.value("68 %: the level checked so far"))
+    _lines = alt.Chart(pl.DataFrame(_rows)).mark_line(strokeWidth=2).encode(
+        x=_x, y=_y, color=alt.Color("curve:N", scale=alt.Scale(domain=_dom, range=_ramp + ["#f47230"]), title=None,
+                                    legend=alt.Legend(symbolType="stroke", symbolStrokeWidth=2.5)),
+        strokeDash=alt.StrokeDash("curve:N", scale=alt.Scale(domain=_dom, range=[[1, 0]] * len(_ns) + [[5, 3]]), legend=None),
+        tooltip=["curve", "p", alt.Tooltip("frac:Q", format=".3f")])
+    mo.vstack([
+        mo.md(r"**Beyond the training range** (L s0; set S at 300–2000 bins, set C2): fraction inside against $p$; dashed diagonal = calibrated."),
+        alt.layer(_diag, _r68, _lab, _lines).properties(width=400, height=360),
+    ])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **the curves bend:** at 800 bins the 30 % region holds 39 %, at 2000 bins 81 %, on C2 69 % → *most posteriors much too wide*
+    - and the tails too small: the 95 % region holds 90 % at 1200 bins → *a few spectra far off*
+    - both effects cancel near 68 %: **0.70–0.74 up to 1200 bins** → a single coverage level hides the failure, the full curve shows it
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 5. Do the members disagree when the model is wrong?
+
+    - the ensemble: 5 networks, same settings, different random starts → *where training pins the answer down they agree, elsewhere nothing forces them to*
+    - the ensemble posterior already contains the disagreement: covariance = average member covariance + spread of the member means
+    - **why it matters:** the disagreement needs neither the true $\theta$ nor the exact posterior → *available on real spectra* (WASP-39b);
+      KL needs the exact posterior, and the 68 % coverage missed the failure (section 3)
+
+    **Is the spread of the members the size of the actual error?**
+    - x: standard deviation of the 5 member means · y: $|$ensemble mean − exact posterior mean$|$; both in units of the exact posterior sd
+    - dashed: spread = error
+    """)
+
+
+@app.cell
+def _(BEST, GREY, MEM, alt, pl):
+    _groups = {"A: in range": [MEM[BEST]["A"]], "C: R 150–300": [MEM[BEST]["C_finer"]], "C2: R 300–1000": [MEM[BEST]["C2_beyond"]],
+               "S: 500–3000 bins": [MEM[BEST]["S"][n] for n in (500, 800, 1200, 2000, 3000)]}
+    _cols = ["#257de0", "#00b894", "#f47230", "#7c4dff"]  # validated categorical slots
+    _parts = []
+    for _g, _fs in _groups.items():
+        for _f in _fs:
+            for _j, _p in enumerate(["r", "a"]):
+                _parts.append(pl.DataFrame(dict(group=_g, param=_p, spread=_f["spread"][:, _j], err=_f["err"][:, _j], n_bins=_f["n_bins"])))
+    _df = pl.concat(_parts).with_columns(pl.col("err").clip(1e-4, None))
+    _sc = alt.Scale(type="log", domain=[1e-4, 3e3], clamp=True)
+    _ax = alt.Axis(values=[1e-4, 1e-3, 1e-2, 0.1, 1, 10, 100, 1000], format="~g")
+    _diag = alt.Chart(pl.DataFrame(dict(spread=[1e-4, 3e3], err=[1e-4, 3e3]))).mark_line(color=GREY, strokeDash=[4, 3]).encode(
+        x=alt.X("spread:Q", scale=_sc), y=alt.Y("err:Q", scale=_sc))
+    _panels = []
+    for _p in ["r", "a"]:
+        _pts = alt.Chart(_df.filter(pl.col("param") == _p)).mark_circle(size=12, opacity=0.35).encode(
+            x=alt.X("spread:Q", title=f"spread of the member means in {_p} (exact sd)", scale=_sc, axis=_ax),
+            y=alt.Y("err:Q", title=f"error of the ensemble mean in {_p} (exact sd)", scale=_sc, axis=_ax),
+            color=alt.Color("group:N", scale=alt.Scale(domain=list(_groups), range=_cols), title=None, legend=alt.Legend(orient="top", symbolOpacity=1)),
+            tooltip=["group", "n_bins", alt.Tooltip("spread:Q", format=".3g"), alt.Tooltip("err:Q", format=".3g")])
+        _panels.append(alt.layer(_pts, _diag).properties(width=380, height=380, title=_p))
+    alt.hconcat(*_panels)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **in the range (A):** spread 0.05, error 0.04 exact sd (median) → *the same size*; per spectrum only loosely related (rank corr. 0.25)
+      → the spread gives the typical error, not which spectrum is off
+    - **beyond:** spread and error grow together (C2: rank corr. 0.94; spread 23 / 12, error 13 / 6.5 exact sd in $r$ / $a$)
+    - the spread is if anything *larger* than the error; the members are not wrong together
+    """)
+
+
+@app.cell
+def _(FLAG, mo):
+    mo.md(rf"""
+    **As a warning signal: the member disagreement $D$** (needs only the network)
+
+    $$D = \sqrt{{\frac{{1}}{{5}}\sum_{{k=1}}^{{5}} (\mu_k - \bar\mu)^\top\, \bar\Sigma^{{-1}} (\mu_k - \bar\mu)}}$$
+
+    - $\mu_k$: mean of member $k$ · $\bar\mu$: ensemble mean · $\bar\Sigma$: average member covariance
+    - = how far the member means lie apart, *in units of the predicted width* (0 = identical; 1 = a full width apart)
+    - **threshold:** the value exceeded by 5 % of the set A spectra (training distribution): **{FLAG["L s0"]:.2f}** (s1: {FLAG["L s1"]:.2f})
+    - set S below. Left: $D$ against the number of bins (median, middle 50 %). Right: fraction of spectra above the threshold, and the fraction actually wrong (KL > 0.05)
+    """)
+
+
+@app.cell
+def _(
+    BEST,
+    BEST_S1,
+    FLAG,
+    INK,
+    MAX_BINS_R100,
+    MEM,
+    RUN_COLOR,
+    S1_COLOR,
+    alt,
+    np,
+    pl,
+):
+    _ns = sorted(MEM[BEST]["S"])
+    _drows, _frows = [], []
+    for _n in _ns:
+        _d = MEM[BEST]["S"][_n]["disagree"]
+        _q = np.quantile(_d, [0.25, 0.5, 0.75])
+        _drows.append(dict(n=_n, lo=float(_q[0]), med=float(_q[1]), hi=float(_q[2])))
+        for _r in (BEST, BEST_S1):
+            _frows.append(dict(n=_n, line=f"flagged, {_r}", frac=float(np.mean(MEM[_r]["S"][_n]["disagree"] > FLAG[_r]))))
+        _frows.append(dict(n=_n, line=f"KL > 0.05, {BEST}", frac=float(np.mean(MEM[BEST]["S"][_n]["kl"] > 0.05))))
+    _x = alt.X("n:Q", title="number of bins (set S)", scale=alt.Scale(type="log", domain=[1, 3000], nice=False),
+               axis=alt.Axis(values=[1, 3, 10, 30, 100, 300, 1000, 3000], format="~g", grid=False))
+    _vr = alt.Chart(pl.DataFrame(dict(n=[MAX_BINS_R100]))).mark_rule(color="#555", strokeDash=[2, 3]).encode(x="n:Q")
+    _ddf = pl.DataFrame(_drows)
+    _band = alt.Chart(_ddf).mark_area(color=RUN_COLOR[BEST], opacity=0.18).encode(
+        x=_x, y=alt.Y("lo:Q", title="member disagreement D", scale=alt.Scale(type="log"),
+                     axis=alt.Axis(values=[0.03, 0.1, 0.3, 1, 3, 10, 30, 100], format="~g")), y2="hi:Q")
+    _med = alt.Chart(_ddf).mark_line(point=alt.OverlayMarkDef(color=RUN_COLOR[BEST], size=40), color=RUN_COLOR[BEST], strokeWidth=2).encode(
+        x=_x, y="med:Q", tooltip=["n", alt.Tooltip("lo:Q", format=".3g"), alt.Tooltip("med:Q", format=".3g"), alt.Tooltip("hi:Q", format=".3g")])
+    _thr = alt.Chart(pl.DataFrame(dict(y=[FLAG[BEST]]))).mark_rule(color=INK, strokeDash=[5, 3]).encode(y="y:Q")
+    _thr_lab = alt.Chart(pl.DataFrame(dict(n=[1.0], y=[FLAG[BEST]]))).mark_text(align="left", dy=-7, fontSize=11, color=INK).encode(
+        x="n:Q", y="y:Q", text=alt.value("threshold (5 % of set A above)"))
+    _left = alt.layer(_vr, _band, _med, _thr, _thr_lab).properties(width=380, height=280, title=f"D, {BEST}")
+    _lines = [f"flagged, {BEST}", f"flagged, {BEST_S1}", f"KL > 0.05, {BEST}"]
+    _right = alt.layer(_vr, alt.Chart(pl.DataFrame(_frows)).mark_line(point=True, strokeWidth=2).encode(
+        x=_x, y=alt.Y("frac:Q", title="fraction of the 400 spectra", axis=alt.Axis(format="%")),
+        color=alt.Color("line:N", scale=alt.Scale(domain=_lines, range=[RUN_COLOR[BEST], S1_COLOR, INK]), title=None,
+                        legend=alt.Legend(orient="right", symbolType="stroke", symbolStrokeWidth=2.5)),
+        strokeDash=alt.StrokeDash("line:N", scale=alt.Scale(domain=_lines, range=[[1, 0], [4, 2], [2, 2]]), legend=None),
+        tooltip=["line", "n", alt.Tooltip("frac:Q", format=".1%")])).properties(width=380, height=280, title="flagged vs actually wrong")
+    alt.hconcat(_left, _right)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    Dotted: most bins seen in training (≈ 294).
+    - **inside the range:** 1–3 % flagged from 8 to 200 bins; more on 1–3 bins (6–19 %) and on B coarse (4 bins, 22 %), where the members
+      really differ more (B coarse KL 0.007, twice A's)
+    - **at the edge:** 300 bins: 10 % (s1 13 %)
+    - **beyond:** 500 bins **89 % flagged, only 32 % wrong yet** → *the flag comes before the failure*; 800–3000 bins 97–100 %;
+      C2 97.5 % (s1 91 %); C ($R$ 150–300) 95 %
+    - s1: the same picture; at 2000–3000 bins only 82–88 %
+    - **single bad spectra inside the range:** weaker: 55 % of the 38 spectra of A with KL > 0.05 are flagged (s1: 60 % of 42)
+    - → **a usable warning for spectra outside the training range; not a per-spectrum error bar inside it**
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 6. Comparison with the earlier runs
+
+    Every evaluated run of slices 007 / 009, same test spectra.
     - **spectra seen** = steps × batch
     - **A**: random layouts (training distribution); median KL and coverage of the 68 % / 95 % regions
     - **B fine / coarse**: fixed Fig. 1 layouts; median $\sigma_\text{net}/\sigma_\text{exact} - 1$ for $(\sigma_r, \sigma_a)$ (+ = too wide;
@@ -877,136 +1338,15 @@ def _(ARM_COLORS, DATA, RUNS, alt, mo, pl):
 
 
 @app.cell
-def _(ARM_COLORS, DATA, RUNS, alt, mo, np, pl):
-    _rows = []
-    for _r, _info in RUNS.items():
-        if _info["seed"] != 0:
-            continue
-        _k = np.sort(DATA[_r]["arr"]["A__kl"])
-        _q = np.linspace(0, 1, _k.size)
-        _sel = np.unique(np.geomspace(1, _k.size, 200).astype(int) - 1)
-        _rows += [dict(run=_r, arm=_info["arm"], kl=float(_k[i]), frac=float(_q[i])) for i in _sel]
-    _df = pl.DataFrame(_rows)
-    _ch = alt.Chart(_df).mark_line(strokeWidth=1.8).encode(
-        x=alt.X("kl:Q", title="KL per spectrum (set A)", scale=alt.Scale(type="log", domain=[1e-5, 2]), axis=alt.Axis(values=[1e-5, 1e-4, 1e-3, 1e-2, 0.1, 1])),
-        y=alt.Y("frac:Q", title="fraction of spectra with smaller KL", axis=alt.Axis(format="%")),
-        color=alt.Color("arm:N", scale=alt.Scale(domain=list(ARM_COLORS), range=list(ARM_COLORS.values())), title=None),
-        tooltip=["run", "kl", "frac"])
-    mo.vstack([mo.md("**Whole distribution** (seed 0 per arm): cumulative per-spectrum KL on A; *left = better*, right end = worst spectra."),
-               _ch.properties(width=620, height=330)])
-
-
-@app.cell
-def _(DATA, RUNS, RUN_COLOR, alt, mo, pl):
-    _rows = []
-    for _r in RUNS:
-        for _set, _lab in (("B_fine", "B fine"), ("B_coarse", "B coarse")):
-            for _j, _nm in enumerate(["σᵣ", "σₐ"]):
-                _rows.append(dict(run=_r, set=_lab, width=_nm, err=DATA[_r]["summ"][_set]["sd_ratio_median"][_j] - 1,
-                                  absdev=DATA[_r]["summ"][_set]["sd_ratio_absdev_median"][_j]))
-    _df = pl.DataFrame(_rows)
-    _band = alt.Chart(pl.DataFrame(dict(lo=[-0.05], hi=[0.05]))).mark_rect(color="#00b894", opacity=0.12).encode(x="lo:Q", x2="hi:Q")
-    _pts = alt.Chart().mark_point(filled=True, size=70).encode(
-        x=alt.X("err:Q", title="median network width / exact − 1", axis=alt.Axis(format="+%")),
-        y=alt.Y("run:N", sort=list(RUNS), title=None),
-        color=alt.Color("run:N", scale=alt.Scale(domain=list(RUNS), range=[RUN_COLOR[r] for r in RUNS]), legend=None),
-        shape=alt.Shape("width:N", title=None), tooltip=["run", "set", "width", "err", "absdev"])
-    _ch = alt.hconcat(*[alt.layer(_band, _pts.properties(data=_df.filter(pl.col("set") == _st))).properties(width=330, height=330, title=_st)
-                        for _st in ("B fine", "B coarse")])
-    mo.vstack([mo.md(r"**Fixed Fig. 1 layouts** (where every run before F failed): median width error, $\sigma_r$ and $\sigma_a$; green = ±5 %."),
-               _ch])
-
-
-@app.cell
 def _(mo):
     mo.md(r"""
     - **quality follows the spectra seen:** runs without extra inputs lie on one line (2b / base 11.5 M → 0.025, D1 35 M → 0.014,
       O2 / P 46 M → 0.012, step 0 128 M → 0.009)
     - **the inputs help on top:** O1, F below that line; L (11× F's spectra) → 0.003
-    - **L better everywhere**, not only in the median: about 4× to the left over the whole distribution; worst spectrum 0.3 (others 0.7–1.5)
-    - **B:** L within ±2.5 % everywhere; every run without the precision features ≥ +5.8 % in $\sigma_r$ on B fine; F at the edge (+4.8 / +5.1 %)
-    """)
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ## 4. Beyond the training range
-
-    - **set S:** the same 400 $(\theta, m)$ on regular full-range layouts with 1–3000 bins (fresh noise)
-    - most bins seen in training (dotted): ≈ 294 ($R \le 100$), ≈ 884 (step 0, $R \le 300$)
-    - evaluated on S: 2b, D1, step 0, L (both seeds)
-    """)
-
-
-@app.cell
-def _(DATA, MAX_BINS_R100, MAX_BINS_R300, RUN_COLOR, alt, np, pl):
-    _runs = [r for r in ["2b", "D1", "step 0", "L s0", "L s1"] if DATA[r]["new"] is not None]
-    _rows = []
-    for _r in _runs:
-        _n = DATA[_r]["new"]
-        for _j, _nb in enumerate(_n["S__n_bins"]):
-            _rows.append(dict(run=_r, n=int(_nb), kl=float(np.median(_n["S__kl"][_j])),
-                              sd_r=float(np.median(_n["S__sd_ratio"][_j, :, 0])), sd_a=float(np.median(_n["S__sd_ratio"][_j, :, 1])),
-                              off=float(np.median(np.abs(_n["S__mean_err_sd"][_j]))),
-                              cov68=float(np.mean(_n["S__in68_net"][_j])), dnll=float(np.mean(_n["S__nll_net"][_j] - _n["S__nll_exact"][_j]))))
-    _df = pl.DataFrame(_rows)
-    _x = alt.X("n:Q", title="number of bins", scale=alt.Scale(type="log"))
-    _c = alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[r] for r in _runs]), title=None)
-    _vr = alt.Chart(pl.DataFrame(dict(n=[MAX_BINS_R100, MAX_BINS_R300]))).mark_rule(color="#555", strokeDash=[2, 3]).encode(x="n:Q")
-
-    def _panel(field, title, scale="linear", fmt=None, ref=None):
-        ax = alt.Axis(format=fmt) if fmt else alt.Axis()
-        sc = alt.Scale(type="symlog", constant=0.01) if scale == "symlog" else alt.Scale(type=scale)
-        line = alt.Chart(_df).mark_line(point=True).encode(
-            x=_x, y=alt.Y(f"{field}:Q", title=title, axis=ax, scale=sc), color=_c,
-            strokeDash=alt.condition("datum.run == 'L s1'", alt.value([4, 2]), alt.value([1, 0])), tooltip=["run", "n", field])
-        layers = [_vr, line]
-        if ref is not None:
-            layers.append(alt.Chart(pl.DataFrame(dict(y=[ref]))).mark_rule(color="#555", strokeDash=[4, 3]).encode(y="y:Q"))
-        return alt.layer(*layers).properties(width=300, height=230)
-
-    alt.vconcat(
-        alt.hconcat(_panel("kl", "median KL", scale="log"), _panel("off", "median |mean offset| (exact sd)", scale="log"),
-                    _panel("cov68", "68 % coverage of the network", fmt="%", ref=0.683)),
-        alt.hconcat(_panel("sd_r", "median σᵣ ratio (network / exact)", scale="log", ref=1.0),
-                    _panel("sd_a", "median σₐ ratio (network / exact)", scale="log", ref=1.0),
-                    _panel("dnll", "mean NLL of true θ: network − exact", scale="symlog", ref=0.0)),
-    ).resolve_scale(color="shared")
-
-
-@app.cell
-def _(DATA, RUN_COLOR, alt, mo, np, pl):
-    _rows = []
-    for _r in ["step 0", "L s0", "L s1"]:
-        _n = DATA[_r]["new"]
-        _rows += [dict(run=_r, n=int(b), kl=float(k)) for b, k in zip(_n["C2_beyond__n_bins"], _n["C2_beyond__kl"])]
-    _df = pl.DataFrame(_rows)
-    _runs = ["step 0", "L s0", "L s1"]
-    _ch = alt.Chart(_df).mark_circle(size=12, opacity=0.4).encode(
-        x=alt.X("n:Q", title="number of bins", scale=alt.Scale(type="log")),
-        y=alt.Y("kl:Q", title="KL per spectrum", scale=alt.Scale(type="log")),
-        color=alt.Color("run:N", scale=alt.Scale(domain=_runs, range=[RUN_COLOR[r] for r in _runs]), title=None))
-    _med = {r: float(np.median(DATA[r]["new"]["C2_beyond__kl"])) for r in _runs}
-    mo.vstack([
-        mo.md(r"**Set C2:** random layouts, $R \in [300, 1000]$ (1000 spectra; beyond both training ranges). Median KL: "
-              + ", ".join(f"{r} {v:.2f}" for r, v in _med.items()) + "."),
-        _ch.properties(width=560, height=320),
-    ])
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    - **inside the range: L best on every measure**
-    - **beyond: L breaks fast:** 500 bins KL 0.03 (+6 % wide) · 800 bins 0.4 (+30 %, means off 0.5 sd) · ≥ 1200 useless (widths ×2–×800,
-      means off 2–100 sd; the seeds differ wildly)
-    - step 0 (trained to 884 bins): holds to 1200 (0.04), breaks at 2000 → *each model extends to about 1.5× the bins it has seen*
-    - **coverage hides the failure:** stays ≈ 0.7 up to 1200 bins (the network is off *and* too wide); only KL and NLL show it
-    - **the bin width breaks it, not the count:**
-      - in S, bins and resolution go together: $n$ bins ↔ $R = (n - 0.5)/\ln 19$ (294 bins ↔ $R = 100$)
-      - C2 separates them: 139 spectra with < 300 bins but $R \ge 300$ → L fails there too (median KL 2.7 / 1.6; step 0: 0.11)
-      - → L tolerates bins only mildly narrower than seen (up to $R \approx 170$)
+    - **L better everywhere**, not only in the median: worst spectrum on A 0.3 (others 0.7–1.5); on B within ±2.5 %, every run without the
+      precision features ≥ +5.8 % in $\sigma_r$ on B fine
+    - **beyond the range (set S):** step 0 (trained on $R \le 300$, up to 884 bins) holds to 1200 bins (KL 0.04), L to about 500 →
+      *each model extends to about 1.5× the bins it has seen*; on C2 step 0 0.11, L 2.7 / 1.6
     """)
 
 
@@ -1015,17 +1355,17 @@ def _(mo):
     mo.md(r"""
     ## Summary and questions for you
 
-    1. **L's remaining error: mostly the mean position, on the least noisy spectra**; both seeds fail on the same spectra; widths right within about 1 %
-    2. **no longer worse with more bins** inside the training range (every earlier run was)
-    3. **no extrapolation to narrower bins:** KL 0.03 at 1.7× the trained $R$, 0.4 at 2.7×; coverage misses it → *step 4: train on the $R$
-       range you need*
+    1. **inside the training range: L is close to exact.** The remaining error is mostly the mean position, on the least noisy
+       spectra; widths within about 1 %; both seeds fail on the same spectra
+    2. **calibrated at every level** inside the range, not only at 68 / 95 %
+    3. **no extrapolation to narrower bins:** KL 0.03 at 1.7× the trained $R$, 0.4 at 2.7×; the 68 % coverage misses it, the full curve shows it
+    4. **the members' disagreement flags it:** with a threshold that flags 5 % of A, 89 % are flagged at 500 bins (where 32 % fail), ≥ 97 % from
+       800 bins, 97.5 % of C2; 1–3 % inside the range → *a usable out-of-range warning for real spectra*. Weak for single bad spectra
+       inside the range (55 % of them flagged)
 
-    Possible next additions:
-    - the worst spectra one by one (inference on the saved models)
-    - spread of the 5 members vs the actual error (a warning signal, e.g. beyond the range?)
-    - calibration curve (coverage at many levels)
-    - merge check E in detail
-    - all learning curves on one chart
+    Questions:
+    - use $D$ (with the threshold from set A) as the out-of-range check for WASP-39b and Stage 1?
+    - next additions? Open: the worst spectra one by one, merge check E in detail, the learning curves
     """)
 
 
