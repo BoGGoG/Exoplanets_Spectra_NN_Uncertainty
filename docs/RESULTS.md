@@ -1055,3 +1055,14 @@ Generator `source_jax/atmo/` (isobaric transit formula, made-up bands "bands-v0"
 - **First ballpark look** (Ariel-like 52 bins; 5000 draws vs our 105,887 spectra; percentiles 5/25/50/75/95): feature size (max − min) / mean
   depth 0.025 / 0.077 / 0.14 / 0.25 / 0.49 vs data 0.026 / 0.082 / 0.16 / 0.29 / 0.66; mean depth 0.0003 / 0.0013 / 0.0047 / 0.018 / 0.083 vs
   0.0003 / 0.0008 / 0.0018 / 0.0077 / 0.019 (too many large planets around small stars; to tune in step 2).
+
+## 2026-12-09: the ballpark generator against our data (slice 011, step 2): in the ballpark, bands frozen (bands-v1)
+`runs/2026_12_09_atmo_generator/ballpark.py`: 20,000 generator draws (seed 0) vs our 105,887 spectra on the Ariel-like 52 bins, noise-free;
+notebook `notebooks/slice_011_toy_generator.py`, section 2. Shape s = (d − min) / (max − min) per spectrum; signature of a parameter = mean s
+of the spectra in the top fifth of its prior range minus the bottom fifth (T: hottest minus coolest fifth).
+- **Mean depth** (percentiles 5/25/50/75/95): 0.00034 / 0.00079 / 0.0019 / 0.0078 / 0.018 vs data 0.00033 / 0.00077 / 0.0018 / 0.0077 / 0.019
+  (by construction: radius ratio drawn from our data given T).
+- **Feature size / mean depth:** 0.023 / 0.070 / 0.13 / 0.23 / 0.45 vs 0.026 / 0.082 / 0.16 / 0.29 / 0.66; below 0.02: 3.9 % vs 3.5 %, above 0.5:
+  3 % vs 10 %.
+- **Signatures:** correlation with our data H2O 0.81, CO2 0.70, CH4 0.91, CO 0.90, NH3 0.83, T 0.55; peak heights 1.2–1.5× ours (CO 2×).
+- **Shape median** at the last bin (7.3 µm): 0.46 vs 0.86 (weaker red continuum).

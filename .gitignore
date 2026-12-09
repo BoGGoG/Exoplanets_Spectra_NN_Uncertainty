@@ -10,6 +10,8 @@ runs/**/version_*/
 *.ckpt
 *.pt
 *.npz
+# generator table of slice 011, needed to run the generator
+!source_jax/atmo/k_given_t.npz
 *.db
 events.out.tfevents.*
 # HTML exports of the notebooks (marimo-to-html): shared, never committed (Marco, 2026-11-26)

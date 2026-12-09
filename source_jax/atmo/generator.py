@@ -12,7 +12,9 @@ Optional grey cloud deck at P_c: R >= R0 + H ln(P0 / P_c) (off by default; our d
 
 theta = (T, log10 X_H2O, X_CO2, X_CH4, X_CO, X_NH3), the six targets of our data, in this order (columns of ``labels.csv``).
 Prior as in ABC: log X uniform in ``LOGX_RANGES``; T from the empirical distribution of our 105,887 labels (quantile table ``t_quantiles.npy``).
-Nuisance per spectrum (not targets): R0 log-uniform, M_p from a mass-radius relation with scatter, R_star log-uniform, exposure factor m.
+Nuisance per spectrum (not targets): the radius ratio k = R0 / R_star from the empirical distribution of sqrt(mean depth) of our data
+**given T** (quantile tables per T decile, ``k_given_t.npz``; keeps the hot-Jupiter correlation of the real planet list), R_star log-uniform
+within RSTAR_RANGE and such that R0 = k R_star lies in RP_RANGE, M_p from a mass-radius relation with scatter, exposure factor m.
 
 Noise per bin (ours; our data have no error bars): ABC chose for each planet the number of transits that reaches a signal-to-noise threshold, so the
 noise scales with the planet's signal. Here
@@ -37,6 +39,7 @@ DLNL = 0.0004                         # fine-grid step in ln(lambda) (10 points 
 PARAM_NAMES = ("T", "log_H2O", "log_CO2", "log_CH4", "log_CO", "log_NH3")
 LOGX_RANGES = np.array([(-9.0, -3.0), (-9.0, -4.0), (-9.0, -3.0), (-6.0, -3.0), (-9.0, -4.0)])  # ABC priors (H2O, CO2, CH4, CO, NH3)
 T_QUANTILE_FILE = Path(__file__).with_name("t_quantiles.npy")
+K_TABLE_FILE = Path(__file__).with_name("k_given_t.npz")
 
 # physics
 K_B, M_U, G_NEWTON = 1.380649e-23, 1.66053907e-27, 6.674e-11
@@ -48,10 +51,11 @@ MOL_MASS = np.array([18.015, 44.01, 16.04, 28.01, 17.031])  # H2O, CO2, CH4, CO,
 M_H2, M_HE = 2.016, 4.0026
 
 # nuisance distributions
-RP_RANGE = (0.13, 2.0)                # R_jup, log-uniform (ABC removed planets below 1.5 R_earth = 0.134 R_jup)
-RSTAR_RANGE = (0.4, 1.8)              # R_sun, log-uniform
-MJ_RANGE = (0.3, 3.0)                 # M_jup, log-uniform for Jovian radii
-MASS_SCATTER_DEX = 0.15
+RP_RANGE = (0.13, 2.0)                # R_jup, allowed R0 (ABC removed planets below 1.5 R_earth = 0.134 R_jup)
+RSTAR_RANGE = (0.4, 1.8)              # R_sun, log-uniform (narrowed by RP_RANGE given k)
+MJ_RANGE = (0.3, 6.0)                 # M_jup, log-uniform for Jovian radii
+MASS_SCATTER_DEX = 0.3
+K_SHRINK = 0.9                        # k from the data includes the atmosphere (mean depth = base (1 + h L)^2): R0 = K_SHRINK k R_star
 H_MAX_FRAC = 0.08                     # g is raised where needed so that H <= H_MAX_FRAC R0 (the formula needs H << R0)
 EXPOSURE_RANGE = (0.5, 2.0)           # sigma multiplier m, log-uniform (as Stage 0a)
 
@@ -78,6 +82,8 @@ class Gen(NamedTuple):
     # All cross sections are stored divided by m_u (and the CIA coefficient times P_CIA / k_B), on the host in float64: in SI units
     # k_CIA ~ 1e-56 m^5 underflows float32 (smallest normal 1.2e-38).
     t_q: jax.Array        # T quantiles [Q]
+    t_edges: jax.Array    # T decile edges [11]
+    k_q: jax.Array        # quantiles of k = sqrt(mean depth) per T decile [10, Qk]
 
 
 def fine_grid(dlnl: float = DLNL) -> np.ndarray:
@@ -95,12 +101,23 @@ def make_t_quantiles(labels_csv="data/cleaned_up_version/labels.csv", n: int = 1
     return np.quantile(t, np.linspace(0.0, 1.0, n))
 
 
+def make_k_table(spectra_npy="data/cleaned_up_version/cache/spectra.npy", labels_npy="data/cleaned_up_version/cache/labels.npy",
+                 n_t: int = 10, n: int = 101):
+    """Quantiles of k = sqrt(mean depth) of our spectra per T decile (written once to ``k_given_t.npz``, tracked; needs the data)."""
+    d, lab = np.load(spectra_npy), np.load(labels_npy)
+    k, t = np.sqrt(d.mean(1)), lab[:, 0]
+    edges = np.quantile(t, np.linspace(0.0, 1.0, n_t + 1))
+    idx = np.clip(np.searchsorted(edges, t, side="right") - 1, 0, n_t - 1)
+    return dict(t_edges=edges, k_q=np.stack([np.quantile(k[idx == i], np.linspace(0.0, 1.0, n)) for i in range(n_t)]))
+
+
 @lru_cache(maxsize=4)
 def _host_arrays(dlnl: float):
     lam = fine_grid(dlnl)
     lnc, amp, wid, floor, scale, phase = BD.band_arrays()
     return dict(lam=lam, lnl=np.log(lam), lnc=lnc, amp=amp / M_U, wid=wid, floor=floor / M_U, scale=scale, phase=phase,
-                rayleigh=BD.rayleigh_h2(lam) / M_U, cia=BD.cia_coefficient(lam) * BD.P_CIA / (K_B * M_U), t_q=np.load(T_QUANTILE_FILE))
+                rayleigh=BD.rayleigh_h2(lam) / M_U, cia=BD.cia_coefficient(lam) * BD.P_CIA / (K_B * M_U), t_q=np.load(T_QUANTILE_FILE),
+                **dict(np.load(K_TABLE_FILE)))
 
 
 def make(dlnl: float = DLNL, dtype=jnp.float32) -> Gen:
@@ -134,7 +151,7 @@ def _loguniform(key, shape, rng, dtype):
 
 
 def mass_from_radius(r_earth, key_jov, key_scatter, dtype):
-    """M_p (kg) from R0: Chen & Kipping 2017 inverted (terran below 1.23 R_e, Neptunian up to 14.3 R_e), log-uniform 0.3-3 M_jup above;
+    """M_p (kg) from R0: Chen & Kipping 2017 inverted (terran below 1.23 R_e, Neptunian up to 14.3 R_e), log-uniform in MJ_RANGE above;
     log-normal scatter of MASS_SCATTER_DEX."""
     m_terran = (r_earth / 1.008) ** (1.0 / 0.279)
     m_nep = 2.04 * (r_earth / 1.23) ** (1.0 / 0.589)
@@ -143,12 +160,25 @@ def mass_from_radius(r_earth, key_jov, key_scatter, dtype):
     return m * M_EARTH * 10.0 ** (MASS_SCATTER_DEX * jax.random.normal(key_scatter, r_earth.shape, dtype))
 
 
-def sample_nuisance(key, theta):
+def sample_ratio(key, g: Gen, T):
+    """k = R0 / R_star from the quantile table of its T decile (linear between quantiles)."""
+    n_t, n_q = g.k_q.shape
+    i = jnp.clip(jnp.searchsorted(g.t_edges, T, side="right") - 1, 0, n_t - 1)
+    pos = jax.random.uniform(key, T.shape, T.dtype) * (n_q - 1)
+    j = jnp.clip(jnp.floor(pos).astype(jnp.int32), 0, n_q - 2)
+    w = pos - j
+    return (1.0 - w) * g.k_q[i, j] + w * g.k_q[i, j + 1]
+
+
+def sample_nuisance(key, theta, g: Gen):
     """Planet and star per spectrum: dict r0 (m), g (m/s^2), rstar (m), exposure. g is raised where H would exceed H_MAX_FRAC R0."""
     b, dt = theta.shape[0], theta.dtype
     k_r, k_s, k_j, k_m, k_e = jax.random.split(key, 5)
-    r0 = _loguniform(k_r, (b,), RP_RANGE, dt) * R_JUP
-    rstar = _loguniform(k_s, (b,), RSTAR_RANGE, dt) * R_SUN
+    ratio = K_SHRINK * sample_ratio(k_r, g, theta[:, 0])
+    s_lo = jnp.maximum(RSTAR_RANGE[0], RP_RANGE[0] * R_JUP / (ratio * R_SUN))
+    s_hi = jnp.maximum(jnp.minimum(RSTAR_RANGE[1], RP_RANGE[1] * R_JUP / (ratio * R_SUN)), s_lo)
+    rstar = jnp.exp(jnp.log(s_lo) + (jnp.log(s_hi) - jnp.log(s_lo)) * jax.random.uniform(k_s, (b,), dt)) * R_SUN
+    r0 = ratio * rstar
     mp = mass_from_radius(r0 / R_EARTH, k_j, k_m, dt)
     g = G_NEWTON * mp / r0**2
     g_min = K_B * theta[:, 0] / (mean_molecular_weight(theta) * M_U * H_MAX_FRAC * r0)
@@ -257,7 +287,7 @@ def simulate(key, g: Gen, lo, hi, mask):
     Returns dict theta [b, 6], mu (noise-free), sigma, y [b, n] (0 / 1 / 0 in padded bins) and the nuisance."""
     k_th, k_nu, k_eps = jax.random.split(key, 3)
     theta = sample_theta(k_th, g, lo.shape[0])
-    nuis = sample_nuisance(k_nu, theta)
+    nuis = sample_nuisance(k_nu, theta, g)
     mu = binned_depth(g, theta, nuis, lo, hi)
     sigma = noise_sd(theta, nuis, lo, hi)
     y = mu + sigma * jax.random.normal(k_eps, lo.shape, lo.dtype)

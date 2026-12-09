@@ -95,7 +95,7 @@ def test_fine_grid_is_converged_and_float32_is_accurate(x64):
     ref = G.make(G.DLNL / 2, jnp.float64)
     g64, g32 = G.make(G.DLNL, jnp.float64), G.make(G.DLNL, jnp.float32)
     theta = G.sample_theta(jax.random.PRNGKey(1), ref, b)
-    nuis = G.sample_nuisance(jax.random.PRNGKey(2), theta)
+    nuis = G.sample_nuisance(jax.random.PRNGKey(2), theta, ref)
     f32 = lambda a: jnp.asarray(a, jnp.float32)  # noqa: E731
     for R in (100, 300):
         e = log_edges(0.5, 7.8, R)
@@ -124,7 +124,7 @@ def test_prior_draws_are_inside_the_abc_ranges():
 def test_nuisance_keeps_scale_height_small():
     g = G.make()
     th = G.sample_theta(jax.random.PRNGKey(0), g, 20000)
-    nu = G.sample_nuisance(jax.random.PRNGKey(1), th)
+    nu = G.sample_nuisance(jax.random.PRNGKey(1), th, g)
     H = G.K_B * th[:, 0] / (G.mean_molecular_weight(th) * G.M_U * nu["g"])
     assert float(jnp.max(H / nu["r0"])) <= G.H_MAX_FRAC * (1 + 1e-5)
     assert bool(jnp.all(jnp.isfinite(nu["g"]))) and float(jnp.min(nu["g"])) > 0
@@ -155,3 +155,18 @@ def test_ariel_layout_matches_our_bin_centres():
     centres = np.load("data/cleaned_up_version/wavelengths.npy") if __import__("os").path.exists("data/cleaned_up_version/wavelengths.npy") else None
     if centres is not None:
         np.testing.assert_allclose(0.5 * (lo + hi), centres, rtol=0.02)
+
+
+def test_radius_ratio_follows_the_table_of_its_t_decile():
+    g = G.make()
+    tab = np.load(G.K_TABLE_FILE)
+    edges, kq = tab["t_edges"], tab["k_q"]
+    for i in (0, 5, 9):  # T at the middle of decile i
+        T = jnp.full((20000,), 0.5 * (edges[i] + edges[i + 1]), jnp.float32)
+        k = np.asarray(G.sample_ratio(jax.random.PRNGKey(i), g, T))
+        assert k.min() >= kq[i, 0] * (1 - 1e-6) and k.max() <= kq[i, -1] * (1 + 1e-6)
+        np.testing.assert_allclose(np.median(k), kq[i, 50], rtol=0.03)
+    th = G.sample_theta(jax.random.PRNGKey(0), g, 20000)
+    nu = G.sample_nuisance(jax.random.PRNGKey(1), th, g)
+    rp = np.asarray(nu["r0"]) / G.R_JUP
+    assert np.mean((rp >= G.RP_RANGE[0] * 0.999) & (rp <= G.RP_RANGE[1] * 1.001)) > 0.99

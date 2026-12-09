@@ -1,5 +1,5 @@
 # 011: A simple spectrum generator in the right ballpark, for the binning-independent model
-Status: in progress (plan agreed with Marco 2026-12-09; step 1 done) | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
+Status: in progress (plan agreed with Marco 2026-12-09; steps 1–2 done, notebook sections 0–3) | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
 
 ## Goal
 A cheap generator of transmission spectra with **the same parameters and ranges as the simulator data** (T, log X of H2O, CO2, CH4, CO, NH3)
@@ -38,7 +38,7 @@ calculations for real opacities), with **made-up but physically placed cross sec
 - [x] 1. **Generator** `source_jax/atmo/` (band table, formula, nuisance and noise draws, batched on the GPU) with tests: grey opacity gives a flat
   spectrum; Rayleigh slope dR/d ln λ = −4H; in a saturated band ×10 in X lifts R by H ln 10; a constant spectrum stays constant when binned;
   fine-grid convergence. Timing: making a batch of 512 spectra on random layouts must cost well below one training step (≈ 16 ms now).
-- [ ] 2. **Ballpark check against our data** (on the Ariel 52 bins, no download; our 105,887 spectra): per-bin quantiles of the depth, feature
+- [x] 2. **Ballpark check against our data** (on the Ariel 52 bins, no download; our 105,887 spectra): per-bin quantiles of the depth, feature
   sizes (max − min per spectrum), and mean spectra of label slices (high vs low H2O, hot vs cool) side by side. Tune the band strengths once so the
   orders of magnitude agree, then freeze them. Compares distributions, not single spectra (our data's R⋆, M_p are not available locally).
 - [ ] 3. **Deep Sets model on it:** model L of slice 009 (layout pool, precision features; TF32 off, matmul precision "highest"), d_out = 6,
@@ -61,6 +61,22 @@ calculations for real opacities), with **made-up but physically placed cross sec
 - marimo notebook `notebooks/slice_011_toy_generator.py` (`marimo check` clean, HTML export).
 
 ## Log
+- 2026-12-09, **step 2 done** (Marco: "commit and go on with step 2"): script `runs/2026_12_09_atmo_generator/ballpark.py` (20,000 draws vs our
+  105,887 spectra on the Ariel bins, noise-free; mean depth, feature size / depth, shape s, signature per parameter = mean s of the top fifth
+  minus the bottom fifth of its range). Tuned in four rounds by eye, then **frozen as bands-v1**:
+  - planet: the radius ratio k is now drawn from **our data's √(mean depth) given T** (quantile tables per T decile, `k_given_t.npz`, tracked);
+    R⋆ log-uniform 0.4–1.8 R☉ within R_p 0.13–2 R_J; R0 = 0.9 k R⋆ (k includes the atmosphere); mass scatter 0.3 dex, Jovians 0.3–6 M_J
+    (13 M_J made too many flat spectra). `sample_nuisance` takes the generator as a third argument.
+  - bands: per-molecule floors (H2O, CH4, NH3 1e-2, CO2 3e-3, CO 1e-4 of the largest peak: an abundant CO with a high floor lifted the whole
+    spectrum), weaker H2O / CO / CH4 / CO2 peaks, NH3 bands at 1.3 / 1.5 / 2.0 / 2.25 / 3.0 / 6.1 µm, BETA_W 0.3 (T effect), CIA stand-in
+    stronger and rising ∝ λ³ to the red.
+  - Result (RESULTS 2026-12-09, slice 011 step 2): depth distribution matches (bimodal, as ours); feature size / depth median 0.13 vs 0.16,
+    too few > 0.5 (3 % vs 10 %); signatures at the right wavelengths (correlation 0.70–0.91, T 0.55) but ≈ 1.4× too strong (CO 2×; lowering
+    peaks hardly helps: logarithmic growth); red end lower (shape median 0.46 vs 0.86 at 7.3 µm). Verdict: in the ballpark.
+  - Notebook `notebooks/slice_011_toy_generator.py` started, built like the 010 notebook: 0 how the data are generated (prior table,
+    T and size distributions, cross sections, H2O from 1e-9 to 1e-3, bins and noise, random layouts) · 1 example spectra next to ours ·
+    2 ballpark check · 3 generator checks · summary. `marimo check` clean, HTML export (8 charts, checked as rendered PNGs).
+  - 10 tests (new: radius ratio follows its T-decile table).
 - 2026-12-09, **step 1 done** (Marco: "push main and start step 1"): `source_jax/atmo/` (`bands.py`: band table "bands-v0", untuned;
   `generator.py`: prior, nuisance, formula, noise, batched binning `bin_rows`, `ariel_layout`, `t_quantiles.npy`), 9 tests in
   `tests_jax/test_atmo.py` (grey opacity = flat and = the formula by hand; Rayleigh slope −4H; ×10 in a saturated band = +ln 10 H; `bin_rows` =
