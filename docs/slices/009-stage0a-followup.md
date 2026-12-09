@@ -1,5 +1,5 @@
 # 009: Why Stage 0a learns slowly, and a revised Stage 0a
-Status: in progress (started 2026-12-08) | Created: 2026-12-08 | Depends on: 007 | Branch: `slice-009-stage0a-followup` (worktree `../Exoplanets_Marco_009`, from `main` at `eafc491`)
+Status: done (2026-12-09, Marco's OK) | Created: 2026-12-08 | Depends on: 007 | Branch: `slice-009-stage0a-followup` (worktree `../Exoplanets_Marco_009`, from `main` at `eafc491`)
 Branch / worktree (when started, after 007 is closed into `main`): `git worktree add ../Exoplanets_Marco_009 -b slice-009-stage0a-followup main`,
 then `ln -s ../Exoplanets_Marco/data data` inside it.
 
@@ -45,16 +45,16 @@ average, the pooling, or the optimization), fix what is cheap, and then run a **
   O1 and O2 are independent, ≈ 20–30 min each on the GPU; can run back to back.
 - [ ] **3. Depending on 1–2:** if the bottleneck is the pooling or head: plain sum without the log, and attention pooling (Set Transformer PMA, plan
   Fig. 5 c2). If it is the optimization: a longer low-lr phase (e.g. constant then long decay) at fixed steps.
-- [ ] **4. Training R range** up to the bin sizes we will apply the network to (decide with Marco; JWST native resolution goes well above 100).
+- [ ] **4. Training R range** _Not done here: moved out at closing (2026-12-09, Marco: no runs now); IDEAS, binning section._ up to the bin sizes we will apply the network to (decide with Marco; JWST native resolution goes well above 100).
   Long spectra (R = 1000 → ≈ 3000 bins) cost memory and time; may need sub-sampling of bins or a Perceiver-style encoder (plan Sec. 5).
-- [ ] **5. Revised Stage 0a protocol** (written and fixed here before its runs): train until the validation KL levels off (rule to be written), 3 seeds,
+- [ ] **5. Revised Stage 0a protocol** _Not done here: moved out at closing, with step 4._ (written and fixed here before its runs): train until the validation KL levels off (rule to be written), 3 seeds,
   a new fixed-layout test set F of ≈ 20 layouts drawn before the run (some instrument-like), criteria per layout instead of one median over random
   layouts; A, C, D and the merge check E reported as before. Same thresholds as 007 unless Marco changes them.
 - [x] **3'. (replaces 3 after steps 1–2; Marco 2026-12-09: "do both a and b", runs up to 7 h)** _Done 2026-12-09: pool equivalent, features a small
   gain; phase 2 (both, 1M steps of 512): Stage 0a at R ≤ 100 passes in both seeds (A 0.0031 / 0.0032)._ (a) cheaper spectra: a layout pool on the device
   with fresh θ, exposure and noise drawn on the device (`train.pool_size`); (b) precision token features w = (σ_ref/σ)², w·ỹ
   (`model.precision_feats`). Phase 1 checks both at the O2 settings, phase 2 trains much longer with the cheap pipeline. Rules below.
-- [ ] Notebook `notebooks/slice_009_stage0a_followup.py` (results of 1–5), `marimo check --fix`; RESULTS entries.
+- [x] Notebook `notebooks/slice_009_stage0a_followup.py` (results of 1–3'; plus `slice_009_stage0a_long.py` for step 0), `marimo check --fix`; RESULTS entries.
 
 ## Reading rules for steps 1–2 (fixed 2026-12-08, 17:50, before the runs; Marco: R ≤ 100, two seeds per arm)
 Settings: the base of 2026-12-08 (2b settings: R ∈ [0.5, 100], 90k steps, plain cosine from peak 2e-3 to 1e-5, per-member clipping at 100, the same
@@ -100,6 +100,8 @@ plain cosine over the whole run, peak 2e-3, clip 100, EMA 0.9999, keep_best and 
 - Notebook with the results; next step (Stage 0b slice, or a further 0a revision) proposed to Marco.
 
 ## Log
+- 2026-12-09 (Marco: "Close 009 as you say"; no runs now): step 3' committed (`be5189e`); Outcome written, steps 4–5 moved to IDEAS; run outputs
+  moved to the main checkout; merged into `main` and pushed; worktree removed. Next: slice 010, an evaluation notebook built with Marco's feedback.
 - 2026-12-09, 06:35–06:40: **phase 2 done, by the rule: both seeds meet every 007 criterion → Stage 0a at R ≤ 100 passes with the cheap
   pipeline; next step 4 (R range).** A 0.0031 / 0.0032, B fine σ_r +2.0 / +2.1 %, B coarse −0.3 / +0.5 %, coverage 0.686 / 0.96; selected raw @ 990k
   (s0), EMA @ 1M (s1); 4.5 h each. Not levelled off (raw val KL −74 / −60 % over the last 20 %). New sets: bin scan ≤ 0.006 up to 300 bins, then
@@ -131,7 +133,23 @@ plain cosine over the whole run, peak 2e-3, clip 100, EMA 0.9999, keep_best and 
   Recommendation: neither yet; first find out why it learns slowly (steps 1–2), then a revised 0a, then Stage 0b.
 
 ## Outcome
-(filled in when done)
+_Written 2026-12-09; slice closed the same day with Marco's OK. Steps 4–5 were not done here (see the plan)._
+1. **Why Stage 0a learned slowly: mainly the number of spectra seen** (gradient noise), partly the bin physics, not the learning rate.
+   Batch 512 at the same 90k steps (O2): A KL 0.0118 vs 0.025; the exact bin average as an input (O1): 0.015. Peak lr 1e-3 to 3e-3 equal, lower
+   is worse, 5e-3 diverges; cosine restarts did not help. At equal GPU time O2 and D1 end close together: each spectrum cost the same.
+2. **The cheap fixes work.** A layout pool on the GPU with fresh θ, exposure and noise per batch (`train.pool_size`) is equivalent to fresh layouts
+   and ≈ 5.5× faster per run; precision token features w = (σ_ref/σ)², w·ỹ (`model.precision_feats`) are a small gain (A 0.0111 vs 0.0125).
+3. **With both, Stage 0a at R ≤ 100 passes every 007 criterion in both seeds** (1M steps of 512, 4.5 h each): A KL 0.0031 / 0.0032, B fine σ_r
+   +2.0 / +2.1 % (every earlier run +4.8 to +11 %), B coarse within 0.5 %, coverage right. Step 0 (R ≤ 300, old pipeline, 1M steps of 128) came close
+   (A 0.009) but missed B fine (+6.1 %).
+4. **What does not work:** no generalization in the number of bins (fine up to ≈ 300 bins, KL 0.03 at 500, 0.4 at 800; R 300–1000: 3–7), so the
+   training range must cover the application. Not levelled off at 1M steps. Rare loss spikes (gradient norms up to 1e18) contained by clipping;
+   cause not examined.
+5. **Left for later (IDEAS, binning section):** the final R range (step 4), a revised Stage 0a protocol (step 5), the loss spikes, then Stage 0b.
+Notebooks `notebooks/slice_009_stage0a_long.py` (step 0), `notebooks/slice_009_stage0a_followup.py` (1–3'); RESULTS 2026-12-08 and 2026-12-09;
+run outputs in the main checkout under `runs/2026_12_0{8,9}_stage0a_*` (gitignored).
+
+Dated results during the slice:
 - 2026-12-08 (afternoon): run `runs/2026_12_08_stage0a_long/` done at 15:07 (1M steps, 3.8 h GPU, no crash after the 11:22 restart); selected weights: EMA
   of step 990k (val KL 0.0095). `eval0a` (A–E, C2, S) with `b27552b`. **Close to exact inside the training range:** A KL 0.009, widths +1.4 / +1.6 %,
   coverage 68.3 / 96.0 %; C (R 150–300) KL 0.021, +4 / +5 % (D1 +41 %); D KL 0.001. **0a pass rule formally not passed by one criterion:** σ_r on

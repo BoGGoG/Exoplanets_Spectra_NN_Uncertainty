@@ -134,7 +134,15 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - Parameter-matched classical baselines.
 
 ## Binning-independent retrieval (carried over from slice 007, 2026-12-08)
-- Next: slice 009 (planned): why Stage 0a learns slowly (oracle bin average, larger batch), then a revised Stage 0a, then Stage 0b (own slice).
+- Slice 009 (done 2026-12-09): Stage 0a at R ≤ 100 passes with the layout pool and precision features (1M steps of 512). Left from it, each needs runs:
+  - The final training R range (009 step 4; Marco to decide; JWST native resolution goes well above 100): the network does not generalize in the
+    number of bins (fine up to ≈ 300), so the range must cover the application. R = 1000 means ≈ 3000 bins: GPU memory, maybe bin subsampling or a
+    Perceiver-style encoder.
+  - A revised Stage 0a protocol (009 step 5), fixed before its runs: train until the validation KL levels off (rule to write), 3 seeds, a new set F
+    of ≈ 20 fixed layouts drawn before the run (some instrument-like), criteria per layout; A, C, D, E as before; 007 thresholds.
+  - Loss spikes in long runs (gradient norms up to 1e18 in single members, contained by clipping at 100): find the cause before larger runs.
+  - A schedule with more time at low lr (most of the gain comes as the cosine anneals); the oracle bin average together with the precision features (never run).
+  - Then Stage 0b (nonlinear spectra), own slice.
 - Stage 1 prerequisites, not done in 007: provenance of the TauREx-binned WASP-39b files (who, which call, units, order, edges); the Ariel Big Challenge
   planet table (R_p, R⋆, M_p per spectrum; who generated our 105,887 spectra); a sensitivity control (perturbations like linear vs top-hat rebinning on
   held-out simulated spectra, current JAX ensemble).
