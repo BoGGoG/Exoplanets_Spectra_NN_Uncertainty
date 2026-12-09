@@ -25,7 +25,7 @@ No new training runs (Marco, 2026-12-09).
 ## Log
 - 2026-12-09, **closed** (Marco: "Let's close the slice. Make sure the notebook is also exported as standalone html. Commit and merge the
   branch to main"): HTML re-exported without code (19 charts, checked per section; gitignored); Outcome written; the run outputs
-  `runs/2026_12_09_stage0a_{examples,best}/out*` moved to the main checkout (symlinks in this worktree); merged into `main` (fast-forward).
+  `runs/2026_12_09_stage0a_{examples,best}/out*` moved to the main checkout (symlinks in this worktree); merged into `main` (fast-forward) and pushed, branch pushed; worktree removed.
   Not done (offered in round 10): the worst spectra one by one, merge check E in detail, the learning curves.
 - 2026-12-09, feedback round 10 (Marco: "the calibration section does not say how well the model predicts the mean? The one-bin model looks
   quite good there. Add something that shows how well the model predicts"): section 4 is now **accuracy and calibration**. 4.1 (new): RMSE of
