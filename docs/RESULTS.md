@@ -1042,3 +1042,16 @@ CPU on the `eval0a` test sets (`runs/2026_12_09_stage0a_best/`, identical KL to 
   posterior), threshold = 95 % quantile on A (0.19 / 0.19): flagged on S 1–3 % at 8–200 bins (6–19 % at 1–3 bins), 10 / 13 % at 300,
   **89 / 91 % at 500 bins where 32 / 29 % have KL > 0.05**, 97–100 % at 800–3000 (s1: 82–88 % at 2000–3000); C2 97.5 / 91 %; C 95 / 97 %;
   B coarse 22 %; single spectra of A with KL > 0.05: 55 / 60 % flagged. → an out-of-range warning that fires before the failure, weak inside the range.
+
+## 2026-12-09: the ballpark generator (slice 011, step 1): grid converged, float32 accurate, ≈ 2 ms per batch of 512 on the GPU
+Generator `source_jax/atmo/` (isobaric transit formula, made-up bands "bands-v0", untuned), tests `tests_jax/test_atmo.py`, timing
+`runs/2026_12_09_atmo_generator/`. Noise σ in units of the generator's own σ (photon-like, scaled to the planet's scale-height signal).
+- **Fine grid:** Δln λ = 4e-4 (6870 points, 0.5–7.8 µm). Binned depths vs a grid 8× finer (400 prior draws, float64): max 0.011 σ (R = 100),
+  0.020 σ (R = 300); 2× coarser: 0.041 / 0.078 σ.
+- **float32 vs float64:** max 0.0017 σ (R = 10, 100, 300; 2000 draws), after storing cross sections / m_u (in SI units the CIA coefficient
+  underflowed float32: errors up to 3.7 σ).
+- **Speed:** `simulate` (θ, planet, noise, binning) 1.9–3.8 ms per batch of 512 random layouts (R 1–100, up to 288 bins) on the RTX 4090
+  (shared), CPU 16–23 ms; one training step of model L ≈ 16 ms.
+- **First ballpark look** (Ariel-like 52 bins; 5000 draws vs our 105,887 spectra; percentiles 5/25/50/75/95): feature size (max − min) / mean
+  depth 0.025 / 0.077 / 0.14 / 0.25 / 0.49 vs data 0.026 / 0.082 / 0.16 / 0.29 / 0.66; mean depth 0.0003 / 0.0013 / 0.0047 / 0.018 / 0.083 vs
+  0.0003 / 0.0008 / 0.0018 / 0.0077 / 0.019 (too many large planets around small stars; to tune in step 2).

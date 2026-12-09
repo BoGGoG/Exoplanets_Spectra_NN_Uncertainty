@@ -31,14 +31,16 @@ def log_edges(lam_lo: float, lam_hi: float, R: float) -> np.ndarray:
     return edges
 
 
-def random_layout(rng: np.random.Generator, r_range=(1.0, 100.0), p_full=0.5, min_span=1.5):
-    """One random layout (lo, hi). R log-uniform in ``r_range``."""
+def random_layout(rng: np.random.Generator, r_range=(1.0, 100.0), p_full=0.5, min_span=1.5, lam_range=None):
+    """One random layout (lo, hi). R log-uniform in ``r_range``. ``lam_range`` = (min, max) wavelength, default the Stage 0a toy's
+    (slice 011 uses Ariel's 0.5-7.8 um); the default draws exactly as before."""
+    lam_min, lam_max = (LAM_MIN, LAM_MAX) if lam_range is None else lam_range
     if rng.random() < p_full:
-        a, b = LAM_MIN, LAM_MAX
+        a, b = lam_min, lam_max
     else:
-        span = rng.uniform(min_span, LAM_MAX - LAM_MIN)
-        a = rng.uniform(LAM_MIN, LAM_MAX - span)
-        b = min(a + span, LAM_MAX)
+        span = rng.uniform(min_span, lam_max - lam_min)
+        a = rng.uniform(lam_min, lam_max - span)
+        b = min(a + span, lam_max)
     R = float(np.exp(rng.uniform(*np.log(r_range))))
     edges = log_edges(a, b, R)
     if len(edges) > 2:  # jitter inner edges by up to ±30 % of the neighbouring widths, keeping the order

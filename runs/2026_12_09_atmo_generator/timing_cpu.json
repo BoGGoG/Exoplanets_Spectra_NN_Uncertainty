@@ -1,0 +1,22 @@
+{
+ "device": "cpu:0",
+ "n_fine": 6870,
+ "batch": 512,
+ "cases": [
+  {
+   "layouts": "short (fewest bins)",
+   "n_pad": 32,
+   "ms_per_batch": 16.759
+  },
+  {
+   "layouts": "typical (median)",
+   "n_pad": 32,
+   "ms_per_batch": 15.564
+  },
+  {
+   "layouts": "long (most bins)",
+   "n_pad": 288,
+   "ms_per_batch": 23.408
+  }
+ ]
+}

@@ -74,6 +74,9 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - With `train.eval_every > 1`, `history.jsonl` has one record per *evaluated* epoch (use the `epoch` field, not the line number).
 - **Loss spikes without dropout:** single members can spike for one epoch, mostly early, and recover; not reproducible between runs of one seed.
   Look at the history before trusting a run with a late spike.
+- **float32 underflow of physical constants (slice 011):** a CIA coefficient in SI units (~1e-56 m⁵) or a cross section times a small
+  abundance is below float32's smallest normal (1.2e-38) and silently becomes 0 on the device. Fold the constants in on the host in float64
+  (e.g. store σ / m_u, k_CIA P / (k_B m_u)) and compare float32 with float64 in a test.
 - **Stage 0a inference: CPU, not GPU.** On the GPU JAX multiplies float32 in TF32 by default; `eval0a` ran on the CPU, so GPU predictions do not
   reproduce the stored evaluations (slice 010: per-spectrum KL on A off by up to 0.01, far more beyond the training range). `train0a` does not set
   `jax_default_matmul_precision` (`source_jax.run` sets "highest"): the Stage 0a models were trained in TF32.

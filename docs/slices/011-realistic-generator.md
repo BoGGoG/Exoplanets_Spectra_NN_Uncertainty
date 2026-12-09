@@ -1,5 +1,5 @@
 # 011: A simple spectrum generator in the right ballpark, for the binning-independent model
-Status: planned (plan agreed with Marco 2026-12-09) | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
+Status: in progress (plan agreed with Marco 2026-12-09; step 1 done) | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
 
 ## Goal
 A cheap generator of transmission spectra with **the same parameters and ranges as the simulator data** (T, log X of H2O, CO2, CH4, CO, NH3)
@@ -35,7 +35,7 @@ calculations for real opacities), with **made-up but physically placed cross sec
 - Not in it: real opacities, line shapes, pressure dependence, CIA ∝ P², T–P profiles, chemistry, stellar contamination.
 
 ## Plan (each step with Marco's OK)
-- [ ] 1. **Generator** `source_jax/atmo/` (band table, formula, nuisance and noise draws, batched on the GPU) with tests: grey opacity gives a flat
+- [x] 1. **Generator** `source_jax/atmo/` (band table, formula, nuisance and noise draws, batched on the GPU) with tests: grey opacity gives a flat
   spectrum; Rayleigh slope dR/d ln λ = −4H; in a saturated band ×10 in X lifts R by H ln 10; a constant spectrum stays constant when binned;
   fine-grid convergence. Timing: making a batch of 512 spectra on random layouts must cost well below one training step (≈ 16 ms now).
 - [ ] 2. **Ballpark check against our data** (on the Ariel 52 bins, no download; our 105,887 spectra): per-bin quantiles of the depth, feature
@@ -45,8 +45,10 @@ calculations for real opacities), with **made-up but physically placed cross sec
   full-covariance Gaussian head, trained on random layouts with R ≤ 100 in 0.5–7.8 µm. Test sets: random layouts, the Ariel 52 bins, merged bins,
   layouts beyond the training range. No exact posterior any more: read accuracy (RMSE vs true θ, against the prior) and the calibration curves
   against the true θ, upper limits (small X), and the member disagreement D. The reading rule is written down before the run.
-- [ ] 4. Notebook `notebooks/slice_011_toy_generator.py`: the model in short bullets, example spectra next to our data, the ballpark check,
-  timing, training results.
+- [ ] 4. Notebook `notebooks/slice_011_toy_generator.py`, **built like the slice 010 notebook** (Marco, 2026-12-09: "quite good, orient
+  ourselves there"): a short section 0 on how the data are generated (formula, bands, prior, noise, layouts; bullets, LaTeX, no code), then
+  sections with one chart and a few bullets each: example spectra next to our data, the ballpark check, timing, accuracy and calibration, member
+  disagreement, summary and questions. Open estimate markers, chart checks by rendered SVGs, HTML export.
 - Optional, later: a reference posterior by nested sampling for a few spectra (the likelihood is cheap), if exact comparisons are needed;
   then a new network structure (flow head, attention encoder) in its own slice, depending on what step 3 shows.
 
@@ -59,6 +61,16 @@ calculations for real opacities), with **made-up but physically placed cross sec
 - marimo notebook `notebooks/slice_011_toy_generator.py` (`marimo check` clean, HTML export).
 
 ## Log
+- 2026-12-09, **step 1 done** (Marco: "push main and start step 1"): `source_jax/atmo/` (`bands.py`: band table "bands-v0", untuned;
+  `generator.py`: prior, nuisance, formula, noise, batched binning `bin_rows`, `ariel_layout`, `t_quantiles.npy`), 9 tests in
+  `tests_jax/test_atmo.py` (grey opacity = flat and = the formula by hand; Rayleigh slope −4H; ×10 in a saturated band = +ln 10 H; `bin_rows` =
+  the numpy operator; grid convergence; float32; prior ranges; H ≤ 0.08 R0; noise and mask), full JAX suite passes. `random_layout` got an
+  optional `lam_range` (default draws unchanged). Results (RESULTS 2026-12-09, slice 011): fine grid Δln λ = 4e-4 (6870 points) converged
+  (≤ 0.011 σ at R = 100, 0.020 σ at R = 300 vs 8× finer); float32 within 0.002 σ of float64 **after a fix**: in SI units the CIA coefficient
+  (~1e-56 m⁵) underflowed float32 to zero (3.7 σ errors), now all cross sections are stored divided by m_u. GPU ≈ 2 ms per batch of 512
+  (`runs/2026_12_09_atmo_generator/`). First look on the Ariel bins (5000 spectra vs our 105,887): feature size / depth matches (median 0.14
+  vs 0.16; 5–95 % 0.025–0.49 vs 0.026–0.66); the depth itself is too large at the deep end (median 0.0047 vs 0.0018, 95 % 0.083 vs 0.019:
+  too many big planets around small stars) → step 2. The Ariel edges are rebuilt from the centres (the R ≈ 50 channel ends at 3.76 µm).
 - 2026-12-09: plan agreed (Marco: Deep Sets model, six targets, Ariel range with different binnings; commit). Before that: a first draft (TauREx-like
   layer integral with ExoMol cross sections, validated against the ABC spectra) dropped on Marco's answer (no simulator, no opacity data, only the
   right ballpark). Found while planning (IDEAS, Stage 1 prerequisites): our spectra are the public Ariel Big Challenge database (Changeat & Yip
