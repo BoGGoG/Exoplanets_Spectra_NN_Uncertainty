@@ -1,5 +1,5 @@
 # 011: A simple spectrum generator in the right ballpark, for the binning-independent model
-Status: in progress (plan agreed with Marco 2026-12-09; steps 1–2 done, notebook sections 0–3) | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
+Status: **done** 2026-12-11 (Marco: "let's close this slice") | Created: 2026-12-09 | Depends on: 009, 010 | Branch: `slice-011-realistic-generator` (worktree `../Exoplanets_Marco_011`, from `main` at `1de3e61`)
 
 ## Goal
 A cheap generator of transmission spectra with **the same parameters and ranges as the simulator data** (T, log X of H2O, CO2, CH4, CO, NH3)
@@ -210,4 +210,13 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
   2023; Zenodo 6770103; labels match its priors exactly), with the per-spectrum planet parameters and noise in its public files.
 
 ## Outcome
-(filled in when done)
+Done 2026-12-11 (Marco's OK). Results of record: `runs/2026_12_09_atmo_deepsets/out_dec200_*` (200k stable + 50k decay; G seeds 0, 1; SP seed 0);
+reading rules `rules_dec200.txt` (`read_rules.py dec200`), RESULTS 2026-12-09 to 2026-12-11.
+- **Generator** (`source_jax/atmo/`, bands-v1, 10 tests): in the ballpark of our 105,887 Ariel spectra (depth distribution, feature sizes,
+  signatures at the right wavelengths, ≈ 1.4× too strong; red end too low).
+- **Q1 calibration: miscalibrated** (both seeds). log X 68 % coverage 0.62–0.65 on set A, 0.69–0.71 on Ariel; T 0.73; joint 68 % 0.75 (A), 0.80 (Ariel).
+- **Q2 cost of binning independence: large.** Ariel bins: ΔNLL G − SP +0.68 / +0.67, RMSE ratio T 1.13–1.15, log X 1.03–1.04.
+  Merged Ariel bins: G −4.07, SP +17.9 (the specialist breaks, G does not).
+- **Q3 upper limits: fail** (by predicted value: cov68 0.59–0.65, pulls ≈ 0): flat-topped log X posteriors → non-Gaussian head next.
+- More steps buy little (250k vs 100k: +0.05–0.1 nats, calibration unchanged). D flags 33 % of the Ariel spectra (threshold from set A).
+- Next (Marco, 2026-12-11): improve the model, in a new slice (012).

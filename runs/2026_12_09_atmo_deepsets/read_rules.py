@@ -1,6 +1,6 @@
 """Apply the step 3 reading rules (docs/slices/011-realistic-generator.md) to the evaluations of one batch.
 
-    python runs/2026_12_09_atmo_deepsets/read_rules.py [first|step3]
+    python runs/2026_12_09_atmo_deepsets/read_rules.py [first|step3|dec200]
 
 Q1 calibration (G, sets A and ariel): 1D coverage within ±3 pp of 68.3 % and ±2 pp of 95 % for every parameter, joint 68.3 % within ±3 pp.
 Q2 cost of binning independence (ariel, G vs SP): ΔNLL ≤ 0.1 and RMSE ratios ≤ 1.05 → no cost; ≤ 0.3 and ≤ 1.15 → small; else large.
@@ -17,7 +17,7 @@ import numpy as np
 
 RUN = Path(__file__).parent
 TAG = sys.argv[1] if len(sys.argv) > 1 else "first"
-PRE = "first_" if TAG == "first" else ""
+PRE = {"first": "first_", "dec200": "dec200_"}.get(TAG, "")  # step3 = the unprefixed (200k stable-phase) runs
 NAMES = ["T", "log_H2O", "log_CO2", "log_CH4", "log_CO", "log_NH3"]
 
 

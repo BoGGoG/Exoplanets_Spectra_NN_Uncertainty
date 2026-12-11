@@ -1,0 +1,15 @@
+Q1 G s0: miscalibrated  [A T: 68 % 0.733, 95 % 0.960; A log_H2O: 68 % 0.633, 95 % 0.981; A log_CO2: 68 % 0.640, 95 % 0.971; A log_CH4: 68 % 0.651, 95 % 0.978; A log_CO: 68 % 0.628, 95 % 0.976; A log_NH3: 68 % 0.622, 95 % 0.983; A joint 68 %: 0.748; ariel T: 68 % 0.729, 95 % 0.962; ariel log_H2O: 68 % 0.697, 95 % 0.986; ariel log_CO2: 68 % 0.713, 95 % 0.979; ariel log_CH4: 68 % 0.689, 95 % 0.978; ariel log_NH3: 68 % 0.695, 95 % 0.981; ariel joint 68 %: 0.803]
+Q1 G s1: miscalibrated  [A T: 68 % 0.733, 95 % 0.960; A log_H2O: 68 % 0.632, 95 % 0.981; A log_CO2: 68 % 0.639, 95 % 0.972; A log_CH4: 68 % 0.646, 95 % 0.976; A log_CO: 68 % 0.630, 95 % 0.978; A log_NH3: 68 % 0.618, 95 % 0.982; A joint 68 %: 0.746; ariel T: 68 % 0.731, 95 % 0.962; ariel log_H2O: 68 % 0.686, 95 % 0.989; ariel log_CO2: 68 % 0.702, 95 % 0.979; ariel log_CH4: 68 % 0.691, 95 % 0.977; ariel log_NH3: 68 % 0.692, 95 % 0.984; ariel joint 68 %: 0.800]
+Q1 verdict: miscalibrated
+Q2 G s0: ΔNLL +0.684, RMSE ratio G/SP [1.151, 1.04, 1.042, 1.031, 1.026, 1.031] → large cost
+Q2 G s1: ΔNLL +0.674, RMSE ratio G/SP [1.134, 1.04, 1.044, 1.031, 1.028, 1.033] → large cost
+Q2 verdict: large cost  (SP still improving: val NLL −0.083 over the last 20 % → equal budget only)
+Q3 by true value (information) G s0: fail  [cov68/pull, lowest third: H2O 0.51/-0.89 (n=1676); CO2 0.54/-0.74 (n=1638); CH4 0.58/-0.70 (n=1674); CO 0.51/-0.91 (n=1730); NH3 0.47/-0.96 (n=1710)]
+Q3 by true value (information) G s1: fail  [cov68/pull, lowest third: H2O 0.51/-0.89 (n=1676); CO2 0.54/-0.74 (n=1638); CH4 0.56/-0.72 (n=1674); CO 0.52/-0.91 (n=1730); NH3 0.46/-0.97 (n=1710)]
+Q3 verdict by true value (information): non-Gaussian head next
+Q3 by predicted value (rule, amended) G s0: fail  [cov68/pull, lowest third: H2O 0.60/-0.04 (n=1200); CO2 0.63/-0.03 (n=1199); CH4 0.63/-0.02 (n=1393); CO 0.65/-0.02 (n=791); NH3 0.61/-0.02 (n=791)]
+Q3 by predicted value (rule, amended) G s1: fail  [cov68/pull, lowest third: H2O 0.59/-0.04 (n=1217); CO2 0.62/-0.03 (n=1197); CH4 0.63/-0.03 (n=1383); CO 0.65/-0.02 (n=778); NH3 0.60/-0.04 (n=782)]
+Q3 verdict by predicted value (rule, amended): non-Gaussian head next
+info G s0: RMSE/prior sd ariel [0.447, 0.426, 0.322, 0.331, 0.527, 0.567], merged NLL -4.08 vs ariel -4.69; D flagged ariel 0.34, C 0.83, C2 0.99; Spearman(D, error) A -0.62
+info G s1: RMSE/prior sd ariel [0.44, 0.426, 0.323, 0.331, 0.529, 0.568], merged NLL -4.06 vs ariel -4.70; D flagged ariel 0.33, C 0.85, C2 1.00; Spearman(D, error) A -0.62
+info SP: RMSE/prior sd ariel [0.388, 0.41, 0.309, 0.321, 0.514, 0.55], NLL ariel -5.37, merged +17.91
