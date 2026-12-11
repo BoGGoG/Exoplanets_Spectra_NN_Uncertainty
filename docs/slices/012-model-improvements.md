@@ -1,49 +1,73 @@
 # 012: Improve the binning-independent model (normalization and architecture)
-Status: planned (plan agreed 2026-12-12) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
+Status: planned (plan updated 2026-12-12, accuracy first) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
 
 ## Goal
-Make the Deep Sets model of slice 011 (model L on the ballpark generator, bands-v1) better where 011 found it lacking:
-- **calibration:** log X posteriors flatter than a Gaussian (68 % coverage 0.62–0.65 on set A), T too wide on average, overconfident for hot planets;
-- **cost of binning independence:** G is 0.68 nats worse than the specialist SP on the Ariel bins (RMSE of T 1.13–1.15×).
-Levers (Marco, 2026-12-12): **the model itself and the normalization of the data**. Same generator, same test sets, same evaluation as 011.
+Make the predictions of the Deep Sets model of slice 011 (model L on the ballpark generator, bands-v1) **more accurate**
+(Marco, 2026-12-12: "let's not care too much about the calibration for now; I want the model to give better predictions").
+Levers: **input normalization** and **the encoder** (better Deep Sets, self-attention between bins, GRU). Same generator, test sets and
+evaluation as 011; same Gaussian NLL loss and head. Calibration and NLL are logged, not used to decide.
 
 ## Baseline
-- **Ranking (steps 1–3):** 100k steps, cosine (as the 011 first look), against a **fresh 100k baseline** with today's config (the 011
-  `out_first_*` predate the stability fixes: min_diag 1e-3, no loss cap, no rescue). Compared on A, ariel, merged.
-- **Confirmation (step 4):** the winner at 200k stable + 50k decay against `runs/2026_12_09_atmo_deepsets/out_dec200_*` (G s0, s1; SP s0;
-  in the main checkout).
+- **Ranking (steps 1–3):** 100k steps, cosine (as the 011 first look), against a **fresh 100k baseline** with today's config
+  (`runs/2026_12_09_atmo_deepsets/config.toml`: 5 members, batch 2 × 256, pool 1M, min_diag 1e-2, q cap 50, rescue).
+- **Confirmation (step 4):** the winner at 200k + 50k decay against `runs/2026_12_09_atmo_deepsets/out_dec200_*` (G s0, s1; SP s0;
+  main checkout). 011 G at 250k, RMSE / prior sd on ariel: s0 [0.447, 0.426, 0.322, 0.331, 0.527, 0.567]; SP [0.388, 0.41, 0.309, 0.321, 0.514, 0.55].
 
 ## Decisions (Marco, 2026-12-12)
-- Order: **normalization first** (steps 1, 2), **then attention** (step 3).
-- **Rank variants at 100k** against a fresh 100k baseline; confirm only the winner at 200k + 50k.
-- **No mixture head** in this slice.
+- **Accuracy first**, calibration later. Probit ("Gaussianized prior") targets postponed (IDEAS). No mixture head.
+- Order: input normalization (step 1), then encoders. Steps 2 (Deep Sets / attention) and 3 (GRU) both build on the step 1 winner and
+  are **independent** of each other.
+- Self-attention between bins: **in**. Recurrent: **GRU only**; an LSTM only if the GRU wins.
+- Rank at 100k against a fresh 100k baseline; confirm only the winner at 200k + 50k. **Budget: 10 h of training.**
+
+## Reading rules (fixed 2026-12-12, before the runs)
+- Metric **R̄** = mean over the 6 parameters of RMSE of the ensemble mean / prior sd (`rmse_rel_prior`, original units), on **ariel** and **A**.
+  Seed noise (011 G s0 vs s1): ≈ 1 % relative.
+- A variant **helps** if on **both seeds** R̄ improves by **≥ 2 % relative on ariel and on A** and no single parameter gets worse by > 2 %.
+  Seeds on different sides of the baseline → **unclear**; otherwise **no gain**.
+- Among variants that help: the larger R̄ gain wins; within 1 % of each other the cheaper one (ms/step) wins.
+- Logged, not decisive: NLL_θ, coverage (Q1 of 011), G − SP gap (Q2), R̄ on merged and S500–S1200, ms/step, parameter count.
 
 ## Plan (each step with Marco's OK)
-- [ ] 1. **Target normalization ("Gaussianized prior").** Train on u = Φ⁻¹(F_prior(θ)) per parameter instead of z = (θ − m0) / s0
-  (log X: F = position in the uniform range; T: the existing quantile table). The prior is then exactly N(0, 1) in u, and a Gaussian in u
-  maps back to a *bounded* posterior in θ: flat top and cut-off tails at the prior bounds come for free. No change to the network.
-  Evaluation in θ: NLL with the Jacobian (NLL_θ = NLL_u − Σ log |du/dθ|), so it is comparable with the baseline; central intervals map
-  monotonically, so coverage is read the same way.
-- [ ] 2. **Input normalization.** Today: c = plain mean depth over the bins, tokens y / c − 1 and log(σ / c), log c into ρ.
-  a. c as the mean weighted by bin width in log λ (independent of how densely a region is binned; partial coverage still changes c).
-  b. amplitude: s = spread of y / c over the bins; tokens (y / c − 1) / s, log s into ρ next to log c (feature sizes span ≈ 20×).
-  c. noise relative to the amplitude: log(σ / (c s)) (per-bin signal-to-noise) instead of log(σ / c).
-  One run with a + b + c first; leave-one-out only if it helps.
-- [ ] 3. **Architecture.**
-  a. **Attention between bins:** 2–4 self-attention layers on the bin tokens before pooling (Set Transformer), pooling by attention.
-     Abundances depend on band *ratios*; with sum pooling φ must encode them bin by bin. Main candidate for the G − SP gap.
-  b. **Capacity control:** wider φ / ρ with about the parameter count of (a), to tell "attention helps" from "more parameters help".
-- [ ] 4. **Best combination** at 200k + 50k, with a retrained SP of the same design (the gap is then measured fairly), two G seeds.
-- [ ] 5. Notebook `notebooks/slice_012_model_improvements.py`: one section per step (baseline vs variant: coverage curves, NLL, RMSE,
-  G − SP gap, examples of posteriors), summary.
+- [ ] 0. **Code + tests** (defaults reproduce today's model bitwise; old checkpoints keep loading):
+  - `SetConfig` options for the input normalization (step 1) and `encoder = "deepsets" | "settransformer" | "gru"` (+ `"lstm"` later);
+    pooling and residual options for Deep Sets. The Gaussian head is unchanged and shared by all encoders.
+  - Tests: default unchanged, permutation invariance (Deep Sets, attention), masking (padding does not change the output) for all
+    encoders, GRU output independent of the input order (bins are sorted by λ inside the model), shapes, one training step.
+  - **Speed probes** (2k steps each, 3 in parallel): ms/step of each encoder, to fix the widths so the runs fit the budget.
+- [ ] 1. **Input normalization** (today: c = plain mean depth over the bins, tokens y / c − 1 and log(σ / c), log c into ρ). One run a + b + c:
+  a. c = mean weighted by bin width in log λ (no dependence on how densely a region is binned);
+  b. amplitude s = spread (sd) of y / c over the bins; tokens (y / c − 1) / s, log s into ρ next to log c (feature sizes span ≈ 20×);
+  c. noise relative to the amplitude: log(σ / (c s)) (per-bin SNR) instead of log(σ / c); precision features adapted the same way.
+  Leave-one-out only if a + b + c helps and budget remains.
+- [ ] 2. **Better Deep Sets** (on the step 1 winner):
+  a+b. **Residual φ / ρ** (pre-LayerNorm residual MLP blocks) **and richer pooling** ([slog(sum), masked mean, masked max, log n_bins])
+     in one variant.
+  c. **Set Transformer:** token embedding (d = 128), 2 self-attention blocks (4 heads, pre-LN, masked), pooling by attention
+     (PMA, 4 learned queries), then ρ. Abundances depend on band *ratios*; attention lets bins compare directly.
+  d. **Capacity control** (only if a+b or c wins): plain Deep Sets widened to the winner's parameter count.
+- [ ] 3. **GRU** (on the step 1 winner): bins sorted by λ (padding at the end), token embedding, **bidirectional GRU** (hidden 128, masked:
+  padded steps leave the state unchanged), summary = [last forward state, first backward state, masked mean of the outputs] (+ log c,
+  log s) → ρ. If it wins: an LSTM with the same design.
+- [ ] 4. **Winner at 200k + 50k**: G s0, s1 and SP s0 of the same design, against 011's `out_dec200_*`. If the winner is too slow for the
+  remaining budget: shorter schedule or a later session (ask Marco).
+- [ ] 5. Notebook `notebooks/slice_012_model_improvements.py`: R̄ and RMSE per parameter vs baseline (ariel, A, merged), RMSE vs number of
+  bins (S500–S1200), predicted vs true, ms/step and parameter count; NLL and coverage as side info; summary.
 
-## Reading rules (to be fixed before the runs of each step)
-Draft: a variant **helps** if, on both seeds, NLL_θ on ariel and on A improves by ≥ 0.05 nats and no 68 % coverage gets further from 68.3 %;
-calibration as Q1 of 011 (±3 pp / ±2 pp); gap as Q2 of 011. Seeds on different sides → unclear.
+## Schedule (10 h; 3 runs in parallel; Deep Sets 100k ≈ 45 min at 3 in parallel, 011)
+| wave | runs | est. |
+|---|---|---|
+| probes | 2k steps each: Deep Sets, Set Transformer, GRU | 0.2 h |
+| W1 | baseline s0, s1; norm s0 | 0.8 h |
+| W2 | norm s1; 2ab s0, s1 (on the provisional step 1 winner by s0; rerun on the other inputs if s1 reverses it) | 0.8 h |
+| W3 | 2c s0, s1; GRU s0 | ≈ 1.5–2 h (by the probes) |
+| W4 | GRU s1; 2d s0, s1 or LSTM s0, s1 | ≈ 1.5–2 h |
+| W5 | step 4: winner G s0, s1, SP s0 at 250k | ≈ 2–4 h |
+Runs from a detached worktree at a committed code version (RUNBOOK); outputs in `runs/2026_12_12_model_improvements/` of this worktree.
 
 ## Scope
-- In: target and input normalization, encoder and head changes, training on the 011 generator.
-- Out: mixture or flow heads (Marco, 2026-12-12), new generator, real data (ABC spectra), WASP-39b, reference posteriors by MCMC, training-distribution changes (coverage mix).
+- In: input normalization, encoder changes (Deep Sets, Set Transformer, GRU / LSTM), training on the 011 generator.
+- Out: calibration work and probit targets (postponed), mixture or flow heads (Marco, 2026-12-12), new generator, real data (ABC spectra), WASP-39b, reference posteriors by MCMC, training-distribution changes (coverage mix).
 
 ## Definition of done
 - Variants trained and evaluated against the baseline by the rules; RESULTS entries; Outcome; notebook (`marimo check` clean, HTML export).
@@ -53,6 +77,9 @@ calibration as Q1 of 011 (±3 pp / ±2 pp); gap as Q2 of 011. Seeds on different
   some normalization on the data"). Draft plan committed (`271aab2`).
 - 2026-12-12: Marco: normalization first, then attention; 200k + 50k OK (100k may suffice for ranking); no mixture head.
 - 2026-12-12: Marco: rank at 100k (fresh 100k baseline with today's config), confirm the winner at 200k + 50k.
+
+- 2026-12-12: Marco: accuracy first, calibration later; input normalization, better Deep Sets, GRU. Self-attention in; GRU only
+  (LSTM if the GRU wins); steps 2 and 3 independent; 10 h of training. Plan and reading rules rewritten (probit step postponed).
 
 ## Outcome
 (filled in when done)

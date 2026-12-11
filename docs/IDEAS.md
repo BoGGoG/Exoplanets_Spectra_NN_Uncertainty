@@ -159,6 +159,10 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - Stage 3: identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024), their bin widths and published uncertainties.
 - Encoder for long spectra (native JWST resolution, thousands of bins): Perceiver-style latent cross-attention (plan Sec. 5), if Deep Sets is too slow or too coarse.
 
+- **Calibration of the binning-independent model (postponed from slice 012, Marco 2026-12-12: accuracy first).** Gaussianized-prior targets
+  u = Φ⁻¹(F_prior(θ)) per parameter (bounded posteriors in θ, NLL_θ with the Jacobian); 011 found log X 68 % coverage 0.62–0.65 on set A.
+  Plan text in the 012 slice file at `5751d40`.
+
 ## Paper
 - **The paper draft (`Writeup/LaTeX/`) is stale** (Marco, 2026-11-26): its ensembles use dropout. Do not refer to it in notes or slides. A new paper is written
   once there are enough good results. Until then `docs/notes/repulsive_ensembles.tex` is the running document, updated with new findings.
