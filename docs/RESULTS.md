@@ -1097,3 +1097,13 @@ Same runs and test sets as the entry above (`runs/2026_12_09_atmo_deepsets/out_f
 - **T:** right tail, t > 3 for 1.0 % of set A (Gaussian 0.13 %), half of them with T > 3000 K (99 % of the prior below 3300 K). The three
   worst spectra of A by NLL (G s0): #2453 (5 bins, T 5087 K predicted 1365 ± 427), #4715 (1 bin, T 4175 K predicted 1411 ± 486),
   #555 (10 bins, log X_CO2 −8.66 predicted −5.42 ± 0.66).
+
+## 2026-12-10 — slice 011: Deep Sets model L, 1M-step runs diverged (stopped at ≈ 490k)
+Run `runs/2026_12_09_atmo_deepsets/out_{g_s0,g_s1,sp_s0}` (tag `step3`, config.toml: lr 2e-3 cosine over 1M, clip 100, min_diag 1e-3,
+offdiag_max 10; G seeds 0 / 1, SP seed 0, layout_set ariel). Validation: 2048 spectra per run (seed + 2000), NLL in prior-standardized units
+without the constant. Stopped by a Windows Update restart at 494k / 492k / 484k steps; not evaluated.
+- Best validation NLL during the run: G s0 −0.94 (EMA, 80k), G s1 −0.87 (EMA, 110k), SP −5.09 (raw, 70k); first look (100k, cosine over
+  100k): −1.24 / −1.16 / −5.34. At 480k: +0.47 / +1.00 / +41.7.
+- Dead members at 480k (of 5): G s0 1, G s1 2 (collapsed to the prior, NLL 3.0), SP 3 (two frozen with non-finite gradients, NLL 1e19–1e23).
+- Diagnosis: slice log 2026-12-10 (`docs/slices/011-realistic-generator.md`), scripts `runs/2026_12_09_atmo_deepsets/diag/`.
+

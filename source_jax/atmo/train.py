@@ -19,6 +19,14 @@ gradient accumulation), with:
 
 Writes OUT/ensemble.eqx, meta.json, history.jsonl (as train0a). ``load`` restores the ensemble with its configs.
 
+Against the divergence of the 1M runs (2026-12-10, slice log; both off by default, so older configs train as before):
+- ``nll_q_cap`` > 0: robust tail of the training loss above the squared Mahalanobis distance q_cap (``binning.model.gaussian_nll``);
+  validation, selection and evaluation keep the exact Gaussian NLL.
+- ``rescue_margin`` > 0: member rescue. At every evaluation a member is *sick* if its validation NLL is not finite or exceeds the median
+  of the members by more than rescue_margin; a sick member is rolled back to its state (weights, Adam moments, EMA) at the last evaluation
+  where it was healthy; the healthy members' snapshots are updated. At most ``max_rescues`` per member (then it is left as it is). Logged in
+  history.jsonl (``rescue``) and the log. The record's metrics are those after the rescue.
+
 Stop and resume: every ``checkpoint_every`` steps the full state (models, optimizer, EMA, numpy rng, best-so-far) goes to OUT/ckpt
 (``state_<step>.eqx`` + ``state.json``, which names it; the json is replaced last, so a crash during a save leaves the previous checkpoint).
 SIGTERM / SIGINT: finish the current step, checkpoint it, exit with code 3 (no meta.json). ``--resume`` continues from OUT/ckpt with the
@@ -82,6 +90,9 @@ class AtmoTrainConfig:
     restarts: int = 0
     restart_decay: float = 1.0
     layout_set: str = "random"  # "random" (random layouts, R in [r_min, r_max]) or "ariel" (the specialist: the Ariel 52 bins only)
+    nll_q_cap: float = 0.0       # > 0: robust loss tail above this squared Mahalanobis distance (2026-12-10: 50)
+    rescue_margin: float = 0.0   # > 0: member rescue (sick = val NLL > median of the members + margin, or not finite) (2026-12-10: 1.0)
+    max_rescues: int = 5         # per member
 
 
 def atmo_set_config(scfg: SetConfig) -> SetConfig:
@@ -203,15 +214,16 @@ def evaluate_val(models, val, m0, s0):
 RESUME_FREE = ("eval_every", "checkpoint_every")  # train-config fields that may differ between a checkpoint and the resumed run
 
 
-def _save_state(out: Path, s: int, models, opt_state, ema, rng, best: dict, elapsed: float, tcfg: AtmoTrainConfig):
-    """Checkpoint after step s: state_<s>.eqx, then state.json (names the file) replaced atomically, then the older state files removed."""
+def _save_state(out: Path, s: int, models, opt_state, ema, rng, best: dict, elapsed: float, tcfg: AtmoTrainConfig, good, rescues):
+    """Checkpoint after step s: state_<s>.eqx (models, opt_state, ema, good = the rescue snapshot), then state.json (names the file)
+    replaced atomically, then the older state files removed."""
     ck = out / "ckpt"
     ck.mkdir(exist_ok=True)
     name = f"state_{s}.eqx"
-    eqx.tree_serialise_leaves(ck / (name + ".tmp"), (models, opt_state, ema))
+    eqx.tree_serialise_leaves(ck / (name + ".tmp"), (models, opt_state, ema, good))
     os.replace(ck / (name + ".tmp"), ck / name)
     (ck / "state.json.tmp").write_text(json.dumps(dict(step=s, file=name, rng=rng.bit_generator.state, best=best, elapsed_s=elapsed,
-                                                       train_config=asdict(tcfg))))
+                                                       train_config=asdict(tcfg), with_good=True, rescues=rescues)))
     os.replace(ck / "state.json.tmp", ck / "state.json")
     for f in ck.glob("state*.eqx"):
         if f.name != name:
@@ -227,6 +239,28 @@ def _check_resume_config(st: dict, tcfg: AtmoTrainConfig):
         raise ValueError(f"checkpoint has a different train config (checkpoint, now): {diff}")
 
 
+def merge_members(new, old, take_old):
+    """Pytree like ``new`` with member k taken from ``old`` where take_old[k] (bool [M]). Every array leaf with the member axis first
+    (weights, Adam moments, EMA) is merged; scalars (the Adam step count) stay as in ``new``."""
+    take = jnp.asarray(take_old)
+    n = take.shape[0]
+
+    def f(a, b):
+        if eqx.is_array(a) and a.ndim >= 1 and a.shape[0] == n:
+            return jnp.where(take.reshape((-1,) + (1,) * (a.ndim - 1)), b, a)
+        return a
+
+    return jax.tree_util.tree_map(f, new, old)
+
+
+def sick_members(nll_members, margin: float) -> np.ndarray:
+    """bool [M]: validation NLL not finite, or above the median of the finite ones by more than margin."""
+    v = np.asarray(nll_members, np.float64)
+    fin = np.isfinite(v)
+    med = np.median(v[fin]) if fin.any() else np.inf
+    return ~fin | (v > med + margin)
+
+
 def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
     rng = np.random.default_rng(tcfg.seed + 2000)
     if tcfg.layout_set == "ariel":
@@ -237,10 +271,10 @@ def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
 
 
 def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: bool = False, stop_after: int | None = None,
-          should_stop=None):
+          should_stop=None, stop_at: int | None = None):
     """Train (see the module docstring). Returns the selected ensemble, or None if stopped early:
-    ``should_stop()`` true after a step (main: SIGTERM / SIGINT) → checkpoint that step and return; ``stop_after`` = step after which
-    to return *without* a checkpoint (tests: simulates a crash)."""
+    ``should_stop()`` true after a step (main: SIGTERM / SIGINT) or step ``stop_at`` reached → checkpoint that step and return;
+    ``stop_after`` = step after which to return *without* a checkpoint (tests: simulates a crash)."""
     out.mkdir(parents=True, exist_ok=True)
     scfg = atmo_set_config(scfg)
     gen = G.make()
@@ -254,18 +288,25 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     if accum < 1:
         raise ValueError("grad_accum must be >= 1")
     if accum > 1:
-        grad_fn, apply_fn = make_accum_steps(optimizer, tcfg.grad_clip, tcfg.ema_decay)
+        grad_fn, apply_fn = make_accum_steps(optimizer, tcfg.grad_clip, tcfg.ema_decay, q_cap=tcfg.nll_q_cap or None)
     else:
-        step = make_step_v2(optimizer, tcfg.grad_clip, tcfg.ema_decay)
+        step = make_step_v2(optimizer, tcfg.grad_clip, tcfg.ema_decay, q_cap=tcfg.nll_q_cap or None)
     ema = eqx.filter(models, eqx.is_inexact_array) if tcfg.ema_decay > 0 else None
     rng = np.random.default_rng(tcfg.seed + 1000)
     val = validation_set(gen, tcfg)
+    good = (models, opt_state, ema)  # rescue snapshot: each member's state at its last healthy evaluation
+    rescues = [0] * tcfg.n_members
     start, elapsed0 = 1, 0.0
     best = {"raw": dict(nll=float("inf"), step=0), "ema": dict(nll=float("inf"), step=0)}
     if resume and (out / "ckpt" / "state.json").exists():
         st = json.loads((out / "ckpt" / "state.json").read_text())
         _check_resume_config(st, tcfg)
-        models, opt_state, ema = eqx.tree_deserialise_leaves(out / "ckpt" / st.get("file", "state.eqx"), (models, opt_state, ema))
+        if st.get("with_good"):
+            models, opt_state, ema, good = eqx.tree_deserialise_leaves(out / "ckpt" / st["file"], (models, opt_state, ema, good))
+            rescues = st["rescues"]
+        else:  # checkpoints before 2026-12-10
+            models, opt_state, ema = eqx.tree_deserialise_leaves(out / "ckpt" / st.get("file", "state.eqx"), (models, opt_state, ema))
+            good = (models, opt_state, ema)
         rng.bit_generator.state = st["rng"]
         start, best, elapsed0 = st["step"] + 1, st["best"], st["elapsed_s"]
         lines = []
@@ -315,6 +356,19 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
                        grad_norm_median=[float(v) for v in np.median(g_, 0)], grad_norm_max=[float(v) for v in g_.max(0)],
                        frac_clipped=float(np.mean(g_ > tcfg.grad_clip)) if tcfg.grad_clip > 0 else 0.0,
                        frac_skipped=float(np.mean(~np.isfinite(g_))))  # member updates skipped (non-finite gradient, train0a.clip_members)
+            if tcfg.rescue_margin > 0:
+                sick = sick_members(rec["nll_members"], tcfg.rescue_margin)
+                todo = sick & (np.asarray(rescues) < tcfg.max_rescues)
+                good = merge_members((models, opt_state, ema), good, sick)  # snapshot: healthy members now, sick ones keep their old state
+                if todo.any():
+                    models, opt_state, ema = merge_members((models, opt_state, ema), good, todo)
+                    for k in np.flatnonzero(todo):
+                        rescues[k] += 1
+                    before = rec["nll_members"]
+                    rec.update(evaluate_val(models, val, m0, s0))
+                    rec["rescue"] = dict(members=[int(k) for k in np.flatnonzero(todo)], nll_members_before=before, counts=list(rescues))
+                    log(f"step {s:7d}  rescue: members {rec['rescue']['members']} rolled back to their last healthy state "
+                        f"(val NLL before {np.round(before, 3).tolist()}; rescues so far {rescues})")
             if ema is not None:
                 rec["ema"] = evaluate_val(with_params(models, ema), val, m0, s0)
             if tcfg.keep_best:
@@ -328,9 +382,9 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
                 f"val nll ens {rec['nll_ensemble']:+.4f}" + (f" (EMA {rec['ema']['nll_ensemble']:+.4f})" if 'ema' in rec else "")
                 + f"  rmse/prior sd {np.round(rec['rmse_rel_prior'], 3).tolist()}  clipped {rec['frac_clipped']:.4f}"
                 + f"  skipped {rec['frac_skipped']:.5f}  grad max {max(rec['grad_norm_max']):.3g}")
-        requested = should_stop is not None and s < tcfg.steps and should_stop()
+        requested = s < tcfg.steps and ((stop_at is not None and s >= stop_at) or (should_stop is not None and should_stop()))
         if (tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < tcfg.steps) or requested:
-            _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0, tcfg)
+            _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0, tcfg, good, rescues)
         if requested or (stop_after is not None and s >= stop_after and s < tcfg.steps):
             hist.close()
             log(f"stopped after step {s}" + (" (checkpoint written; continue with --resume)" if requested else ""))
@@ -365,6 +419,7 @@ def main(argv=None):
     p.add_argument("--out")
     p.add_argument("--set", action="append", default=[])
     p.add_argument("--resume", action="store_true", help="continue from OUT/ckpt if it exists")
+    p.add_argument("--stop-at", type=int, default=None, help="checkpoint after this step and exit with code 3 (continue later with --resume)")
     a = p.parse_args(argv)
     cfg = tomllib.loads(Path(a.config).read_text())
     for item in a.set:
@@ -381,7 +436,7 @@ def main(argv=None):
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, _on_signal)
-    if train(scfg, tcfg, out, resume=a.resume, should_stop=lambda: stop["signal"] is not None) is None:
+    if train(scfg, tcfg, out, resume=a.resume, should_stop=lambda: stop["signal"] is not None, stop_at=a.stop_at) is None:
         sys.exit(3)  # stopped: continue with --resume
 
 

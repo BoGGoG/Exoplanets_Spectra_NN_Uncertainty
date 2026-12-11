@@ -216,3 +216,61 @@ def test_resume_refuses_other_train_config(tmp_path):
         train(SetConfig(**SMALL), other, tmp_path, resume=True, log=lambda *_: None)
     # the intervals may change
     train(SetConfig(**SMALL), AtmoTrainConfig(**{**cfg.__dict__, "eval_every": 3}), tmp_path, resume=True, log=lambda *_: None)
+
+
+def test_nll_q_cap_is_exact_below_and_logarithmic_above():
+    from source_jax.binning.model import gaussian_nll
+
+    L = jnp.diag(jnp.array([0.5, 1.0, 2.0])) + jnp.tril(jnp.full((3, 3), 0.3), -1)
+    mu = jnp.zeros(3)
+    logdet = float(jnp.sum(jnp.log(jnp.diag(L))))
+    for scale, expect_capped in ((0.5, False), (40.0, True)):
+        z = scale * jnp.array([1.0, -1.0, 0.5])
+        v = jax.scipy.linalg.solve_triangular(L, z - mu, lower=True)
+        q = float(jnp.sum(v * v))
+        assert (q > 50) == expect_capped
+        want = 0.5 * (50 * (1 + np.log(q / 50)) if expect_capped else q) + logdet
+        np.testing.assert_allclose(float(gaussian_nll(mu, L, z, q_cap=50.0)), want, rtol=1e-5)
+        # off = the old formula, bit for bit
+        assert float(gaussian_nll(mu, L, z)) == float(0.5 * jnp.sum(v * v) + jnp.sum(jnp.log(jnp.diag(L))))
+        # gradient wrt mu: scaled by q_cap / q above the cap
+        g_cap = jax.grad(lambda m: gaussian_nll(m, L, z, q_cap=50.0))(mu)
+        g_raw = jax.grad(lambda m: gaussian_nll(m, L, z))(mu)
+        np.testing.assert_allclose(np.asarray(g_cap), np.asarray(g_raw) * (50 / q if expect_capped else 1.0), rtol=1e-4)
+
+
+def test_sick_members_and_merge():
+    from source_jax.atmo.train import merge_members, sick_members
+
+    np.testing.assert_array_equal(sick_members([-1.0, -1.1, 3.0, np.inf, -0.9], 1.0), [False, False, True, True, False])
+    new = dict(w=jnp.arange(6.0).reshape(3, 2), count=jnp.asarray(7), f=None)
+    old = dict(w=-jnp.ones((3, 2)), count=jnp.asarray(1), f=None)
+    m = merge_members(new, old, np.array([False, True, False]))
+    np.testing.assert_array_equal(np.asarray(m["w"]), [[0, 1], [-1, -1], [4, 5]])
+    assert int(m["count"]) == 7  # scalars (Adam step count) are not per member
+
+
+def test_rescue_runs_and_resume_with_rescue_equals_uninterrupted(tmp_path):
+    """rescue_margin tiny: the worse of two members is 'sick' at every evaluation, so rescues happen until max_rescues; a crash and resume
+    (the rescue snapshot is in the checkpoint) gives the same weights and history as one run."""
+    cfg = AtmoTrainConfig(**{**_resume_cfg().__dict__, "rescue_margin": 1e-9, "max_rescues": 2, "nll_q_cap": 5.0})
+    quiet = dict(log=lambda *_: None)
+    ref = train(SetConfig(**SMALL), cfg, tmp_path / "ref", **quiet)
+    hist = [json.loads(l) for l in (tmp_path / "ref" / "history.jsonl").read_text().splitlines()]
+    resc = [h["rescue"] for h in hist if "rescue" in h]
+    assert len(resc) == 2 and resc[-1]["counts"] in ([2, 0], [0, 2], [1, 1])  # one rescue per evaluation until a member has 2
+    assert all(np.isfinite(h["nll_ensemble"]) for h in hist)
+
+    out = tmp_path / "crash"
+    assert train(SetConfig(**SMALL), cfg, out, stop_after=5, **quiet) is None
+    res = train(SetConfig(**SMALL), cfg, out, resume=True, **quiet)
+    for a, b in zip(_leaves(ref), _leaves(res)):
+        np.testing.assert_array_equal(a, b)
+    assert [json.loads(l) for l in (out / "history.jsonl").read_text().splitlines()] == [
+        {**h, "time_s": json.loads(l)["time_s"]} for h, l in zip(hist, (out / "history.jsonl").read_text().splitlines())]
+
+
+def test_stop_at_checkpoints_that_step(tmp_path):
+    cfg = _resume_cfg()
+    assert train(SetConfig(**SMALL), cfg, tmp_path, stop_at=3, log=lambda *_: None) is None
+    assert json.loads((tmp_path / "ckpt" / "state.json").read_text())["step"] == 3

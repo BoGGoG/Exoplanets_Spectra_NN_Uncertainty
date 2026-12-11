@@ -177,7 +177,15 @@ class DeepSetsGaussian(eqx.Module):
         return mu, L
 
 
-def gaussian_nll(mu, L, z):
-    """NLL of z under N(mu, L L^T), without the constant (d/2) log 2 pi."""
+def gaussian_nll(mu, L, z, q_cap: float | None = None):
+    """NLL of z under N(mu, L L^T), without the constant (d/2) log 2 pi.
+
+    q_cap (slice 011, 2026-12-10; training loss only, default off = exactly as before): the squared Mahalanobis distance q = |L^-1 (z - mu)|^2
+    enters as q for q <= q_cap and as q_cap (1 + ln(q / q_cap)) above (same value and slope at q_cap, then logarithmic). The gradient of
+    the q term is then multiplied by q_cap / q: one wildly overconfident spectrum (q ~ 1e10 and more seen in the 1M runs) can no longer
+    dominate a batch. For q_cap = 50 and a calibrated 6-d posterior, P(q > 50) = 5e-9."""
     v = jax.scipy.linalg.solve_triangular(L, z - mu, lower=True)
-    return 0.5 * jnp.sum(v * v) + jnp.sum(jnp.log(jnp.diag(L)))
+    q = jnp.sum(v * v)
+    if q_cap is not None:
+        q = jnp.where(q > q_cap, q_cap * (1.0 + jnp.log(jnp.maximum(q, q_cap) / q_cap)), q)
+    return 0.5 * q + jnp.sum(jnp.log(jnp.diag(L)))

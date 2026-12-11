@@ -31,4 +31,8 @@ bash runs/2026_12_09_atmo_deepsets/stop_batch.sh "$PWD/runs/2026_12_09_atmo_deep
 - watchdog per run: log unchanged for `STALL_MIN` = 20 min (GPU reset, RUNBOOK) → kill and resume (≤ 3 times); a crash → resume after 60 s (≤ 3 times)
 - before the start: free GPU memory ≥ ≈ 15 GB (the first look peaked at ≈ 21 GB with 7 GB used by something else)
 
+**2026-12-10:** the first 1M runs diverged from ≈ 80k (dying members; slice log, RESULTS 2026-12-10, `diag/`); their outputs are
+`out_diverged_*`. `config.toml` now has the fix (min_diag 1e-2, nll_q_cap 50, member rescue). Test: the same command with
+`--stop-at 200000` added to each spec (checkpoint and exit at 200k); if healthy, the same command *without* `--stop-at` continues to 1M.
+
 Results: (filled in after the runs)

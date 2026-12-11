@@ -36,6 +36,7 @@ import os
 import time
 import tomllib
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 
 os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
@@ -126,13 +127,16 @@ def clip_members(grads, gnorm, grad_clip: float):
     return jax.tree_util.tree_map(one, grads)
 
 
-def make_step_v2(optimizer, grad_clip: float, ema_decay: float):
-    """As make_step, plus per-member gradient clipping and an EMA of the weights. Returns (models, opt_state, ema, per_member, grad_norm)."""
+def make_step_v2(optimizer, grad_clip: float, ema_decay: float, q_cap: float | None = None):
+    """As make_step, plus per-member gradient clipping and an EMA of the weights. Returns (models, opt_state, ema, per_member, grad_norm).
+    q_cap: robust tail of the training loss (``model.gaussian_nll``; slice 011), default off."""
+    nll1 = partial(gaussian_nll, q_cap=q_cap)
+
     @eqx.filter_jit
     def step(models, opt_state, ema, LO, HI, Y, S, M, Z):
         def loss_fn(ms):
             mu, L = ensemble_apply(ms, LO, HI, Y, S, M)
-            nll = jax.vmap(jax.vmap(gaussian_nll), in_axes=(0, 0, None))(mu, L, Z)
+            nll = jax.vmap(jax.vmap(nll1), in_axes=(0, 0, None))(mu, L, Z)
             per_member = nll.mean(1)
             return per_member.sum(), per_member
         (loss, per_member), grads = eqx.filter_value_and_grad(loss_fn, has_aux=True)(models)
@@ -149,14 +153,16 @@ def make_step_v2(optimizer, grad_clip: float, ema_decay: float):
     return step
 
 
-def make_accum_steps(optimizer, grad_clip: float, ema_decay: float):
+def make_accum_steps(optimizer, grad_clip: float, ema_decay: float, q_cap: float | None = None):
     """For grad_accum > 1: (grad_fn, apply_fn). grad_fn(models, *batch) -> (grads, per_member) of one micro-batch; apply_fn(models, opt_state,
     ema, grads) -> (models, opt_state, ema, grad_norm) clips (per member) and applies the averaged gradient, as make_step_v2 does for one batch."""
+    nll1 = partial(gaussian_nll, q_cap=q_cap)
+
     @eqx.filter_jit
     def grad_fn(models, LO, HI, Y, S, M, Z):
         def loss_fn(ms):
             mu, L = ensemble_apply(ms, LO, HI, Y, S, M)
-            per_member = jax.vmap(jax.vmap(gaussian_nll), in_axes=(0, 0, None))(mu, L, Z).mean(1)
+            per_member = jax.vmap(jax.vmap(nll1), in_axes=(0, 0, None))(mu, L, Z).mean(1)
             return per_member.sum(), per_member
         (_, per_member), grads = eqx.filter_value_and_grad(loss_fn, has_aux=True)(models)
         return eqx.filter(grads, eqx.is_inexact_array), per_member

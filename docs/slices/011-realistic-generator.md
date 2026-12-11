@@ -120,6 +120,33 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
   log X pulls flat-topped with cut-off tails (posteriors end at the prior bounds); T with a long tail to hot planets (worst spectra of A:
   T 4200 / 5100 K predicted ≈ 1400 ± 450 K, and a false CO2 detection). marimo caps the output per cell: chart data rounded, ≤ 3 examples per cell.
   Then (Marco): 15 typical examples of set A (three cells of five); committed with Marco's OK.
+- 2026-12-10, 09:00–10:40, **fix A + B implemented, 200k test started** (Marco: "implement A + B and run"):
+  - A: `SetConfig.min_diag` 1e-3 → 1e-2 (config); robust tail of the training loss, `gaussian_nll(..., q_cap)`: the squared Mahalanobis
+    distance q enters as q_cap (1 + ln(q / q_cap)) above q_cap = 50 (value and slope continuous; gradient of the q term × q_cap / q);
+    validation / selection / evaluation keep the exact NLL. Off by default (`q_cap=None`: bit for bit as before; Stage 0a unchanged).
+  - B: member rescue in `atmo/train.py` (`rescue_margin` 1.0, `max_rescues` 5): at each evaluation a member with non-finite val NLL or
+    more than the margin above the members' median is rolled back to its last healthy state (weights, Adam moments, EMA; snapshot in the
+    checkpoint); logged as `rescue` in history.jsonl. `--stop-at STEP`: checkpoint and exit 3 at that step.
+  - 4 new tests (cap exact below / log above / gradient scale / off = old formula; sick rule and per-member merge; rescue + crash-resume =
+    uninterrupted; stop-at). Full JAX suite passes.
+  - Old outputs renamed `out_diverged_*` (+ `out_diverged_code_step3`, `batch_diverged_step3.log`). Test: tag `step3`, the 1M config
+    with `--stop-at 200000` (10:28, ≈ 1.6 h). First evaluation (10k): train NLL +0.22 / +0.23 / −3.98 (diverged runs: +74 / +5.2 / −3.9),
+    largest gradient norm 306 / 72 / 146 (1e9 / 7e7 / 1.5e3); val NLL −0.55 / −0.46 / −4.77 (as before).
+- 2026-12-10, 07:15–08:30, **1M runs (tag `step3`) stopped by a Windows Update restart at 02:29, and diverged before that** (diagnosis,
+  Marco: "do the diagnosis first, then propose a fix"; scripts `runs/2026_12_09_atmo_deepsets/diag/`):
+  - Stop worked as built: SIGTERM at the shutdown, all three checkpointed (G s0 494k, G s1 492k, SP 484k steps). Restart = Windows Update
+    (`MoUsoCoreWorker` / `TrustedInstaller`, event 1074), not a crash.
+  - **Members die one by one from ≈ 80k steps** (lr still ≈ 2e-3; cosine over 1M): G s0 1 of 5, G s1 2, SP 3. Best validation NLL in the
+    run (G −0.94 / −0.87 at 80–110k, SP −5.09 at 70k) is worse than the first look (−1.24 / −1.16 / −5.34); at 480k the ensembles are at
+    +0.47 / +1.0 / +41.7. Resuming cannot heal the dead members.
+  - Not the data: 51,200 training-like spectra scored with the healthy best checkpoint have no extreme NLL (max ≈ 100), no c ≤ 0, y/c in
+    0.7–1.5. The explosions come from the *training-time* network: batch-mean train NLL 1e4–1e15 from ≈ 60k on while validation is fine.
+  - Weights grow: hidden / output layer norms 2–3× / 5–10× from the best checkpoint to now (weight decay 1e-4 × lr is negligible).
+    The network gets sharper → more overconfident outliers (σ at the floor 1e-3, |U| up to 10 → NLL up to 1e19+) → clipped spikes, each a
+    full Adam step in one outlier's direction → feedback. The first look never got there: its lr was ≤ 2e-4 by 80k.
+  - Two terminal states, both permanent: (a) |μ| up to 4e4 with every σ at the floor → float32 gradient inf → every update skipped
+    (the skip rule of 2026-12-09) → frozen, Adam ν decays to 0 (SP m0, m4); (b) collapse to the prior: μ = 0, L = I for every input, NLL
+    exactly 3.0, gradient ≈ 0 (G s0 m3; G s1 m1, m3).
 - 2026-12-09, 17:45, **GPU memory before the 1M runs:** ≈ 9.8 GB in use after Marco closed the marimo kernel; no Linux process holds
   the GPU, so it is Windows: Firefox 5.0 GB, dwm 4.9, NVIDIA Overlay 2.9, Explorer, Chrome, PowerPoint (per-process counters; recipe in
   RUNBOOK). Marco starts the runs later.

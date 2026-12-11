@@ -1,6 +1,8 @@
 # Slice 011, step 3: Deep Sets model L (slice 009) on the ballpark generator (bands-v1). Rules: docs/slices/011-realistic-generator.md.
 # Pool 1M (4M as model L does not fit: three runs + another job on the 24.5 GB GPU). Model L settings: precision features, effective batch 512 as 2 x 256, plain cosine 2e-3 -> 1e-5, clip 100, EMA 0.9999, keep_best, checkpoints.
 # The training script forces d_out = 6, y_mode = "relative" and the Ariel range 0.5-7.8 um (source_jax/atmo/train.py).
+# 2026-12-10, after the divergence of the first 1M runs (out_diverged_*; slice log): min_diag 1e-3 -> 1e-2, nll_q_cap = 50, member rescue
+# (rescue_margin = 1, max_rescues = 5). The diverged runs used the values before (min_diag 1e-3 = SetConfig default, no cap, no rescue).
 # G (general, random layouts R in [0.5, 100]): as is;  seed: --set train.seed=1.  SP (specialist, Ariel 52 bins only): --set train.layout_set="ariel".
 [model]
 precision_feats = true
@@ -10,6 +12,7 @@ phi_depth = 3
 code_dim = 64
 rho_width = 256
 rho_depth = 3
+min_diag = 0.01
 
 [train]
 seed = 0
@@ -30,3 +33,6 @@ grad_clip = 100.0
 ema_decay = 0.9999
 checkpoint_every = 10000
 keep_best = true
+nll_q_cap = 50.0
+rescue_margin = 1.0
+max_rescues = 5

@@ -55,7 +55,7 @@ supervise() {  # supervise NAME "SETS": train with --resume until finished, stop
     elif [ $rc = 0 ]; then
       continue  # meta.json written: "finished" above
     elif [ $rc = 3 ]; then
-      say "$name stopped by a signal from outside (resume: start this batch again)"; return 3
+      say "$name stopped (--stop-at reached, or a signal from outside; resume: start this batch again without --stop-at)"; return 3
     else
       crashes=$((crashes + 1)); [ $crashes -ge $MAX_CRASHES ] && { say "give up $name after $crashes crashes (see $log)"; return 1; }
     fi
