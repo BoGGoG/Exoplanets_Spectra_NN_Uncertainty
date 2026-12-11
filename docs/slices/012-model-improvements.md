@@ -1,5 +1,5 @@
 # 012: Improve the binning-independent model (normalization and architecture)
-Status: planned (draft 2026-12-12, not yet agreed with Marco) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
+Status: planned (plan agreed 2026-12-12) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
 
 ## Goal
 Make the Deep Sets model of slice 011 (model L on the ballpark generator, bands-v1) better where 011 found it lacking:
@@ -8,8 +8,15 @@ Make the Deep Sets model of slice 011 (model L on the ballpark generator, bands-
 Levers (Marco, 2026-12-12): **the model itself and the normalization of the data**. Same generator, same test sets, same evaluation as 011.
 
 ## Baseline
-`runs/2026_12_09_atmo_deepsets/out_dec200_*` (200k stable + 50k decay; G s0, s1; SP s0). Every variant uses the same budget
-(200k + 50k, three runs in parallel ≈ 2.5 h) and is compared with this baseline on A, ariel, merged.
+- **Ranking (steps 1–3):** 100k steps, cosine (as the 011 first look), against a **fresh 100k baseline** with today's config (the 011
+  `out_first_*` predate the stability fixes: min_diag 1e-3, no loss cap, no rescue). Compared on A, ariel, merged.
+- **Confirmation (step 4):** the winner at 200k stable + 50k decay against `runs/2026_12_09_atmo_deepsets/out_dec200_*` (G s0, s1; SP s0;
+  in the main checkout).
+
+## Decisions (Marco, 2026-12-12)
+- Order: **normalization first** (steps 1, 2), **then attention** (step 3).
+- **Rank variants at 100k** against a fresh 100k baseline; confirm only the winner at 200k + 50k.
+- **No mixture head** in this slice.
 
 ## Plan (each step with Marco's OK)
 - [ ] 1. **Target normalization ("Gaussianized prior").** Train on u = Φ⁻¹(F_prior(θ)) per parameter instead of z = (θ − m0) / s0
@@ -26,8 +33,7 @@ Levers (Marco, 2026-12-12): **the model itself and the normalization of the data
   a. **Attention between bins:** 2–4 self-attention layers on the bin tokens before pooling (Set Transformer), pooling by attention.
      Abundances depend on band *ratios*; with sum pooling φ must encode them bin by bin. Main candidate for the G − SP gap.
   b. **Capacity control:** wider φ / ρ with about the parameter count of (a), to tell "attention helps" from "more parameters help".
-  c. **Mixture head** (K ≈ 4 full-covariance Gaussians, in u): only if step 1 leaves the log X shapes wrong.
-- [ ] 4. **Best combination** at the same budget, with a retrained SP of the same design (the gap is then measured fairly), two G seeds.
+- [ ] 4. **Best combination** at 200k + 50k, with a retrained SP of the same design (the gap is then measured fairly), two G seeds.
 - [ ] 5. Notebook `notebooks/slice_012_model_improvements.py`: one section per step (baseline vs variant: coverage curves, NLL, RMSE,
   G − SP gap, examples of posteriors), summary.
 
@@ -37,14 +43,16 @@ calibration as Q1 of 011 (±3 pp / ±2 pp); gap as Q2 of 011. Seeds on different
 
 ## Scope
 - In: target and input normalization, encoder and head changes, training on the 011 generator.
-- Out: new generator, real data (ABC spectra), WASP-39b, reference posteriors by MCMC, training-distribution changes (coverage mix).
+- Out: mixture or flow heads (Marco, 2026-12-12), new generator, real data (ABC spectra), WASP-39b, reference posteriors by MCMC, training-distribution changes (coverage mix).
 
 ## Definition of done
 - Variants trained and evaluated against the baseline by the rules; RESULTS entries; Outcome; notebook (`marimo check` clean, HTML export).
 
 ## Log
 - 2026-12-12: slice created (Marco: "start planning the next slice with the ideas for improving the model … improve the model itself and maybe
-  some normalization on the data"). Draft plan, not agreed.
+  some normalization on the data"). Draft plan committed (`271aab2`).
+- 2026-12-12: Marco: normalization first, then attention; 200k + 50k OK (100k may suffice for ranking); no mixture head.
+- 2026-12-12: Marco: rank at 100k (fresh 100k baseline with today's config), confirm the winner at 200k + 50k.
 
 ## Outcome
 (filled in when done)
