@@ -16,7 +16,8 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 008 repulsion at unlabeled points | (none; closed) | `slice-008-repulsion-unlabeled` (pushed) | [`handoff/008.md`](handoff/008.md) | **done** 2026-12-08 (Marco's OK); rebased onto 007, merged; report questions open |
 | 009 Stage 0a follow-up | (none; closed) | `slice-009-stage0a-followup` (pushed) | [`handoff/009.md`](handoff/009.md) | **done** 2026-12-09 (Marco's OK); merged into `main` (fast-forward) and pushed |
 | 010 Stage 0a evaluation notebook | (none; closed) | `slice-010-stage0a-eval` (pushed) | [`handoff/010.md`](handoff/010.md) | **done** 2026-12-09 (Marco's OK); merged into `main` (fast-forward) and pushed |
-| 011 realistic generator | `../Exoplanets_Marco_011` (remove after the merge) | `slice-011-realistic-generator` | [`handoff/011.md`](handoff/011.md) | **done** 2026-12-11 (Marco's OK); merge into `main` and push pending (each with OK) |
+| 011 realistic generator | `../Exoplanets_Marco_011` (to remove, with OK) | `slice-011-realistic-generator` | [`handoff/011.md`](handoff/011.md) | **done** 2026-12-11 (Marco's OK); merged into `main` (fast-forward) and pushed 2026-12-12 |
+| 012 model improvements | `../Exoplanets_Marco_012` | `slice-012-model-improvements` | [`handoff/012.md`](handoff/012.md) | **planned** 2026-12-12: draft plan (target / input normalization, attention between bins), waiting for Marco's OK |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
