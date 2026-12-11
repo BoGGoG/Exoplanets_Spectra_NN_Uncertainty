@@ -1,0 +1,35 @@
+# Slice 012: ranking runs at 100k (fresh baseline and variants). Rules and plan: docs/slices/012-model-improvements.md.
+# = runs/2026_12_09_atmo_deepsets/config.toml (model L after the stability fixes: min_diag 1e-2, nll_q_cap 50, rescue) with steps = 100000.
+# Variants by --set (run_batch.sh specs), e.g. norm: --set model.c_weighted=true --set model.amp_norm=true --set model.snr_sigma=true.
+[model]
+precision_feats = true
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+min_diag = 0.01
+
+[train]
+seed = 0
+n_members = 5
+steps = 100000
+batch_size = 256
+grad_accum = 2
+pool_size = 1000000
+lr = 2e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 2048
+grad_clip = 100.0
+ema_decay = 0.9999
+checkpoint_every = 10000
+keep_best = true
+nll_q_cap = 50.0
+rescue_margin = 1.0
+max_rescues = 5

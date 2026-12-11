@@ -19,6 +19,16 @@ Bounded head (slice 011; ``SetConfig.head = "bounded"``, default "cholesky" = as
 U unit lower-triangular with |U_ij| = offdiag_max * |tanh(raw / offdiag_max)| < offdiag_max (2-d correlation up to ~0.995 for 10). With the
 free Cholesky factor, a member of a 6-d run drifted into diag L = 1e-3 with off-diagonals ~800 (covariance numerically singular, NLL = inf
 on every spectrum, every update skipped; 2026-12-09); with U bounded, L^-1 stays bounded and the NLL finite.
+Slice 012 options (all off by default; the default model and its parameter pytree are exactly as before, old checkpoints load):
+- input normalization (relative mode only): ``c_weighted`` (c = mean depth weighted by the bin width in log lambda), ``amp_norm`` (amplitude
+  s = width-weighted sd of y / c - 1, floored; tokens (y / c - 1) / s; standardized log s into rho), ``snr_sigma`` (needs amp_norm: the
+  sigma token is log(sigma / (c s)), the precision features use sigma / (c s) with SNR_SIGMA_REF).
+- ``resnet``: phi and rho as pre-LayerNorm residual MLPs (``ResMLP``) instead of plain MLPs.
+- ``pooling = "multi"``: [slog(sum), masked mean, masked max] of the codes and the standardized log n_bins (default "slogsum").
+- ``encoder``: "deepsets" (default), "settransformer" (token embedding, ``n_layers`` pre-LN self-attention blocks with ``n_heads``,
+  pooling by attention with ``n_seeds`` learned queries; ``SetTransformerEncoder``), "gru" / "lstm" (bins sorted by wavelength, padding at
+  the end, bidirectional masked recurrence; summary = last states of both directions and the masked mean of the outputs; ``RecurrentEncoder``).
+  The Gaussian head (rho + Cholesky) is shared by all encoders.
 Output: mean mu (d) and a lower-triangular Cholesky factor L of the covariance (positive diagonal via softplus) in prior-standardized units
 z = (theta - m0) / s0. Loss: Gaussian NLL  0.5 |L^-1 (z - mu)|^2 + sum log diag L  (+ const).
 """
@@ -49,6 +59,13 @@ REL_SIGMA_REF = 0.0063
 # w~ = w / (1 + w / REL_W_CAP), linear for w << REL_W_CAP and bounded by it (the token keeps log sigma, so precise bins stay visible).
 REL_W_CAP = 100.0
 LOGC_CENTRE, LOGC_SCALE = -6.0, 1.35   # mean and sd of fbar over random layouts with R in [0.5, 100]
+# Slice 012 normalization, measured on 4000 generator spectra (random layouts R in [0.5, 100], 0.5-7.8 um; width-weighted c): s median 0.024
+# (1-99 % 1e-3 to 0.16; 1 % are single-bin spectra, s = floor); ln s mean -3.99, sd 1.33; (y / c - 1) / s has sd 1.0; sigma / (c s) median
+# 0.37 (1-99 % 0.07 to 1.5); SNR_SIGMA_REF puts the median of w = (SNR_SIGMA_REF / (sigma / (c s)))^2 at 0.2 as before. ln n_bins mean 2.43, sd 1.53.
+S_FLOOR = 1e-3
+LOGS_CENTRE, LOGS_SCALE = -4.0, 1.33
+SNR_SIGMA_REF = 0.165
+LOGN_CENTRE, LOGN_SCALE = 2.43, 1.53
 
 
 @lru_cache(maxsize=1)
@@ -81,14 +98,35 @@ class SetConfig:
     lam_max: float = LAM_MAX
     head: str = "cholesky"     # "bounded" (slice 011): L = D U, unit lower-triangular U with |U_ij| < offdiag_max
     offdiag_max: float = 10.0
+    # slice 012 (defaults = as before)
+    c_weighted: bool = False   # c = mean depth weighted by bin width in log lambda
+    amp_norm: bool = False     # tokens (y / c - 1) / s, log s into rho
+    snr_sigma: bool = False    # sigma token log(sigma / (c s)) (needs amp_norm)
+    resnet: bool = False       # residual pre-LN MLPs for phi and rho
+    pooling: str = "slogsum"   # or "multi": slog(sum), mean, max, log n
+    encoder: str = "deepsets"  # "deepsets", "settransformer", "gru", "lstm"
+    d_model: int = 128         # settransformer: token width; gru / lstm: hidden size per direction
+    n_heads: int = 4
+    n_layers: int = 2
+    n_seeds: int = 4           # settransformer: learned pooling queries
 
     @property
     def n_tril(self) -> int:
         return self.d_out * (self.d_out + 1) // 2
 
     @property
+    def pooled_dim(self) -> int:
+        if self.encoder == "deepsets":
+            return self.code_dim * (3 if self.pooling == "multi" else 1) + (1 if self.pooling == "multi" else 0)
+        if self.encoder == "settransformer":
+            return self.n_seeds * self.d_model
+        if self.encoder in ("gru", "lstm"):
+            return 4 * self.d_model
+        raise ValueError(f"unknown encoder {self.encoder!r}")
+
+    @property
     def rho_in(self) -> int:
-        return self.code_dim + (1 if self.y_mode == "relative" else 0)
+        return self.pooled_dim + (1 if self.y_mode == "relative" else 0) + (1 if self.amp_norm else 0)
 
     @property
     def n_token(self) -> int:
@@ -129,34 +167,212 @@ def _mlp(in_dim, width, depth, out_dim, key):
     return eqx.nn.MLP(in_dim, out_dim, width, depth, activation=jax.nn.gelu, key=key)
 
 
+class ResMLP(eqx.Module):
+    """Linear(in, width), ``depth`` pre-LayerNorm residual blocks x + W2 gelu(W1 LN(x)), LayerNorm, Linear(width, out) (slice 012)."""
+    inp: eqx.nn.Linear
+    norms: list
+    l1: list
+    l2: list
+    out_norm: eqx.nn.LayerNorm
+    out: eqx.nn.Linear
+
+    def __init__(self, in_dim, width, depth, out_dim, key):
+        ks = jax.random.split(key, 2 * depth + 2)
+        self.inp = eqx.nn.Linear(in_dim, width, key=ks[0])
+        self.norms = [eqx.nn.LayerNorm(width) for _ in range(depth)]
+        self.l1 = [eqx.nn.Linear(width, width, key=ks[1 + 2 * i]) for i in range(depth)]
+        self.l2 = [eqx.nn.Linear(width, width, key=ks[2 + 2 * i]) for i in range(depth)]
+        self.out_norm = eqx.nn.LayerNorm(width)
+        self.out = eqx.nn.Linear(width, out_dim, key=ks[-1])
+
+    def __call__(self, x):
+        h = self.inp(x)
+        for n, a, b in zip(self.norms, self.l1, self.l2):
+            h = h + b(jax.nn.gelu(a(n(h))))
+        return self.out(self.out_norm(h))
+
+
+def _net(cfg, in_dim, width, depth, out_dim, key):
+    return ResMLP(in_dim, width, depth, out_dim, key) if cfg.resnet else _mlp(in_dim, width, depth, out_dim, key)
+
+
+class _Block(eqx.Module):
+    """Pre-LN transformer block: x + MHA(LN x), then x + FFN(LN x) (FFN width 2 d)."""
+    ln1: eqx.nn.LayerNorm
+    att: eqx.nn.MultiheadAttention
+    ln2: eqx.nn.LayerNorm
+    ff1: eqx.nn.Linear
+    ff2: eqx.nn.Linear
+
+    def __init__(self, d, heads, key):
+        k1, k2, k3 = jax.random.split(key, 3)
+        self.ln1, self.ln2 = eqx.nn.LayerNorm(d), eqx.nn.LayerNorm(d)
+        self.att = eqx.nn.MultiheadAttention(heads, d, key=k1)
+        self.ff1, self.ff2 = eqx.nn.Linear(d, 2 * d, key=k2), eqx.nn.Linear(2 * d, d, key=k3)
+
+    def __call__(self, x, mask):
+        h = jax.vmap(self.ln1)(x)
+        x = x + self.att(h, h, h, mask=mask[None, :] & mask[:, None] | jnp.eye(x.shape[0], dtype=bool))
+        h = jax.vmap(self.ln2)(x)
+        return x + jax.vmap(lambda v: self.ff2(jax.nn.gelu(self.ff1(v))))(h)
+
+
+class SetTransformerEncoder(eqx.Module):
+    """Token embedding, n_layers self-attention blocks over the (masked) bins, pooling by attention with n_seeds learned queries (PMA).
+    Output [n_seeds * d_model]. Permutation invariant; padded bins are masked out of every attention (a padded query attends to itself only)."""
+    embed: eqx.nn.Linear
+    blocks: list
+    seeds: jax.Array
+    ln: eqx.nn.LayerNorm
+    pma: eqx.nn.MultiheadAttention
+
+    def __init__(self, cfg, key):
+        ks = jax.random.split(key, cfg.n_layers + 3)
+        d = cfg.d_model
+        self.embed = eqx.nn.Linear(cfg.n_token, d, key=ks[0])
+        self.blocks = [_Block(d, cfg.n_heads, ks[1 + i]) for i in range(cfg.n_layers)]
+        self.seeds = 0.02 * jax.random.normal(ks[-2], (cfg.n_seeds, d))
+        self.ln = eqx.nn.LayerNorm(d)
+        self.pma = eqx.nn.MultiheadAttention(cfg.n_heads, d, key=ks[-1])
+
+    def __call__(self, t, mask):
+        x = jax.vmap(self.embed)(t)
+        for b in self.blocks:
+            x = eqx.filter_checkpoint(lambda b_, x_, m_: b_(x_, m_))(b, x, mask)  # recompute in the backward pass (GPU memory)
+        h = jax.vmap(self.ln)(x)
+        pooled = self.pma(self.seeds, h, h, mask=jnp.broadcast_to(mask[None, :], (self.seeds.shape[0], mask.shape[0])))
+        return pooled.reshape(-1)
+
+
+class RecurrentEncoder(eqx.Module):
+    """Bins sorted by wavelength (padding last), token embedding, bidirectional GRU / LSTM (hidden d_model per direction); padded steps leave
+    the state unchanged. Output [last forward state, last backward state (= after the first bin), masked mean of the outputs of both
+    directions] = 4 d_model. The model's output does not depend on the input order of the bins (they are sorted here)."""
+    embed: eqx.nn.Linear
+    fwd: eqx.Module
+    bwd: eqx.Module
+    kind: str = eqx.field(static=True)
+
+    def __init__(self, cfg, key):
+        k0, k1, k2 = jax.random.split(key, 3)
+        d = cfg.d_model
+        self.kind = cfg.encoder
+        cell = eqx.nn.GRUCell if cfg.encoder == "gru" else eqx.nn.LSTMCell
+        self.embed = eqx.nn.Linear(cfg.n_token, d, key=k0)
+        self.fwd, self.bwd = cell(d, d, key=k1), cell(d, d, key=k2)
+
+    def _run(self, cell, x, mask, reverse):
+        d = self.embed.out_features
+        h0 = jnp.zeros(d) if self.kind == "gru" else (jnp.zeros(d), jnp.zeros(d))
+
+        def f(h, xm):
+            xi, mi = xm
+            hn = cell(xi, h)
+            hn = jax.tree_util.tree_map(lambda a, b: jnp.where(mi, a, b), hn, h)
+            out = hn if self.kind == "gru" else hn[0]
+            return hn, jnp.where(mi, out, 0.0)
+
+        h, outs = jax.lax.scan(jax.checkpoint(f), h0, (x, mask), reverse=reverse)  # remat per step (GPU memory)
+        return (h if self.kind == "gru" else h[0]), outs
+
+    def __call__(self, t, mask, lam):
+        order = jnp.argsort(jnp.where(mask, lam, jnp.inf))
+        t, mask = t[order], mask[order]
+        x = jax.vmap(self.embed)(t)
+        hf, of = self._run(self.fwd, x, mask, False)
+        hb, ob = self._run(self.bwd, x, mask, True)
+        n = jnp.maximum(jnp.sum(mask), 1)
+        mean = jnp.concatenate([of.sum(0), ob.sum(0)]) / n
+        return jnp.concatenate([hf, hb, mean])
+
+
 class DeepSetsGaussian(eqx.Module):
-    phi: eqx.nn.MLP
-    rho: eqx.nn.MLP
+    phi: eqx.Module | None
+    rho: eqx.Module
     cfg: SetConfig = eqx.field(static=True)
+    enc: eqx.Module | None = None   # slice 012: SetTransformerEncoder / RecurrentEncoder (None for Deep Sets: no leaves, old pytrees load)
 
     def __init__(self, cfg: SetConfig, *, key):
         k1, k2 = jax.random.split(key)
         self.cfg = cfg
-        self.phi = _mlp(cfg.n_token, cfg.phi_width, cfg.phi_depth, cfg.code_dim, k1)
-        self.rho = _mlp(cfg.rho_in, cfg.rho_width, cfg.rho_depth, cfg.d_out + cfg.n_tril, k2)
+        if cfg.snr_sigma and not cfg.amp_norm:
+            raise ValueError("snr_sigma needs amp_norm")
+        if (cfg.c_weighted or cfg.amp_norm) and cfg.y_mode != "relative":
+            raise ValueError("c_weighted / amp_norm need y_mode = 'relative'")
+        if cfg.encoder == "deepsets":
+            self.phi = _net(cfg, cfg.n_token, cfg.phi_width, cfg.phi_depth, cfg.code_dim, k1)
+            self.enc = None
+        elif cfg.encoder == "settransformer":
+            self.phi, self.enc = None, SetTransformerEncoder(cfg, k1)
+        elif cfg.encoder in ("gru", "lstm"):
+            self.phi, self.enc = None, RecurrentEncoder(cfg, k1)
+        else:
+            raise ValueError(f"unknown encoder {cfg.encoder!r}")
+        self.rho = _net(cfg, cfg.rho_in, cfg.rho_width, cfg.rho_depth, cfg.d_out + cfg.n_tril, k2)
+
+    def _tokens_v2(self, lo, hi, y, sigma, mask):
+        """Slice 012 normalization (relative mode with c_weighted / amp_norm / snr_sigma): (tokens, extra rho features)."""
+        cfg = self.cfg
+        wgt = jnp.where(mask, jnp.log(hi / lo), 0.0) if cfg.c_weighted else mask.astype(y.dtype)
+        wsum = jnp.maximum(jnp.sum(wgt), 1e-30)
+        c = jnp.sum(wgt * jnp.where(mask, y, 0.0)) / wsum
+        r = jnp.where(mask, y / c - 1.0, 0.0)
+        extra = [((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None]]
+        if cfg.amp_norm:
+            s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + S_FLOOR**2)
+            y_t = r / s
+            extra.append(((jnp.log(s) - LOGS_CENTRE) / LOGS_SCALE)[None])
+        else:
+            s, y_t = 1.0, r / REL_Y_SCALE
+        if cfg.snr_sigma:
+            sig, ref = sigma / (c * s), SNR_SIGMA_REF
+        else:
+            sig, ref = sigma / c, REL_SIGMA_REF
+        lam = 0.5 * (lo + hi)
+        width = hi - lo
+        u = (jnp.log(lam) - np.log(cfg.lam_min)) / float(np.log(cfg.lam_max / cfg.lam_min))
+        ang = 2 * jnp.pi * u[..., None] * 2.0 ** jnp.arange(cfg.n_freq)
+        feats = [((u - 0.5) * 2.0)[..., None], ((jnp.log(width / lam) + 3.0) / 2.0)[..., None], y_t[..., None],
+                 jnp.log(sig / ref)[..., None], jnp.sin(ang), jnp.cos(ang)]
+        if cfg.precision_feats:
+            w = (ref / sig) ** 2
+            w = w / (1.0 + w / REL_W_CAP)
+            feats += [w[..., None], (w * y_t)[..., None]]
+        return jnp.concatenate(feats, -1), extra
 
     def summary(self, lo, hi, y, sigma, mask):
-        """h-input for one spectrum: slog(sum of codes). Shapes [n]."""
+        """rho input for one spectrum. Shapes [n]."""
         cfg = self.cfg
         relative = cfg.y_mode == "relative"
-        if relative:
-            c = jnp.sum(jnp.where(mask, y, 0.0)) / jnp.maximum(jnp.sum(mask), 1)
-            y, sigma = y / c, sigma / c
-        elif cfg.y_mode != "toy":
-            raise ValueError(f"unknown y_mode {cfg.y_mode!r}")
-        t = tokens(lo, hi, y, sigma, cfg.n_freq, cfg.oracle_fbar, cfg.precision_feats, relative=relative,
-                   lam_min=cfg.lam_min, lam_max=cfg.lam_max)
-        codes = jax.vmap(self.phi)(t)
-        s = jnp.sum(jnp.where(mask[:, None], codes, 0.0), axis=0)
-        h = jnp.sign(s) * jnp.log1p(jnp.abs(s))
-        if relative:
-            h = jnp.concatenate([h, ((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None]])
-        return h
+        if cfg.c_weighted or cfg.amp_norm:
+            t, extra = self._tokens_v2(lo, hi, y, sigma, mask)
+        else:
+            if relative:
+                c = jnp.sum(jnp.where(mask, y, 0.0)) / jnp.maximum(jnp.sum(mask), 1)
+                y, sigma = y / c, sigma / c
+                extra = [((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None]]
+            elif cfg.y_mode != "toy":
+                raise ValueError(f"unknown y_mode {cfg.y_mode!r}")
+            else:
+                extra = []
+            t = tokens(lo, hi, y, sigma, cfg.n_freq, cfg.oracle_fbar, cfg.precision_feats, relative=relative,
+                       lam_min=cfg.lam_min, lam_max=cfg.lam_max)
+        if cfg.encoder == "settransformer":
+            h = self.enc(t, mask)
+        elif cfg.encoder in ("gru", "lstm"):
+            h = self.enc(t, mask, 0.5 * (lo + hi))
+        else:
+            codes = jax.vmap(self.phi)(t)
+            s = jnp.sum(jnp.where(mask[:, None], codes, 0.0), axis=0)
+            h = jnp.sign(s) * jnp.log1p(jnp.abs(s))
+            if cfg.pooling == "multi":
+                n = jnp.maximum(jnp.sum(mask), 1)
+                mx = jnp.max(jnp.where(mask[:, None], codes, -jnp.inf), axis=0)
+                mx = jnp.where(jnp.isfinite(mx), mx, 0.0)
+                h = jnp.concatenate([h, s / n, mx, ((jnp.log(n) - LOGN_CENTRE) / LOGN_SCALE)[None]])
+            elif cfg.pooling != "slogsum":
+                raise ValueError(f"unknown pooling {cfg.pooling!r}")
+        return jnp.concatenate([h] + extra) if extra else h
 
     def __call__(self, lo, hi, y, sigma, mask):
         """(mu [d], L [d, d]) for one spectrum."""
