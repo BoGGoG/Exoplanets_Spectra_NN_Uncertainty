@@ -182,8 +182,17 @@ def _predict(models, LO, HI, Y, S, M):
     return ensemble_apply(models, LO, HI, Y, S, M)
 
 
+def pred_chunk(models, n_pad: int, default: int = 512) -> int:
+    """Prediction chunk size: ``default`` for Deep Sets (as before); for the slice 012 encoders (attention: memory ~ n^2) about
+    64 spectra at 288 bins, scaled by (288 / n_pad)^2, between 4 and 512."""
+    if getattr(models, "cfg", None) is None or models.cfg.encoder == "deepsets":
+        return default
+    return int(np.clip(64 * (288 / n_pad) ** 2, 4, 512))
+
+
 def predict_z(models, LO, HI, Y, S, M, chunk: int = 512):
     """Member outputs in standardized units: mu [M, B, d], L [M, B, d, d] (float64 numpy)."""
+    chunk = min(chunk, pred_chunk(models, LO.shape[1], chunk))
     mus, Ls = [], []
     for i in range(0, LO.shape[0], chunk):
         sl = slice(i, i + chunk)
