@@ -1107,3 +1107,21 @@ without the constant. Stopped by a Windows Update restart at 494k / 492k / 484k 
 - Dead members at 480k (of 5): G s0 1, G s1 2 (collapsed to the prior, NLL 3.0), SP 3 (two frozen with non-finite gradients, NLL 1e19–1e23).
 - Diagnosis: slice log 2026-12-10 (`docs/slices/011-realistic-generator.md`), scripts `runs/2026_12_09_atmo_deepsets/diag/`.
 
+## 2026-12-11 — slice 011: decay branches at 200k (250k steps) vs the 100k first look: small gain, calibration unchanged
+Runs `runs/2026_12_09_atmo_deepsets/out_dec200_{g_s0,g_s1,sp_s0}`: branched from the 200k checkpoints of the fixed 1M-schedule test
+(`out_{g_s0,g_s1,sp_s0}`, lr 1.81e-3; min_diag 1e-2, nll_q_cap 50, rescue) with a linear decay to 1e-5 over 50k steps (`train.branch_from`,
+`branch_steps`; code = `7bcbb9e` + branch option, snapshot `out_code_dec200`). No rescue needed. Evaluated with `atmo/evaluate.py` (CPU);
+first look = `out_first_*` (100k, cosine). NLL in prior-standardized units without the constant.
+| set | G s0 first → 250k | G s1 first → 250k | SP first → 250k |
+|---|---|---|---|
+| validation NLL | −1.240 → −1.295 | −1.159 → −1.194 | −5.338 → −5.334 |
+| A (random layouts) NLL | −1.163 → −1.226 | −1.172 → −1.222 | — |
+| Ariel NLL | −4.608 → −4.686 | −4.593 → −4.696 | −5.380 → −5.371 |
+| merged Ariel NLL | −3.939 → −4.084 | −3.960 → −4.065 | +8.61 → +17.9 |
+| C2 (R 300–1000) NLL | +3.64 → +14.96 | +2.62 → +13.68 | — |
+- RMSE / prior sd on A and Ariel: 0.1–3 % lower (T on Ariel G 0.456 → 0.447 / 0.453 → 0.440; SP 0.389 → 0.388).
+- Gap G − SP on the Ariel bins (Q2): ΔNLL 0.77 / 0.79 → 0.69 / 0.68; RMSE ratio T 1.17 → 1.15 / 1.13, molecules 1.03–1.04.
+- Calibration unchanged: 68 % coverage on A, log X 0.62–0.65, T 0.73 (as at 100k).
+- Beyond the training range worse: C2 RMSE 50–120 prior sd (100k: 2–9).
+- Reading: 2.5× the steps buy 0.05–0.1 nats; SP is saturated at 100k. More steps are not where the gains are; the Gaussian head is.
+

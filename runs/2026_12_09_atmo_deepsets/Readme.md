@@ -35,4 +35,13 @@ bash runs/2026_12_09_atmo_deepsets/stop_batch.sh "$PWD/runs/2026_12_09_atmo_deep
 `out_diverged_*`. `config.toml` now has the fix (min_diag 1e-2, nll_q_cap 50, member rescue). Test: the same command with
 `--stop-at 200000` added to each spec (checkpoint and exit at 200k); if healthy, the same command *without* `--stop-at` continues to 1M.
 
-Results: (filled in after the runs)
+**2026-12-11, decay branches** (the results of record): from the 200k checkpoints, 50k steps linear decay (tag `dec200`, 23 min):
+```bash
+P=$PWD/runs/2026_12_09_atmo_deepsets
+nohup bash /tmp/atmo_run_batch.sh "$PWD" runs/2026_12_09_atmo_deepsets dec200 \
+  "dec200_g_s0|--set train.seed=0 --set train.branch_from=\"$P/out_g_s0\" --set train.branch_steps=50000" \
+  "dec200_g_s1|--set train.seed=1 --set train.branch_from=\"$P/out_g_s1\" --set train.branch_steps=50000" \
+  "dec200_sp_s0|--set train.layout_set=\"ariel\" --set train.branch_from=\"$P/out_sp_s0\" --set train.branch_steps=50000" > /dev/null 2>&1 &
+```
+
+Results: RESULTS 2026-12-11 (250k vs 100k: +0.05–0.1 nats, calibration unchanged); notebook section 4 (dropdown "250k").

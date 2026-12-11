@@ -274,3 +274,37 @@ def test_stop_at_checkpoints_that_step(tmp_path):
     cfg = _resume_cfg()
     assert train(SetConfig(**SMALL), cfg, tmp_path, stop_at=3, log=lambda *_: None) is None
     assert json.loads((tmp_path / "ckpt" / "state.json").read_text())["step"] == 3
+
+
+def test_decay_branch(tmp_path):
+    """Parent stopped (checkpoint) at step 4; branch of 4 steps: lr continuous at 4 and linear to lr_final at 8, evaluations at 6 and 8,
+    parent checkpoint untouched; a branch resumed after a crash equals an uninterrupted one."""
+    from source_jax.atmo.train import branch_schedule, make_schedule
+
+    quiet = dict(log=lambda *_: None)
+    pcfg = AtmoTrainConfig(**{**_resume_cfg().__dict__, "steps": 20})
+    parent = tmp_path / "parent"
+    assert train(SetConfig(**SMALL), pcfg, parent, stop_at=4, **quiet) is None
+    before = {f.name: f.read_bytes() for f in (parent / "ckpt").iterdir()}
+
+    bcfg = AtmoTrainConfig(**{**pcfg.__dict__, "branch_from": str(parent), "branch_steps": 4})
+    sched = branch_schedule(pcfg, 4, 4, pcfg.lr_final)
+    np.testing.assert_allclose(float(sched(4)), float(make_schedule(pcfg)(4)), rtol=1e-6)
+    np.testing.assert_allclose(float(sched(8)), pcfg.lr_final, rtol=1e-4)  # float32
+    assert float(sched(4)) > float(sched(6)) > float(sched(8))
+
+    ref = train(SetConfig(**SMALL), bcfg, tmp_path / "b_ref", **quiet)
+    hist = [json.loads(l) for l in (tmp_path / "b_ref" / "history.jsonl").read_text().splitlines()]
+    assert [h["step"] for h in hist] == [6, 8]
+    assert json.loads((tmp_path / "b_ref" / "meta.json").read_text())["selected"]["step"] in (6, 8)
+    assert {f.name: f.read_bytes() for f in (parent / "ckpt").iterdir()} == before
+
+    out = tmp_path / "b_crash"
+    assert train(SetConfig(**SMALL), bcfg, out, stop_after=7, **quiet) is None  # checkpoint at 6, dies after 7
+    res = train(SetConfig(**SMALL), bcfg, out, resume=True, **quiet)
+    for a, b in zip(_leaves(ref), _leaves(res)):
+        np.testing.assert_array_equal(a, b)
+
+    import pytest
+    with pytest.raises(ValueError, match="parent"):
+        train(SetConfig(**SMALL), AtmoTrainConfig(**{**bcfg.__dict__, "seed": 1}), tmp_path / "b_bad", **quiet)

@@ -505,9 +505,10 @@ def _(mo):
 @app.cell
 def _(Path, mo):
     _run = Path("runs/2026_12_09_atmo_deepsets")
-    _tags = [t for t in ("first", "step3") if any(_run.glob(f"out_{'' if t == 'step3' else 'first_'}*/history.jsonl"))]
-    batch = mo.ui.dropdown(options={"first look (100k steps)": "first", "full (1M steps)": "step3"},
-                           value="first look (100k steps)" if "first" in _tags or not _tags else "full (1M steps)", label="runs")
+    # first = 100k cosine; dec200 = the fixed 1M-schedule run to 200k (stable phase) + a 50k linear decay (2026-12-11)
+    _opts = {"250k: 200k stable + 50k decay": "dec200", "first look (100k steps)": "first"}
+    _avail = {k: v for k, v in _opts.items() if (_run / f"out_{v}_g_s0" / "eval" / "summary.json").exists()} or _opts
+    batch = mo.ui.dropdown(options=_avail, value=next(iter(_avail)), label="runs")
     batch
     return (batch,)
 
@@ -515,10 +516,21 @@ def _(Path, mo):
 @app.cell
 def _(Path, batch, json, np):
     _run = Path("runs/2026_12_09_atmo_deepsets")
-    _pre = "first_" if batch.value == "first" else ""
+    _pre = f"{batch.value}_"
     RUNS = {"G s0": _run / f"out_{_pre}g_s0", "G s1": _run / f"out_{_pre}g_s1", "SP s0": _run / f"out_{_pre}sp_s0"}
     RUN_COLORS = {"G s0": "#257de0", "G s1": "#8cb8ee", "SP s0": "#c2185b"}
-    HIST = {k: [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines()] for k, d in RUNS.items() if (d / "history.jsonl").exists()}
+
+    def _hist(d):
+        h = [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines()]
+        _o = d / "branch_origin" / "state.json"
+        if _o.exists():  # a decay branch: the parent's history up to the branch point first
+            _st = json.loads(_o.read_text())
+            _ph = Path(_st["parent"]) / "history.jsonl"
+            if _ph.exists():
+                h = [r for r in (json.loads(l) for l in _ph.read_text().splitlines()) if r["step"] <= _st["step"]] + h
+        return h
+
+    HIST = {k: _hist(d) for k, d in RUNS.items() if (d / "history.jsonl").exists()}
     EVAL = {k: json.loads((d / "eval" / "summary.json").read_text()) for k, d in RUNS.items() if (d / "eval" / "summary.json").exists()}
     EVAL_ARR = {k: dict(np.load(d / "eval" / "arrays.npz")) for k, d in RUNS.items() if (d / "eval" / "arrays.npz").exists()}
     PNAMES = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
@@ -545,8 +557,95 @@ def _(HIST, RUN_COLORS, alt, mo, pl):
                                                                           legend=alt.Legend(orient="top", title=None)),
                                   tooltip=["run", "step", "weights", alt.Tooltip("nll:Q", format=".3f")])
     _chart = (_base.mark_line(strokeWidth=1.8) + _base.mark_point(size=14, filled=True)).properties(
-        width=620, height=280, title="validation NLL during training (lower = better; G on random layouts, SP on the Ariel bins)")
+        width=620, height=280, title="validation NLL during training (lower = better; G on random layouts, SP on the Ariel bins; 250k: decay from 200k)")
     _chart
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.0 Training stability of the 1M runs
+
+    - **first 1M runs diverged** (cosine 2e-3 over 1M, stopped at ≈ 490k by a Windows restart): members die from ≈ 80k steps
+    - cause: lr ≈ 2e-3 for long → weights grow → overconfident on rare training spectra (σ at the floor 1e-3, NLL up to 1e19) →
+      clipped spikes, each a full Adam step towards one spectrum → more growth
+    - dead members: **frozen** (gradient inf in float32, every update skipped) or **collapsed to the prior** (NLL exactly 3.0)
+    - **fix:** σ floor 1e-2; training loss grows only logarithmically beyond Mahalanobis q = 50; member rescue (rollback to the last
+      healthy state, dotted lines if any); validation and evaluation keep the exact NLL
+    - fixed runs: 200k-step test of the same schedule, then decay branches (4.0 shows the stable part)
+    """)
+
+
+@app.cell
+def _(Path, json):
+    _run = Path("runs/2026_12_09_atmo_deepsets")
+    STAB = {}
+    for _ver, _pre in (("diverged", "out_diverged_"), ("fixed", "out_")):
+        for _name, _lab in (("g_s0", "G s0"), ("g_s1", "G s1"), ("sp_s0", "SP s0")):
+            _f = _run / f"{_pre}{_name}" / "history.jsonl"
+            if _f.exists():
+                STAB[(_ver, _lab)] = [json.loads(_l) for _l in _f.read_text().splitlines()]
+    return (STAB,)
+
+
+@app.cell
+def _(GREY, STAB, alt, mo, np, pl):
+    mo.stop(not STAB, mo.md("*No 1M-run histories.*"))
+    _rows, _resc = [], []
+    for (_ver, _run), _h in STAB.items():
+        for _r in _h:
+            for _k, _v in enumerate(_r["nll_members"]):
+                # members far off (up to 1e23) are drawn at the top edge; the tooltip has the value
+                _rows.append(dict(version=_ver, run=_run, step=_r["step"] / 1000, member=f"m{_k}", nll=float(np.clip(_v, -6, 10)) if np.isfinite(_v) else 10.0,
+                                  nll_true=f"{_v:.3g}"))
+            if "rescue" in _r:
+                _resc += [dict(version=_ver, run=_run, step=_r["step"] / 1000)]
+    _df = pl.DataFrame(_rows)
+    _mcol = alt.Color("member:N", scale=alt.Scale(domain=[f"m{k}" for k in range(5)],
+                                                  range=["#257de0", "#f47230", "#2a9d8f", "#c2185b", "#7b61ff"]),
+                      legend=alt.Legend(orient="top", title="member"))
+    _x = alt.X("step:Q", title="training step (thousands)", scale=alt.Scale(domain=[0, 500], nice=False))
+
+    def _panel(ver, run):
+        _sub = _df.filter((pl.col("version") == ver) & (pl.col("run") == run))
+        _g = alt.Chart(_sub).mark_line(strokeWidth=1.3, point=alt.OverlayMarkDef(size=8)).encode(
+            x=_x, y=alt.Y("nll:Q", title="member val NLL (clipped to 10)", scale=alt.Scale(domain=[-6, 10] if run.startswith("SP") else [-1.5, 10])),
+            color=_mcol, tooltip=["version", "run", "member", alt.Tooltip("step:Q", title="step (k)"), alt.Tooltip("nll_true:N", title="val NLL")])
+        _lay = [_g]
+        _rs = [r for r in _resc if r["version"] == ver and r["run"] == run]
+        if _rs:
+            _lay.append(alt.Chart(pl.DataFrame(_rs)).mark_rule(color=GREY, strokeDash=[2, 2]).encode(x="step:Q"))
+        return alt.layer(*_lay).properties(width=250, height=170, title=f"{run}, {ver}")
+
+    _runs = ["G s0", "G s1", "SP s0"]
+    alt.vconcat(*[alt.hconcat(*[_panel(v, r) for r in _runs if (v, r) in STAB]) for v in ("diverged", "fixed")]).resolve_scale(color="shared")
+
+
+@app.cell
+def _(BLUE, STAB, alt, mo, pl):
+    mo.stop(not STAB, None)
+    _rows = []
+    for (_ver, _run), _h in STAB.items():
+        for _r in _h:
+            # the 'clipped' fraction counts member updates with gradient norm > 100 (non-finite ones included)
+            _rows.append(dict(version=_ver, run=_run, step=_r["step"] / 1000, clipped=max(_r["frac_clipped"], 1e-5),
+                              gmax=min(max(_r["grad_norm_max"]), 1e20)))
+    _df = pl.DataFrame(_rows)
+    _col = alt.Color("version:N", scale=alt.Scale(domain=["diverged", "fixed"], range=["#c2185b", BLUE]), legend=alt.Legend(orient="top", title=None))
+    _x = alt.X("step:Q", title="training step (thousands)", scale=alt.Scale(domain=[0, 500], nice=False))
+    _tip = ["version", "run", alt.Tooltip("step:Q", title="step (k)"), alt.Tooltip("clipped:Q", format=".2%"), alt.Tooltip("gmax:Q", format=".2g")]
+    _a = alt.Chart(_df).mark_line(strokeWidth=1.4).encode(
+        x=_x, y=alt.Y("clipped:Q", title="fraction clipped", scale=alt.Scale(type="log", domain=[1e-5, 1])), color=_col, tooltip=_tip)
+    _b = alt.Chart(_df).mark_line(strokeWidth=1.4).encode(
+        x=_x, y=alt.Y("gmax:Q", title="largest gradient norm", scale=alt.Scale(type="log", domain=[10, 1e20]), axis=alt.Axis(format=".0e", values=[1e1, 1e5, 1e10, 1e15, 1e20])), color=_col, tooltip=_tip)
+    _runs = ["G s0", "G s1", "SP s0"]
+    mo.vstack([
+        mo.md("**Per 10k steps: fraction of member updates clipped (gradient norm > 100; 1e-5 = none) and the largest gradient norm** "
+              "(inf drawn at 1e20)"),
+        alt.vconcat(alt.hconcat(*[_a.transform_filter(alt.datum.run == r).properties(width=250, height=150, title=r) for r in _runs]),
+                    alt.hconcat(*[_b.transform_filter(alt.datum.run == r).properties(width=250, height=150) for r in _runs])
+                    ).resolve_scale(color="shared"),
+    ])
 
 
 @app.cell
@@ -985,7 +1084,7 @@ def _(POST, example_block, mo, test_spectra):
 @app.cell
 def _(mo):
     mo.md(r"""
-    First look (100k steps):
+    Readings (first look, 100k; the same at 250k):
 
     - few bins → wide marginals; on the Ariel bins G ≈ SP (SP somewhat narrower for T)
     - merged Ariel pairs: G hardly moves; SP's T and NH₃ shift and widen (NLL ≈ 0 vs −5)
@@ -1091,7 +1190,7 @@ def _(G, GREY, PNAMES, POST, alt, mo, np, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    First look (100k steps):
+    Readings (first look, 100k; coverage unchanged at 250k):
 
     - **log X: flat top, cut-off tails** (beyond $|t| = 2.5$: 0.3–0.6 % vs 1.2 % for a Gaussian; kurtosis 2.2–2.7): the true posteriors
       end at the prior bounds, a Gaussian cannot → the same finding as the coverage in 4.2
@@ -1123,7 +1222,10 @@ def _(mo):
          amendment approved by Marco 2026-12-09)
        - **beyond the range:** NLL rises past ≈ 300 bins; $D$ flags 80–100 % from 500 bins (5 % in range), but also 33 % of the Ariel spectra
        - **training:** loss spikes (gradient norms up to 1e13), contained by clipping; two earlier attempts needed fixes (slice log)
-    4. **next:** the 1M-step runs (verdict); the shape problem points to a non-Gaussian head (mixture / flow), a new structure (own slice)
+    4. **more steps (2026-12-11):** the first 1M runs diverged (4.0; fixed: σ floor, robust loss tail, member rescue); 200k stable +
+       50k decay = 250k vs 100k: **+0.05–0.1 nats**, Ariel gap G − SP 0.77 → 0.68, SP saturated, **calibration unchanged**, beyond the
+       range worse (RESULTS 2026-12-11) → steps are not where the gains are
+    5. **next:** a non-Gaussian head (mixture / flow) for the shape problem, a new structure (own slice)
     """)
 
 

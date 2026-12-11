@@ -120,6 +120,15 @@ C (R 150–300), C2 (R 300–1000), S (bin scan 1–1200 bins, same 500 θ). Met
   log X pulls flat-topped with cut-off tails (posteriors end at the prior bounds); T with a long tail to hot planets (worst spectra of A:
   T 4200 / 5100 K predicted ≈ 1400 ± 450 K, and a false CO2 detection). marimo caps the output per cell: chart data rounded, ≤ 3 examples per cell.
   Then (Marco): 15 typical examples of set A (three cells of five); committed with Marco's OK.
+- 2026-12-11, 23:30: notebook dropdown shows the 250k branches (default; training curve joins the parent's stable phase), readings and
+  summary updated; HTML export. Marco: "I think we need to improve the model in the future" → candidates in the handoff (non-Gaussian
+  head, capacity for the G − SP gap, hot planets / range). Committed with Marco's OK.
+- 2026-12-11, **200k test healthy, then decay branches instead of the blind 1M run** (Marco: "why don't we decrease the lr faster ...";
+  "implement the branch option and run the decay branches"): 200k test: no rescue, member spread ≤ 0.35, EMA −1.11 / −1.00 / −5.27.
+  Fix committed (`7bcbb9e`). Branch option (`train.branch_from`, `branch_steps`: start from another run's checkpoint, linear decay from its
+  lr; parent untouched; 1 test). Branches 200k → 250k (23 min): validation −1.295 / −1.194 / −5.334 vs first look −1.240 / −1.159 / −5.338;
+  Ariel gap G − SP 0.77 → 0.68; calibration unchanged; C2 much worse (RESULTS 2026-12-11). Notebook section 4.0 (training stability:
+  member NLL, clipping, gradient norms, diverged vs fixed).
 - 2026-12-10, 09:00–10:40, **fix A + B implemented, 200k test started** (Marco: "implement A + B and run"):
   - A: `SetConfig.min_diag` 1e-3 → 1e-2 (config); robust tail of the training loss, `gaussian_nll(..., q_cap)`: the squared Mahalanobis
     distance q enters as q_cap (1 + ln(q / q_cap)) above q_cap = 50 (value and slope continuous; gradient of the q term × q_cap / q);

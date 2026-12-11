@@ -27,6 +27,11 @@ Against the divergence of the 1M runs (2026-12-10, slice log; both off by defaul
   where it was healthy; the healthy members' snapshots are updated. At most ``max_rescues`` per member (then it is left as it is). Logged in
   history.jsonl (``rescue``) and the log. The record's metrics are those after the rescue.
 
+Decay branch (2026-12-11): ``branch_from`` = OUT of another run, ``branch_steps`` = N. The branch starts from that run's last checkpoint
+(weights, Adam moments, EMA, rescue snapshot, data stream: as a resume) at its step s0 and lowers the lr linearly from the parent's lr at s0
+to ``lr_final`` over N steps (steps s0 + 1 ... s0 + N). The parent checkpoint is copied to OUT/branch_origin at the start, so the parent
+can go on training. keep_best only among the branch's evaluations. Purpose: what is a stable-phase checkpoint worth after a short decay.
+
 Stop and resume: every ``checkpoint_every`` steps the full state (models, optimizer, EMA, numpy rng, best-so-far) goes to OUT/ckpt
 (``state_<step>.eqx`` + ``state.json``, which names it; the json is replaced last, so a crash during a save leaves the previous checkpoint).
 SIGTERM / SIGINT: finish the current step, checkpoint it, exit with code 3 (no meta.json). ``--resume`` continues from OUT/ckpt with the
@@ -39,6 +44,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import signal
 import sys
 import time
@@ -93,6 +99,8 @@ class AtmoTrainConfig:
     nll_q_cap: float = 0.0       # > 0: robust loss tail above this squared Mahalanobis distance (2026-12-10: 50)
     rescue_margin: float = 0.0   # > 0: member rescue (sick = val NLL > median of the members + margin, or not finite) (2026-12-10: 1.0)
     max_rescues: int = 5         # per member
+    branch_from: str = ""        # decay branch: OUT of the parent run (module docstring)
+    branch_steps: int = 0        # decay branch: length of the linear decay
 
 
 def atmo_set_config(scfg: SetConfig) -> SetConfig:
@@ -261,6 +269,28 @@ def sick_members(nll_members, margin: float) -> np.ndarray:
     return ~fin | (v > med + margin)
 
 
+def branch_origin(out: Path, parent_out: Path) -> Path:
+    """OUT/branch_origin: a copy of the parent's last checkpoint (made once; the eqx file before the json, so a copy with a json is complete)."""
+    dest = out / "branch_origin"
+    if not (dest / "state.json").exists():
+        dest.mkdir(parents=True, exist_ok=True)
+        st = json.loads((parent_out / "ckpt" / "state.json").read_text())
+        shutil.copyfile(parent_out / "ckpt" / st["file"], dest / st["file"])
+        (dest / "state.json").write_text(json.dumps({**st, "parent": str(parent_out)}))
+    return dest
+
+
+def branch_schedule(parent_tcfg: AtmoTrainConfig, s0: int, n: int, lr_final: float):
+    """The parent's schedule up to step s0, then linear from its lr at s0 to lr_final over n steps."""
+    psched = make_schedule(parent_tcfg)
+    lr0 = float(psched(s0))
+
+    def sched(c):
+        return jnp.where(c <= s0, psched(c), lr0 + (lr_final - lr0) * jnp.clip((c - s0) / n, 0.0, 1.0))
+
+    return sched
+
+
 def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
     rng = np.random.default_rng(tcfg.seed + 2000)
     if tcfg.layout_set == "ariel":
@@ -281,7 +311,19 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     m0, s0 = prior_moments_f32()
     m0_d, s0_d = jnp.asarray(m0), jnp.asarray(s0)
     models = init_ensemble(scfg, tcfg.n_members, jax.random.PRNGKey(tcfg.seed))
-    sched = make_schedule(tcfg)
+    end, origin = tcfg.steps, None
+    if tcfg.branch_from:
+        if tcfg.branch_steps < 1:
+            raise ValueError("a branch needs branch_steps >= 1")
+        origin = branch_origin(out, Path(tcfg.branch_from))
+        ost = json.loads((origin / "state.json").read_text())
+        ptcfg = AtmoTrainConfig(**ost["train_config"])
+        if (ptcfg.n_members, ptcfg.layout_set, ptcfg.seed) != (tcfg.n_members, tcfg.layout_set, tcfg.seed):
+            raise ValueError("branch: n_members, layout_set and seed must be those of the parent")
+        end = ost["step"] + tcfg.branch_steps
+        sched = branch_schedule(ptcfg, ost["step"], tcfg.branch_steps, tcfg.lr_final)
+    else:
+        sched = make_schedule(tcfg)
     optimizer = optax.adamw(sched, weight_decay=tcfg.weight_decay)
     opt_state = optimizer.init(eqx.filter(models, eqx.is_inexact_array))
     accum = tcfg.grad_accum
@@ -298,17 +340,22 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     rescues = [0] * tcfg.n_members
     start, elapsed0 = 1, 0.0
     best = {"raw": dict(nll=float("inf"), step=0), "ema": dict(nll=float("inf"), step=0)}
-    if resume and (out / "ckpt" / "state.json").exists():
-        st = json.loads((out / "ckpt" / "state.json").read_text())
-        _check_resume_config(st, tcfg)
+    own = resume and (out / "ckpt" / "state.json").exists()
+    if own or origin is not None:
+        ckdir = out / "ckpt" if own else origin
+        st = json.loads((ckdir / "state.json").read_text())
+        if own:
+            _check_resume_config(st, tcfg)
         if st.get("with_good"):
-            models, opt_state, ema, good = eqx.tree_deserialise_leaves(out / "ckpt" / st["file"], (models, opt_state, ema, good))
+            models, opt_state, ema, good = eqx.tree_deserialise_leaves(ckdir / st["file"], (models, opt_state, ema, good))
             rescues = st["rescues"]
         else:  # checkpoints before 2026-12-10
-            models, opt_state, ema = eqx.tree_deserialise_leaves(out / "ckpt" / st.get("file", "state.eqx"), (models, opt_state, ema))
+            models, opt_state, ema = eqx.tree_deserialise_leaves(ckdir / st.get("file", "state.eqx"), (models, opt_state, ema))
             good = (models, opt_state, ema)
         rng.bit_generator.state = st["rng"]
-        start, best, elapsed0 = st["step"] + 1, st["best"], st["elapsed_s"]
+        start = st["step"] + 1
+        if own:
+            best, elapsed0 = st["best"], st["elapsed_s"]
         lines = []
         hist_path = out / "history.jsonl"
         for l in (hist_path.read_text().splitlines() if hist_path.exists() else []):
@@ -318,14 +365,15 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
                 continue
             if rec["step"] <= st["step"]:
                 lines.append(l)
-        hist_path.write_text("".join(l + "\n" for l in lines))
-        log(f"resumed after step {st['step']}")
+        hist_path.write_text("".join(l + "\n" for l in lines) if own else "")
+        log(f"resumed after step {st['step']}" if own else f"branch from {st['parent']} at step {st['step']}: lr "
+            f"{float(sched(st['step'])):.2e} -> {tcfg.lr_final:.0e} over {tcfg.branch_steps} steps")
     tp = time.time()
     pool = AtmoPool.build(np.random.default_rng(tcfg.seed + 4000), tcfg.pool_size, r_range=(tcfg.r_min, tcfg.r_max),
                           layout_set=tcfg.layout_set)
     log(f"layout pool: {tcfg.pool_size} layouts in {len(pool.groups)} length groups, {time.time() - tp:.0f}s")
     pool_key = jax.random.PRNGKey(tcfg.seed + 3000)
-    hist = open(out / "history.jsonl", "a" if start > 1 else "w")
+    hist = open(out / "history.jsonl", "a" if own else "w")
     t0 = time.time() - elapsed0
     n_batch = (start - 1) * accum
     running, gnorms = [], []
@@ -335,7 +383,7 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
         n_batch += 1
         return pool.batch(gen, pool.choose(rng), jax.random.fold_in(pool_key, n_batch), tcfg.batch_size, m0_d, s0_d)
 
-    for s in range(start, tcfg.steps + 1):
+    for s in range(start, end + 1):
         if accum > 1:
             gsum, psum = None, 0.0
             for _ in range(accum):
@@ -349,7 +397,7 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
             models, opt_state, ema, per_member, gnorm = step(models, opt_state, ema, *next_batch())
         running.append(per_member)
         gnorms.append(gnorm)
-        if s % tcfg.eval_every == 0 or s == tcfg.steps:
+        if s % tcfg.eval_every == 0 or s == end:
             g_ = np.asarray(gnorms)
             rec = dict(step=s, time_s=round(time.time() - t0, 1), lr=float(sched(s)),
                        train_nll_members=[float(v) for v in np.mean(np.asarray(running), 0)], **evaluate_val(models, val, m0, s0),
@@ -382,15 +430,15 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
                 f"val nll ens {rec['nll_ensemble']:+.4f}" + (f" (EMA {rec['ema']['nll_ensemble']:+.4f})" if 'ema' in rec else "")
                 + f"  rmse/prior sd {np.round(rec['rmse_rel_prior'], 3).tolist()}  clipped {rec['frac_clipped']:.4f}"
                 + f"  skipped {rec['frac_skipped']:.5f}  grad max {max(rec['grad_norm_max']):.3g}")
-        requested = s < tcfg.steps and ((stop_at is not None and s >= stop_at) or (should_stop is not None and should_stop()))
-        if (tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < tcfg.steps) or requested:
+        requested = s < end and ((stop_at is not None and s >= stop_at) or (should_stop is not None and should_stop()))
+        if (tcfg.checkpoint_every and s % tcfg.checkpoint_every == 0 and s < end) or requested:
             _save_state(out, s, models, opt_state, ema, rng, best, time.time() - t0, tcfg, good, rescues)
-        if requested or (stop_after is not None and s >= stop_after and s < tcfg.steps):
+        if requested or (stop_after is not None and s >= stop_after and s < end):
             hist.close()
             log(f"stopped after step {s}" + (" (checkpoint written; continue with --resume)" if requested else ""))
             return None
     hist.close()
-    selected = dict(variant="last", step=tcfg.steps)
+    selected = dict(variant="last", step=end)
     final = models
     if tcfg.keep_best:
         eqx.tree_serialise_leaves(out / "ensemble_last.eqx", models)
