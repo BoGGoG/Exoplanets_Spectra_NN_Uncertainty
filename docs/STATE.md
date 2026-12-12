@@ -100,6 +100,7 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [010 Stage 0a evaluation notebook](slices/010-stage0a-eval.md) | **done** 2026-12-09 (Marco's OK): notebook on model L s0 (ten feedback rounds); as good as exact inside the range, calibrated; member disagreement D flags the out-of-range failure; D as a check and the TF32 fix → IDEAS |
 | [011 realistic generator](slices/011-realistic-generator.md) | **done** 2026-12-11 (Marco's OK): ballpark JAX generator (bands-v1); Deep Sets model L on it (250k steps): binning independent (merged Ariel bins fine), but miscalibrated (flat-topped log X posteriors), G − SP 0.68 nats on the Ariel bins; next: improve the model (slice 012) |
 | [012 model improvements](slices/012-model-improvements.md) | **in progress** 2026-12-12 (worktree `../Exoplanets_Marco_012`): 100k comparison done (10 h, 2 seeds): Set Transformer on normalized inputs best (R̄ ariel −5 %, A −1.4 %, NLL ariel −5.29 vs −4.61; sane outside the training range), GRU second, input normalization −2.5 %; no variant passes the A bar (2 %); next: winner at 200k + 50k vs 011 (step 4) |
+| [013 MCMC floor](slices/013-mcmc-floor.md) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it (012: ensemble size, steps and capacity buy ≤ 1 %) |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats

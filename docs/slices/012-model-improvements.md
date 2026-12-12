@@ -1,5 +1,5 @@
 # 012: Improve the binning-independent model (normalization and architecture)
-Status: planned (plan updated 2026-12-12, accuracy first) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
+Status: in progress (step 4 running; plan updated 2026-12-12, accuracy first) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
 
 ## Goal
 Make the predictions of the Deep Sets model of slice 011 (model L on the ballpark generator, bands-v1) **more accurate**
@@ -49,7 +49,7 @@ evaluation as 011; same Gaussian NLL loss and head. Calibration and NLL are logg
 - [ ] 3. **GRU** (on the step 1 winner): bins sorted by λ (padding at the end), token embedding, **bidirectional GRU** (hidden 128, masked:
   padded steps leave the state unchanged), summary = [last forward state, first backward state, masked mean of the outputs] (+ log c,
   log s) → ρ. If it wins: an LSTM with the same design.
-- [ ] 4. **Winner at 200k + 50k**: G s0, s1 and SP s0 of the same design, against 011's `out_dec200_*`. If the winner is too slow for the
+- [~] 4. **Winner at 200k + 50k** (running since 2026-12-12 12:05, Set Transformer): G s0, s1 and SP s0 of the same design, against 011's `out_dec200_*`. If the winner is too slow for the
   remaining budget: shorter schedule or a later session (ask Marco).
 - [ ] 5. Notebook `notebooks/slice_012_model_improvements.py`: R̄ and RMSE per parameter vs baseline (ariel, A, merged), RMSE vs number of
   bins (S500–S1200), predicted vs true, ms/step and parameter count; NLL and coverage as side info; summary.
@@ -146,6 +146,26 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
 
 - 2026-12-12 afternoon: Marco: example spectra missing in the notebook → restored the set A ≥ 35-bin examples (replaced by set F before);
   both now shown. Handoff rewritten.
+
+- 2026-12-12 midday: notebook: example marginals packed tighter, "true value" in the legend; new section **error histograms** (prediction −
+  truth per parameter, runs and set selectable, RMSE / bias table). H₂O and NH₃ have broad flat tails (the undetectable abundances).
+- 2026-12-12 midday, **how much is left to gain? (Marco: "train longer? different lr schedule? bigger model?")** Checks on existing outputs:
+  - **Ensemble size buys nothing**: Set Transformer R̄ (ariel / A / F) 1 member 0.4191 / 0.6978 / 0.4084, 5 members 0.4174 / 0.6965 / 0.4081,
+    both seeds (10) 0.4174 / 0.6962 / 0.4078, + both GRU seeds (20) 0.4178 / 0.6973 / 0.4075. The member variance of the mean is negligible:
+    the remaining error is shared by all models (information floor or a common bias).
+  - **Longer training**: 011 G 100k → 250k (decay branch) ariel 0.4407 → 0.4366 (−0.9 %), A 0.7076 → 0.7046 (−0.4 %). Set Transformer validation
+    R̄ 0.6922 → 0.6905 over its last 40k steps; the NLL keeps improving (−1.46 → −1.51), the mean hardly: more steps sharpen σ.
+  - **Bigger model**: the same-size wide Deep Sets (612k) gains 0.5 points over the 200k one; the Set Transformer already matches the Ariel-only
+    SP on the Ariel bins. **Data** are fresh every batch; train NLL ≈ validation NLL (no overfitting).
+  - **lr**: the Set Transformer ran without a clipped or skipped step; a higher peak lr or a longer decay: at most ≈ 1 % expected.
+  - Reading: the models are close to a floor set by the data; the floor itself is unknown. → **next slice (013): measure the floor** with
+    reference posteriors by MCMC on the generator (plan `docs/slices/013-mcmc-floor.md`). Only if a parameter shows real room: β-NLL / MSE term,
+    larger Set Transformer, lr.
+- 2026-12-12 12:05, **step 4 started** (Marco's OK): Set Transformer (norm inputs, micro-batches 128 × 4) as 011's results of record:
+  cosine over 1M, stop at 200k (`out_long_st_s0`, `out_long_st_s1`, `out_long_stsp_s0` = SP on the Ariel bins), then 50k linear decay
+  branches (`out_dec200_st_s0`, `_s1`, `out_dec200_stsp_s0`); eval every 10k. Three GPU slots (`chain.sh`, tags f1a/f1b, f2a/f2b, f3a/f3b) from
+  the detached worktree `../Exoplanets_Marco_run012` at `7d02a59` (its run dir is a symlink to this worktree's). Expected ≈ 9–10 h.
+  Compared against 011's `out_dec200_*` (G s0 ariel R̄ 0.4366, A 0.7046; SP 0.4153).
 
 ## Outcome
 (2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)

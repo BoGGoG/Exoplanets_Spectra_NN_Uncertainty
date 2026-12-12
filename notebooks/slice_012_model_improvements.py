@@ -377,7 +377,9 @@ def _(EX_COLORS, G, INK, POST, UNITS, alt, np, pl, true_curve):
     _LAM_TICKS = [0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7]
 
     def _run_col(runs):
-        return alt.Color("run:N", scale=alt.Scale(domain=list(runs), range=[EX_COLORS[k] for k in runs]), legend=alt.Legend(orient="top", title=None))
+        # "true value" (black line in the marginals) is part of the colour scale, so it gets a legend entry
+        return alt.Color("run:N", scale=alt.Scale(domain=list(runs) + ["true value"], range=[EX_COLORS[k] for k in runs] + [INK]),
+                         legend=alt.Legend(orient="top", title=None))
 
     def _spectrum_chart(spec, title):
         # values rounded: the chart data are embedded in the output (marimo limits the output size per cell)
@@ -407,7 +409,8 @@ def _(EX_COLORS, G, INK, POST, UNITS, alt, np, pl, true_curve):
             y=alt.Y("density:Q", axis=None), color=_run_col(runs), detail="run:N")
         means = pl.DataFrame({"x": [float(POST[k][spec["set"]]["mean"][spec["index"], j]) for k in runs], "run": list(runs)})
         pred = alt.Chart(means).mark_rule(strokeWidth=1.3, strokeDash=[4, 2]).encode(x="x:Q", color=_run_col(runs))
-        truth = alt.Chart(pl.DataFrame({"x": [float(spec["theta"][j])]})).mark_rule(color=INK, strokeWidth=1.8).encode(x="x:Q")
+        truth = alt.Chart(pl.DataFrame({"x": [float(spec["theta"][j])], "run": ["true value"]})).mark_rule(strokeWidth=1.8).encode(
+            x="x:Q", color=_run_col(runs))
         return (dens + pred + truth).properties(width=125, height=62)
 
     def _example_row(spec, label, runs):
@@ -416,7 +419,7 @@ def _(EX_COLORS, G, INK, POST, UNITS, alt, np, pl, true_curve):
         R = float(np.median(np.sqrt(spec["lo"] * spec["hi"]) / (spec["hi"] - spec["lo"])))
         nll = " · ".join(f"{k} {POST[k][spec['set']]['nll'][spec['index']]:+.1f}" for k in runs)
         panels = [_marginal_chart(spec, runs, j) for j in range(6)]
-        grid = alt.vconcat(alt.hconcat(*panels[:3]), alt.hconcat(*panels[3:])).properties(
+        grid = alt.vconcat(alt.hconcat(*panels[:3], spacing=4), alt.hconcat(*panels[3:], spacing=4), spacing=2).properties(
             title=alt.TitleParams(f"NLL of the true θ: {nll}", fontSize=11, fontWeight="normal"))
         return alt.hconcat(_spectrum_chart(spec, f"{label}: {n} bin{'s' if n > 1 else ''}, R ≈ {R:.0f}"), grid)
 
@@ -580,6 +583,74 @@ def _(mo):
       NH₃ 0.69 dex (whole range: 0.71, 0.45, 0.56, 0.45, 0.80); the flat part adds most for H₂O and CH₄
     - On set A (median 11 bins) the flat parts are longer and the bands wider: many layouts carry little information
     """)
+
+
+@app.cell
+def _(VARIANTS, mo, runs):
+    _labels = {f"{VARIANTS[v][0]}, seed {s}": (v, s) for (v, s) in runs}
+    err_runs_pick = mo.ui.multiselect(_labels, value=[k for k, (v, s) in _labels.items() if v in ("base", "st") and s == 0], label="runs")
+    err_set_pick = mo.ui.dropdown(["ariel", "A", "F", "merged"], value="ariel", label="test set")
+    mo.vstack([
+        mo.md("""
+        ## Error histograms (all 6 parameters)
+        - error = predicted (ensemble mean) − true, all 5000 spectra of the set; normalized histograms (area 1)
+        - x range: 0.5–99.5 % of the errors of the selected runs (outliers outside not shown); RMSE and bias in the table below
+        """),
+        mo.hstack([err_runs_pick, err_set_pick], justify="start"),
+    ])
+    return err_runs_pick, err_set_pick
+
+
+@app.cell
+def _(
+    INK,
+    PARAMS,
+    UNITS,
+    VARIANTS,
+    alt,
+    err_runs_pick,
+    err_set_pick,
+    mo,
+    np,
+    pl,
+    runs,
+):
+    mo.stop(not err_runs_pick.value, mo.md("select at least one run"))
+    _s = err_set_pick.value
+    _names = {}
+    _err = {}
+    for _key in err_runs_pick.value:
+        _r = runs[_key]
+        _arr = np.load(_r["out"] / "eval" / "arrays.npz")
+        _name = f"{VARIANTS[_key[0]][0]}, s{_key[1]}"
+        _names[_name] = VARIANTS[_key[0]][1]
+        _err[_name] = _arr[f"{_s}__mu"].mean(0) * _r["s0"] + _r["m0"] - _arr[f"{_s}__theta"]
+    # two seeds of one variant share its colour: tell them apart by the dash
+    _color = alt.Color("run:N", scale=alt.Scale(domain=list(_names), range=list(_names.values())), legend=alt.Legend(orient="top", title=None))
+    _dash = alt.StrokeDash("seed:N", scale=alt.Scale(domain=["0", "1"], range=[[1, 0], [5, 3]]), legend=None)
+
+    def _panel(j):
+        _all = np.concatenate([e[:, j] for e in _err.values()])
+        _edges = np.linspace(*np.quantile(_all, [0.005, 0.995]), 41)
+        _rows = []
+        for _name, _e in _err.items():
+            _h, _ = np.histogram(_e[:, j], bins=_edges, density=True)
+            _rows.append(pl.DataFrame({"x": np.repeat(_edges, 2)[1:-1], "density": np.repeat(_h, 2), "run": _name, "seed": _name[-1]}))
+        _df = pl.concat(_rows).with_columns(pl.col("x").round(4), pl.col("density").round(5))
+        _hist = alt.Chart(_df).mark_line(strokeWidth=1.6).encode(
+            x=alt.X("x:Q", title=f"error {UNITS[j]}", scale=alt.Scale(domain=[float(_edges[0]), float(_edges[-1])], nice=False)),
+            y=alt.Y("density:Q", title=None, axis=alt.Axis(labels=False, ticks=False)), color=_color, strokeDash=_dash, detail="run:N")
+        _zero = alt.Chart(pl.DataFrame({"x": [0.0]})).mark_rule(color=INK, strokeDash=[2, 2]).encode(x="x:Q")
+        return (_hist + _zero).properties(width=230, height=150, title=PARAMS[j])
+
+    _stats = pl.DataFrame([
+        {"run": _name, **{f"RMSE {UNITS[j]}": round(float(np.sqrt(np.mean(_e[:, j] ** 2))), 3 if j else 1) for j in range(6)},
+         **{f"bias {UNITS[j]}": round(float(np.mean(_e[:, j])), 3 if j else 1) for j in range(6)}}
+        for _name, _e in _err.items()])
+    mo.vstack([
+        alt.vconcat(alt.hconcat(*[_panel(j) for j in range(3)]), alt.hconcat(*[_panel(j) for j in range(3, 6)])),
+        _stats,
+    ])
 
 
 @app.cell
