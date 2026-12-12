@@ -95,5 +95,20 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
 - 2026-12-12 01:53: schedule changed from waves to three GPU slots (`chain.sh`, from the detached worktree `../Exoplanets_Marco_run012`
   at `9eb0d79`): A norm s1 → 2ab s0 → 2ab s1; B Set Transformer s0 → s1; C GRU s0 → s1 (all on the norm inputs).
 
+- 2026-12-12 03:11: **step 1 verdict.** norm s1: ariel −2.55 %, A −0.18 %, merged −2.19 %, worst parameter −0.10 % (s0: −2.51 / −0.19 /
+  −2.23 / −0.10 %); NLL ariel −4.93 vs −4.61. By the rules **no gain** (A below 2 %), but consistent (seeds within 0.04 %) and better on
+  every parameter: kept as the input of steps 2 and 3 (already running on it). Speeds with three in parallel: Deep Sets 44 ms/step,
+  GRU 105, Set Transformer 127. Set Transformer s1 moved to after slot A (budget).
+
+- 2026-12-12 05:04: GRU s0 done: R̄ ariel −4.48 %, A −0.79 %, merged −3.70 %, worst parameter −0.41 %, NLL ariel −5.16 (base −4.61).
+  Set Transformer s0 at 85k: val NLL −1.50 (GRU at 100k −1.40). 2ab slower than expected (79 ms/step). Parameters: Deep Sets 200k,
+  2ab 566k, GRU 471k, Set Transformer 604k. Slot B after Set Transformer s0: capacity control 2d (plain Deep Sets φ 320, ρ 384,
+  code 128 = 612k, new inputs) s0, s1, though no variant passes the A bar formally; LSTM deferred (the GRU is not the leader).
+
+- 2026-12-12 05:42: **Set Transformer s0**: R̄ ariel −5.18 %, A −1.39 %, merged −5.49 %, every parameter ≥ 1.0 % better, NLL ariel −5.29,
+  A −1.43 (base −1.19): the leader. **2ab s0** (residual + multi pooling): ariel −1.85 %, A −0.47 %, merged −2.34 %, NLL ariel −4.74:
+  no better than plain Deep Sets on the new inputs. Queue reordered: Set Transformer s1 in slot B now (05:42, the leader's second seed
+  first); capacity control 2d s0, s1 after 2ab s1 in slot A.
+
 ## Outcome
 (filled in when done)
