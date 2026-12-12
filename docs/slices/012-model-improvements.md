@@ -129,6 +129,12 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   base 9.3, norm 1.7, 2d 54.5, GRU 0.56, Set Transformer 0.55. The encoders that see the bins in context (attention, GRU) stay sane far
   outside the training bin counts / resolutions; the Deep Sets sums do not.
 
+- 2026-12-12 12:30: notebook after Marco's feedback: learning rate in the training curves; absolute errors (θ units) with the prior sd and
+  the Ariel-only specialist SP of 011 as references; predicted vs true for all 6 parameters (binned median, 16–84 %); example spectra with
+  predicted marginals (15 random of set A, 10 random with ≥ 35 bins, Ariel with SP, worst three, C2). Readings: **on the Ariel bins the Set
+  Transformer (all binnings) is as good as 011's Ariel-only SP** (R̄ 0.4174 vs 0.4155; T 262 vs 259 K; SP: old inputs, Deep Sets, 100k);
+  molecules accurate above ≈ −6 dex and flat (upper limits) below. Marco: compare again with a single-binning model later (→ IDEAS).
+
 ## Outcome
 (2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)
 - **Set Transformer on the normalized inputs is the best model**: R̄ ariel −5.2 / −5.1 %, A −1.4 / −1.4 %, merged −5.5 / −5.4 %; every

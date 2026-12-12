@@ -24,7 +24,6 @@ def _():
     import equinox as eqx
     import jax
 
-    from source_jax.atmo import generator as G
     from source_jax.atmo.train import atmo_set_config
     from source_jax.binning.model import DeepSetsGaussian, SetConfig
 
@@ -47,6 +46,7 @@ def _():
         DeepSetsGaussian,
         INK,
         PARAMS,
+        REPO,
         RUN,
         SetConfig,
         VARIANTS,
@@ -170,8 +170,8 @@ def _(VARIANTS, alt, base_rbar, mo, pl, rbar, runs):
     _rows = [dict(variant=VARIANTS[v][0], key=v, seed=str(sd), set=s, delta=100 * (rbar(r, s) / base_rbar[s] - 1))
              for (v, sd), r in runs.items() for s in ("ariel", "A", "merged")] if base_rbar else []
     _df = pl.DataFrame(_rows) if _rows else pl.DataFrame({"variant": [], "key": [], "seed": [], "set": [], "delta": []})
-    _order = [VARIANTS[k][0] for k in VARIANTS]
-    _col = alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS]), legend=None)
+    _order = [VARIANTS[k][0] for k in VARIANTS if any(v == k for v, _ in runs)]
+    _col = alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS if any(v == k for v, _ in runs)]), legend=None)
     def _panel(set_name):
         _d = _df.filter(pl.col("set") == set_name)
         _pts = alt.Chart(_d).mark_point(size=90, filled=True).encode(
@@ -197,11 +197,11 @@ def _(PARAMS, VARIANTS, alt, base_rmse, mo, np, pl, runs):
                 _d = 100 * (np.array(_r["summary"]["sets"][_s]["rmse_rel_prior"]) / base_rmse[_s] - 1)
                 _rows += [dict(variant=VARIANTS[_v][0], key=_v, seed=str(_sd), set=_s, param=p, delta=float(x)) for p, x in zip(PARAMS, _d)]
     _df = pl.DataFrame(_rows) if _rows else pl.DataFrame({"variant": [], "key": [], "seed": [], "set": [], "param": [], "delta": []})
-    _order = [VARIANTS[k][0] for k in VARIANTS]
+    _order = [VARIANTS[k][0] for k in VARIANTS if any(v == k for v, _ in runs)]
     _chart = alt.Chart(_df).mark_point(size=60, filled=True).encode(
         x=alt.X("param:N", sort=PARAMS, title=None),
         y=alt.Y("delta:Q", title="Δ RMSE vs baseline (%)"),
-        color=alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS]), title=None),
+        color=alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS if any(v == k for v, _ in runs)]), title=None),
         shape=alt.Shape("seed:N", title="seed"),
         xOffset="variant:N",
         tooltip=["variant", "seed", "param", alt.Tooltip("delta:Q", format="+.2f")],
@@ -217,11 +217,11 @@ def _(VARIANTS, alt, mo, np, pl, runs):
             if _k.startswith("S"):
                 _rows.append(dict(variant=VARIANTS[_v][0], seed=str(_sd), n_bins=int(_k[1:]), rbar=float(np.mean(_s["rmse_rel_prior"]))))
     _df = pl.DataFrame(_rows) if _rows else pl.DataFrame({"variant": [], "seed": [], "n_bins": [], "rbar": []})
-    _order = [VARIANTS[k][0] for k in VARIANTS]
+    _order = [VARIANTS[k][0] for k in VARIANTS if any(v == k for v, _ in runs)]
     _chart = alt.Chart(_df).mark_line(point=alt.OverlayMarkDef(size=25, filled=False), strokeWidth=1.6).encode(
         x=alt.X("n_bins:Q", scale=alt.Scale(type="log"), title="number of bins (regular full-range layouts)"),
         y=alt.Y("rbar:Q", title="R̄ (RMSE / prior sd, mean of 6)"),
-        color=alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS]), title=None),
+        color=alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS if any(v == k for v, _ in runs)]), title=None),
         strokeDash=alt.StrokeDash("seed:N", title="seed"),
         tooltip=["variant", "seed", "n_bins", alt.Tooltip("rbar:Q", format=".4f")],
     ).properties(width=620, height=300)
@@ -232,50 +232,374 @@ def _(VARIANTS, alt, mo, np, pl, runs):
 
 
 @app.cell
-def _(PARAMS, VARIANTS, mo, runs):
-    run_pick = mo.ui.dropdown({f"{VARIANTS[v][0]}, seed {s}": (v, s) for (v, s) in runs}, value=next(iter(
-        [f"{VARIANTS[v][0]}, seed {s}" for (v, s) in runs]), None), label="run")
-    param_pick = mo.ui.dropdown(PARAMS, value="T", label="parameter")
-    set_pick = mo.ui.dropdown(["ariel", "A", "merged"], value="ariel", label="test set")
-    mo.hstack([run_pick, param_pick, set_pick], justify="start")
-    return param_pick, run_pick, set_pick
+def _(REPO, json, np):
+    from source_jax.atmo import generator as G
+
+    UNITS = ["T (K)", "log X H₂O", "log X CO₂", "log X CH₄", "log X CO", "log X NH₃"]
+    # the Ariel-only specialist SP of slice 011 (old inputs, Deep Sets, 100k steps, trained on the 52 Ariel bins only): same test sets
+    _cands = [REPO / "runs/2026_12_09_atmo_deepsets/out_first_sp_s0", REPO.parent / "Exoplanets_Marco/runs/2026_12_09_atmo_deepsets/out_first_sp_s0"]
+    SP_DIR = next((d for d in _cands if (d / "eval" / "arrays.npz").exists()), None)
+    SP_SUMMARY = json.loads((SP_DIR / "eval" / "summary.json").read_text()) if SP_DIR else None
+    _ = np
+    return G, SP_DIR, SP_SUMMARY, UNITS
 
 
 @app.cell
-def _(INK, PARAMS, alt, mo, np, param_pick, pl, run_pick, runs, set_pick):
+def _(PARAMS, SP_SUMMARY, UNITS, VARIANTS, mo, np, pl, runs):
+    _s0 = next(iter(runs.values()))["s0"] if runs else np.ones(6)
+    _show = [v for v in ("base", "norm", "gru", "st") if (v, 0) in runs]
+
+    def _abs_table(set_name):
+        cols = {"parameter": UNITS + ["R̄ (mean of RMSE / prior sd)"], "prior sd (no information)": list(np.round(_s0, 3)) + [1.0]}
+        for v in _show:
+            rel = np.mean([runs[(v, sd)]["summary"]["sets"][set_name]["rmse_rel_prior"] for sd in (0, 1) if (v, sd) in runs], 0)
+            cols[VARIANTS[v][0]] = list(np.round(rel * _s0, 3)) + [round(float(rel.mean()), 4)]
+        if SP_SUMMARY and set_name == "ariel":
+            rel = np.array(SP_SUMMARY["sets"]["ariel"]["rmse_rel_prior"])
+            cols["SP: Ariel-only specialist (011, 100k)"] = list(np.round(rel * _s0, 3)) + [round(float(rel.mean()), 4)]
+        if "st" in _show:
+            sd_med = np.mean([runs[("st", sd)]["summary"]["sets"][set_name]["sd_rel_prior_median"] for sd in (0, 1) if ("st", sd) in runs], 0)
+            cols["Set Transformer: median predicted σ"] = list(np.round(sd_med * _s0, 3)) + [round(float(np.mean(sd_med)), 4)]
+        return pl.DataFrame(cols)
+
+    _ = PARAMS
+    mo.vstack([
+        mo.md(r"""
+        ## Absolute errors: how good are the predictions?
+        - RMSE of the ensemble mean in θ units (T in K, log X in dex), seed mean; **prior sd = error of always guessing the prior mean**
+        - RMSE / prior sd = 0.4 → 84 % of the prior variance explained; 0.7 → 51 %
+        - **SP** = slice 011's model trained on the 52 Ariel bins only (single-binning reference; old inputs, Deep Sets, same 100k steps)
+        """),
+        mo.md("**Ariel 52 bins** (5000 spectra)"), _abs_table("ariel"),
+        mo.md("**Set A** (5000 random layouts as in training, R 0.5–100; median 11 bins: many spectra carry little information)"), _abs_table("A"),
+    ])
+
+
+@app.cell
+def _(G, PARAMS, SP_DIR, jax, np, runs):
+    from functools import lru_cache as _lru_cache
+
+    import jax.numpy as _jnp
+
+    from source_jax.atmo.evaluate import SEEDS as _SEEDS
+    from source_jax.atmo.train import mixture_z as _mixture_z
+    from source_jax.atmo.train import nll_z as _nll_z
+    from source_jax.binning.layouts import log_edges as _log_edges
+    from source_jax.binning.layouts import merge_pairs as _merge_pairs
+    from source_jax.binning.layouts import pad as _pad
+    from source_jax.binning.layouts import random_layout as _random_layout
+
+    GEN = G.make()
+    _CHUNK = 256  # chunk of simulate_layouts in evaluate.build_sets: a spectrum's key is fold_in(set key, start of its chunk)
+    # runs shown in the examples (seed 0); SP only on the Ariel sets
+    EX_RUNS = {"baseline": runs[("base", 0)]["out"] if ("base", 0) in runs else None,
+               "Set Transformer": runs[("st", 0)]["out"] if ("st", 0) in runs else None, "SP (Ariel only)": SP_DIR}
+    EX_RUNS = {k: d for k, d in EX_RUNS.items() if d is not None}
+    EX_COLORS = {"baseline": "#9aa0a6", "Set Transformer": "#c2185b", "SP (Ariel only)": "#257de0"}
+    _m0, _s0 = next(iter(runs.values()))["m0"], next(iter(runs.values()))["s0"]
+
+    def _post(a, name):
+        """Ensemble Gaussian (moment-matched member mixture) per spectrum: mean, sd (θ units), NLL (standardized units)."""
+        mm, mc = _mixture_z(a[f"{name}__mu"].astype(np.float64), a[f"{name}__L"].astype(np.float64))
+        z = (a[f"{name}__theta"] - _m0) / _s0
+        return dict(mean=_m0 + _s0 * mm, sd=_s0 * np.sqrt(np.einsum("bii->bi", mc)), nll=_nll_z(z, mm, mc), theta=a[f"{name}__theta"],
+                    n_bins=a[f"{name}__n_bins"])
+
+    POST = {}
+    for _k, _d in EX_RUNS.items():
+        _a = np.load(_d / "eval" / "arrays.npz")
+        POST[_k] = {_s: _post(_a, _s) for _s in (("ariel", "merged") if _k.startswith("SP") else ("A", "ariel", "merged", "C2"))}
+    # the test sets are regenerated with the same seeds in every run: check that the true θ agree
+    for _k in POST:
+        for _s in POST[_k]:
+            assert np.allclose(POST[_k][_s]["theta"], POST["Set Transformer"][_s]["theta"]), (_k, _s)
+
+    @_lru_cache(maxsize=None)
+    def _padded_set(name):
+        """Padded layouts LO, HI, M of a test set, drawn exactly as in evaluate.build_sets."""
+        if name == "ariel":
+            return _pad([G.ariel_layout()] * 5000)
+        rr, n = {"A": ((0.5, 100.0), 5000), "C2": ((300.0, 1000.0), 2000)}[name]
+        rng = np.random.default_rng(_SEEDS[name])
+        return _pad([_random_layout(rng, r_range=rr, lam_range=(G.LAM_MIN, G.LAM_MAX)) for _ in range(n)])
+
+    @_lru_cache(maxsize=None)
+    def _chunk_sim(src, c):
+        LO, HI, M = _padded_set(src)
+        sl = slice(c, c + _CHUNK)
+        return G.simulate(jax.random.fold_in(jax.random.PRNGKey(_SEEDS[src]), c), GEN, _jnp.asarray(LO[sl], _jnp.float32),
+                          _jnp.asarray(HI[sl], _jnp.float32), _jnp.asarray(M[sl]))
+
+    def test_spectra(name, idx):
+        """Spectra idx of a test set (A, ariel, merged, C2), regenerated as in evaluate.build_sets (same θ, planet, noise)."""
+        src = "ariel" if name == "merged" else name
+        LO, HI, M = _padded_set(src)
+        out = []
+        for b in idx:
+            c = (b // _CHUNK) * _CHUNK
+            sim = _chunk_sim(src, c)
+            j, n = b - c, int(M[b].sum())
+            lo, hi = LO[b, :n].astype(np.float64), HI[b, :n].astype(np.float64)
+            y, sg = np.asarray(sim["y"][j, :n], np.float64), np.asarray(sim["sigma"][j, :n], np.float64)
+            if name == "merged":  # neighbouring Ariel bins merged in pairs, noise propagated (evaluate.merge_set)
+                lo, hi, B = _merge_pairs(*G.ariel_layout())
+                y, sg = B @ y, np.sqrt((B**2) @ sg**2)
+            th = np.asarray(sim["theta"][j], np.float64)
+            assert np.allclose(th, POST["Set Transformer"][name]["theta"][b], rtol=1e-4, atol=1e-3), (name, b)
+            out.append(dict(set=name, index=int(b), lo=lo, hi=hi, y=y, sigma=sg, theta=th,
+                            nuis={k: sim[k][j:j + 1] for k in ("r0", "g", "rstar", "exposure")}))
+        return out
+
+    _E300 = _log_edges(0.5, 7.8, 300)
+
+    def true_curve(spec):
+        """Noise-free spectrum of a test spectrum in R = 300 bins (ppm)."""
+        d = G.binned_depth(GEN, _jnp.asarray(spec["theta"][None], _jnp.float32), spec["nuis"],
+                           _jnp.asarray(_E300[None, :-1], _jnp.float32), _jnp.asarray(_E300[None, 1:], _jnp.float32))
+        return {"λ": np.round(np.sqrt(_E300[1:] * _E300[:-1]), 4), "ppm": np.round(1e6 * np.asarray(d, np.float64)[0], 2)}
+
+    _ = PARAMS
+    return EX_COLORS, POST, test_spectra, true_curve
+
+
+@app.cell
+def _(EX_COLORS, G, INK, POST, UNITS, alt, np, pl, true_curve):
+    _T_Q = np.load("source_jax/atmo/t_quantiles.npy")
+    _PRIOR_RANGE = [(float(_T_Q[0]), float(_T_Q[-1]))] + [(float(_a), float(_b)) for _a, _b in G.LOGX_RANGES]
+    _LAM_TICKS = [0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7]
+
+    def _run_col(runs):
+        return alt.Color("run:N", scale=alt.Scale(domain=list(runs), range=[EX_COLORS[k] for k in runs]), legend=alt.Legend(orient="top", title=None))
+
+    def _spectrum_chart(spec, title):
+        # values rounded: the chart data are embedded in the output (marimo limits the output size per cell)
+        bins = pl.DataFrame({"lo": spec["lo"], "hi": spec["hi"], "c": np.sqrt(spec["lo"] * spec["hi"]), "y": 1e6 * spec["y"],
+                             "y_lo": 1e6 * (spec["y"] - spec["sigma"]), "y_hi": 1e6 * (spec["y"] + spec["sigma"])}).with_columns(
+            pl.col("lo", "hi", "c").round(4), pl.col("y", "y_lo", "y_hi").round(2))
+        x = alt.X("λ:Q", title="wavelength λ (µm)", scale=alt.Scale(type="log", domain=[0.5, 7.8], nice=False),
+                  axis=alt.Axis(values=_LAM_TICKS, format="~g"))
+        line = alt.Chart(pl.DataFrame(true_curve(spec))).mark_line(color="#9aa0a6", strokeWidth=1).encode(
+            x=x, y=alt.Y("ppm:Q", title="depth (ppm)", scale=alt.Scale(zero=False)))
+        hbar = alt.Chart(bins).mark_rule(color=INK, strokeWidth=2).encode(x="lo:Q", x2="hi:Q", y="y:Q")
+        vbar = alt.Chart(bins).mark_rule(color=INK, strokeWidth=1).encode(x="c:Q", y="y_lo:Q", y2="y_hi:Q")
+        return (line + hbar + vbar).properties(width=340, height=190, title=title)
+
+    def _marginal_chart(spec, runs, j):
+        lo, hi = _PRIOR_RANGE[j]
+        rows = []
+        for k in runs:
+            m, s = POST[k][spec["set"]]["mean"][spec["index"], j], POST[k][spec["set"]]["sd"][spec["index"], j]
+            x = np.concatenate([np.linspace(lo, hi, 100), m + s * np.linspace(-4, 4, 41)])
+            x = np.sort(x[(x >= lo) & (x <= hi)])
+            rows.append(pl.DataFrame({"x": x, "density": np.exp(-0.5 * ((x - m) / s) ** 2) / s, "run": k}))
+        df = pl.concat(rows).with_columns((pl.col("density") / pl.col("density").max()).round(4), pl.col("x").round(2 if j == 0 else 4))
+        dens = alt.Chart(df).mark_line(strokeWidth=1.8).encode(
+            x=alt.X("x:Q", title=UNITS[j], scale=alt.Scale(domain=[lo, hi], nice=False),
+                    axis=alt.Axis(values=[1000, 3000, 5000], format="~s") if j == 0 else alt.Axis(tickCount=4, format="~g")),
+            y=alt.Y("density:Q", axis=None), color=_run_col(runs), detail="run:N")
+        means = pl.DataFrame({"x": [float(POST[k][spec["set"]]["mean"][spec["index"], j]) for k in runs], "run": list(runs)})
+        pred = alt.Chart(means).mark_rule(strokeWidth=1.3, strokeDash=[4, 2]).encode(x="x:Q", color=_run_col(runs))
+        truth = alt.Chart(pl.DataFrame({"x": [float(spec["theta"][j])]})).mark_rule(color=INK, strokeWidth=1.8).encode(x="x:Q")
+        return (dens + pred + truth).properties(width=125, height=62)
+
+    def _example_row(spec, label, runs):
+        runs = [k for k in runs if k in POST and spec["set"] in POST[k]]
+        n = spec["lo"].size
+        R = float(np.median(np.sqrt(spec["lo"] * spec["hi"]) / (spec["hi"] - spec["lo"])))
+        nll = " · ".join(f"{k} {POST[k][spec['set']]['nll'][spec['index']]:+.1f}" for k in runs)
+        panels = [_marginal_chart(spec, runs, j) for j in range(6)]
+        grid = alt.vconcat(alt.hconcat(*panels[:3]), alt.hconcat(*panels[3:])).properties(
+            title=alt.TitleParams(f"NLL of the true θ: {nll}", fontSize=11, fontWeight="normal"))
+        return alt.hconcat(_spectrum_chart(spec, f"{label}: {n} bin{'s' if n > 1 else ''}, R ≈ {R:.0f}"), grid)
+
+    def example_block(specs, labels, runs):
+        return alt.vconcat(*[_example_row(s, l, runs) for s, l in zip(specs, labels)]).resolve_scale(color="shared")
+
+    return (example_block,)
+
+
+@app.cell
+def _(POST, np):
+    # random examples of set A: 15 spectra drawn with a fixed seed (not picked), and 10 more among those with ≥ 35 bins
+    _nb = POST["Set Transformer"]["A"]["n_bins"]
+    _rng = np.random.default_rng(12)
+    RANDOM_IDX = [int(i) for i in _rng.choice(_nb.size, 15, replace=False)]
+    RICH_IDX = [int(i) for i in _rng.choice(np.flatnonzero(_nb >= 35), 10, replace=False)]
+    return RANDOM_IDX, RICH_IDX
+
+
+@app.cell
+def _(RANDOM_IDX, example_block, mo, test_spectra):
+    _sp = test_spectra("A", RANDOM_IDX[0:5])
+    mo.vstack([
+        mo.md(r"""
+        ## Examples from the test sets (baseline vs Set Transformer, seed 0)
+        - **left:** what the network sees: bins (horizontal bar) with ±1σ; grey = noise-free spectrum ($R = 300$), not seen by the network
+        - **right:** predicted marginal per parameter (ensemble Gaussian) over the **full prior range**;
+          coloured dashed = predicted mean of each model; **black solid = true value**; NLL of the true θ in the title (lower = better)
+
+        **Set A, 15 random spectra** (fixed seed, not picked; half of set A has ≤ 11 bins):
+        """),
+        example_block(_sp, [f"A #{s['index']}" for s in _sp], ["baseline", "Set Transformer"]),
+    ])
+
+
+@app.cell
+def _(RANDOM_IDX, example_block, test_spectra):
+    _sp2 = test_spectra("A", RANDOM_IDX[5:10])
+    example_block(_sp2, [f"A #{s['index']}" for s in _sp2], ["baseline", "Set Transformer"])
+
+
+@app.cell
+def _(RANDOM_IDX, example_block, test_spectra):
+    _sp3 = test_spectra("A", RANDOM_IDX[10:15])
+    example_block(_sp3, [f"A #{s['index']}" for s in _sp3], ["baseline", "Set Transformer"])
+
+
+@app.cell
+def _(RICH_IDX, example_block, mo, test_spectra):
+    _sp4 = test_spectra("A", RICH_IDX[0:5])
+    mo.vstack([
+        mo.md("**Set A, 10 random spectra with ≥ 35 bins** (28 % of set A):"),
+        example_block(_sp4, [f"A #{s['index']}" for s in _sp4], ["baseline", "Set Transformer"]),
+    ])
+
+
+@app.cell
+def _(RICH_IDX, example_block, test_spectra):
+    _sp5 = test_spectra("A", RICH_IDX[5:10])
+    example_block(_sp5, [f"A #{s['index']}" for s in _sp5], ["baseline", "Set Transformer"])
+
+
+@app.cell
+def _(example_block, mo, test_spectra):
+    _ar = test_spectra("ariel", [0, 1, 2]) + test_spectra("merged", [0])
+    mo.vstack([
+        mo.md("**Ariel 52 bins, with the Ariel-only specialist SP: three spectra; then the first with neighbouring bins merged in pairs** "
+              "(a binning SP never saw):"),
+        example_block(_ar, ["Ariel #0", "Ariel #1", "Ariel #2", "Ariel #0, pairs merged"], ["baseline", "Set Transformer", "SP (Ariel only)"]),
+    ])
+
+
+@app.cell
+def _(POST, example_block, mo, np, test_spectra):
+    _worst = [int(i) for i in np.argsort(POST["Set Transformer"]["A"]["nll"])[::-1][:3]]
+    _bad = test_spectra("A", _worst)
+    _c2 = test_spectra("C2", [0])
+    mo.vstack([
+        mo.md("**The three worst spectra of set A for the Set Transformer** (largest NLL of 5000), **then set C2 #0** (R 300–1000, beyond training):"),
+        example_block(_bad + _c2, [f"A #{s['index']} (worst)" for s in _bad] + ["C2 #0"], ["baseline", "Set Transformer"]),
+    ])
+
+
+@app.cell
+def _(VARIANTS, mo, runs):
+    run_pick = mo.ui.dropdown({f"{VARIANTS[v][0]}, seed {s}": (v, s) for (v, s) in runs}, value=next(iter(
+        [f"{VARIANTS[v][0]}, seed {s}" for (v, s) in runs if v == "st"] + [f"{VARIANTS[v][0]}, seed {s}" for (v, s) in runs]), None),
+        label="run")
+    set_pick = mo.ui.dropdown(["ariel", "A", "merged"], value="ariel", label="test set")
+    mo.vstack([
+        mo.md("""
+        ## Predicted vs true (all 6 parameters)
+        - dots: 1500 random spectra of the set (ensemble mean); red dashed: perfect; grey dotted: the prior mean (= no information)
+        - line and band: median and 16–84 % of the prediction per bin of the true value
+        """),
+        mo.hstack([run_pick, set_pick], justify="start"),
+    ])
+    return run_pick, set_pick
+
+
+@app.cell
+def _(G, INK, PARAMS, UNITS, alt, mo, np, pl, run_pick, runs, set_pick):
     mo.stop(run_pick.value is None, mo.md("no finished runs yet"))
     _r = runs[run_pick.value]
     _arr = np.load(_r["out"] / "eval" / "arrays.npz")
-    _j = PARAMS.index(param_pick.value)
     _s = set_pick.value
-    _mu = _arr[f"{_s}__mu"].mean(0)[:, _j] * _r["s0"][_j] + _r["m0"][_j]
-    _th = _arr[f"{_s}__theta"][:, _j]
-    _df = pl.DataFrame({"true": _th, "predicted": _mu})
-    _lo, _hi = float(min(_th.min(), _mu.min())), float(max(_th.max(), _mu.max()))
-    _pts = alt.Chart(_df).mark_circle(size=6, opacity=0.25, color=INK).encode(
-        x=alt.X("true:Q", scale=alt.Scale(domain=[_lo, _hi]), title=f"true {param_pick.value}"),
-        y=alt.Y("predicted:Q", scale=alt.Scale(domain=[_lo, _hi]), title=f"predicted {param_pick.value} (ensemble mean)"))
-    _diag = alt.Chart(pl.DataFrame({"x": [_lo, _hi], "y": [_lo, _hi]})).mark_line(color="#d62728", strokeDash=[4, 3]).encode(x="x:Q", y="y:Q")
-    mo.vstack([mo.md("## Predicted vs true"), alt.layer(_pts, _diag).properties(width=380, height=380)])
+    _mu_all = _arr[f"{_s}__mu"].mean(0) * _r["s0"] + _r["m0"]
+    _th_all = _arr[f"{_s}__theta"]
+    _sel = np.random.default_rng(0).choice(_th_all.shape[0], 1500, replace=False)
+    _t_q = np.load("source_jax/atmo/t_quantiles.npy")
+    _ranges = [(float(_t_q[0]), float(_t_q[-1]))] + [(float(a), float(b)) for a, b in G.LOGX_RANGES]
+
+    def _panel(j):
+        lo, hi = _ranges[j]
+        th, mu = _th_all[:, j], _mu_all[:, j]
+        edges = np.quantile(th, np.linspace(0, 1, 21))
+        k = np.clip(np.digitize(th, edges[1:-1]), 0, 19)
+        band = pl.DataFrame({"x": [float(np.median(th[k == b])) for b in range(20)],
+                             "q16": [float(np.quantile(mu[k == b], 0.16)) for b in range(20)],
+                             "q50": [float(np.median(mu[k == b])) for b in range(20)],
+                             "q84": [float(np.quantile(mu[k == b], 0.84)) for b in range(20)]})
+        sc = alt.Scale(domain=[lo, hi], nice=False)
+        pts = alt.Chart(pl.DataFrame({"true": th[_sel], "pred": mu[_sel]}).with_columns(pl.all().round(3))).mark_circle(
+            size=5, opacity=0.25, color=INK).encode(x=alt.X("true:Q", scale=sc, title=f"true {UNITS[j]}"),
+                                                     y=alt.Y("pred:Q", scale=sc, title=f"predicted {UNITS[j]}"))
+        area = alt.Chart(band).mark_area(opacity=0.25, color="#c2185b").encode(x="x:Q", y="q16:Q", y2="q84:Q")
+        med = alt.Chart(band).mark_line(color="#c2185b", strokeWidth=2).encode(x="x:Q", y="q50:Q")
+        diag = alt.Chart(pl.DataFrame({"x": [lo, hi]})).mark_line(color="#d62728", strokeDash=[4, 3]).encode(x="x:Q", y="x:Q")
+        prior = alt.Chart(pl.DataFrame({"y": [float(_r["m0"][j])]})).mark_rule(color="#9aa0a6", strokeDash=[2, 2]).encode(y="y:Q")
+        return alt.layer(pts, area, med, diag, prior).properties(width=230, height=230, title=PARAMS[j])
+
+    alt.vconcat(alt.hconcat(*[_panel(j) for j in range(3)]), alt.hconcat(*[_panel(j) for j in range(3, 6)]))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    Readings (Set Transformer, Ariel bins):
+
+    - **T** follows the diagonal over the whole range (RMSE 262 K; prior sd 666 K); the band widens above ≈ 2000 K (few hot planets)
+    - **Molecules: accurate above ≈ −6 dex, flat below** (H₂O, CH₄, NH₃ below ≈ −7, CO₂ below ≈ −8): there the abundance leaves no trace
+      in the spectrum, the model predicts the mean of the undetectable range with a wide σ (an upper limit). This is physics, not a model failure
+    - RMSE of the upper half of each prior range (log X > −5.5; CO₂ > −6.5, CO > −4.5): H₂O 0.48, CO₂ 0.35, CH₄ 0.31, CO 0.43,
+      NH₃ 0.69 dex (whole range: 0.71, 0.45, 0.56, 0.45, 0.80); the flat part adds most for H₂O and CH₄
+    - On set A (median 11 bins) the flat parts are longer and the bands wider: many layouts carry little information
+    """)
 
 
 @app.cell
 def _(VARIANTS, alt, mo, np, pl, runs):
+    from source_jax.atmo.train import AtmoTrainConfig as _TC
+    from source_jax.binning.train0a import make_schedule as _make_schedule
+
     _rows = []
     for (_v, _sd), _r in runs.items():
         for _h in _r["hist"]:
             _rows.append(dict(variant=VARIANTS[_v][0], seed=str(_sd), step=_h["step"], val_nll=_h["nll_ensemble"],
                               val_rbar=float(np.mean(_h["rmse_rel_prior"]))))
     _df = pl.DataFrame(_rows) if _rows else pl.DataFrame({"variant": [], "seed": [], "step": [], "val_nll": [], "val_rbar": []})
-    _order = [VARIANTS[k][0] for k in VARIANTS]
+    # learning rate: one curve per distinct schedule (all runs of this slice share one)
+    _scheds = {}
+    for (_v, _sd), _r in runs.items():
+        _tc = _r["meta"]["train_config"]
+        _k = tuple(_tc[x] for x in ("lr", "lr_final", "warmup", "steps", "restarts", "restart_decay"))
+        _scheds.setdefault(_k, (_tc, []))[1].append(f"{_v} s{_sd}")
+    _lr_rows = []
+    for _k, (_tc, _names) in _scheds.items():
+        _f = _make_schedule(_TC(**_tc))
+        _steps = np.arange(0, _tc["steps"] + 1, 250)
+        _label = "all runs" if len(_scheds) == 1 else ", ".join(_names)
+        _lr_rows += [dict(step=int(x), lr=float(_f(int(x))), schedule=_label) for x in _steps]
+    _lr = pl.DataFrame(_lr_rows)
+    _order = [VARIANTS[k][0] for k in VARIANTS if any(v == k for v, _ in runs)]
     _base = alt.Chart(_df).encode(
         x=alt.X("step:Q", title="step"),
-        color=alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS]), title=None),
+        color=alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS if any(v == k for v, _ in runs)]), title=None),
         strokeDash=alt.StrokeDash("seed:N", title="seed"),
     )
-    _c1 = _base.mark_line(strokeWidth=1.4).encode(y=alt.Y("val_rbar:Q", title="val R̄ (raw weights)", scale=alt.Scale(zero=False))).properties(width=420, height=260)
-    _c2 = _base.mark_line(strokeWidth=1.4).encode(y=alt.Y("val_nll:Q", title="val NLL (ensemble, raw weights)", scale=alt.Scale(domain=[-2.5, 1]))).properties(width=420, height=260)
-    mo.vstack([mo.md("## Training curves (validation: 2048 spectra on random layouts)"), mo.hstack([_c1, _c2])])
+    _c1 = _base.mark_line(strokeWidth=1.4).encode(y=alt.Y("val_rbar:Q", title="val R̄ (raw weights)", scale=alt.Scale(zero=False))).properties(width=380, height=240)
+    _c2 = _base.mark_line(strokeWidth=1.4).encode(y=alt.Y("val_nll:Q", title="val NLL (ensemble, raw weights)", scale=alt.Scale(domain=[-2.5, 1]))).properties(width=380, height=240)
+    _c3 = alt.Chart(_lr).mark_line(color="#1f2a44", strokeWidth=1.6).encode(
+        x=alt.X("step:Q", title="step"), y=alt.Y("lr:Q", title="learning rate", axis=alt.Axis(format=".1e")),
+        detail="schedule:N", tooltip=["schedule", "step", alt.Tooltip("lr:Q", format=".2e")]).properties(width=300, height=240)
+    mo.vstack([
+        mo.md("""
+        ## Training curves (validation: 2048 spectra on random layouts)
+        - learning rate: warmup 500 steps to 2e-3, cosine to 1e-5 at 100k (the same for all runs); one step = one effective batch of 512 spectra,
+          drawn fresh from the generator (no epochs: 100k steps ≈ 51M spectra on a pool of 1M layouts)
+        """),
+        alt.hconcat(_c1, _c2, _c3).resolve_scale(color="independent", strokeDash="independent"),
+    ])
 
 
 @app.cell

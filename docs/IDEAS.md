@@ -162,6 +162,11 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - **Calibration of the binning-independent model (postponed from slice 012, Marco 2026-12-12: accuracy first).** Gaussianized-prior targets
   u = Φ⁻¹(F_prior(θ)) per parameter (bounded posteriors in θ, NLL_θ with the Jacobian); 011 found log X 68 % coverage 0.62–0.65 on set A.
   Plan text in the 012 slice file at `5751d40`.
+- **Again: compare with a model trained on one binning alone (Marco, 2026-12-12; for later).** Is the binning-independent model as good
+  as a specialist on the specialist's binning? Existing reference: 011's SP (Ariel 52 bins only; old inputs, Deep Sets, 100k,
+  `runs/2026_12_09_atmo_deepsets/out_first_sp_s0`): R̄ ariel 0.4155 vs the 012 Set Transformer 0.4174 / 0.4177 (−0.5 %; T 262 vs 259 K).
+  For a fair comparison: specialists with the same encoder and the new inputs (Set Transformer on Ariel only), plus a plain fixed-input model
+  (MLP / CNN on the 52 bins, as in the PyTorch models), at the same steps; possibly a second fixed binning.
 
 ## Paper
 - **The paper draft (`Writeup/LaTeX/`) is stale** (Marco, 2026-11-26): its ensembles use dropout. Do not refer to it in notes or slides. A new paper is written
