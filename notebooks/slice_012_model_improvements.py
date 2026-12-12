@@ -70,7 +70,7 @@ def _(mo):
     - **Levers:** input normalization (step 1), better Deep Sets and a Set Transformer (step 2), a bidirectional GRU (step 3)
     - **Ranking:** 100k steps, 2 seeds each, against a fresh 100k baseline
     - **Metric:** $\bar R$ = mean over the 6 parameters of RMSE(ensemble mean) / prior sd, on the **Ariel 52 bins** and on **set A**
-      (random layouts as in training)
+      (random layouts as in training); **set F** (added later): layouts like A that cover the whole range, ≥ 35 bins (information only)
     - **"Helps":** on both seeds $\bar R$ ≥ 2 % better on ariel *and* A, no parameter worse by > 2 %
 
     ## Summary (2026-12-12)
@@ -80,6 +80,9 @@ def _(mo):
     - Same-size wide Deep Sets (control): ariel −3.0 % → the gain is **attention, not parameters**
     - Outside the training range (S1200, C2) attention / GRU stay sane, Deep Sets do not
     - **No variant passes the A bar** (2 %); A looks close to an information floor (seed noise 0.01 %)
+    - **Set F** (whole range, ≥ 35 bins): all models close together, R̄ 0.408–0.415; Set Transformer and GRU −1.1 %, the others within ±0.6 %
+      → on informative full-range layouts the 011 model was already near the floor; the Set Transformer's −5 % on ariel is specific to the
+      Ariel binning (the baseline is weaker there: R̄ 0.440 vs 0.413 on F)
     """)
 
 
@@ -133,13 +136,13 @@ def _(PARAMS, VARIANTS, np, pl, runs):
         return float(np.mean(r["summary"]["sets"][s]["rmse_rel_prior"]))
 
     _base = [r for (v, _), r in runs.items() if v == "base"]
-    base_rbar = {s: float(np.mean([rbar(r, s) for r in _base])) for s in ("ariel", "A", "merged")} if _base else {}
-    base_rmse = {s: np.mean([r["summary"]["sets"][s]["rmse_rel_prior"] for r in _base], 0) for s in ("ariel", "A", "merged")} if _base else {}
+    base_rbar = {s: float(np.mean([rbar(r, s) for r in _base])) for s in ("ariel", "A", "F", "merged")} if _base else {}
+    base_rmse = {s: np.mean([r["summary"]["sets"][s]["rmse_rel_prior"] for r in _base], 0) for s in ("ariel", "A", "F", "merged")} if _base else {}
 
     _rows = []
     for (_v, _seed), _r in runs.items():
         _row = dict(variant=VARIANTS[_v][0], key=_v, seed=_seed, params_k=round(_r["n_params"] / 1e3, 1), ms_per_step=round(_r["ms"], 1))
-        for _s in ("ariel", "A", "merged"):
+        for _s in ("ariel", "A", "F", "merged"):
             _row[f"R̄ {_s}"] = round(rbar(_r, _s), 4)
             if base_rbar:
                 _row[f"Δ {_s} %"] = round(100 * (rbar(_r, _s) / base_rbar[_s] - 1), 2)
@@ -168,7 +171,7 @@ def _(mo, table):
 @app.cell
 def _(VARIANTS, alt, base_rbar, mo, pl, rbar, runs):
     _rows = [dict(variant=VARIANTS[v][0], key=v, seed=str(sd), set=s, delta=100 * (rbar(r, s) / base_rbar[s] - 1))
-             for (v, sd), r in runs.items() for s in ("ariel", "A", "merged")] if base_rbar else []
+             for (v, sd), r in runs.items() for s in ("ariel", "A", "F", "merged")] if base_rbar else []
     _df = pl.DataFrame(_rows) if _rows else pl.DataFrame({"variant": [], "key": [], "seed": [], "set": [], "delta": []})
     _order = [VARIANTS[k][0] for k in VARIANTS if any(v == k for v, _ in runs)]
     _col = alt.Color("variant:N", scale=alt.Scale(domain=_order, range=[VARIANTS[k][1] for k in VARIANTS if any(v == k for v, _ in runs)]), legend=None)
@@ -184,7 +187,7 @@ def _(VARIANTS, alt, base_rbar, mo, pl, rbar, runs):
         _rules = alt.Chart(pl.DataFrame({"x": [0.0, -2.0]})).mark_rule(strokeDash=[4, 3], color="#d62728").encode(x="x:Q")
         return alt.layer(_rules, _pts).properties(width=300, height=210)
 
-    _chart = alt.hconcat(*[_panel(s) for s in ("ariel", "A", "merged")])
+    _chart = alt.hconcat(*[_panel(s) for s in ("ariel", "A", "F", "merged")])
     mo.vstack([mo.md("## $\\bar R$ against the baseline, per test set (dashed red: 0 and the 2 % bar)"), _chart])
 
 
@@ -193,7 +196,7 @@ def _(PARAMS, VARIANTS, alt, base_rmse, mo, np, pl, runs):
     _rows = []
     if base_rmse:
         for (_v, _sd), _r in runs.items():
-            for _s in ("ariel", "A"):
+            for _s in ("ariel", "A", "F"):
                 _d = 100 * (np.array(_r["summary"]["sets"][_s]["rmse_rel_prior"]) / base_rmse[_s] - 1)
                 _rows += [dict(variant=VARIANTS[_v][0], key=_v, seed=str(_sd), set=_s, param=p, delta=float(x)) for p, x in zip(PARAMS, _d)]
     _df = pl.DataFrame(_rows) if _rows else pl.DataFrame({"variant": [], "key": [], "seed": [], "set": [], "param": [], "delta": []})
@@ -205,7 +208,7 @@ def _(PARAMS, VARIANTS, alt, base_rmse, mo, np, pl, runs):
         shape=alt.Shape("seed:N", title="seed"),
         xOffset="variant:N",
         tooltip=["variant", "seed", "param", alt.Tooltip("delta:Q", format="+.2f")],
-    ).properties(width=520, height=260).facet(column=alt.Column("set:N", sort=["ariel", "A"], title=None))
+    ).properties(width=380, height=260).facet(column=alt.Column("set:N", sort=["ariel", "A", "F"], title=None))
     mo.vstack([mo.md("## RMSE per parameter against the baseline"), _chart])
 
 
@@ -272,6 +275,8 @@ def _(PARAMS, SP_SUMMARY, UNITS, VARIANTS, mo, np, pl, runs):
         """),
         mo.md("**Ariel 52 bins** (5000 spectra)"), _abs_table("ariel"),
         mo.md("**Set A** (5000 random layouts as in training, R 0.5–100; median 11 bins: many spectra carry little information)"), _abs_table("A"),
+        mo.md("**Set F** (5000 layouts of set A's kind that cover the whole 0.5–7.8 µm range without holes and have ≥ 35 bins; median 92)"),
+        _abs_table("F"),
     ])
 
 
@@ -284,6 +289,7 @@ def _(G, PARAMS, SP_DIR, jax, np, runs):
     from source_jax.atmo.evaluate import SEEDS as _SEEDS
     from source_jax.atmo.train import mixture_z as _mixture_z
     from source_jax.atmo.train import nll_z as _nll_z
+    from source_jax.binning.layouts import full_layout as _full_layout
     from source_jax.binning.layouts import log_edges as _log_edges
     from source_jax.binning.layouts import merge_pairs as _merge_pairs
     from source_jax.binning.layouts import pad as _pad
@@ -308,7 +314,7 @@ def _(G, PARAMS, SP_DIR, jax, np, runs):
     POST = {}
     for _k, _d in EX_RUNS.items():
         _a = np.load(_d / "eval" / "arrays.npz")
-        POST[_k] = {_s: _post(_a, _s) for _s in (("ariel", "merged") if _k.startswith("SP") else ("A", "ariel", "merged", "C2"))}
+        POST[_k] = {_s: _post(_a, _s) for _s in (("ariel", "merged") if _k.startswith("SP") else ("A", "ariel", "merged", "C2", "F"))}
     # the test sets are regenerated with the same seeds in every run: check that the true θ agree
     for _k in POST:
         for _s in POST[_k]:
@@ -319,8 +325,10 @@ def _(G, PARAMS, SP_DIR, jax, np, runs):
         """Padded layouts LO, HI, M of a test set, drawn exactly as in evaluate.build_sets."""
         if name == "ariel":
             return _pad([G.ariel_layout()] * 5000)
-        rr, n = {"A": ((0.5, 100.0), 5000), "C2": ((300.0, 1000.0), 2000)}[name]
         rng = np.random.default_rng(_SEEDS[name])
+        if name == "F":
+            return _pad([_full_layout(rng, r_range=(0.5, 100.0), lam_range=(G.LAM_MIN, G.LAM_MAX)) for _ in range(5000)])
+        rr, n = {"A": ((0.5, 100.0), 5000), "C2": ((300.0, 1000.0), 2000)}[name]
         return _pad([_random_layout(rng, r_range=rr, lam_range=(G.LAM_MIN, G.LAM_MAX)) for _ in range(n)])
 
     @_lru_cache(maxsize=None)
@@ -420,11 +428,10 @@ def _(EX_COLORS, G, INK, POST, UNITS, alt, np, pl, true_curve):
 
 @app.cell
 def _(POST, np):
-    # random examples of set A: 15 spectra drawn with a fixed seed (not picked), and 10 more among those with ≥ 35 bins
-    _nb = POST["Set Transformer"]["A"]["n_bins"]
+    # random examples (fixed seed, not picked): 15 spectra of set A, 10 of set F
     _rng = np.random.default_rng(12)
-    RANDOM_IDX = [int(i) for i in _rng.choice(_nb.size, 15, replace=False)]
-    RICH_IDX = [int(i) for i in _rng.choice(np.flatnonzero(_nb >= 35), 10, replace=False)]
+    RANDOM_IDX = [int(i) for i in _rng.choice(POST["Set Transformer"]["A"]["n_bins"].size, 15, replace=False)]
+    RICH_IDX = [int(i) for i in _rng.choice(POST["Set Transformer"]["F"]["n_bins"].size, 10, replace=False)]
     return RANDOM_IDX, RICH_IDX
 
 
@@ -458,17 +465,17 @@ def _(RANDOM_IDX, example_block, test_spectra):
 
 @app.cell
 def _(RICH_IDX, example_block, mo, test_spectra):
-    _sp4 = test_spectra("A", RICH_IDX[0:5])
+    _sp4 = test_spectra("F", RICH_IDX[0:5])
     mo.vstack([
-        mo.md("**Set A, 10 random spectra with ≥ 35 bins** (28 % of set A):"),
-        example_block(_sp4, [f"A #{s['index']}" for s in _sp4], ["baseline", "Set Transformer"]),
+        mo.md("**Set F, 10 random spectra** (whole range covered, ≥ 35 bins):"),
+        example_block(_sp4, [f"F #{s['index']}" for s in _sp4], ["baseline", "Set Transformer"]),
     ])
 
 
 @app.cell
 def _(RICH_IDX, example_block, test_spectra):
-    _sp5 = test_spectra("A", RICH_IDX[5:10])
-    example_block(_sp5, [f"A #{s['index']}" for s in _sp5], ["baseline", "Set Transformer"])
+    _sp5 = test_spectra("F", RICH_IDX[5:10])
+    example_block(_sp5, [f"F #{s['index']}" for s in _sp5], ["baseline", "Set Transformer"])
 
 
 @app.cell
@@ -497,7 +504,7 @@ def _(VARIANTS, mo, runs):
     run_pick = mo.ui.dropdown({f"{VARIANTS[v][0]}, seed {s}": (v, s) for (v, s) in runs}, value=next(iter(
         [f"{VARIANTS[v][0]}, seed {s}" for (v, s) in runs if v == "st"] + [f"{VARIANTS[v][0]}, seed {s}" for (v, s) in runs]), None),
         label="run")
-    set_pick = mo.ui.dropdown(["ariel", "A", "merged"], value="ariel", label="test set")
+    set_pick = mo.ui.dropdown(["ariel", "A", "F", "merged"], value="ariel", label="test set")
     mo.vstack([
         mo.md("""
         ## Predicted vs true (all 6 parameters)
@@ -606,7 +613,7 @@ def _(VARIANTS, alt, mo, np, pl, runs):
 def _(PARAMS, VARIANTS, mo, np, pl, runs):
     _rows = []
     for (_v, _sd), _r in runs.items():
-        for _s in ("ariel", "A"):
+        for _s in ("ariel", "A", "F"):
             _x = _r["summary"]["sets"][_s]
             _rows.append(dict(variant=VARIANTS[_v][0], seed=_sd, set=_s, nll=round(_x["nll"], 3),
                               **{f"cov68 {p}": round(c, 3) for p, c in zip(PARAMS, _x["cov68"])}))

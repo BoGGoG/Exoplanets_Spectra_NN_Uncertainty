@@ -1143,3 +1143,20 @@ mean) / prior sd; Δ vs the mean of the two base seeds (R̄ ariel 0.4403, A 0.70
 - Reading rule (≥ 2 % on ariel and A, both seeds): no variant passes (A); seed noise on A 0.01 %.
 - C2 (R 300–1000) and S1200 are outside the training range: attention / GRU stay sane (S1200 R̄ 0.42 vs base 0.52).
 - Speed with three runs in parallel: Deep Sets 44 ms/step, GRU 105, Set Transformer 127.
+
+## 2026-12-12 — slice 012: new test set F (full range, ≥ 35 bins): all models close, Set Transformer −1.1 %
+Set F (`source_jax/atmo/evaluate.py`, seed 206): 5000 layouts of set A's distribution (R log-uniform 0.5–100, jitter, merges) conditioned on
+covering 0.5–7.8 µm without holes and on ≥ 35 bins (`layouts.full_layout`, rejection); 35–275 bins, median 92. Same 12 runs as the entry
+above (`runs/2026_12_12_model_improvements/out_*_s{0,1}`), evaluated with `--sets F` (CPU); R̄ and NLL as above, Δ vs the base seed mean (0.4125).
+| variant | R̄ F s0 / s1 | Δ s0 / s1 | NLL F |
+|---|---|---|---|
+| base | 0.4125 / 0.4124 | 0.0 / 0.0 % | −5.39 |
+| norm | 0.4114 / 0.4118 | −0.3 / −0.2 % | −5.43 |
+| 2ab | 0.4149 / 0.4146 | +0.6 / +0.5 % | −5.35 |
+| 2d | 0.4113 / 0.4114 | −0.3 / −0.3 % | −5.44 |
+| GRU | 0.4079 / 0.4081 | −1.1 / −1.1 % | −5.54 |
+| Set Transformer | 0.4081 / 0.4077 | −1.1 / −1.1 % | −5.55 |
+- Set Transformer per parameter (seed mean): T 253 K (base 260), log X 0.43–0.78 dex; cov68 0.66–0.71 for all variants.
+- 011's Ariel-only SP (`runs/2026_12_09_atmo_deepsets/out_first_sp_s0`) on F: R̄ 1.45, NLL +13.1.
+- Reading: the −5 % of the Set Transformer on the Ariel bins does not carry over to generic full-range layouts; there all models are near
+  the same level, and the baseline is weaker on the Ariel binning (R̄ 0.440) than on F (0.413).

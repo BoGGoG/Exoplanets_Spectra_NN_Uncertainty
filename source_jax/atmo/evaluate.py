@@ -3,6 +3,7 @@ Evaluate a Deep Sets ensemble trained on the ballpark generator (slice 011, step
 true theta, per test set.
 
     JAX_PLATFORMS=cpu PYTHONPATH=. $JPY -m source_jax.atmo.evaluate --out runs/<run>/out_<name> [--which ensemble.eqx] [--small]
+        [--sets F,...]   (only these sets, added to an existing evaluation; D flag threshold taken from it)
 
 Run on the CPU (slice 010: TF32 / GPU predictions differ). Writes OUT/eval/summary.json and OUT/eval/arrays.npz (per spectrum: member
 outputs in standardized units mu [M, B, 6], L [M, B, 6, 6], theta, n_bins, exposure; keys ``<set>__<field>``).
@@ -13,6 +14,8 @@ Test sets (theta, nuisance and noise from the generator; seeds fixed here, the s
   merged   the ariel spectra with neighbouring bins merged in pairs (y' = B y, sigma'^2 = B diag(sigma^2) B^T): 26 bins, same theta
   C        finer than training: R log-uniform in [150, 300], 2000
   C2       beyond: R log-uniform in [300, 1000], 2000
+  F        5000 layouts of set A's distribution that cover the whole 0.5-7.8 um range without holes (no dropped bins, no gap) and have
+           >= 35 bins (layouts.full_layout, rejection; slice 012). Compare with A: the same model on informative full-range layouts
   S        bin-number scan: regular full-range layouts (log-spaced edges) with 1 ... 1200 bins; the same 500 theta and nuisance at every
            bin number (same jax key, so the same draws), fresh noise
 Metrics per set (ensemble = moment-matched Gaussian of the equal-weight member mixture; z = standardized by the prior moments):
@@ -40,11 +43,11 @@ import jax
 import numpy as np
 from scipy import stats
 
-from ..binning.layouts import merge_pairs, random_layout
+from ..binning.layouts import full_layout, merge_pairs, random_layout
 from . import generator as G
 from .train import LAM_RANGE, load, mixture_z, nll_z, predict_z, simulate_layouts
 
-SEEDS = dict(A=201, ariel=202, C=203, C2=204, S=205)
+SEEDS = dict(A=201, ariel=202, C=203, C2=204, S=205, F=206)
 S_N_BINS = (1, 2, 3, 5, 8, 12, 20, 30, 50, 80, 120, 200, 300, 500, 800, 1200)
 LEVELS = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.683, 0.7, 0.8, 0.9, 0.954, 0.99])
 CHI2_Q = {"68.3": stats.chi2.ppf(0.683, 6), "95.4": stats.chi2.ppf(0.954, 6)}
@@ -127,49 +130,70 @@ def merge_set(d: dict) -> dict:
     return dict(LO=LO, HI=HI, M=M, y=Y, sigma=S, theta=d["theta"])
 
 
-def build_sets(gen: G.Gen, small: bool = False):
-    """Test-set spectra (host numpy). small: 10x fewer spectra (smoke test)."""
+def build_sets(gen: G.Gen, small: bool = False, only: tuple[str, ...] | None = None):
+    """Test-set spectra (host numpy). small: 10x fewer spectra (smoke test). only: these sets (each set has its own seeds, so a subset is
+    identical to the same sets of a full build); "merged" needs "ariel" (built along)."""
     f = 10 if small else 1
+    want = (lambda k: True) if only is None else (lambda k: k in only or (k == "ariel" and "merged" in only))
     sets = {}
-    rng = np.random.default_rng(SEEDS["A"])
-    sets["A"] = simulate_layouts(gen, [random_layout(rng, r_range=(0.5, 100.0), lam_range=LAM_RANGE) for _ in range(5000 // f)],
-                                 jax.random.PRNGKey(SEEDS["A"]))
-    sets["ariel"] = simulate_layouts(gen, [G.ariel_layout()] * (5000 // f), jax.random.PRNGKey(SEEDS["ariel"]))
-    sets["merged"] = merge_set(sets["ariel"])
+    if want("A"):
+        rng = np.random.default_rng(SEEDS["A"])
+        sets["A"] = simulate_layouts(gen, [random_layout(rng, r_range=(0.5, 100.0), lam_range=LAM_RANGE) for _ in range(5000 // f)],
+                                     jax.random.PRNGKey(SEEDS["A"]))
+    if want("ariel"):
+        sets["ariel"] = simulate_layouts(gen, [G.ariel_layout()] * (5000 // f), jax.random.PRNGKey(SEEDS["ariel"]))
+    if want("merged"):
+        sets["merged"] = merge_set(sets["ariel"])
     for name, rr in (("C", (150.0, 300.0)), ("C2", (300.0, 1000.0))):
-        rng = np.random.default_rng(SEEDS[name])
-        sets[name] = simulate_layouts(gen, [random_layout(rng, r_range=rr, lam_range=LAM_RANGE) for _ in range(2000 // f)],
-                                      jax.random.PRNGKey(SEEDS[name]))
+        if want(name):
+            rng = np.random.default_rng(SEEDS[name])
+            sets[name] = simulate_layouts(gen, [random_layout(rng, r_range=rr, lam_range=LAM_RANGE) for _ in range(2000 // f)],
+                                          jax.random.PRNGKey(SEEDS[name]))
     for nb in S_N_BINS:
-        e = np.exp(np.linspace(np.log(G.LAM_MIN), np.log(G.LAM_MAX), nb + 1))
-        e[0], e[-1] = G.LAM_MIN, G.LAM_MAX
-        lay = (e[:-1].copy(), e[1:].copy())
-        # one chunk for all 500 spectra: the same key gives the same theta and nuisance at every bin number
-        sets[f"S{nb}"] = simulate_layouts(gen, [lay] * (500 // f), jax.random.PRNGKey(SEEDS["S"]), chunk=500 // f)
+        if want(f"S{nb}"):
+            e = np.exp(np.linspace(np.log(G.LAM_MIN), np.log(G.LAM_MAX), nb + 1))
+            e[0], e[-1] = G.LAM_MIN, G.LAM_MAX
+            lay = (e[:-1].copy(), e[1:].copy())
+            # one chunk for all 500 spectra: the same key gives the same theta and nuisance at every bin number
+            sets[f"S{nb}"] = simulate_layouts(gen, [lay] * (500 // f), jax.random.PRNGKey(SEEDS["S"]), chunk=500 // f)
+    if want("F"):
+        rng = np.random.default_rng(SEEDS["F"])
+        sets["F"] = simulate_layouts(gen, [full_layout(rng, r_range=(0.5, 100.0), lam_range=LAM_RANGE) for _ in range(5000 // f)],
+                                     jax.random.PRNGKey(SEEDS["F"]))
+    if only is not None:
+        sets = {k: v for k, v in sets.items() if k in only}
     return sets
 
 
-def evaluate(out: Path, which: str = "ensemble.eqx", small: bool = False, log=print):
+def evaluate(out: Path, which: str = "ensemble.eqx", small: bool = False, log=print, only: tuple[str, ...] | None = None):
+    """All test sets, or (only) the given sets added to the existing evaluation files (other sets and the D flag threshold kept)."""
     models, scfg, tcfg = load(out, which)
     meta = json.loads((out / "meta.json").read_text())
     m0, s0 = np.array(meta["prior_mean"]), np.array(meta["prior_sd"])
+    ev = out / "eval"
+    stem = "" if which == "ensemble.eqx" else Path(which).stem + "_"
+    f_summ, f_arr = ev / f"{stem}summary{'_small' if small else ''}.json", ev / f"{stem}arrays{'_small' if small else ''}.npz"
     gen = G.make()
-    sets = build_sets(gen, small)
+    sets = build_sets(gen, small, only)
     preds = {k: predict_set(models, d, m0, s0) for k, d in sets.items()}
-    summ_A, arr_A = metrics(preds["A"])
-    flag = float(np.quantile(arr_A["D"], 0.95))
-    summary, arrays = dict(which=which, backend=jax.default_backend(), small=small, D_flag=flag, sets={}), {}
+    if only is None:
+        summ_A, arr_A = metrics(preds["A"])
+        flag = float(np.quantile(arr_A["D"], 0.95))
+        summary, arrays = dict(which=which, backend=jax.default_backend(), small=small, D_flag=flag, sets={}), {}
+    else:
+        summary = json.loads(f_summ.read_text())
+        flag = summary["D_flag"]
+        with np.load(f_arr) as z:
+            arrays = {k: z[k] for k in z.files}
     for k, r in preds.items():
         s_, a_ = metrics(r, flag)
         summary["sets"][k] = s_
         arrays.update({f"{k}__{f}": v for f, v in a_.items()})
         log(f"{k:7s} n_bins {s_['n_bins_median']:6.0f}  nll {s_['nll']:+.3f}  rmse/prior sd {np.round(s_['rmse_rel_prior'], 3).tolist()}  "
             f"cov68 {np.round(s_['cov68'], 3).tolist()}  flagged {s_['D_frac_flagged']:.3f}")
-    ev = out / "eval"
     ev.mkdir(exist_ok=True)
-    stem = "" if which == "ensemble.eqx" else Path(which).stem + "_"
-    (ev / f"{stem}summary{'_small' if small else ''}.json").write_text(json.dumps(summary, indent=1))
-    np.savez_compressed(ev / f"{stem}arrays{'_small' if small else ''}.npz", **arrays)
+    f_summ.write_text(json.dumps(summary, indent=1))
+    np.savez_compressed(f_arr, **arrays)
     return summary
 
 
@@ -178,8 +202,9 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--which", default="ensemble.eqx")
     p.add_argument("--small", action="store_true", help="10x fewer test spectra (smoke test)")
+    p.add_argument("--sets", default="", help="comma-separated: only these sets, added to the existing evaluation")
     a = p.parse_args(argv)
-    evaluate(Path(a.out), a.which, a.small)
+    evaluate(Path(a.out), a.which, a.small, only=tuple(a.sets.split(",")) if a.sets else None)
 
 
 if __name__ == "__main__":

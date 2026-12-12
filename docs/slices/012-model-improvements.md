@@ -135,6 +135,15 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   Transformer (all binnings) is as good as 011's Ariel-only SP** (R̄ 0.4174 vs 0.4155; T 262 vs 259 K; SP: old inputs, Deep Sets, 100k);
   molecules accurate above ≈ −6 dex and flat (upper limits) below. Marco: compare again with a single-binning model later (→ IDEAS).
 
+- 2026-12-12 11:40: **new test set F** (Marco): set A's layouts conditioned on covering the whole 0.5–7.8 µm range without holes (no dropped
+  bins, no gap) and ≥ 35 bins (`layouts.full_layout`, rejection; seed 206; 5000 spectra, 35–275 bins, median 92). `evaluate.py --sets F`
+  adds sets to an existing evaluation (other sets and the D threshold kept; old files backed up as `eval/*_before_F.*`); A, ariel, C2
+  rebuilt bitwise identical; tests `tests_jax/test_slice012_eval.py`. Evaluated for all 12 runs and 011's SP (CPU, 2 min).
+  R̄ F (Δ vs base): base 0.4125, norm −0.2 %, 2ab +0.6 %, 2d −0.3 %, GRU −1.1 %, **Set Transformer −1.1 %** (T −2.8 %, molecules
+  −0.5 to −1.2 %); NLL −5.39 → −5.55; cov68 0.66–0.72 for all. SP (Ariel only) on F: R̄ 1.45, NLL +13 (fails off its binning).
+  Reading: on informative full-range layouts all models are close (≈ floor); the big ariel gain is specific to the Ariel binning, where the
+  baseline is weak (0.440 vs 0.413 on F) and the Set Transformer reaches the Ariel specialist.
+
 ## Outcome
 (2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)
 - **Set Transformer on the normalized inputs is the best model**: R̄ ariel −5.2 / −5.1 %, A −1.4 / −1.4 %, merged −5.5 / −5.4 %; every

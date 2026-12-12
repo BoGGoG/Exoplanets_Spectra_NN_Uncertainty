@@ -76,6 +76,16 @@ def random_layout(rng: np.random.Generator, r_range=(1.0, 100.0), p_full=0.5, mi
     return lo, hi
 
 
+def full_layout(rng: np.random.Generator, r_range=(0.5, 100.0), lam_range=None, min_bins: int = 35, max_tries: int = 100000):
+    """A layout of ``random_layout``'s distribution (full range, ``p_full = 1``) conditioned on covering the whole range without holes
+    (no dropped bins, no gap; jitter and merges allowed) and on at least ``min_bins`` bins: drawn by rejection (slice 012, test set F)."""
+    lam_min, lam_max = (LAM_MIN, LAM_MAX) if lam_range is None else lam_range
+    for _ in range(max_tries):
+        lo, hi = random_layout(rng, r_range=r_range, p_full=1.0, lam_range=(lam_min, lam_max))
+        if lo.size >= min_bins and lo[0] == lam_min and hi[-1] == lam_max and np.all(hi[:-1] == lo[1:]):
+            return lo, hi
+    raise RuntimeError(f"no full layout with >= {min_bins} bins in {max_tries} tries")
+
 def merge_pairs(lo: np.ndarray, hi: np.ndarray):
     """Merge bins 2k and 2k+1 (only if adjacent; a lone last bin stays). Returns (lo', hi', B) with y' = B y."""
     n = lo.size
