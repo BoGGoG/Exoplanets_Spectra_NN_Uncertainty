@@ -72,6 +72,12 @@ def _(mo):
     - **Metric:** $\bar R$ = mean over the 6 parameters of RMSE(ensemble mean) / prior sd, on the **Ariel 52 bins** and on **set A**
       (random layouts as in training); **set F** (added later): layouts like A that cover the whole range, ≥ 35 bins (information only)
     - **"Helps":** on both seeds $\bar R$ ≥ 2 % better on ariel *and* A, no parameter worse by > 2 %
+    - **$R$ (no bar) = spectral resolution** of a binning: $R = \lambda / \Delta\lambda$ (bin centre / bin width), higher = narrower bins
+      - per spectrum (example titles "R ≈ 45"): median over its bins
+      - training layouts: one $R$ per layout, log-uniform in 0.5–100 (bin edges jittered; 0.5 = a few very broad bins)
+      - Ariel bins: $R$ ≈ 10 / 50 / 15 in its three spectrometer channels, plus 3 broad photometer bins below 1.1 µm
+      - set C2: $R$ 300–1000 (beyond training); grey reference curves in the examples: $R = 300$
+      - unrelated to $\bar R$ (the error metric above)
 
     ## Summary (2026-12-12)
     - **Set Transformer best:** $\bar R$ ariel −5.2 / −5.1 %, A −1.4 %, merged −5.5 %; every parameter better (T on ariel −13 %); NLL ariel −5.29 vs −4.61
@@ -281,7 +287,7 @@ def _(PARAMS, SP_SUMMARY, UNITS, VARIANTS, mo, np, pl, runs):
 
 
 @app.cell
-def _(G, PARAMS, SP_DIR, jax, np, runs):
+def _(G, PARAMS, RUN, SP_DIR, jax, np, runs):
     from functools import lru_cache as _lru_cache
 
     import jax.numpy as _jnp
@@ -300,8 +306,12 @@ def _(G, PARAMS, SP_DIR, jax, np, runs):
     # runs shown in the examples (seed 0); SP only on the Ariel sets
     EX_RUNS = {"baseline": runs[("base", 0)]["out"] if ("base", 0) in runs else None,
                "Set Transformer": runs[("st", 0)]["out"] if ("st", 0) in runs else None, "SP (Ariel only)": SP_DIR}
-    EX_RUNS = {k: d for k, d in EX_RUNS.items() if d is not None}
-    EX_COLORS = {"baseline": "#9aa0a6", "Set Transformer": "#c2185b", "SP (Ariel only)": "#257de0"}
+    # step 4 (200k + 50k decay, seed 0): 011's run of record and the Set Transformer, once evaluated
+    EX_RUNS["011 Deep Sets, 200k + 50k"] = SP_DIR.parent / "out_dec200_g_s0" if SP_DIR is not None else None
+    EX_RUNS["Set Transformer, 200k + 50k"] = RUN / "out_dec200_st_s0"
+    EX_RUNS = {k: d for k, d in EX_RUNS.items() if d is not None and (d / "eval" / "arrays.npz").exists()}
+    EX_COLORS = {"baseline": "#9aa0a6", "Set Transformer": "#c2185b", "SP (Ariel only)": "#257de0",
+                 "011 Deep Sets, 200k + 50k": "#5f6368", "Set Transformer, 200k + 50k": "#6a1b9a"}
     _m0, _s0 = next(iter(runs.values()))["m0"], next(iter(runs.values()))["s0"]
 
     def _post(a, name):
@@ -314,7 +324,8 @@ def _(G, PARAMS, SP_DIR, jax, np, runs):
     POST = {}
     for _k, _d in EX_RUNS.items():
         _a = np.load(_d / "eval" / "arrays.npz")
-        POST[_k] = {_s: _post(_a, _s) for _s in (("ariel", "merged") if _k.startswith("SP") else ("A", "ariel", "merged", "C2", "F"))}
+        POST[_k] = {_s: _post(_a, _s) for _s in (("ariel", "merged") if _k.startswith("SP") else ("A", "ariel", "merged", "C2", "F"))
+                    if f"{_s}__mu" in _a.files}
     # the test sets are regenerated with the same seeds in every run: check that the true θ agree
     for _k in POST:
         for _s in POST[_k]:
@@ -696,6 +707,123 @@ def _(VARIANTS, alt, mo, np, pl, runs):
         """),
         alt.hconcat(_c1, _c2, _c3).resolve_scale(color="independent", strokeDash="independent"),
     ])
+
+
+@app.cell
+def _(REPO, RUN, json, np, runs):
+    # step 4: the Set Transformer at 200k (cosine over 1M, stopped) + 50k linear decay, against 011's runs of record (same recipe)
+    _ref = next((d for d in [REPO / "runs/2026_12_09_atmo_deepsets", REPO.parent / "Exoplanets_Marco/runs/2026_12_09_atmo_deepsets"]
+                 if (d / "out_dec200_g_s0").exists()), None)
+
+    def _read_hist(d):
+        f = d / "history.jsonl"
+        return [json.loads(l) for l in f.read_text().splitlines() if l.strip()] if f.exists() else []
+
+    def _entry(label, kind, seed, parent, branch, end):
+        summ = branch / "eval" / "summary.json" if branch is not None else None
+        hist = (_read_hist(parent) if parent is not None else []) + (_read_hist(branch) if branch is not None else [])
+        return dict(label=label, kind=kind, seed=seed, hist=hist, end=end,
+                    summary=json.loads(summ.read_text()) if summ is not None and summ.exists() else None)
+
+    STEP4 = []
+    if _ref is not None:
+        for _s in (0, 1):
+            STEP4.append(_entry("011 Deep Sets, 200k + 50k", "G", _s, _ref / f"out_g_s{_s}", _ref / f"out_dec200_g_s{_s}", 250000))
+        STEP4.append(_entry("011 Deep Sets, 200k + 50k", "SP", 0, _ref / "out_sp_s0", _ref / "out_dec200_sp_s0", 250000))
+    for _s in (0, 1):
+        if ("st", _s) in runs:
+            _e = _entry("Set Transformer, 100k", "G", _s, None, None, 100000)
+            _e.update(hist=runs[("st", _s)]["hist"], summary=runs[("st", _s)]["summary"])
+            STEP4.append(_e)
+    for _s in (0, 1):
+        STEP4.append(_entry("Set Transformer, 200k + 50k", "G", _s, RUN / f"out_long_st_s{_s}", RUN / f"out_dec200_st_s{_s}", 250000))
+    STEP4.append(_entry("Set Transformer, 200k + 50k", "SP", 0, RUN / "out_long_stsp_s0", RUN / "out_dec200_stsp_s0", 250000))
+    _ = np
+    return (STEP4,)
+
+
+@app.cell
+def _(PARAMS, STEP4, mo, np, pl):
+    _sets = ("ariel", "A", "F", "merged")
+
+    def _rb(e, s):
+        x = e["summary"]["sets"].get(s) if e["summary"] else None
+        return float(np.mean(x["rmse_rel_prior"])) if x else None
+
+    _ref = {s: np.mean([_rb(e, s) for e in STEP4 if e["label"].startswith("011") and e["kind"] == "G" and _rb(e, s) is not None] or [np.nan])
+            for s in _sets}
+    _rows = []
+    for _e in STEP4:
+        _last = _e["hist"][-1]["step"] if _e["hist"] else 0
+        _row = dict(model=_e["label"], kind=_e["kind"], seed=_e["seed"],
+                    status="evaluated" if _e["summary"] else (f"training: {_last // 1000}k of {_e['end'] // 1000}k" if _last else "not started"))
+        for _s in _sets:
+            _v = _rb(_e, _s)
+            _row[f"R̄ {_s}"] = round(_v, 4) if _v is not None else None
+            _row[f"Δ {_s} %"] = round(100 * (_v / _ref[_s] - 1), 2) if _v is not None and _e["kind"] == "G" and np.isfinite(_ref[_s]) else None
+        _x = _e["summary"]["sets"]["ariel"] if _e["summary"] else None
+        _row["NLL ariel"] = round(_x["nll"], 3) if _x else None
+        for _j, _p in enumerate(PARAMS):
+            _row[f"ariel {_p}"] = round(_x["rmse_rel_prior"][_j], 3) if _x else None
+        _rows.append(_row)
+    mo.vstack([
+        mo.md("""
+        ## Step 4: final model, Set Transformer at 200k + 50k decay
+        - recipe of 011's results of record: cosine over 1M stopped at 200k, then 50k linear decay to 1e-5; **G** = random layouts, **SP** = Ariel bins only
+        - R̄ = mean RMSE / prior sd over the 6 parameters (lower = better); Δ = vs the mean of 011's two G runs (G rows only)
+        - SP is meant for the Ariel bins only: its A / F / merged values are off its binning; per-parameter columns: RMSE / prior sd on ariel
+        - rows fill in when a run is evaluated (automatically at the end of each run)
+        """),
+        pl.DataFrame(_rows),
+    ])
+
+
+@app.cell
+def _(STEP4, alt, np, pl):
+    _rows = []
+    for _e in STEP4:
+        for _h in _e["hist"]:
+            _rows.append(dict(model=_e["label"], kind=_e["kind"], seed=str(_e["seed"]), step=_h["step"], val_nll=round(_h["nll_ensemble"], 4),
+                              val_rbar=round(float(np.mean(_h["rmse_rel_prior"])), 4)))
+    _df = pl.DataFrame(_rows)
+    _models = ["011 Deep Sets, 200k + 50k", "Set Transformer, 100k", "Set Transformer, 200k + 50k"]
+    _color = alt.Color("model:N", scale=alt.Scale(domain=_models, range=["#9aa0a6", "#f2a6c4", "#c2185b"]), legend=alt.Legend(orient="top", title=None))
+    _dash = alt.StrokeDash("seed:N", scale=alt.Scale(domain=["0", "1"], range=[[1, 0], [5, 3]]), legend=alt.Legend(orient="top", title="seed"))
+
+    def _panel(kind, y, title, fmt):
+        _d = _df.filter(pl.col("kind") == kind)
+        _lo, _hi = np.quantile(_d[y].to_numpy(), [0.0, 0.9])
+        return alt.Chart(_d).mark_line(strokeWidth=1.5).encode(
+            x=alt.X("step:Q", title="step", axis=alt.Axis(format="~s")),
+            y=alt.Y(f"{y}:Q", title=title, scale=alt.Scale(domain=[float(_lo - 0.04 * (_hi - _lo)), float(_hi)], clamp=True)),
+            color=_color, strokeDash=_dash, detail="seed:N",
+            tooltip=["model", "seed", "step", alt.Tooltip(f"{y}:Q", format=fmt)]).properties(width=380, height=220)
+
+    alt.vconcat(
+        alt.hconcat(_panel("G", "val_rbar", "G: val R̄ (random layouts)", ".4f"), _panel("G", "val_nll", "G: val NLL", ".3f")),
+        alt.hconcat(_panel("SP", "val_rbar", "SP: val R̄ (Ariel bins)", ".4f"), _panel("SP", "val_nll", "SP: val NLL", ".3f")),
+    ).properties(title=alt.TitleParams("Training curves; the decay starts at 200k (y axes clipped at the 90 % quantile: the first evaluations are off scale)",
+                                       fontSize=12, fontWeight="normal"))
+
+
+@app.cell
+def _(POST, RICH_IDX, example_block, mo, test_spectra):
+    _step4_runs = [k for k in ("011 Deep Sets, 200k + 50k", "Set Transformer", "Set Transformer, 200k + 50k") if k in POST]
+    _sp6 = test_spectra("F", RICH_IDX[0:5])
+    mo.vstack([
+        mo.md("""
+        **Step 4 on set F: the same 10 spectra as in the set F examples above** (seed 0; "Set Transformer" = 100k)
+        """ + ("" if "Set Transformer, 200k + 50k" in POST else
+               "\n- *Set Transformer 200k + 50k not evaluated yet: it appears here after its run (rerun this cell)*")),
+        example_block(_sp6, [f"F #{s['index']}" for s in _sp6], _step4_runs),
+    ])
+
+
+@app.cell
+def _(POST, RICH_IDX, example_block, test_spectra):
+    _sp7 = test_spectra("F", RICH_IDX[5:10])
+    example_block(_sp7, [f"F #{s['index']}" for s in _sp7],
+                  [k for k in ("011 Deep Sets, 200k + 50k", "Set Transformer", "Set Transformer, 200k + 50k") if k in POST])
 
 
 @app.cell

@@ -166,6 +166,14 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   branches (`out_dec200_st_s0`, `_s1`, `out_dec200_stsp_s0`); eval every 10k. Three GPU slots (`chain.sh`, tags f1a/f1b, f2a/f2b, f3a/f3b) from
   the detached worktree `../Exoplanets_Marco_run012` at `7d02a59` (its run dir is a symlink to this worktree's). Expected ≈ 9–10 h.
   Compared against 011's `out_dec200_*` (G s0 ariel R̄ 0.4366, A 0.7046; SP 0.4153).
+- 2026-12-12 12:15: step 4 stopped and resumed (checkpoints at 1314 / 1266 / 4077, nothing lost): with eval every 10k there is one log line
+  per ≥ 21 min, the watchdog (20 min) would have killed healthy runs. Now eval every 5k, `STALL_MIN=60`. New `step4.sh start|stop`
+  (start skips a finished 200k phase: a resume with `--stop-at` would train one step more) and `progress.py` in the run dir.
+- 2026-12-12 20:30: step 4 200k phases done (20:04–20:20, ≈ 140 ms/step, no crash / rescue / clipped step); decay branches running.
+  011's `out_dec200_*` evaluated on set F (main checkout; `--sets F`, old files backed up): R̄ F G s0 0.4120, s1 0.4121 (Set Transformer 100k:
+  0.4081); SP 179.7 (off its binning). Notebook: new section "Step 4" (table vs 011's runs of record, filled in as runs are evaluated;
+  training curves G / SP with the 011 runs). Before the decay the Set Transformer at 200k (val R̄ 0.6925 / 0.6978) is already below 011 G
+  after its decay (0.6995 / 0.7045), but above its own 100k run (0.6905), which had decayed to 1e-5: the decay is where the gain shows.
 
 ## Outcome
 (2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)
