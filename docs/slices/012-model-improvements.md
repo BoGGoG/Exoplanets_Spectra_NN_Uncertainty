@@ -81,5 +81,19 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
 - 2026-12-12: Marco: accuracy first, calibration later; input normalization, better Deep Sets, GRU. Self-attention in; GRU only
   (LSTM if the GRU wins); steps 2 and 3 independent; 10 h of training. Plan and reading rules rewritten (probit step postponed).
 
+- 2026-12-12 night: step 0 done (`9d3278a`, `9eb0d79`). Defaults bitwise as before (the 011 checkpoint `out_dec200_g_s0` reproduces
+  its stored ariel predictions exactly); full JAX suite passes. Normalization constants measured on 4000 generator spectra (model.py).
+  Speed probes (1.5k steps, 100k pool, new inputs; val at 1.5k: NLL / RMSE of T): Deep Sets +0.38 / 0.79; GRU −0.69 / 0.72;
+  Set Transformer −0.67 / 0.72. GRU and Set Transformer ≈ 70–85 ms/step alone (Deep Sets ≈ 20–30). Both ran out of GPU memory at
+  first (≈ 7 GB of the GPU held by another process): remat in the attention blocks and the GRU step, micro-batches 128 × 4 (same
+  effective batch 512) for these encoders, smaller prediction chunks (Deep Sets unchanged). W1 started 01:05 (base s0, s1; norm s0).
+
+- 2026-12-12 01:52: W1 done (100k, 28 ms/step with three in parallel; eval 1 min). R̄ ariel / A (NLL ariel): base s0 0.4395 / 0.7063
+  (−4.61), base s1 0.4410 / 0.7064 (−4.61), **norm s0 0.4292 / 0.7050 (−4.93)**: ariel −2.3 % (T 0.419 vs 0.451), A −0.2 %, no parameter
+  worse. Seed noise on A only 0.01 %: A (mostly noisy low-R layouts) looks close to an information floor; its 2 % bar may be out of reach
+  for any variant (rules kept as fixed; to discuss). Provisional step 1 winner: norm (better or equal everywhere).
+- 2026-12-12 01:53: schedule changed from waves to three GPU slots (`chain.sh`, from the detached worktree `../Exoplanets_Marco_run012`
+  at `9eb0d79`): A norm s1 → 2ab s0 → 2ab s1; B Set Transformer s0 → s1; C GRU s0 → s1 (all on the norm inputs).
+
 ## Outcome
 (filled in when done)
