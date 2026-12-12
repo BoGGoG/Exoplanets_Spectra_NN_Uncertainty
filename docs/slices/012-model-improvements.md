@@ -110,5 +110,31 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   no better than plain Deep Sets on the new inputs. Queue reordered: Set Transformer s1 in slot B now (05:42, the leader's second seed
   first); capacity control 2d s0, s1 after 2ab s1 in slot A.
 
+- 2026-12-12 07:50: **2ab s1**: ariel −2.11 %, A −0.52 %, merged −2.23 % (s0 −1.85 / −0.47 / −2.34 %): residual MLPs and multi pooling add
+  nothing over plain Deep Sets on the new inputs (ariel), a little on A. Control 2d s0 started in slot A (07:50); 2d s1 moved to slot C
+  after GRU s1 (budget).
+
+- 2026-12-12 08:27: **GRU s1**: ariel −4.29 %, A −0.80 %, merged −3.84 %, worst parameter −0.37 %, NLL ariel −5.16 (s0 −4.48 / −0.79 /
+  −3.70 %). Consistent; behind the Set Transformer s0, so no LSTM. Control 2d s0 had crashed out of GPU memory three times at batch
+  256 (wide φ over ≤ 288 bins next to two other runs; outputs moved to /tmp); restarted 08:00 with 128 × 4 (same effective batch, like
+  GRU / Set Transformer); 2d s1 started 08:27 in slot C.
+
+- 2026-12-12 10:12: **Set Transformer s1**: ariel −5.12 %, A −1.44 %, merged −5.42 %, worst parameter −0.99 %, NLL ariel −5.29 (s0 −5.18 /
+  −1.39 / −5.49 %). Seeds agree to 0.1 %. Stalled once (no log output for 20 min at ≈ 79k, 08:30; the watchdog killed it at 08:50, resumed
+  from the checkpoint at 79199, finished normally).
+- 2026-12-12 10:50: **capacity control 2d** (plain Deep Sets, 612k parameters ≈ Set Transformer 604k, new inputs): s0 ariel −3.02 %, A −0.37 %,
+  merged −2.75 %; s1 −3.06 / −0.42 / −2.89 %; NLL ariel −5.01. More width helps Deep Sets a little (norm −2.5 %), but the Set Transformer
+  is 2 points better on ariel and 1 point on A at the same size: **the gain comes from attention, not from parameters.** Queue done.
+- Beyond the training range (seed means of R̄): S1200 base 0.515, norm 0.541, 2d 0.535, GRU 0.419, Set Transformer 0.420; C2 (R 300–1000)
+  base 9.3, norm 1.7, 2d 54.5, GRU 0.56, Set Transformer 0.55. The encoders that see the bins in context (attention, GRU) stay sane far
+  outside the training bin counts / resolutions; the Deep Sets sums do not.
+
 ## Outcome
-(filled in when done)
+(2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)
+- **Set Transformer on the normalized inputs is the best model**: R̄ ariel −5.2 / −5.1 %, A −1.4 / −1.4 %, merged −5.5 / −5.4 %; every
+  parameter better on every main set (ariel T −12.9 %, molecules −2.9 to −4.4 %); NLL ariel −5.29 vs −4.61. 127 ms/step (3 in parallel) vs 44.
+- GRU second (ariel −4.4 %, A −0.8 %); LSTM not run (the GRU did not win).
+- Input normalization alone: ariel −2.5 %, A −0.2 %, NLL ariel −4.93; residual MLPs + multi pooling add nothing; same-size wide Deep Sets −3.0 %.
+- **Formally no variant passes the reading rule**: the A bar (≥ 2 %) is missed by all; A looks close to an information floor (seed noise
+  0.01 %). To decide with Marco: lower the A bar, or accept the Set Transformer on ariel / merged / NLL / out-of-range behaviour.
+- Not done (budget): step 4, the winner at 200k + 50k vs 011's `out_dec200_*`, and SP with the winner. Next session.

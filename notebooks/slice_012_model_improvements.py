@@ -72,6 +72,14 @@ def _(mo):
     - **Metric:** $\bar R$ = mean over the 6 parameters of RMSE(ensemble mean) / prior sd, on the **Ariel 52 bins** and on **set A**
       (random layouts as in training)
     - **"Helps":** on both seeds $\bar R$ ≥ 2 % better on ariel *and* A, no parameter worse by > 2 %
+
+    ## Summary (2026-12-12)
+    - **Set Transformer best:** $\bar R$ ariel −5.2 / −5.1 %, A −1.4 %, merged −5.5 %; every parameter better (T on ariel −13 %); NLL ariel −5.29 vs −4.61
+    - GRU second (ariel −4.4 %, A −0.8 %); LSTM not run
+    - Input normalization alone: ariel −2.5 %, A −0.2 %; residual Deep Sets + multi pooling: nothing extra
+    - Same-size wide Deep Sets (control): ariel −3.0 % → the gain is **attention, not parameters**
+    - Outside the training range (S1200, C2) attention / GRU stay sane, Deep Sets do not
+    - **No variant passes the A bar** (2 %); A looks close to an information floor (seed noise 0.01 %)
     """)
 
 

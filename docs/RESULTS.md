@@ -1125,3 +1125,21 @@ first look = `out_first_*` (100k, cosine). NLL in prior-standardized units witho
 - Beyond the training range worse: C2 RMSE 50–120 prior sd (100k: 2–9).
 - Reading: 2.5× the steps buy 0.05–0.1 nats; SP is saturated at 100k. More steps are not where the gains are; the Gaussian head is.
 
+
+## 2026-12-12 — slice 012: input normalization and new encoders (100k): Set Transformer best, −5 % RMSE on Ariel bins
+Runs `runs/2026_12_12_model_improvements/out_{base,norm,ds2ab,ds2d,gru,st}_s{0,1}`: generator pool 1M layouts (G), 100k steps, cosine,
+5-member ensembles, effective batch 512 (GRU / Set Transformer / 2d as 128 × 4 micro-batches), min_diag 1e-2, q cap 50, rescue; seeds 0, 1.
+Code `9eb0d79` (snapshot per run `out_code_*`), evaluated with `atmo/evaluate.py` (CPU). R̄ = mean over the 6 parameters of RMSE(ensemble
+mean) / prior sd; Δ vs the mean of the two base seeds (R̄ ariel 0.4403, A 0.7064, merged 0.4687). NLL in prior-standardized units without the constant.
+| variant | params | Δ R̄ ariel s0 / s1 | Δ R̄ A s0 / s1 | Δ R̄ merged s0 / s1 | NLL ariel | R̄ C2 |
+|---|---|---|---|---|---|---|
+| base (011 inputs, Deep Sets) | 200k | −0.2 / +0.2 % | 0.0 / 0.0 % | +0.1 / −0.1 % | −4.61 | 9.3 |
+| norm (weighted c, amplitude s, SNR σ) | 200k | −2.5 / −2.6 % | −0.2 / −0.2 % | −2.2 / −2.2 % | −4.93 | 1.7 |
+| 2ab (norm + residual MLP + multi pooling) | 566k | −1.9 / −2.1 % | −0.5 / −0.5 % | −2.3 / −2.2 % | −4.76 | 0.62 |
+| 2d (norm, wide Deep Sets, control) | 612k | −3.0 / −3.1 % | −0.4 / −0.4 % | −2.8 / −2.9 % | −5.01 | 54.5 |
+| GRU (norm, bidirectional, sorted by λ) | 471k | −4.5 / −4.3 % | −0.8 / −0.8 % | −3.7 / −3.8 % | −5.16 | 0.56 |
+| **Set Transformer** (norm, 2 blocks, PMA) | 604k | **−5.2 / −5.1 %** | **−1.4 / −1.4 %** | **−5.5 / −5.4 %** | **−5.29** | 0.55 |
+- Set Transformer per parameter on ariel (seed mean): T −12.9 %, log X −2.9 to −4.4 %; no parameter worse on any main set.
+- Reading rule (≥ 2 % on ariel and A, both seeds): no variant passes (A); seed noise on A 0.01 %.
+- C2 (R 300–1000) and S1200 are outside the training range: attention / GRU stay sane (S1200 R̄ 0.42 vs base 0.52).
+- Speed with three runs in parallel: Deep Sets 44 ms/step, GRU 105, Set Transformer 127.
