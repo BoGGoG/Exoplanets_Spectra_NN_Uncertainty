@@ -432,7 +432,10 @@ def _(POST, np):
     _rng = np.random.default_rng(12)
     RANDOM_IDX = [int(i) for i in _rng.choice(POST["Set Transformer"]["A"]["n_bins"].size, 15, replace=False)]
     RICH_IDX = [int(i) for i in _rng.choice(POST["Set Transformer"]["F"]["n_bins"].size, 10, replace=False)]
-    return RANDOM_IDX, RICH_IDX
+    # and 10 of set A with ≥ 35 bins (own seed: the draws above stay as they were)
+    _nb = POST["Set Transformer"]["A"]["n_bins"]
+    A35_IDX = [int(i) for i in np.random.default_rng(35).choice(np.flatnonzero(_nb >= 35), 10, replace=False)]
+    return A35_IDX, RANDOM_IDX, RICH_IDX
 
 
 @app.cell
@@ -461,6 +464,21 @@ def _(RANDOM_IDX, example_block, test_spectra):
 def _(RANDOM_IDX, example_block, test_spectra):
     _sp3 = test_spectra("A", RANDOM_IDX[10:15])
     example_block(_sp3, [f"A #{s['index']}" for s in _sp3], ["baseline", "Set Transformer"])
+
+
+@app.cell
+def _(A35_IDX, example_block, mo, test_spectra):
+    _spa = test_spectra("A", A35_IDX[0:5])
+    mo.vstack([
+        mo.md("**Set A, 10 random spectra with ≥ 35 bins** (28 % of set A; may cover only part of the range):"),
+        example_block(_spa, [f"A #{s['index']}" for s in _spa], ["baseline", "Set Transformer"]),
+    ])
+
+
+@app.cell
+def _(A35_IDX, example_block, test_spectra):
+    _spa2 = test_spectra("A", A35_IDX[5:10])
+    example_block(_spa2, [f"A #{s['index']}" for s in _spa2], ["baseline", "Set Transformer"])
 
 
 @app.cell

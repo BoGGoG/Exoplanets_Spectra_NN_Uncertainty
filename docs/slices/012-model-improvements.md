@@ -144,6 +144,9 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   Reading: on informative full-range layouts all models are close (≈ floor); the big ariel gain is specific to the Ariel binning, where the
   baseline is weak (0.440 vs 0.413 on F) and the Set Transformer reaches the Ariel specialist.
 
+- 2026-12-12 afternoon: Marco: example spectra missing in the notebook → restored the set A ≥ 35-bin examples (replaced by set F before);
+  both now shown. Handoff rewritten.
+
 ## Outcome
 (2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)
 - **Set Transformer on the normalized inputs is the best model**: R̄ ariel −5.2 / −5.1 %, A −1.4 / −1.4 %, merged −5.5 / −5.4 %; every
