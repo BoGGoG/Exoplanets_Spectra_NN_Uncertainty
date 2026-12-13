@@ -29,6 +29,12 @@ Slice 012 options (all off by default; the default model and its parameter pytre
   pooling by attention with ``n_seeds`` learned queries; ``SetTransformerEncoder``), "gru" / "lstm" (bins sorted by wavelength, padding at
   the end, bidirectional masked recurrence; summary = last states of both directions and the masked mean of the outputs; ``RecurrentEncoder``).
   The Gaussian head (rho + Cholesky) is shared by all encoders.
+- ``encoder = "flat"`` (2026-12-13, Marco: "a model that only gets the bin values and nothing else"): for a *fixed* binning (the Ariel 52
+  bins; layouts sorted by wavelength, padding at the end). Input = the first ``n_flat`` depths only, as x_i = (ln y_i - LOGC_CENTRE) /
+  LOGC_SCALE (a fixed elementwise map: no wavelengths, widths, sigma, per-spectrum normalization or set embedding); with ``flat_sigma`` also
+  the n_flat values (ln sigma_i - LOGC_CENTRE) / LOGC_SCALE (known bug, 2026-12-13: these are the depth constants, the sigma inputs
+  come out at mean -3.3, sd 1.1; fix with own constants, centre -10.4, scale 1.5, in the next session). Plain MLP (width rho_width, depth phi_depth, output d_model) -> rho -> the same
+  Gaussian head. Purpose: whether the set embedding of the binning-independent models costs accuracy on a fixed binning.
 Output: mean mu (d) and a lower-triangular Cholesky factor L of the covariance (positive diagonal via softplus) in prior-standardized units
 z = (theta - m0) / s0. Loss: Gaussian NLL  0.5 |L^-1 (z - mu)|^2 + sum log diag L  (+ const).
 """
@@ -104,11 +110,13 @@ class SetConfig:
     snr_sigma: bool = False    # sigma token log(sigma / (c s)) (needs amp_norm)
     resnet: bool = False       # residual pre-LN MLPs for phi and rho
     pooling: str = "slogsum"   # or "multi": slog(sum), mean, max, log n
-    encoder: str = "deepsets"  # "deepsets", "settransformer", "gru", "lstm"
+    encoder: str = "deepsets"  # "deepsets", "settransformer", "gru", "lstm", "flat"
     d_model: int = 128         # settransformer: token width; gru / lstm: hidden size per direction
     n_heads: int = 4
     n_layers: int = 2
     n_seeds: int = 4           # settransformer: learned pooling queries
+    n_flat: int = 52           # flat: number of bins (fixed binning)
+    flat_sigma: bool = False   # flat: sigma values as a second input block
 
     @property
     def n_tril(self) -> int:
@@ -122,10 +130,14 @@ class SetConfig:
             return self.n_seeds * self.d_model
         if self.encoder in ("gru", "lstm"):
             return 4 * self.d_model
+        if self.encoder == "flat":
+            return self.d_model
         raise ValueError(f"unknown encoder {self.encoder!r}")
 
     @property
     def rho_in(self) -> int:
+        if self.encoder == "flat":  # bin values only: no log c / log s next to the code
+            return self.pooled_dim
         return self.pooled_dim + (1 if self.y_mode == "relative" else 0) + (1 if self.amp_norm else 0)
 
     @property
@@ -306,6 +318,9 @@ class DeepSetsGaussian(eqx.Module):
             self.phi, self.enc = None, SetTransformerEncoder(cfg, k1)
         elif cfg.encoder in ("gru", "lstm"):
             self.phi, self.enc = None, RecurrentEncoder(cfg, k1)
+        elif cfg.encoder == "flat":
+            n_in = cfg.n_flat * (2 if cfg.flat_sigma else 1)
+            self.phi, self.enc = None, _net(cfg, n_in, cfg.rho_width, cfg.phi_depth, cfg.d_model, k1)
         else:
             raise ValueError(f"unknown encoder {cfg.encoder!r}")
         self.rho = _net(cfg, cfg.rho_in, cfg.rho_width, cfg.rho_depth, cfg.d_out + cfg.n_tril, k2)
@@ -343,6 +358,14 @@ class DeepSetsGaussian(eqx.Module):
     def summary(self, lo, hi, y, sigma, mask):
         """rho input for one spectrum. Shapes [n]."""
         cfg = self.cfg
+        if cfg.encoder == "flat":
+            n = cfg.n_flat
+            if y.shape[0] < n:
+                raise ValueError(f"flat encoder: {y.shape[0]} bins given, needs the fixed binning of {n}")
+            x = (jnp.log(jnp.maximum(y[:n], 1e-12)) - LOGC_CENTRE) / LOGC_SCALE
+            if cfg.flat_sigma:
+                x = jnp.concatenate([x, (jnp.log(jnp.maximum(sigma[:n], 1e-12)) - LOGC_CENTRE) / LOGC_SCALE])
+            return self.enc(x)
         relative = cfg.y_mode == "relative"
         if cfg.c_weighted or cfg.amp_norm:
             t, extra = self._tokens_v2(lo, hi, y, sigma, mask)

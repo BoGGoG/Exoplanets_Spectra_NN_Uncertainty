@@ -187,6 +187,26 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   Pulls on ariel: ST w T 0.93, molecules 1.04–1.10 (slightly over-confident at the median), 011 G 0.90–1.05.
 - 2026-12-13: Marco: test an Ariel-only model that gets **only the bin values** (no σ, no wavelengths, no normalization / embedding), to
   see whether the set embedding costs accuracy. Planned as step 5 (below).
+- 2026-12-13 17:04, **step 5b started** (bin values only). Design: `SetConfig.encoder = "flat"` (`source_jax/binning/model.py`): input = the
+  first 52 depths of the (fixed, λ-sorted) Ariel layout as (ln y − LOGC_CENTRE) / LOGC_SCALE, a fixed elementwise map; no wavelengths,
+  widths, σ, per-spectrum normalization or set embedding. MLP 52 → 256 ×3 → 128, then the same ρ (256 ×3) and bounded Gaussian head
+  (350k parameters; 363k with σ). Variant `flat_sigma`: also the 52 ln σ (to tell "embedding costs" apart from "σ carries information": σ ∝ the
+  depth of one scale height, i.e. T / μ). Guards: training needs `layout_set = "ariel"`; `evaluate.py` evaluates a flat model on the Ariel
+  set only. Tests `tests_jax/test_slice012_flat.py` (6); full JAX suite passes. Runs (100k, config.toml, batch 256 × 2, 5 members):
+  `out_flat_s0`, `out_flat_s1` (y only), `out_flatsig_s0` (y + σ); tag `flat`, from this worktree (code snapshot `out_code_flat`; code not
+  committed yet). References on the Ariel bins: ST SP 200k+50k 0.4147, 011 SP 100k 0.4155 (250k: 0.4153), ST G 0.4172.
+- 2026-12-13 18:15, **step 5b done** (all three exit 0, evaluated on ariel). R̄ ariel: flat s0 0.4271, s1 0.4258 (+3.0 / +2.7 % vs ST SP;
+  T +7–8 %, molecules +1.0–2.5 %); flat + σ 0.5894. Reading: **the set embedding does not cost accuracy** on the fixed binning, it gains ≈ 3 %.
+  Caveat: the flat runs clip on 76–96 % of the steps from 50k on (median gradient norm 120–190, grad_clip 100); the Set Transformer never.
+  Possible cause (not checked): the depth inputs vary mostly by their common level (sd 0.95), the spectral shape only by 0.04 per spectrum.
+- 2026-12-13 21:45, **σ scaling checked** (Marco asked; 500 ariel test spectra, no training): the flat σ input used the *depth* constants
+  (LOGC_CENTRE −6, LOGC_SCALE 1.35), but ln σ has mean −10.4, sd 1.5 → inputs mean −3.3, sd 1.1 (1–99 % −5.8 to −0.8). **Bug in the 5b code.**
+  Consequence: members 2 and 3 died before step 5k (gradient norm max 6239 at 5k, then ≈ 0; they predict the prior, R̄ 1.002, NLL 3.0); the
+  rescue (margin 1) fired 5 times for both, but rolled back to their 5k state, already dead. The 3 live members: R̄ 0.463–0.465 (flat members
+  0.427–0.433), so σ is worse even where alive, but the scaling also differs; **the run does not answer "does σ carry information"**.
+  Also found: σ's shape over the 52 bins is the same in every Ariel spectrum (sd of the scaled ln σ over the bins 0.39 in all spectra): σ
+  adds **one number per spectrum** (its level; per-bin correlation with ln y 0.77). Fix, if wanted: own constants for ln σ (centre −10.4,
+  scale 1.5), or only the σ level as one extra input. Not run (needs Marco's OK). Notebook: section "Step 5b" (table, curves); RESULTS 2026-12-13.
 
 ## Outcome
 (2026-12-13; final model = step 4; verdict on the A bar pending Marco)
@@ -200,3 +220,5 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   Whether that is the information floor: slice 013 (MCMC reference posteriors).
 - **Formally no variant passes the reading rule** (A bar ≥ 2 %); A looks close to an information floor (seed noise 0.01 %).
 - Calibration (side info): cov68 0.66–0.71; median pull width 1.04–1.10 on the molecules (σ ≈ 5–10 % small at the median).
+- Step 5b: an Ariel-only MLP on the bin values only is ≈ 3 % worse than the Set Transformer SP (0.427 vs 0.415): the set embedding does not
+  cost accuracy. The σ variant failed from a scaling bug (2 of 5 members dead) and is not interpretable.

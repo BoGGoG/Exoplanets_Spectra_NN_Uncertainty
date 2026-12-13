@@ -314,6 +314,8 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     """Train (see the module docstring). Returns the selected ensemble, or None if stopped early:
     ``should_stop()`` true after a step (main: SIGTERM / SIGINT) or step ``stop_at`` reached → checkpoint that step and return;
     ``stop_after`` = step after which to return *without* a checkpoint (tests: simulates a crash)."""
+    if scfg.encoder == "flat" and tcfg.layout_set != "ariel":
+        raise ValueError("encoder 'flat' needs a fixed binning: train.layout_set = 'ariel'")
     out.mkdir(parents=True, exist_ok=True)
     scfg = atmo_set_config(scfg)
     gen = G.make()

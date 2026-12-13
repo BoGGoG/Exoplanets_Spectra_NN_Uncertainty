@@ -17,3 +17,12 @@ Plan, reading rules and results: `docs/slices/012-model-improvements.md`.
   ```
   Started 12:05 with eval every 10k: the watchdog (20 min without a log line) would have killed healthy runs (10k steps ≈ 21+ min), so
   stopped at 12:15 (steps 1314 / 1266 / 4077, checkpointed) and resumed with eval every 5k and `STALL_MIN=60`.
+- **Step 5b** (2026-12-13): Ariel-only MLP on the bin values only (`model.encoder = "flat"`), 100k, config.toml; `out_flat_s0`, `out_flat_s1`
+  (52 depths) and `out_flatsig_s0` (+ 52 ln σ; **scaling bug**: σ scaled with the depth constants, 2 of 5 members dead; to be rerun with the fix
+  into a new out dir). Tag `flat`, from the slice worktree (snapshot `out_code_flat` = HEAD `574162b` + uncommitted diff):
+  ```bash
+  cp runs/2026_12_12_model_improvements/run_batch.sh /tmp/flat.sh && nohup bash /tmp/flat.sh $PWD runs/2026_12_12_model_improvements flat \
+    'flat_s0|--set model.encoder="flat" --set train.layout_set="ariel" --set train.seed=0' \
+    'flat_s1|--set model.encoder="flat" --set train.layout_set="ariel" --set train.seed=1' \
+    'flatsig_s0|--set model.encoder="flat" --set model.flat_sigma=true --set train.layout_set="ariel" --set train.seed=0' > /dev/null 2>&1 &
+  ```

@@ -174,10 +174,14 @@ def evaluate(out: Path, which: str = "ensemble.eqx", small: bool = False, log=pr
     stem = "" if which == "ensemble.eqx" else Path(which).stem + "_"
     f_summ, f_arr = ev / f"{stem}summary{'_small' if small else ''}.json", ev / f"{stem}arrays{'_small' if small else ''}.npz"
     gen = G.make()
-    sets = build_sets(gen, small, only)
+    if scfg.encoder == "flat":  # a fixed-binning model (the Ariel 52 bins) runs only on the Ariel set; the D flag threshold from it
+        only = None if only is None else tuple(k for k in only if k == "ariel")
+        sets = build_sets(gen, small, ("ariel",)) if only is None else build_sets(gen, small, only)
+    else:
+        sets = build_sets(gen, small, only)
     preds = {k: predict_set(models, d, m0, s0) for k, d in sets.items()}
     if only is None:
-        summ_A, arr_A = metrics(preds["A"])
+        summ_A, arr_A = metrics(preds["A" if "A" in preds else "ariel"])
         flag = float(np.quantile(arr_A["D"], 0.95))
         summary, arrays = dict(which=which, backend=jax.default_backend(), small=small, D_flag=flag, sets={}), {}
     else:

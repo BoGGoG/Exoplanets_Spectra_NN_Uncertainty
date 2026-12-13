@@ -29,7 +29,7 @@ for n in names:
         print(f"{n:16s} {'(starting, no evaluation yet)':>40s}  log {age:5.1f} min  {state}")
         continue
     e = hist[-1]
-    end = TARGET["dec200" if n.startswith("dec200") else "long"]
+    end = TARGET["dec200"] if n.startswith("dec200") else TARGET["long"] if n.startswith("long") else 100000  # other runs: 100k
     # speed from the last two evaluations (the first includes the compile)
     ms = 1000 * (hist[-1]["time_s"] - hist[-2]["time_s"]) / (hist[-1]["step"] - hist[-2]["step"]) if len(hist) > 1 else float("nan")
     eta = (end - e["step"]) * ms / 3.6e6

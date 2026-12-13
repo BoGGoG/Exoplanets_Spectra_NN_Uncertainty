@@ -1184,3 +1184,24 @@ Set Transformer at 100k (`out_st_s{0,1}`). R̄ = mean over the 6 parameters of R
   molecules 1.04–1.10 (σ ≈ 5–10 % small at the median), cov68 0.66–0.71, |pull| > 3: 0.1–0.7 %; 011 G w 0.90–1.05, cov68 0.69–0.73; SP (both)
   w 0.95–1.11. w > 1 with cov68 ≈ 0.67: the pull distributions are not Gaussian (flat posteriors of undetectable abundances).
 - Speed: three Set Transformers in parallel ≈ 140 ms/step (G and SP alike); 200k in ≈ 8 h, branch 50k ≈ 2 h.
+
+## 2026-12-13 — slice 012, step 5b: Ariel-only MLP on the bin values only: R̄ ariel 0.427 (≈ 3 % worse than the Set Transformer SP); the σ variant failed
+Runs: `runs/2026_12_12_model_improvements/out_flat_s0`, `out_flat_s1` (input = the 52 Ariel depths as (ln y − LOGC_CENTRE) / LOGC_SCALE),
+`out_flatsig_s0` (+ the 52 ln σ, scaled with the same constants). `model.encoder = "flat"` (MLP 52 → 256 ×3 → 128, then ρ 256 ×3 and the
+bounded Gaussian head; 350k / 363k parameters), `train.layout_set = "ariel"`, config.toml (100k, cosine with linear decay, lr 2e-3, batch
+256 × 2, grad_clip 100, rescue_margin 1), 5 members, fresh θ / noise every batch, selection by validation NLL. Evaluation: the ariel set only
+(5000 spectra, seed 202), CPU. Code of the runs: snapshot `out_code_flat` (not committed yet). R̄ as above.
+| run | R̄ ariel | members R̄ | NLL ariel | T, H2O, CO2, CH4, CO, NH3 (RMSE / prior sd) |
+|---|---|---|---|---|
+| flat s0 | 0.4271 | 0.4266–0.4334 | −4.91 | 0.418, 0.419, 0.314, 0.327, 0.526, 0.559 |
+| flat s1 | 0.4258 | 0.4266–0.4285 | −4.93 | 0.415, 0.419, 0.312, 0.326, 0.525, 0.558 |
+| flat + σ s0 | 0.5894 | 3 live 0.4626–0.4654, 2 dead 1.0017 | −0.21 | 0.614, 0.581, 0.503, 0.506, 0.653, 0.680 |
+| ST SP 200k+50k (step 4) | 0.4147 | | −5.38 | 0.387, 0.410, 0.309, 0.320, 0.513, 0.549 |
+- **Bin values only vs Set Transformer SP: +3.0 / +2.7 %** (the SP ran 250k, but 250k ≈ 100k, step 4); T +7 to +8 %, molecules +1.0 to +2.5 %. The
+  set embedding does not cost accuracy on the fixed Ariel binning. Caveat: the flat runs clip the gradient on 76–96 % of the steps after 50k
+  (median norm 120–190 > grad_clip 100); the Set Transformer never clipped.
+- **σ variant not interpretable**: ln σ scaled with the depth constants gives inputs with mean −3.3, sd 1.1 (1–99 % −5.8 to −0.8; depth
+  inputs mean 0.0, sd 0.95). Members 2 and 3 died before step 5k (gradient spike 6239 at 5k; then gradient norm ≈ 0, prediction = the prior);
+  the rescue rolled them back 5 times to their 5k state, already dead. σ's shape over the 52 bins is the same for every Ariel spectrum (sd of
+  the scaled ln σ over the bins 0.39 in every spectrum): σ carries one number per spectrum, its level (correlation with ln y per bin 0.77).
+  Measured on 500 ariel test spectra (seed 202, `small`).

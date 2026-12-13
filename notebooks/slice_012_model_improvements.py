@@ -84,6 +84,8 @@ def _(mo):
       merged −5.1 %; every parameter better (T on ariel −12 %); within 0.6 % of the Ariel-only specialist on the Ariel bins
     - **250k ≈ 100k** (−0.1 to −0.2 %), 1 → 20 ensemble members ≤ 0.4 %: **near a floor**; whether it is the information floor → slice 013 (MCMC)
     - Calibration (pull plots): cov68 0.66–0.71; σ of the molecules ≈ 5–10 % too small at the median
+    - **Bin values only** (Ariel-only MLP, step 5b): R̄ ariel 0.427 / 0.426, ≈ 3 % worse than the Set Transformer SP → the embedding does not
+      cost; the variant with σ failed (badly scaled σ input, 2 of 5 members dead)
 
     100k ranking (2 seeds, vs a fresh 100k baseline):
 
@@ -887,6 +889,69 @@ def _(POST, RICH_IDX, example_block, test_spectra):
     _sp7 = test_spectra("F", RICH_IDX[5:10])
     example_block(_sp7, [f"F #{s['index']}" for s in _sp7],
                   [k for k in ("011 Deep Sets, 200k + 50k", "Set Transformer", "Set Transformer, 200k + 50k") if k in POST])
+
+
+@app.cell
+def _(PARAMS, RUN, STEP4, json, mo, np, pl):
+    # step 5b: Ariel-only MLP on the bin values only (encoder "flat"), 100k; against the step 4 references on the Ariel bins
+    FLAT = {"flat_s0": ("bin values only", 0), "flat_s1": ("bin values only", 1), "flatsig_s0": ("bin values + σ", 0)}
+    FLAT_HIST = {}
+    _rows = []
+    for _k, (_label, _seed) in FLAT.items():
+        _out = RUN / f"out_{_k}"
+        if (_out / "history.jsonl").exists():
+            FLAT_HIST[_k] = [json.loads(l) for l in (_out / "history.jsonl").read_text().splitlines() if l.strip()]
+        if not (_out / "eval" / "summary.json").exists():
+            continue
+        _x = json.loads((_out / "eval" / "summary.json").read_text())["sets"]["ariel"]
+        _mem = [float(np.mean(m)) for m in _x["rmse_rel_prior_members"]]
+        _live = [m for m in _mem if m < 0.9]  # dead members predict the prior (R̄ ≈ 1)
+        _rows.append({"model": _label, "steps": "100k", "seed": _seed, "R̄ ariel": round(float(np.mean(_x["rmse_rel_prior"])), 4),
+                      "NLL ariel": round(_x["nll"], 3), "members alive": f"{len(_live)} / {len(_mem)}",
+                      "R̄ live members": f"{min(_live):.4f}–{max(_live):.4f}",
+                      **{f"ariel {p}": round(v, 3) for p, v in zip(PARAMS, _x["rmse_rel_prior"])}})
+    for _e in STEP4:
+        if _e["summary"] and (_e["kind"] == "SP" or (_e["label"] == "Set Transformer, 200k + 50k" and _e["seed"] == 0)):
+            _x = _e["summary"]["sets"]["ariel"]
+            _mem = [float(np.mean(m)) for m in _x["rmse_rel_prior_members"]]
+            _rows.append({"model": f"{_e['label']} ({_e['kind']})", "steps": "250k", "seed": _e["seed"],
+                          "R̄ ariel": round(float(np.mean(_x["rmse_rel_prior"])), 4), "NLL ariel": round(_x["nll"], 3),
+                          "members alive": f"{len(_mem)} / {len(_mem)}", "R̄ live members": f"{min(_mem):.4f}–{max(_mem):.4f}",
+                          **{f"ariel {p}": round(v, 3) for p, v in zip(PARAMS, _x["rmse_rel_prior"])}})
+    mo.vstack([
+        mo.md(r"""
+        ## Step 5b: Ariel-only model on the bin values only
+        - Input: the 52 depths as $(\ln y - c)/s$, no wavelengths / widths / embedding; plain MLP (350k), same head; 100k, 5 members
+        - **Bin values only: R̄ 0.427 / 0.426**, ≈ 3 % worse than the Set Transformer SP (0.415; 250k, but 250k ≈ 100k) → the set embedding
+          **does not cost**, it gains a little
+        - Caveat: the flat runs clip the gradient (norm > 100) on 76–96 % of the steps late in training (Set Transformer: never)
+        - **Bin values + σ: not usable.** σ was scaled with the depth constants (mean −3.3, not 0) → **2 of 5 members dead** before step 5k
+          (predict the prior, R̄ 1.00); the live ones 0.463–0.465, still worse. σ's shape over the bins is the same for every spectrum:
+          it carries **one number per spectrum** (its level)
+        """),
+        pl.DataFrame(_rows),
+    ])
+    return (FLAT_HIST,)
+
+
+@app.cell
+def _(FLAT_HIST, alt, np, pl):
+    _rows = []
+    for _k, _hist in FLAT_HIST.items():
+        for _h in _hist:
+            _rows.append(dict(run=_k, step=_h["step"], val_rbar=round(float(np.mean(_h["rmse_rel_prior"])), 4),
+                              clipped=round(100 * _h["frac_clipped"], 1)))
+    _df = pl.DataFrame(_rows)
+    _color = alt.Color("run:N", scale=alt.Scale(domain=["flat_s0", "flat_s1", "flatsig_s0"], range=["#1f77b4", "#6baed6", "#d62728"]),
+                       legend=alt.Legend(orient="top", title=None))
+
+    def _panel(y, title, fmt):
+        return alt.Chart(_df).mark_line(point=True, strokeWidth=1.5).encode(
+            x=alt.X("step:Q", title="step", axis=alt.Axis(format="~s")), y=alt.Y(f"{y}:Q", title=title), color=_color,
+            tooltip=["run", "step", alt.Tooltip(f"{y}:Q", format=fmt)]).properties(width=380, height=220)
+
+    alt.hconcat(_panel("val_rbar", "val R̄ (ensemble, Ariel bins)", ".4f"), _panel("clipped", "clipped steps (%)", ".1f")).properties(
+        title=alt.TitleParams("Step 5b training curves (flatsig: two dead members pull the ensemble up)", fontSize=12, fontWeight="normal"))
 
 
 @app.cell

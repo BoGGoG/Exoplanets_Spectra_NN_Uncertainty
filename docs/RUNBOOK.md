@@ -40,6 +40,11 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   weights through the per-member clipping (inf × 0); `train0a.clip_members` now skips that member's update.
 - **Token inputs with long tails** (e.g. inverse-variance weights over planets of very different SNR) make training explode: measure the
   quantiles up to the maximum over ~1e5 spectra before using a feature, and bound it.
+- **Check every new input block's scale** (mean ≈ 0, sd ≈ 1) on real spectra before training; reusing another feature's constants is a trap
+  (slice 012: ln σ with the depth constants, mean −3.3 → 2 of 5 members dead).
+- **Member rescue cannot revive a member that is already dead at the first evaluation**: it rolls back to the last healthy evaluation, and the
+  first one counts as healthy if the member is within `rescue_margin` of the median. Check `nll_members` / `grad_norm_median` (≈ 0 = dead)
+  in `history.jsonl` after the first evaluation.
 
 ## GPU, WSL, power
 - **The PC loses power under GPU load** (Windows Kernel-Power 41, BugcheckCode 0): 3× on 2026-11-11 after 30–65 min at full load; 2026-11-25 after ~8 min
