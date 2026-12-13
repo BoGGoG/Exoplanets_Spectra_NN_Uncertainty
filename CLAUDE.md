@@ -72,6 +72,9 @@ to 2026-12-07 the default was `"constant_decay"` (warmup, constant lr, linear de
   committed, and wait for the OK. Approval for one commit does not carry over to the next.
 - **Never close a slice (status "done") without Marco's OK.** When a slice is closed, merge its branch into `main` and push
   (each step again only with his OK).
+- **Ask before starting a training run** (Marco, 2026-12-13) unless he explicitly said to start that run: say what would run, the GPU
+  time and why, and wait for his OK. Approval for one run (or batch) does not carry over to the next.
+- **Ask before adding a model or variant** he did not ask for (a new encoder, an extra input variant, a control run): propose it and wait.
 - HTML exports of notebooks (`notebooks/*.html`) are never committed (gitignored).
 - **Built PDFs and decks** (`docs/notes/*.pdf`, `docs/plans/*.pdf`, the `.pptx`) are tracked, but commit a rebuilt one only at a milestone
   (a slice closes, a version Marco asked for, before sharing), not after every rebuild: each commit stores a full copy (deck 16 MB, notes 6 MB).
