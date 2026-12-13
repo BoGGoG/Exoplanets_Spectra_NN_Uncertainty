@@ -1160,3 +1160,27 @@ above (`runs/2026_12_12_model_improvements/out_*_s{0,1}`), evaluated with `--set
 - 011's Ariel-only SP (`runs/2026_12_09_atmo_deepsets/out_first_sp_s0`) on F: R̄ 1.45, NLL +13.1.
 - Reading: the −5 % of the Set Transformer on the Ariel bins does not carry over to generic full-range layouts; there all models are near
   the same level, and the baseline is weaker on the Ariel binning (R̄ 0.440) than on F (0.413).
+
+## 2026-12-13 — slice 012: Set Transformer at 200k + 50k (final model): −4.4 % ariel, −1.3 % A vs 011's runs of record; 250k ≈ 100k
+Runs: `runs/2026_12_12_model_improvements/out_dec200_st_s{0,1}` (G, random layouts R 0.5–100) and `out_dec200_stsp_s0` (SP, Ariel bins only);
+parents `out_long_*` (cosine over 1M stopped at 200k), branches = 50k linear decay to 1e-5 (011's recipe of record). Set Transformer on the
+normalized inputs (`model.encoder = "settransformer"`, c_weighted, amp_norm, snr_sigma), 5 members, effective batch 512 (128 × 4), fresh θ /
+noise every batch, pool of 1M layouts; selection by validation NLL (keep_best). Test sets of 011 / 012 (5000 spectra each; C2 2000), CPU evaluation.
+References: 011 `runs/2026_12_09_atmo_deepsets/out_dec200_{g_s0,g_s1,sp_s0}` (main checkout; evaluated on set F on 2026-12-12) and the 012
+Set Transformer at 100k (`out_st_s{0,1}`). R̄ = mean over the 6 parameters of RMSE(ensemble mean) / prior sd; Δ vs the mean of 011 G s0, s1.
+| run | R̄ ariel | R̄ A | R̄ F | R̄ merged | R̄ C2 | NLL ariel |
+|---|---|---|---|---|---|---|
+| 011 G s0 / s1 | 0.4366 / 0.4361 | 0.7046 / 0.7048 | 0.4120 / 0.4121 | 0.4661 / 0.4658 | 67.7 / 57.2 | −4.69 / −4.70 |
+| ST 100k s0 / s1 | 0.4174 / 0.4177 | 0.6965 / 0.6962 | 0.4081 / 0.4077 | 0.4430 / 0.4433 | 0.552 / 0.548 | −5.29 / −5.29 |
+| **ST 200k+50k s0 / s1** | **0.4172 / 0.4172** (−4.4 %) | **0.6953 / 0.6950** (−1.3 / −1.4 %) | **0.4074 / 0.4073** (−1.1 %) | **0.4422 / 0.4420** (−5.1 %) | 0.546 / 0.544 | −5.30 / −5.30 |
+| 011 SP | 0.4153 | (off its binning) | 179.7 | 4.61 | 1332 | −5.37 |
+| ST SP 200k+50k | 0.4147 | 13.5 | 0.900 | 0.769 | 3.54 | −5.38 |
+- Per parameter, ariel, RMSE / prior sd (T, H2O, CO2, CH4, CO, NH3): 011 G s0 [0.447, 0.426, 0.322, 0.331, 0.527, 0.567]; ST s0
+  [0.393, 0.412, 0.310, 0.322, 0.515, 0.551] (T −12 %, molecules −1.6 to −3.7 %); ST SP [0.387, 0.410, 0.309, 0.320, 0.513, 0.549].
+- **250k vs 100k (Set Transformer, seed means): ariel −0.1 %, A −0.2 %, F −0.1 %, merged −0.2 %** (C2 −0.9 %, S1200 −1.3 %): longer training buys
+  nothing on the training distribution. Ensemble sizes 1 / 5 / 10 / 20 (100k runs): R̄ ariel 0.4191 / 0.4174 / 0.4174 / 0.4178 (slice log).
+- G − SP on the Ariel bins: 0.4172 vs 0.4147 (0.6 %); NLL −5.30 vs −5.38.
+- Calibration (side info; pull = (mean − true) / σ of the moment-matched ensemble Gaussian, w = median |pull| / 0.6745): ST ariel w T 0.93,
+  molecules 1.04–1.10 (σ ≈ 5–10 % small at the median), cov68 0.66–0.71, |pull| > 3: 0.1–0.7 %; 011 G w 0.90–1.05, cov68 0.69–0.73; SP (both)
+  w 0.95–1.11. w > 1 with cov68 ≈ 0.67: the pull distributions are not Gaussian (flat posteriors of undetectable abundances).
+- Speed: three Set Transformers in parallel ≈ 140 ms/step (G and SP alike); 200k in ≈ 8 h, branch 50k ≈ 2 h.

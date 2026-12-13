@@ -79,7 +79,14 @@ def _(mo):
       - set C2: $R$ 300–1000 (beyond training); grey reference curves in the examples: $R = 300$
       - unrelated to $\bar R$ (the error metric above)
 
-    ## Summary (2026-12-12)
+    ## Summary (2026-12-13)
+    - **Final model: Set Transformer, 200k + 50k decay** (section "Step 4"): vs 011's runs of record $\bar R$ ariel −4.4 %, A −1.3 %, F −1.1 %,
+      merged −5.1 %; every parameter better (T on ariel −12 %); within 0.6 % of the Ariel-only specialist on the Ariel bins
+    - **250k ≈ 100k** (−0.1 to −0.2 %), 1 → 20 ensemble members ≤ 0.4 %: **near a floor**; whether it is the information floor → slice 013 (MCMC)
+    - Calibration (pull plots): cov68 0.66–0.71; σ of the molecules ≈ 5–10 % too small at the median
+
+    100k ranking (2 seeds, vs a fresh 100k baseline):
+
     - **Set Transformer best:** $\bar R$ ariel −5.2 / −5.1 %, A −1.4 %, merged −5.5 %; every parameter better (T on ariel −13 %); NLL ariel −5.29 vs −4.61
     - GRU second (ariel −4.4 %, A −0.8 %); LSTM not run
     - Input normalization alone: ariel −2.5 %, A −0.2 %; residual Deep Sets + multi pooling: nothing extra
@@ -597,56 +604,71 @@ def _(mo):
 
 
 @app.cell
-def _(VARIANTS, mo, runs):
-    _labels = {f"{VARIANTS[v][0]}, seed {s}": (v, s) for (v, s) in runs}
-    err_runs_pick = mo.ui.multiselect(_labels, value=[k for k, (v, s) in _labels.items() if v in ("base", "st") and s == 0], label="runs")
+def _(RUN, SP_DIR, VARIANTS, mo, runs):
+    # runs selectable in the error and pull sections: label -> (output dir, colour, seed, Ariel-only?)
+    PICK = {f"{VARIANTS[v][0]}, s{sd}": (r["out"], VARIANTS[v][1], sd, False) for (v, sd), r in runs.items()}
+    _ref = SP_DIR.parent if SP_DIR is not None else None
+    for _lab, _d, _c, _sd, _sp in [
+        ("011 Deep Sets 200k+50k, s0", _ref / "out_dec200_g_s0" if _ref else None, "#5f6368", 0, False),
+        ("011 Deep Sets 200k+50k, s1", _ref / "out_dec200_g_s1" if _ref else None, "#5f6368", 1, False),
+        ("011 SP (Ariel only) 200k+50k, s0", _ref / "out_dec200_sp_s0" if _ref else None, "#257de0", 0, True),
+        ("Set Transformer 200k+50k, s0", RUN / "out_dec200_st_s0", "#6a1b9a", 0, False),
+        ("Set Transformer 200k+50k, s1", RUN / "out_dec200_st_s1", "#6a1b9a", 1, False),
+        ("Set Transformer SP (Ariel only) 200k+50k, s0", RUN / "out_dec200_stsp_s0", "#00a3a3", 0, True),
+    ]:
+        if _d is not None and (_d / "eval" / "arrays.npz").exists():
+            PICK[_lab] = (_d, _c, _sd, _sp)
+    _default = [k for k in ("baseline (011 model), s0", "Set Transformer 200k+50k, s0") if k in PICK]
+    err_runs_pick = mo.ui.multiselect(list(PICK), value=_default, label="runs")
     err_set_pick = mo.ui.dropdown(["ariel", "A", "F", "merged"], value="ariel", label="test set")
     mo.vstack([
         mo.md("""
         ## Error histograms (all 6 parameters)
         - error = predicted (ensemble mean) − true, all 5000 spectra of the set; normalized histograms (area 1)
         - x range: 0.5–99.5 % of the errors of the selected runs (outliers outside not shown); RMSE and bias in the table below
+        - the runs and set picked here are also used by the pull plots below; SP runs (Ariel only) are shown on ariel / merged only
         """),
         mo.hstack([err_runs_pick, err_set_pick], justify="start"),
     ])
-    return err_runs_pick, err_set_pick
+    return PICK, err_runs_pick, err_set_pick
 
 
 @app.cell
-def _(
-    INK,
-    PARAMS,
-    UNITS,
-    VARIANTS,
-    alt,
-    err_runs_pick,
-    err_set_pick,
-    mo,
-    np,
-    pl,
-    runs,
-):
+def _(PICK, err_runs_pick, err_set_pick, mo, np, runs):
+    # predictions of the picked runs on the picked set: ensemble mean and moment-matched covariance (standardized units), truth
+    from source_jax.atmo import train as _atmo_train
+
     mo.stop(not err_runs_pick.value, mo.md("select at least one run"))
-    _s = err_set_pick.value
-    _names = {}
-    _err = {}
-    for _key in err_runs_pick.value:
-        _r = runs[_key]
-        _arr = np.load(_r["out"] / "eval" / "arrays.npz")
-        _name = f"{VARIANTS[_key[0]][0]}, s{_key[1]}"
-        _names[_name] = VARIANTS[_key[0]][1]
-        _err[_name] = _arr[f"{_s}__mu"].mean(0) * _r["s0"] + _r["m0"] - _arr[f"{_s}__theta"]
-    # two seeds of one variant share its colour: tell them apart by the dash
-    _color = alt.Color("run:N", scale=alt.Scale(domain=list(_names), range=list(_names.values())), legend=alt.Legend(orient="top", title=None))
+    PICK_SET = err_set_pick.value
+    _m0, _s0 = next(iter(runs.values()))["m0"], next(iter(runs.values()))["s0"]
+    PICKED = {}
+    for _lab in err_runs_pick.value:
+        _d, _c, _sd, _sp = PICK[_lab]
+        if _sp and PICK_SET not in ("ariel", "merged"):
+            continue
+        _a = np.load(_d / "eval" / "arrays.npz")
+        _mm, _mc = _atmo_train.mixture_z(_a[f"{PICK_SET}__mu"].astype(np.float64), _a[f"{PICK_SET}__L"].astype(np.float64))
+        _th = _a[f"{PICK_SET}__theta"]
+        PICKED[_lab] = dict(color=_c, seed=str(_sd), err=_mm * _s0 + _m0 - _th,
+                            pull=(_mm - (_th - _m0) / _s0) / np.sqrt(np.einsum("bii->bi", _mc)))
+    return PICKED, PICK_SET
+
+
+@app.cell
+def _(INK, PARAMS, PICKED, UNITS, alt, mo, np, pl):
+    mo.stop(not PICKED, mo.md("no picked run has predictions on this set"))
+    _color = alt.Color("run:N", scale=alt.Scale(domain=list(PICKED), range=[v["color"] for v in PICKED.values()]),
+                       legend=alt.Legend(orient="top", title=None))
+    # two seeds of one model share its colour: tell them apart by the dash
     _dash = alt.StrokeDash("seed:N", scale=alt.Scale(domain=["0", "1"], range=[[1, 0], [5, 3]]), legend=None)
 
     def _panel(j):
-        _all = np.concatenate([e[:, j] for e in _err.values()])
+        _all = np.concatenate([v["err"][:, j] for v in PICKED.values()])
         _edges = np.linspace(*np.quantile(_all, [0.005, 0.995]), 41)
         _rows = []
-        for _name, _e in _err.items():
-            _h, _ = np.histogram(_e[:, j], bins=_edges, density=True)
-            _rows.append(pl.DataFrame({"x": np.repeat(_edges, 2)[1:-1], "density": np.repeat(_h, 2), "run": _name, "seed": _name[-1]}))
+        for _name, _v in PICKED.items():
+            _h, _ = np.histogram(_v["err"][:, j], bins=_edges, density=True)
+            _rows.append(pl.DataFrame({"x": np.repeat(_edges, 2)[1:-1], "density": np.repeat(_h, 2), "run": _name, "seed": _v["seed"]}))
         _df = pl.concat(_rows).with_columns(pl.col("x").round(4), pl.col("density").round(5))
         _hist = alt.Chart(_df).mark_line(strokeWidth=1.6).encode(
             x=alt.X("x:Q", title=f"error {UNITS[j]}", scale=alt.Scale(domain=[float(_edges[0]), float(_edges[-1])], nice=False)),
@@ -655,12 +677,53 @@ def _(
         return (_hist + _zero).properties(width=230, height=150, title=PARAMS[j])
 
     _stats = pl.DataFrame([
-        {"run": _name, **{f"RMSE {UNITS[j]}": round(float(np.sqrt(np.mean(_e[:, j] ** 2))), 3 if j else 1) for j in range(6)},
-         **{f"bias {UNITS[j]}": round(float(np.mean(_e[:, j])), 3 if j else 1) for j in range(6)}}
-        for _name, _e in _err.items()])
+        {"run": _name, **{f"RMSE {UNITS[j]}": round(float(np.sqrt(np.mean(_v["err"][:, j] ** 2))), 3 if j else 1) for j in range(6)},
+         **{f"bias {UNITS[j]}": round(float(np.mean(_v["err"][:, j])), 3 if j else 1) for j in range(6)}}
+        for _name, _v in PICKED.items()])
     mo.vstack([
         alt.vconcat(alt.hconcat(*[_panel(j) for j in range(3)]), alt.hconcat(*[_panel(j) for j in range(3, 6)])),
         _stats,
+    ])
+
+
+@app.cell
+def _(INK, PARAMS, PICKED, PICK_SET, alt, mo, np, pl):
+    mo.stop(not PICKED, mo.md(""))
+    _color = alt.Color("run:N", scale=alt.Scale(domain=list(PICKED), range=[v["color"] for v in PICKED.values()]),
+                       legend=alt.Legend(orient="top", title=None))
+    _dash = alt.StrokeDash("seed:N", scale=alt.Scale(domain=["0", "1"], range=[[1, 0], [5, 3]]), legend=None)
+    _edges = np.linspace(-5, 5, 51)
+    _xg = np.linspace(-5, 5, 201)
+    _normal = pl.DataFrame({"x": _xg.round(3), "density": (np.exp(-0.5 * _xg**2) / np.sqrt(2 * np.pi)).round(5)})
+
+    def _panel(j):
+        _rows = []
+        for _name, _v in PICKED.items():
+            _h, _ = np.histogram(np.clip(_v["pull"][:, j], -4.999, 4.999), bins=_edges, density=True)
+            _rows.append(pl.DataFrame({"x": np.repeat(_edges, 2)[1:-1], "density": np.repeat(_h, 2).round(5), "run": _name, "seed": _v["seed"]}))
+        _hist = alt.Chart(pl.concat(_rows)).mark_line(strokeWidth=1.6).encode(
+            x=alt.X("x:Q", title=f"pull {PARAMS[j]}", scale=alt.Scale(domain=[-5, 5], nice=False)),
+            y=alt.Y("density:Q", title=None, axis=alt.Axis(labels=False, ticks=False)), color=_color, strokeDash=_dash, detail="run:N")
+        _ref = alt.Chart(_normal).mark_line(color=INK, strokeDash=[3, 2], strokeWidth=1.2).encode(x="x:Q", y="density:Q")
+        return (_ref + _hist).properties(width=230, height=150, title=PARAMS[j])
+
+    _rows = []
+    for _name, _v in PICKED.items():
+        _p = _v["pull"]
+        _rows.append({"run": _name,
+                      **{f"w {p}": round(float(np.median(np.abs(_p[:, j])) / 0.6745), 3) for j, p in enumerate(PARAMS)},
+                      **{f"mean {p}": round(float(np.mean(_p[:, j])), 3) for j, p in enumerate(PARAMS)},
+                      **{f"|pull|>3 {p} %": round(100 * float(np.mean(np.abs(_p[:, j]) > 3)), 2) for j, p in enumerate(PARAMS)}})
+    mo.vstack([
+        mo.md(f"""
+        ## Pull plots (set **{PICK_SET}**; runs as picked above)
+        - pull = (predicted mean − true) / predicted σ, per parameter (ensemble Gaussian: moment-matched mixture of the 5 members)
+        - well calibrated → standard normal (black dashed); **narrower = σ too large** (under-confident), **wider = σ too small** (over-confident)
+        - table: **w** = median |pull| / 0.6745 (1 = calibrated; robust to outliers), mean pull (bias in units of σ), share of |pull| > 3
+          (normal: 0.27 %); pulls beyond ±5 are piled into the outer bins
+        """),
+        alt.vconcat(alt.hconcat(*[_panel(j) for j in range(3)]), alt.hconcat(*[_panel(j) for j in range(3, 6)])),
+        pl.DataFrame(_rows),
     ])
 
 

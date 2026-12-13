@@ -49,8 +49,11 @@ evaluation as 011; same Gaussian NLL loss and head. Calibration and NLL are logg
 - [ ] 3. **GRU** (on the step 1 winner): bins sorted by λ (padding at the end), token embedding, **bidirectional GRU** (hidden 128, masked:
   padded steps leave the state unchanged), summary = [last forward state, first backward state, masked mean of the outputs] (+ log c,
   log s) → ρ. If it wins: an LSTM with the same design.
-- [~] 4. **Winner at 200k + 50k** (running since 2026-12-12 12:05, Set Transformer): G s0, s1 and SP s0 of the same design, against 011's `out_dec200_*`. If the winner is too slow for the
+- [x] 4. **Winner at 200k + 50k** (done 2026-12-13, Set Transformer): G s0, s1 and SP s0 of the same design, against 011's `out_dec200_*`. If the winner is too slow for the
   remaining budget: shorter schedule or a later session (ask Marco).
+- [ ] 5b. **Bin values only** (Marco, 2026-12-13): an Ariel-only model whose input is just the 52 binned depths y (fixed order; no σ,
+  no wavelengths, no c / amplitude normalization, no set embedding), plain MLP → the same Gaussian head and loss; to see whether the set
+  embedding costs accuracy. Compared with the Set Transformer SP (0.4147) and 011's SP (0.4153) on the Ariel bins. Design in the log.
 - [ ] 5. Notebook `notebooks/slice_012_model_improvements.py`: R̄ and RMSE per parameter vs baseline (ariel, A, merged), RMSE vs number of
   bins (S500–S1200), predicted vs true, ms/step and parameter count; NLL and coverage as side info; summary.
 
@@ -175,12 +178,25 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   training curves G / SP with the 011 runs). Before the decay the Set Transformer at 200k (val R̄ 0.6925 / 0.6978) is already below 011 G
   after its decay (0.6995 / 0.7045), but above its own 100k run (0.6905), which had decayed to 1e-5: the decay is where the gain shows.
 
+- 2026-12-13: **step 4 done** (all three runs finished 22:11–22:44, evaluated; no crash / rescue / clipped step; run worktree removed).
+  ST 200k+50k: R̄ ariel 0.4172 / 0.4172, A 0.6953 / 0.6950, F 0.4074 / 0.4073, merged 0.4422 / 0.4420 → vs 011's runs of record −4.4 / −1.3 /
+  −1.1 / −5.1 %; vs the ST 100k only −0.1 to −0.2 % (longer training buys nothing, as expected from the ensemble-size check). ST SP 0.4147
+  (011 SP 0.4153); G − SP 0.6 %. RESULTS 2026-12-13.
+- 2026-12-13: notebook: pull plots (pull histograms vs N(0, 1) per parameter, table with w = median |pull| / 0.6745, mean pull, share
+  |pull| > 3); the error-histogram pickers now also offer the step 4 runs and 011's runs of record (default: baseline vs ST 200k+50k).
+  Pulls on ariel: ST w T 0.93, molecules 1.04–1.10 (slightly over-confident at the median), 011 G 0.90–1.05.
+- 2026-12-13: Marco: test an Ariel-only model that gets **only the bin values** (no σ, no wavelengths, no normalization / embedding), to
+  see whether the set embedding costs accuracy. Planned as step 5 (below).
+
 ## Outcome
-(2026-12-12, 100k steps, 2 seeds each, vs a fresh 100k baseline; final verdict pending Marco)
-- **Set Transformer on the normalized inputs is the best model**: R̄ ariel −5.2 / −5.1 %, A −1.4 / −1.4 %, merged −5.5 / −5.4 %; every
-  parameter better on every main set (ariel T −12.9 %, molecules −2.9 to −4.4 %); NLL ariel −5.29 vs −4.61. 127 ms/step (3 in parallel) vs 44.
-- GRU second (ariel −4.4 %, A −0.8 %); LSTM not run (the GRU did not win).
-- Input normalization alone: ariel −2.5 %, A −0.2 %, NLL ariel −4.93; residual MLPs + multi pooling add nothing; same-size wide Deep Sets −3.0 %.
-- **Formally no variant passes the reading rule**: the A bar (≥ 2 %) is missed by all; A looks close to an information floor (seed noise
-  0.01 %). To decide with Marco: lower the A bar, or accept the Set Transformer on ariel / merged / NLL / out-of-range behaviour.
-- Not done (budget): step 4, the winner at 200k + 50k vs 011's `out_dec200_*`, and SP with the winner. Next session.
+(2026-12-13; final model = step 4; verdict on the A bar pending Marco)
+- **Final model: Set Transformer on the normalized inputs, 200k + 50k decay** (`runs/2026_12_12_model_improvements/out_dec200_st_s{0,1}`).
+  Against 011's runs of record (same recipe): R̄ ariel −4.4 %, A −1.3 / −1.4 %, F −1.1 %, merged −5.1 %; every parameter better (ariel T −12 %,
+  molecules −1.6 to −3.7 %); NLL ariel −5.30 vs −4.69; sane beyond the training range (C2 R̄ 0.55 vs 57–68). Seeds agree to 0.05 %.
+- On the Ariel bins the general model is within 0.6 % of the Ariel-only specialist (0.4172 vs 0.4147); the specialist fails on any other binning.
+- 100k ranking: Set Transformer best (ariel −5.2 %, A −1.4 % vs the 100k baseline), GRU second (−4.4 / −0.8 %), input normalization alone
+  −2.5 / −0.2 %, residual Deep Sets + multi pooling nothing extra, same-size wide Deep Sets −3.0 / −0.4 % → the gain is attention, not parameters.
+- **The models are near a floor**: 250k vs 100k −0.1 to −0.2 %; ensemble size 1 → 20 members ≤ 0.4 %; on set F all models within 0.408–0.415.
+  Whether that is the information floor: slice 013 (MCMC reference posteriors).
+- **Formally no variant passes the reading rule** (A bar ≥ 2 %); A looks close to an information floor (seed noise 0.01 %).
+- Calibration (side info): cov68 0.66–0.71; median pull width 1.04–1.10 on the molecules (σ ≈ 5–10 % small at the median).
