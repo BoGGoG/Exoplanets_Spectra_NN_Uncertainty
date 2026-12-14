@@ -32,6 +32,13 @@ Decay branch (2026-12-11): ``branch_from`` = OUT of another run, ``branch_steps`
 to ``lr_final`` over N steps (steps s0 + 1 ... s0 + N). The parent checkpoint is copied to OUT/branch_origin at the start, so the parent
 can go on training. keep_best only among the branch's evaluations. Purpose: what is a stable-phase checkpoint worth after a short decay.
 
+Warm restart (2026-12-14, slice 014): ``init_from`` = an ensemble file (e.g. OUT/ensemble_last.eqx of a finished run, same model config and
+n_members). Training starts from these weights with a fresh optimizer (Adam moments zero, so keep the warmup) and the EMA set to them; steps
+count from 1 under this run's own schedule (e.g. lr 1e-3, restarts = 1, restart_decay = 0.5: cosine 1e-3 -> lr_final, then 5e-4 -> lr_final).
+The training data stream gets other seeds (numpy seed + 5000, jax key seed + 6000) so the batches are not those the parent saw; the layout pool
+and the validation set are the parent's (same seed). ``snapshot_every`` = N > 0: raw and EMA weights after every N steps go to
+OUT/snap_raw_<step>.eqx and snap_ema_<step>.eqx (e.g. the end of each cycle, for test evaluations of the intermediate models).
+
 Stop and resume: every ``checkpoint_every`` steps the full state (models, optimizer, EMA, numpy rng, best-so-far) goes to OUT/ckpt
 (``state_<step>.eqx`` + ``state.json``, which names it; the json is replaced last, so a crash during a save leaves the previous checkpoint).
 SIGTERM / SIGINT: finish the current step, checkpoint it, exit with code 3 (no meta.json). ``--resume`` continues from OUT/ckpt with the
@@ -101,6 +108,8 @@ class AtmoTrainConfig:
     max_rescues: int = 5         # per member
     branch_from: str = ""        # decay branch: OUT of the parent run (module docstring)
     branch_steps: int = 0        # decay branch: length of the linear decay
+    init_from: str = ""          # warm restart: ensemble file to start from (module docstring)
+    snapshot_every: int = 0      # > 0: save raw and EMA weights every N steps (OUT/snap_{raw,ema}_<step>.eqx)
 
 
 def atmo_set_config(scfg: SetConfig) -> SetConfig:
@@ -251,7 +260,8 @@ def _check_resume_config(st: dict, tcfg: AtmoTrainConfig):
     old = st.get("train_config")
     if old is None:  # checkpoints written before 2026-12-09 evening carry no config
         return
-    diff = {k: (old.get(k), v) for k, v in asdict(tcfg).items() if k not in RESUME_FREE and old.get(k) != v}
+    dflt = asdict(AtmoTrainConfig())  # fields newer than the checkpoint count with their default
+    diff = {k: (old.get(k, dflt[k]), v) for k, v in asdict(tcfg).items() if k not in RESUME_FREE and old.get(k, dflt[k]) != v}
     if diff:
         raise ValueError(f"checkpoint has a different train config (checkpoint, now): {diff}")
 
@@ -322,6 +332,10 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     m0, s0 = prior_moments_f32()
     m0_d, s0_d = jnp.asarray(m0), jnp.asarray(s0)
     models = init_ensemble(scfg, tcfg.n_members, jax.random.PRNGKey(tcfg.seed))
+    if tcfg.init_from:
+        if tcfg.branch_from:
+            raise ValueError("init_from and branch_from exclude each other")
+        models = eqx.tree_deserialise_leaves(Path(tcfg.init_from), models)
     end, origin = tcfg.steps, None
     if tcfg.branch_from:
         if tcfg.branch_steps < 1:
@@ -345,7 +359,7 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     else:
         step = make_step_v2(optimizer, tcfg.grad_clip, tcfg.ema_decay, q_cap=tcfg.nll_q_cap or None)
     ema = eqx.filter(models, eqx.is_inexact_array) if tcfg.ema_decay > 0 else None
-    rng = np.random.default_rng(tcfg.seed + 1000)
+    rng = np.random.default_rng(tcfg.seed + (5000 if tcfg.init_from else 1000))
     val = validation_set(gen, tcfg)
     good = (models, opt_state, ema)  # rescue snapshot: each member's state at its last healthy evaluation
     rescues = [0] * tcfg.n_members
@@ -383,7 +397,7 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     pool = AtmoPool.build(np.random.default_rng(tcfg.seed + 4000), tcfg.pool_size, r_range=(tcfg.r_min, tcfg.r_max),
                           layout_set=tcfg.layout_set)
     log(f"layout pool: {tcfg.pool_size} layouts in {len(pool.groups)} length groups, {time.time() - tp:.0f}s")
-    pool_key = jax.random.PRNGKey(tcfg.seed + 3000)
+    pool_key = jax.random.PRNGKey(tcfg.seed + (6000 if tcfg.init_from else 3000))
     hist = open(out / "history.jsonl", "a" if own else "w")
     t0 = time.time() - elapsed0
     n_batch = (start - 1) * accum
@@ -435,6 +449,10 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
                     if m_ is not None and r_["nll_ensemble"] < best[var]["nll"]:
                         best[var] = dict(nll=r_["nll_ensemble"], step=s)
                         eqx.tree_serialise_leaves(out / f"best_{var}.eqx", m_)
+            if tcfg.snapshot_every and s % tcfg.snapshot_every == 0:
+                eqx.tree_serialise_leaves(out / f"snap_raw_{s}.eqx", models)
+                if ema is not None:
+                    eqx.tree_serialise_leaves(out / f"snap_ema_{s}.eqx", with_params(models, ema))
             running, gnorms = [], []
             hist.write(json.dumps(rec) + "\n"); hist.flush()
             log(f"step {s:7d}  {rec['time_s']:7.0f}s  train nll {np.mean(rec['train_nll_members']):+.4f}  "

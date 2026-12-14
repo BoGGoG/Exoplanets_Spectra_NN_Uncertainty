@@ -1,5 +1,5 @@
-# 014: How good can a prediction be? The information floor by MCMC on the generator
-Status: planned (draft 2026-12-12, from slice 012; renumbered 013 → 014 on 2026-12-14, Marco: 013 = evaluation slice) | Created: 2026-12-12 | Depends on: 012 (Set Transformer runs, test sets, generator of 011) | Branch: not created yet (`slice-014-mcmc-floor`, from `main`)
+# 015: How good can a prediction be? The information floor by MCMC on the generator
+Status: planned (draft 2026-12-12, from slice 012; renumbered 013 → 014 → 015 on 2026-12-14, Marco: 013 = evaluation, 014 = lr and training) | Created: 2026-12-12 | Depends on: 012 (Set Transformer runs, test sets, generator of 011) | Branch: not created yet (`slice-015-mcmc-floor`, from `main`)
 
 ## Goal
 Measure, per parameter and test set, the **lowest RMSE any model can reach** on our generator (the RMSE of the exact posterior mean,
@@ -48,7 +48,7 @@ or a common bias. Only reference posteriors tell which.
 - [ ] 2. Timing probe (10 spectra) and SBC (≈ 500 prior spectra, ariel layout + random layouts).
 - [ ] 3. Reference posteriors for ariel / F / A (300 each), diagnostics, dynesty cross-check on 20.
 - [ ] 4. Gaps against the Set Transformer (100k and 012 step 4) and the 011 baseline; RESULTS entry.
-- [ ] 5. Notebook `notebooks/slice_014_mcmc_floor.py`: gap per parameter and set, gap vs true value, example posteriors (MCMC histogram vs the
+- [ ] 5. Notebook `notebooks/slice_015_mcmc_floor.py`: gap per parameter and set, gap vs true value, example posteriors (MCMC histogram vs the
       network's Gaussian), SBC ranks.
 - [ ] 6. **Does σ carry information?** (moved from 012, Marco 2026-12-14). In 012 an Ariel-only MLP on the raw bin values got *worse* with the
       52 ln σ added (R̄ ariel 0.437–0.439 vs 0.427; `runs/2026_12_12_model_improvements/out_flatsig2_s*`), but that base is badly conditioned
@@ -58,14 +58,7 @@ or a common bias. Only reference posteriors tell which.
       `out_flatnorm_s*`. Cross-check with the MCMC: reference posteriors with and without conditioning on A (step 1) give the floor with and
       without σ's information. Needs Marco's OK for the variant and the runs.
 
-- [ ] 7. **More time at low learning rate / a warm restart** (Marco, 2026-12-14, from the 013 review of section 5.1). The final Set Transformer
-      spent 200k steps near lr 2e-3 and gained almost everything in its 50k-step decay; the 100k run (full cosine) is within 0.1–0.9 % of it on
-      the test sets, but the 250k curve still falls when the lr reaches 1e-5. Two branches from the final model (`out_dec200_st_s0`, step 250k):
-      **R1** warm restart, short warmup to 1e-3, cosine to 1e-5 over 100k; **R2** constant 1e-4 for 80k, then linear to 1e-5 over 20k.
-      Code: the decay branch of `source_jax/atmo/train.py` only decays linearly from the parent's lr; add a start lr and a hold phase (+ test).
-      ≈ 4 h per run alone, 5–6 h both in parallel. Reading rule (fix before the runs): gain = test R̄ on A and F better by > 1 % (above the
-      seed scatter, ≤ 0.7 %) than the final model; a gain → repeat with seed 1. Read together with the floor (steps 3–4): little room → skip.
-      Needs Marco's OK for the code change and the runs.
+- 7. (moved to slice 014 on 2026-12-14, Marco: lr schedule and training questions get their own slice.)
 
 ## Open questions for Marco
 - Sizes (300 per set) and the 3 % room threshold.
@@ -80,6 +73,7 @@ or a common bias. Only reference posteriors tell which.
 - SBC passed; floor and gap per parameter and set with CIs; RESULTS entry; notebook (`marimo check` clean, HTML export); Outcome.
 
 ## Log
+- 2026-12-14: renumbered 014 → 015 (Marco): 014 = learning rate and training; step 7 (lr schedule) moved to 014.
 - 2026-12-14: step 7 (lr schedule: warm restart / long low-lr phase) added (Marco: "put this in slice 014").
 - 2026-12-14: renumbered 013 → 014 (Marco): slice 013 is now the evaluation notebook of the binning-independent models. References to
   "slice 013" in the 012 log and RESULTS (before this date) mean this slice.

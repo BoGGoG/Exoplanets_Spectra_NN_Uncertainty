@@ -1,0 +1,48 @@
+# Slice 014, step 1: warm restarts of the 100k Set Transformer (slice 012, runs/2026_12_12_model_improvements/out_st_s{0,1}).
+# Start from its final weights (ensemble_last.eqx, step 100k), fresh Adam, warmup 500, cosine 1e-3 -> 1e-5 over 50k steps,
+# then a second cycle 5e-4 -> 1e-5 over 50k steps (restarts = 1, restart_decay = 0.5). Snapshots at 50k and 100k.
+# Model and the other train settings = the parent's (its meta.json). Per seed: --set train.seed=S --set 'train.init_from="..."'.
+[model]
+precision_feats = true
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+min_diag = 0.01
+c_weighted = true
+amp_norm = true
+snr_sigma = true
+encoder = "settransformer"
+d_model = 128
+n_heads = 4
+n_layers = 2
+n_seeds = 4
+
+[train]
+seed = 0
+n_members = 5
+steps = 100000
+batch_size = 128
+grad_accum = 4
+pool_size = 1000000
+lr = 1e-3
+lr_final = 1e-5
+warmup = 500
+restarts = 1
+restart_decay = 0.5
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 2048
+grad_clip = 100.0
+ema_decay = 0.9999
+checkpoint_every = 10000
+keep_best = true
+nll_q_cap = 50.0
+rescue_margin = 1.0
+max_rescues = 5
+snapshot_every = 50000
+init_from = "../Exoplanets_Marco/runs/2026_12_12_model_improvements/out_st_s0/ensemble_last.eqx"

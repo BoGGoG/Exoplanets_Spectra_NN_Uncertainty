@@ -95,6 +95,8 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 - **2026-12-14 (slice 013 closed, Marco's OK):** overview notebook `notebooks/slice_013_binning_eval.py` (Part A toy check, Part B realistic
   generator, table of all 77 runs of 007–012). New: the same Set Transformer at 100k is within 0.1–0.9 % of the final 250k on the test sets;
   whether more time at low lr or a warm restart helps → slice 014 step 7. Next: slice 014 (MCMC floor, σ information, lr schedule).
+- **2026-12-14 (slice 014 started, Marco):** 014 = learning rate and training (first: warm restarts of the 100k Set Transformer); the MCMC
+  floor plan is renumbered 015 (incl. σ information; its lr step 7 moved to 014).
 
 ## Active / next slices
 | Slice | Status |
@@ -112,7 +114,8 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [011 realistic generator](slices/011-realistic-generator.md) | **done** 2026-12-11 (Marco's OK): ballpark JAX generator (bands-v1); Deep Sets model L on it (250k steps): binning independent (merged Ariel bins fine), but miscalibrated (flat-topped log X posteriors), G − SP 0.68 nats on the Ariel bins; next: improve the model (slice 012) |
 | [012 model improvements](slices/012-model-improvements.md) | **done** 2026-12-14 (Marco's OK; A bar lowered post hoc, model accepted): final model Set Transformer on normalized inputs, 200k + 50k (R̄ ariel −4.4 %, A −1.3 %, F −1.1 %, merged −5.1 % vs 011); attention, not parameters; near a floor (steps, members, 4.6× capacity ≤ 1 %); flat MLP on normalized Ariel bins ≈ Set Transformer (gain = normalization); σ question → 013 |
 | [013 binning-independent evaluation](slices/013-binning-eval.md) | **done** 2026-12-14 (Marco's OK): evaluation only (no training); one notebook with the overview for Marco's supervisor (Part A toy check, Part B realistic: data, models, normalization, training, results, calibration; all-runs table; no WASP-39b); figures also as PNG / PDF |
-| [014 MCMC floor](slices/014-mcmc-floor.md) (was 013) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it (012: ensemble size, steps and capacity buy ≤ 1 %); step 6 (2026-12-14): does σ carry information (moved from 012); step 7: lr schedule (warm restart to 1e-3 / long phase at 1e-4) |
+| [014 lr and training](slices/014-lr-training.md) | **in progress** 2026-12-14: warm restarts of the 100k Set Transformer (1e-3, then 5e-4), more training questions |
+| [015 MCMC floor](slices/015-mcmc-floor.md) (was 013, 014) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it; σ information |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats

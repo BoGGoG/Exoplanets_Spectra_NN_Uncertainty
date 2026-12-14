@@ -308,3 +308,39 @@ def test_decay_branch(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="parent"):
         train(SetConfig(**SMALL), AtmoTrainConfig(**{**bcfg.__dict__, "seed": 1}), tmp_path / "b_bad", **quiet)
+
+
+def test_warm_restart_from_ensemble(tmp_path):
+    """init_from: starts from the parent's weights (fresh Adam, own schedule, other data stream), same validation set; snapshots at
+    snapshot_every; a resumed warm restart equals an uninterrupted one; init_from and branch_from exclude each other."""
+    from source_jax.atmo.train import make_schedule
+
+    quiet = dict(log=lambda *_: None)
+    pcfg = AtmoTrainConfig(**{**_resume_cfg().__dict__, "steps": 4})
+    parent = tmp_path / "parent"
+    train(SetConfig(**SMALL), pcfg, parent, **quiet)
+    rcfg = AtmoTrainConfig(**{**pcfg.__dict__, "steps": 8, "lr": 1e-3, "restarts": 1, "restart_decay": 0.5, "warmup": 1,
+                              "init_from": str(parent / "ensemble_last.eqx"), "snapshot_every": 4, "checkpoint_every": 2})
+    sched = make_schedule(rcfg)
+    np.testing.assert_allclose(float(sched(1)), 1e-3, rtol=1e-6)
+    np.testing.assert_allclose(float(sched(4)), 5e-4, rtol=1e-6)  # second cycle starts at lr * restart_decay
+
+    # step 0 of the restart = the parent's final weights: same validation NLL as the parent's last evaluation
+    from source_jax.atmo.train import evaluate_val, validation_set
+    pm, _, _ = load(parent, "ensemble_last.eqx")
+    m0, s0 = prior_moments_f32()
+    v0 = evaluate_val(pm, validation_set(G.make(), rcfg), m0, s0)["nll_ensemble"]
+    hp = [json.loads(l) for l in (parent / "history.jsonl").read_text().splitlines()]
+    np.testing.assert_allclose(v0, hp[-1]["nll_ensemble"], rtol=1e-6)
+
+    ref = train(SetConfig(**SMALL), rcfg, tmp_path / "r_ref", **quiet)
+    assert all((tmp_path / "r_ref" / f"snap_{v}_{s}.eqx").exists() for v in ("raw", "ema") for s in (4, 8))
+    out = tmp_path / "r_crash"
+    assert train(SetConfig(**SMALL), rcfg, out, stop_after=5, **quiet) is None  # checkpoint at 4, dies after 5
+    res = train(SetConfig(**SMALL), rcfg, out, resume=True, **quiet)
+    for a, b in zip(_leaves(ref), _leaves(res)):
+        np.testing.assert_array_equal(a, b)
+
+    import pytest
+    with pytest.raises(ValueError, match="exclude"):
+        train(SetConfig(**SMALL), AtmoTrainConfig(**{**rcfg.__dict__, "branch_from": str(parent), "branch_steps": 2}), tmp_path / "x", **quiet)
