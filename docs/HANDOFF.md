@@ -18,11 +18,11 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 010 Stage 0a evaluation notebook | (none; closed) | `slice-010-stage0a-eval` (pushed) | [`handoff/010.md`](handoff/010.md) | **done** 2026-12-09 (Marco's OK); merged into `main` (fast-forward) and pushed |
 | 011 realistic generator | (none; closed; run outputs moved to the main checkout) | `slice-011-realistic-generator` | [`handoff/011.md`](handoff/011.md) | **done** 2026-12-11 (Marco's OK); merged into `main` (fast-forward) and pushed 2026-12-12 |
 | 012 model improvements | (none; closed) | `slice-012-model-improvements` (pushed) | [`handoff/012.md`](handoff/012.md) | **done** 2026-12-14 (Marco's OK; A bar lowered, Set Transformer accepted); rebased onto `main`, merged (fast-forward) and pushed; outputs moved to the main checkout; σ question and MCMC floor → 014 (renumbered from 013) |
-| 013 binning-independent evaluation | `../Exoplanets_Marco_013` (remove after the merge) | `slice-013-binning-eval` | [`handoff/013.md`](handoff/013.md) | **done** 2026-12-14 (Marco's OK); committed on the branch; merge into `main`, push and worktree removal wait for his OK |
+| 013 binning-independent evaluation | (none; closed) | `slice-013-binning-eval` (pushed) | [`handoff/013.md`](handoff/013.md) | **done** 2026-12-14 (Marco's OK); merged into `main` (fast-forward) and pushed; worktree removed; next: slice 014 |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
-since 2026-12-14 also slice 012 is in `main`, and there is no other worktree. Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
+since 2026-12-14 also slices 012 and 013 are in `main`, and there is no other worktree. Backup tags of the pre-rebase tips: `backup/slice-007-pre-rebase`, `backup/slice-008-pre-rebase` (local; delete when no longer needed).
 New slices branch from `main` in their own worktree (CLAUDE.md).
 
 
