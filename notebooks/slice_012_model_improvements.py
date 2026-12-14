@@ -79,13 +79,17 @@ def _(mo):
       - set C2: $R$ 300–1000 (beyond training); grey reference curves in the examples: $R = 300$
       - unrelated to $\bar R$ (the error metric above)
 
-    ## Summary (2026-12-13)
+    ## Outcome (slice closed 2026-12-14)
     - **Final model: Set Transformer, 200k + 50k decay** (section "Step 4"): vs 011's runs of record $\bar R$ ariel −4.4 %, A −1.3 %, F −1.1 %,
       merged −5.1 %; every parameter better (T on ariel −12 %); within 0.6 % of the Ariel-only specialist on the Ariel bins
-    - **250k ≈ 100k** (−0.1 to −0.2 %), 1 → 20 ensemble members ≤ 0.4 %: **near a floor**; whether it is the information floor → slice 013 (MCMC)
-    - Calibration (pull plots): cov68 0.66–0.71; σ of the molecules ≈ 5–10 % too small at the median
-    - **Bin values only** (Ariel-only MLP, step 5b): R̄ ariel 0.427 / 0.426, ≈ 3 % worse than the Set Transformer SP → the embedding does not
-      cost; the variant with σ failed (badly scaled σ input, 2 of 5 members dead)
+    - **A bar lowered, model accepted** (Marco, 2026-12-14): no variant reached the planned 2 % on A (best −1.4 %); A looks close to a floor
+    - **Near a floor:** 250k ≈ 100k (−0.1 to −0.2 %), 1 → 20 ensemble members ≤ 0.4 %, **4.6× bigger Set Transformer ≤ 0.5 %**
+      (section "Bigger Set Transformer") → whether it is the information floor: slice 013 (MCMC)
+    - **Attention, not parameters:** same-size wide Deep Sets −3.0 % vs Set Transformer −5.2 % (ariel, 100k)
+    - **Bin values only (step 5b):** a plain MLP on the 52 Ariel bins is as good as the Set Transformer **if the inputs are normalized the same
+      way** (0.416 vs 0.415); on raw bin values 0.427 (+3 %) → on a fixed binning the gain is the **normalization**, the embedding neither costs nor gains
+    - **Does σ carry information?** open: on the raw-depth MLP it made things worse (badly conditioned base) → test moved to slice 013
+    - Calibration (side info, pull plots): cov68 0.66–0.71; σ of the molecules ≈ 5–10 % too small at the median
 
     100k ranking (2 seeds, vs a fresh 100k baseline):
 
@@ -894,7 +898,9 @@ def _(POST, RICH_IDX, example_block, test_spectra):
 @app.cell
 def _(PARAMS, RUN, STEP4, json, mo, np, pl):
     # step 5b: Ariel-only MLP on the bin values only (encoder "flat"), 100k; against the step 4 references on the Ariel bins
-    FLAT = {"flat_s0": ("bin values only", 0), "flat_s1": ("bin values only", 1), "flatsig_s0": ("bin values + σ", 0)}
+    FLAT = {"flat_s0": ("bin values only", 0), "flat_s1": ("bin values only", 1), "flatsig_s0": ("bin values + σ (scaling bug)", 0),
+            "flatsig2_s0": ("bin values + σ (fixed)", 0), "flatsig2_s1": ("bin values + σ (fixed)", 1),
+            "flatnorm_s0": ("bin values, ST normalization", 0), "flatnorm_s1": ("bin values, ST normalization", 1)}
     FLAT_HIST = {}
     _rows = []
     for _k, (_label, _seed) in FLAT.items():
@@ -921,17 +927,86 @@ def _(PARAMS, RUN, STEP4, json, mo, np, pl):
     mo.vstack([
         mo.md(r"""
         ## Step 5b: Ariel-only model on the bin values only
-        - Input: the 52 depths as $(\ln y - c)/s$, no wavelengths / widths / embedding; plain MLP (350k), same head; 100k, 5 members
-        - **Bin values only: R̄ 0.427 / 0.426**, ≈ 3 % worse than the Set Transformer SP (0.415; 250k, but 250k ≈ 100k) → the set embedding
-          **does not cost**, it gains a little
-        - Caveat: the flat runs clip the gradient (norm > 100) on 76–96 % of the steps late in training (Set Transformer: never)
-        - **Bin values + σ: not usable.** σ was scaled with the depth constants (mean −3.3, not 0) → **2 of 5 members dead** before step 5k
-          (predict the prior, R̄ 1.00); the live ones 0.463–0.465, still worse. σ's shape over the bins is the same for every spectrum:
-          it carries **one number per spectrum** (its level)
+        - Input: the 52 depths as $(\ln y + 6.0)/1.35$ (fixed constants, architecture below), no wavelengths / widths / embedding; plain MLP (350k), same head; 100k, 5 members
+        - **Bin values only: R̄ 0.427 / 0.426**, ≈ 3 % worse than the Set Transformer SP (0.415; 250k, but 250k ≈ 100k); clips the gradient on ≈ 90 % of the late steps
+        - **Same MLP on the Set Transformer's normalization** ($(y/c - 1)/s$ plus $\ln c$, $\ln s$): **R̄ 0.416 / 0.416**, +0.3 % vs ST SP, never clips
+          → the 3 % gap was the **normalization, not the embedding**; on a fixed binning embedding vs plain MLP makes no difference
+        - **Bin values + σ, fixed scaling** ($(\ln\sigma + 10.4)/1.5$): R̄ 0.439 / 0.437, *worse* than without σ; still clips ≈ 90 % → says
+          more about the badly conditioned raw-depth inputs than about σ (σ carries **one number per spectrum**, its level)
+        - Bin values + σ, first run: scaling bug (σ with the depth constants) → 2 of 5 members dead; not interpretable
         """),
         pl.DataFrame(_rows),
     ])
     return (FLAT_HIST,)
+
+
+@app.cell
+def _(DeepSetsGaussian, RUN, SetConfig, eqx, jax, json, mo, np, pl):
+    # architecture of the bin-values-only model, rebuilt from the run's own config (layer sizes and parameter counts are read off the model)
+    _meta = json.loads((RUN / "out_flat_s0" / "meta.json").read_text())
+    _cfg = SetConfig(**_meta["set_config"])
+    _net = DeepSetsGaussian(_cfg, key=jax.random.PRNGKey(0))
+    _tc = _meta["train_config"]
+
+    def _n(_m):
+        return sum(int(np.prod(_a.shape)) for _a in jax.tree_util.tree_leaves(eqx.filter(_m, eqx.is_array)))
+
+    _rows = []
+    for _part, _mlp in (("encoder MLP", _net.enc), ("ρ MLP", _net.rho)):
+        for _i, _lin in enumerate(_mlp.layers):
+            _last = _i == len(_mlp.layers) - 1
+            _rows.append({"block": _part, "layer": f"Linear {_lin.in_features} → {_lin.out_features}",
+                          "activation": "none" if _last else "GELU", "parameters": _n(_lin)})
+    _rows.append({"block": "total", "layer": "", "activation": "", "parameters": _n(_net)})
+    _d = _cfg.d_out
+    mo.vstack([
+        mo.md(rf"""
+        ### Architecture of the bin-values-only model (`encoder = "flat"`, run `out_flat_s0`)
+        - **Input**: the {_cfg.n_flat} binned depths $y_i$ of the fixed Ariel binning, λ-sorted, nothing else (no σ, λ, widths)
+        - **Normalization**: one fixed elementwise map, the same for every spectrum:
+          $x_i = (\ln y_i - \mu_c)\,/\,s_c$ with $\mu_c = -6.0$, $s_c = 1.35$ (mean and sd of $\ln c$, $c$ = mean depth, over 4000 generator
+          spectra; constants `LOGC_CENTRE`, `LOGC_SCALE`)
+          - *no* per-spectrum normalization (no division by $c$, no amplitude $s$, unlike the Set Transformer inputs)
+          - so $x$ is dominated by the common level: sd of the level over spectra ≈ 0.95, spread of the shape within a spectrum ≈ 0.04
+        - **Network**: MLP {_cfg.n_flat} → {_cfg.rho_width} ×{_cfg.phi_depth} → {_cfg.d_model} (GELU), then ρ: MLP {_cfg.d_model} →
+          {_cfg.rho_width} ×{_cfg.rho_depth} → {_d + _cfg.n_tril} (GELU); no LayerNorm, no residuals
+        - **Head** (same as all models, "bounded"): outputs = mean $\mu$ ({_d}) + {_cfg.n_tril} entries of $L = D\,U$;
+          $D = \mathrm{{softplus}}(\cdot) + {_cfg.min_diag}$, $U$ unit lower-triangular with off-diagonals ${_cfg.offdiag_max:g}\tanh(\cdot/{_cfg.offdiag_max:g})$;
+          covariance $L L^\top$
+        - **Targets**: prior-standardized, $z = (\theta - m_0)/s_0$ (prior mean / sd per parameter); metrics in original units
+        - **Loss**: Gaussian NLL $\tfrac12 q + \sum \ln D_{{jj}}$, $q = |L^{{-1}}(z-\mu)|^2$, logarithmic above $q = {_tc['nll_q_cap']:g}$
+        - **Training**: {_tc['n_members']} members (ensemble = moment-matched mixture), {_tc['steps'] // 1000}k steps, batch
+          {_tc['batch_size']} × {_tc['grad_accum']}, AdamW lr {_tc['lr']:g} (warmup {_tc['warmup']}, cosine to {_tc['lr_final']:g}),
+          weight decay {_tc['weight_decay']:g}, gradient clip {_tc['grad_clip']:g}, fresh generator spectra (pool {_tc['pool_size'] // 10**6}M)
+        - Variant `flat_norm` (`out_flatnorm_s*`): the Set Transformer's normalization instead, $(y_i/c - 1)/s$ with $c$, $s$ = mean and sd of
+          the depths weighted by bin width in $\ln\lambda$, plus $(\ln c + 6.0)/1.35$ and $(\ln s + 4.0)/1.33$ (input 54); rest identical
+        - Variant `flat_sigma`: also the 52 $\ln\sigma_i$ as a second block (input 104); fixed runs `out_flatsig2_s*`:
+          $(\ln\sigma_i + 10.4)/1.5$; first run `out_flatsig_s0`: the depth constants (bug)
+        """),
+        pl.DataFrame(_rows),
+    ])
+
+
+@app.cell
+def _(RUN, json, mo, np, pl):
+    # bigger Set Transformer (night 2026-12-13/14): final weights, ensemble of the 4 live members (member 4 died before 5k)
+    _live = json.loads((RUN / "out_stbig_s0" / "eval" / "ensemble_last_live4.json").read_text())
+    _rows = []
+    for _s in ("ariel", "A", "F", "merged"):
+        _ref = [json.loads((RUN / f"out_st_s{_sd}" / "eval" / "summary.json").read_text())["sets"][_s] for _sd in (0, 1)]
+        _st = float(np.mean([np.mean(_r["rmse_rel_prior"]) for _r in _ref]))
+        _rows.append({"set": _s, "R̄ big ST (4 live members)": round(_live[_s]["R"], 4), "R̄ ST 100k (2 seeds)": round(_st, 4),
+                      "Δ %": round(100 * (_live[_s]["R"] / _st - 1), 2), "NLL big ST": round(_live[_s]["nll"], 2)})
+    mo.vstack([
+        mo.md(r"""
+        ## Bigger Set Transformer (d 256, 4 layers, 8 heads; 2.78M vs 604k parameters), 100k, seed 0
+        - **No real gain: ariel −0.4 %, A −0.2 %, F 0.0 %, merged −0.5 %** vs the 604k Set Transformer at 100k → more evidence for a floor
+        - 1 of 5 members died before step 5k (predicts the prior); the table uses the **final weights of the 4 live members**
+          (the run's own selection by ensemble NLL picked step 25k because of the dead member)
+        - Cost: ≈ 0.2 s/step alone (micro-batches 64 × 8; 128 runs out of GPU memory), 6.7 h incl. 1 h sharing the GPU
+        """),
+        pl.DataFrame(_rows),
+    ])
 
 
 @app.cell
@@ -942,7 +1017,8 @@ def _(FLAT_HIST, alt, np, pl):
             _rows.append(dict(run=_k, step=_h["step"], val_rbar=round(float(np.mean(_h["rmse_rel_prior"])), 4),
                               clipped=round(100 * _h["frac_clipped"], 1)))
     _df = pl.DataFrame(_rows)
-    _color = alt.Color("run:N", scale=alt.Scale(domain=["flat_s0", "flat_s1", "flatsig_s0"], range=["#1f77b4", "#6baed6", "#d62728"]),
+    _color = alt.Color("run:N", scale=alt.Scale(domain=["flat_s0", "flat_s1", "flatsig_s0", "flatsig2_s0", "flatsig2_s1", "flatnorm_s0", "flatnorm_s1"],
+                                                 range=["#1f77b4", "#6baed6", "#d62728", "#e6550d", "#fdae6b", "#31a354", "#a1d99b"]),
                        legend=alt.Legend(orient="top", title=None))
 
     def _panel(y, title, fmt):

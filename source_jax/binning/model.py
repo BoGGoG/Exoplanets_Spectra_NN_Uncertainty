@@ -32,8 +32,11 @@ Slice 012 options (all off by default; the default model and its parameter pytre
 - ``encoder = "flat"`` (2026-12-13, Marco: "a model that only gets the bin values and nothing else"): for a *fixed* binning (the Ariel 52
   bins; layouts sorted by wavelength, padding at the end). Input = the first ``n_flat`` depths only, as x_i = (ln y_i - LOGC_CENTRE) /
   LOGC_SCALE (a fixed elementwise map: no wavelengths, widths, sigma, per-spectrum normalization or set embedding); with ``flat_sigma`` also
-  the n_flat values (ln sigma_i - LOGC_CENTRE) / LOGC_SCALE (known bug, 2026-12-13: these are the depth constants, the sigma inputs
-  come out at mean -3.3, sd 1.1; fix with own constants, centre -10.4, scale 1.5, in the next session). Plain MLP (width rho_width, depth phi_depth, output d_model) -> rho -> the same
+  the n_flat values ln sigma_i, scaled by ``flat_sigma_scale``: "own" = (ln sigma_i - LOGSIG_CENTRE) / LOGSIG_SCALE (mean 0, sd 1 on Ariel
+  spectra; fix of 2026-12-13, use this), "depth" (default, only to reproduce ``out_flatsig_s0``) = the depth constants LOGC_* (bug: the sigma
+  inputs come out at mean -3.3, sd 1.1, two of five members died). ``flat_norm`` (2026-12-13): the depths normalized as the Set Transformer's
+  tokens instead, (y_i / c - 1) / s with c the mean weighted by bin width in log lambda and s the spread (as ``c_weighted`` + ``amp_norm``), plus
+  (ln c - LOGC_CENTRE) / LOGC_SCALE and (ln s - LOGS_CENTRE) / LOGS_SCALE as two extra inputs (n_flat + 2); excludes ``flat_sigma``. Plain MLP (width rho_width, depth phi_depth, output d_model) -> rho -> the same
   Gaussian head. Purpose: whether the set embedding of the binning-independent models costs accuracy on a fixed binning.
 Output: mean mu (d) and a lower-triangular Cholesky factor L of the covariance (positive diagonal via softplus) in prior-standardized units
 z = (theta - m0) / s0. Loss: Gaussian NLL  0.5 |L^-1 (z - mu)|^2 + sum log diag L  (+ const).
@@ -65,6 +68,7 @@ REL_SIGMA_REF = 0.0063
 # w~ = w / (1 + w / REL_W_CAP), linear for w << REL_W_CAP and bounded by it (the token keeps log sigma, so precise bins stay visible).
 REL_W_CAP = 100.0
 LOGC_CENTRE, LOGC_SCALE = -6.0, 1.35   # mean and sd of fbar over random layouts with R in [0.5, 100]
+LOGSIG_CENTRE, LOGSIG_SCALE = -10.4, 1.5   # mean and sd of ln sigma over the bins of 500 ariel test spectra (slice 012, 2026-12-13)
 # Slice 012 normalization, measured on 4000 generator spectra (random layouts R in [0.5, 100], 0.5-7.8 um; width-weighted c): s median 0.024
 # (1-99 % 1e-3 to 0.16; 1 % are single-bin spectra, s = floor); ln s mean -3.99, sd 1.33; (y / c - 1) / s has sd 1.0; sigma / (c s) median
 # 0.37 (1-99 % 0.07 to 1.5); SNR_SIGMA_REF puts the median of w = (SNR_SIGMA_REF / (sigma / (c s)))^2 at 0.2 as before. ln n_bins mean 2.43, sd 1.53.
@@ -117,6 +121,8 @@ class SetConfig:
     n_seeds: int = 4           # settransformer: learned pooling queries
     n_flat: int = 52           # flat: number of bins (fixed binning)
     flat_sigma: bool = False   # flat: sigma values as a second input block
+    flat_sigma_scale: str = "depth"  # flat_sigma: "own" (LOGSIG_*, the fix) or "depth" (LOGC_*, the 2026-12-13 bug; default for old runs)
+    flat_norm: bool = False    # flat: depths as (y / c - 1) / s plus ln c, ln s (the Set Transformer's normalization)
 
     @property
     def n_tril(self) -> int:
@@ -319,7 +325,11 @@ class DeepSetsGaussian(eqx.Module):
         elif cfg.encoder in ("gru", "lstm"):
             self.phi, self.enc = None, RecurrentEncoder(cfg, k1)
         elif cfg.encoder == "flat":
-            n_in = cfg.n_flat * (2 if cfg.flat_sigma else 1)
+            if cfg.flat_norm and cfg.flat_sigma:
+                raise ValueError("flat_norm and flat_sigma together are not implemented")
+            if cfg.flat_sigma_scale not in ("own", "depth"):
+                raise ValueError(f"unknown flat_sigma_scale {cfg.flat_sigma_scale!r}")
+            n_in = cfg.n_flat * (2 if cfg.flat_sigma else 1) + (2 if cfg.flat_norm else 0)
             self.phi, self.enc = None, _net(cfg, n_in, cfg.rho_width, cfg.phi_depth, cfg.d_model, k1)
         else:
             raise ValueError(f"unknown encoder {cfg.encoder!r}")
@@ -362,9 +372,19 @@ class DeepSetsGaussian(eqx.Module):
             n = cfg.n_flat
             if y.shape[0] < n:
                 raise ValueError(f"flat encoder: {y.shape[0]} bins given, needs the fixed binning of {n}")
+            if cfg.flat_norm:
+                yb, wgt = y[:n], jnp.log(hi[:n] / lo[:n])
+                wsum = jnp.sum(wgt)
+                c = jnp.sum(wgt * yb) / wsum
+                r = yb / c - 1.0
+                s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + S_FLOOR**2)
+                x = jnp.concatenate([r / s, ((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None],
+                                     ((jnp.log(s) - LOGS_CENTRE) / LOGS_SCALE)[None]])
+                return self.enc(x)
             x = (jnp.log(jnp.maximum(y[:n], 1e-12)) - LOGC_CENTRE) / LOGC_SCALE
             if cfg.flat_sigma:
-                x = jnp.concatenate([x, (jnp.log(jnp.maximum(sigma[:n], 1e-12)) - LOGC_CENTRE) / LOGC_SCALE])
+                sc, ss = (LOGSIG_CENTRE, LOGSIG_SCALE) if cfg.flat_sigma_scale == "own" else (LOGC_CENTRE, LOGC_SCALE)
+                x = jnp.concatenate([x, (jnp.log(jnp.maximum(sigma[:n], 1e-12)) - sc) / ss])
             return self.enc(x)
         relative = cfg.y_mode == "relative"
         if cfg.c_weighted or cfg.amp_norm:

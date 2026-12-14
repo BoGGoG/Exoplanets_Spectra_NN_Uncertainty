@@ -1205,3 +1205,42 @@ bounded Gaussian head; 350k / 363k parameters), `train.layout_set = "ariel"`, co
   the rescue rolled them back 5 times to their 5k state, already dead. σ's shape over the 52 bins is the same for every Ariel spectrum (sd of
   the scaled ln σ over the bins 0.39 in every spectrum): σ carries one number per spectrum, its level (correlation with ln y per bin 0.77).
   Measured on 500 ariel test spectra (seed 202, `small`).
+
+## 2026-12-14 — slice 012, step 5b follow-up: the 5b gap was the input normalization; a flat MLP on normalized bins matches the Set Transformer SP (R̄ ariel 0.416)
+Runs (night 2026-12-13/14, started 22:38, four in parallel, ≈ 70 min each): `runs/2026_12_12_model_improvements/out_flatnorm_s0`, `_s1`
+(`model.flat_norm = true`: input = (y_i / c − 1) / s over the 52 Ariel bins, c = mean weighted by bin width in log λ, s = weighted sd (floor
+1e-3), plus (ln c + 6.0) / 1.35 and (ln s + 4.0) / 1.33 = the Set Transformer's normalization; 54 inputs) and `out_flatsig2_s0`, `_s1`
+(`flat_sigma_scale = "own"`: the 52 ln σ as (ln σ + 10.4) / 1.5, the fix of `out_flatsig_s0`; depths as in flat). Otherwise as step 5b (MLP
+→ 128, ρ 256 ×3, bounded head, config.toml 100k, 5 members, ariel set, seed 202, CPU). Code: snapshot `out_code_flat2` (HEAD `1b850d6` +
+uncommitted diff). Input scales checked on 1000 ariel test spectra before training (σ block mean −0.06, sd 1.01; r / s block sd 1.05).
+| run | R̄ ariel | vs ST SP | members R̄ | NLL ariel | clipped steps ≥ 50k | T, H2O, CO2, CH4, CO, NH3 |
+|---|---|---|---|---|---|---|
+| flat norm s0 | 0.4163 | +0.4 % | 0.4166–0.4172 | −5.31 | 0 % | 0.389, 0.412, 0.309, 0.322, 0.515, 0.550 |
+| flat norm s1 | 0.4160 | +0.3 % | 0.4162–0.4167 | −5.31 | 0 % | 0.389, 0.411, 0.308, 0.323, 0.515, 0.550 |
+| flat + σ (fixed) s0 | 0.4387 | +5.8 % | 0.4370–0.4499 | −4.76 | 92 % | 0.436, 0.433, 0.322, 0.329, 0.534, 0.577 |
+| flat + σ (fixed) s1 | 0.4365 | +5.3 % | 0.4363–0.4403 | −4.81 | 90 % | 0.433, 0.431, 0.320, 0.328, 0.532, 0.575 |
+| flat (5b) s0 / s1 | 0.4271 / 0.4258 | +3.0 / +2.7 % | | −4.91 / −4.93 | 91 % | |
+| ST SP 200k+50k (step 4) | 0.4147 | | | −5.38 | 0 % | 0.387, 0.410, 0.309, 0.320, 0.513, 0.549 |
+- **Normalization, not embedding**: the same flat MLP gains 2.5 % with the Set Transformer's per-spectrum normalization (0.427 → 0.416, every
+  parameter, T −7 %), never clips, and lands within 0.3–0.4 % of the Set Transformer SP (SP ran 250k vs 100k; 250k ≈ 100k in step 4). On the
+  fixed Ariel binning the set embedding neither costs nor gains: the 5b gap of ≈ 3 % was the raw (ln y + 6) / 1.35 input.
+- **σ (fixed scaling) on raw depths: worse, not better** (+2.7 % vs flat without σ), clipping 90 %; `flatsig2_s0` member 1 dead at 5k–15k
+  (NLL 3.0, 3 rescues), recovered later. Since the raw-depth flat model is itself badly conditioned, this does not settle whether σ's level adds
+  information; the clean test would be σ / (c s) on the flat-norm inputs (not implemented; would need Marco's OK).
+
+## 2026-12-14 — slice 012: a 4.6× bigger Set Transformer gains nothing (R̄ ariel −0.4 %, A −0.2 %, F 0.0 % vs the 604k one at 100k)
+Run: `runs/2026_12_12_model_improvements/out_stbig_s0` (Set Transformer d_model 256, 4 layers, 8 heads, 4 PMA seeds; 2,776,347 parameters vs
+604,059; norm inputs as `out_st_s*`; config.toml 100k cosine, micro-batches 64 × 8 = effective 512, seed 0, 5 members). Code snapshot
+`out_code_stbig` (HEAD `1b850d6` + uncommitted diff). 6.7 h training (first ≈ 1 h sharing the GPU with four flat runs; ≈ 0.2 s/step alone).
+**Member 4 died before step 5k** (val NLL 3.0 = the prior, gradient max 7e3 → 2.6e4; 5 rescues could not revive it). Because of it, the run's
+selection by *ensemble* validation NLL picked step 25k (`ensemble.eqx`, `eval/summary.json`: ariel 0.4701 incl. the dead member; not usable).
+Reported here: the final weights (`ensemble_last.eqx`, `eval/ensemble_last_summary.json`), ensemble = moment-matched mixture of the
+**4 live members** (`eval/ensemble_last_live4.json`). Reference: `out_st_s0`, `_s1` (100k, mean of the two seeds; seeds agree to 0.1 %).
+| set | big ST, 4 live | members | ST 100k | Δ | ST 200k+50k (step 4) | NLL big / ST 100k |
+|---|---|---|---|---|---|---|
+| ariel | 0.4160 | 0.4164–0.4177 | 0.4176 | −0.37 % | 0.4172 | −5.35 / −5.29 |
+| A | 0.6950 | 0.6955–0.6960 | 0.6964 | −0.19 % | 0.6953 | −1.47 / −1.43 |
+| F | 0.4078 | 0.4079–0.4084 | 0.4079 | −0.04 % | 0.4074 | −5.56 / −5.55 |
+| merged | 0.4409 | 0.4416–0.4422 | 0.4432 | −0.52 % | 0.4422 | −4.80 / — |
+- Per parameter (ariel): T −1.0 %, molecules −0.1 to −0.4 %. One seed only, but the gains are far below the 2 % bar and at the size of the
+  step 4 gain from 250k steps. **Capacity is not the limit**: consistent with the floor reading (ensemble size, steps, width all ≤ 1 %) → slice 013.

@@ -45,6 +45,10 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - **Member rescue cannot revive a member that is already dead at the first evaluation**: it rolls back to the last healthy evaluation, and the
   first one counts as healthy if the member is within `rescue_margin` of the median. Check `nll_members` / `grad_norm_median` (≈ 0 = dead)
   in `history.jsonl` after the first evaluation.
+- **The login shell is zsh:** `$OPTS` holding several `--set a=1 --set b=2` is *not* word-split (one argument → argparse error). Write such
+  launch lines inside `bash <<'EOF' ... EOF` (slice 012: probes failed this way).
+- **Attention encoders and GPU memory:** memory grows with the longest layout (≈ 288 bins) × 5 members × micro-batch; Set Transformer d 256 /
+  4 layers needs micro-batch 64 (64 × 8), d 192 / 4 layers fails at 128 even alone (slice 012). Probe alone, 600 steps, before a night run.
 
 ## GPU, WSL, power
 - **The PC loses power under GPU load** (Windows Kernel-Power 41, BugcheckCode 0): 3× on 2026-11-11 after 30–65 min at full load; 2026-11-25 after ~8 min

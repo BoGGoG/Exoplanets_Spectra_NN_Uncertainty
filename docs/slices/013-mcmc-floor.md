@@ -50,6 +50,13 @@ or a common bias. Only reference posteriors tell which.
 - [ ] 4. Gaps against the Set Transformer (100k and 012 step 4) and the 011 baseline; RESULTS entry.
 - [ ] 5. Notebook `notebooks/slice_013_mcmc_floor.py`: gap per parameter and set, gap vs true value, example posteriors (MCMC histogram vs the
       network's Gaussian), SBC ranks.
+- [ ] 6. **Does σ carry information?** (moved from 012, Marco 2026-12-14). In 012 an Ariel-only MLP on the raw bin values got *worse* with the
+      52 ln σ added (R̄ ariel 0.437–0.439 vs 0.427; `runs/2026_12_12_model_improvements/out_flatsig2_s*`), but that base is badly conditioned
+      (90 % gradient clipping), so the question is open. σ's shape over the Ariel bins is fixed: σ adds **one number per spectrum** (its level
+      A ∝ δ_H, i.e. T / μ). Clean test: the flat-norm model (`model.flat_norm`, R̄ 0.416, no clipping) plus σ as σ / (c s) per bin or only its
+      level as one scalar (new option, check its scale first), two seeds, 100k ≈ 70 min (four flat runs fit in parallel). Compare with
+      `out_flatnorm_s*`. Cross-check with the MCMC: reference posteriors with and without conditioning on A (step 1) give the floor with and
+      without σ's information. Needs Marco's OK for the variant and the runs.
 
 ## Open questions for Marco
 - Sizes (300 per set) and the 3 % room threshold.
@@ -64,4 +71,6 @@ or a common bias. Only reference posteriors tell which.
 - SBC passed; floor and gap per parameter and set with CIs; RESULTS entry; notebook (`marimo check` clean, HTML export); Outcome.
 
 ## Log
+- 2026-12-14: step 6 (σ information) added (Marco: "put this in slice 013"). 012 closed: final model = Set Transformer 200k + 50k
+  (`out_dec200_st_s*`); a 4.6× bigger Set Transformer gains ≤ 0.5 %; a flat MLP on normalized Ariel bins ≈ Set Transformer SP.
 - 2026-12-12: planned from the 012 findings (ensemble size, steps, capacity buy ≤ 1 %); Marco: "plan the MCMC floor check for the next slice".

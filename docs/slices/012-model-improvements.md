@@ -1,5 +1,5 @@
 # 012: Improve the binning-independent model (normalization and architecture)
-Status: in progress (step 4 running; plan updated 2026-12-12, accuracy first) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
+Status: **done** 2026-12-14 (Marco's OK; A bar lowered, Set Transformer accepted) | Created: 2026-12-12 | Depends on: 011 | Branch: `slice-012-model-improvements` (worktree `../Exoplanets_Marco_012`, from `main` at `5f7253f`)
 
 ## Goal
 Make the predictions of the Deep Sets model of slice 011 (model L on the ballpark generator, bands-v1) **more accurate**
@@ -29,32 +29,32 @@ evaluation as 011; same Gaussian NLL loss and head. Calibration and NLL are logg
 - Logged, not decisive: NLL_θ, coverage (Q1 of 011), G − SP gap (Q2), R̄ on merged and S500–S1200, ms/step, parameter count.
 
 ## Plan (each step with Marco's OK)
-- [ ] 0. **Code + tests** (defaults reproduce today's model bitwise; old checkpoints keep loading):
+- [x] 0. **Code + tests** (defaults reproduce today's model bitwise; old checkpoints keep loading):
   - `SetConfig` options for the input normalization (step 1) and `encoder = "deepsets" | "settransformer" | "gru"` (+ `"lstm"` later);
     pooling and residual options for Deep Sets. The Gaussian head is unchanged and shared by all encoders.
   - Tests: default unchanged, permutation invariance (Deep Sets, attention), masking (padding does not change the output) for all
     encoders, GRU output independent of the input order (bins are sorted by λ inside the model), shapes, one training step.
   - **Speed probes** (2k steps each, 3 in parallel): ms/step of each encoder, to fix the widths so the runs fit the budget.
-- [ ] 1. **Input normalization** (today: c = plain mean depth over the bins, tokens y / c − 1 and log(σ / c), log c into ρ). One run a + b + c:
+- [x] 1. **Input normalization** (today: c = plain mean depth over the bins, tokens y / c − 1 and log(σ / c), log c into ρ). One run a + b + c:
   a. c = mean weighted by bin width in log λ (no dependence on how densely a region is binned);
   b. amplitude s = spread (sd) of y / c over the bins; tokens (y / c − 1) / s, log s into ρ next to log c (feature sizes span ≈ 20×);
   c. noise relative to the amplitude: log(σ / (c s)) (per-bin SNR) instead of log(σ / c); precision features adapted the same way.
   Leave-one-out only if a + b + c helps and budget remains.
-- [ ] 2. **Better Deep Sets** (on the step 1 winner):
+- [x] 2. **Better Deep Sets** (on the step 1 winner):
   a+b. **Residual φ / ρ** (pre-LayerNorm residual MLP blocks) **and richer pooling** ([slog(sum), masked mean, masked max, log n_bins])
      in one variant.
   c. **Set Transformer:** token embedding (d = 128), 2 self-attention blocks (4 heads, pre-LN, masked), pooling by attention
      (PMA, 4 learned queries), then ρ. Abundances depend on band *ratios*; attention lets bins compare directly.
   d. **Capacity control** (only if a+b or c wins): plain Deep Sets widened to the winner's parameter count.
-- [ ] 3. **GRU** (on the step 1 winner): bins sorted by λ (padding at the end), token embedding, **bidirectional GRU** (hidden 128, masked:
+- [x] 3. **GRU** (on the step 1 winner): bins sorted by λ (padding at the end), token embedding, **bidirectional GRU** (hidden 128, masked:
   padded steps leave the state unchanged), summary = [last forward state, first backward state, masked mean of the outputs] (+ log c,
   log s) → ρ. If it wins: an LSTM with the same design.
 - [x] 4. **Winner at 200k + 50k** (done 2026-12-13, Set Transformer): G s0, s1 and SP s0 of the same design, against 011's `out_dec200_*`. If the winner is too slow for the
   remaining budget: shorter schedule or a later session (ask Marco).
-- [ ] 5b. **Bin values only** (Marco, 2026-12-13): an Ariel-only model whose input is just the 52 binned depths y (fixed order; no σ,
+- [x] 5b. **Bin values only** (Marco, 2026-12-13): an Ariel-only model whose input is just the 52 binned depths y (fixed order; no σ,
   no wavelengths, no c / amplitude normalization, no set embedding), plain MLP → the same Gaussian head and loss; to see whether the set
   embedding costs accuracy. Compared with the Set Transformer SP (0.4147) and 011's SP (0.4153) on the Ariel bins. Design in the log.
-- [ ] 5. Notebook `notebooks/slice_012_model_improvements.py`: R̄ and RMSE per parameter vs baseline (ariel, A, merged), RMSE vs number of
+- [x] 5. Notebook `notebooks/slice_012_model_improvements.py`: R̄ and RMSE per parameter vs baseline (ariel, A, merged), RMSE vs number of
   bins (S500–S1200), predicted vs true, ms/step and parameter count; NLL and coverage as side info; summary.
 
 ## Schedule (10 h; 3 runs in parallel; Deep Sets 100k ≈ 45 min at 3 in parallel, 011)
@@ -208,8 +208,37 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   adds **one number per spectrum** (its level; per-bin correlation with ln y 0.77). Fix, if wanted: own constants for ln σ (centre −10.4,
   scale 1.5), or only the σ level as one extra input. Not run (needs Marco's OK). Notebook: section "Step 5b" (table, curves); RESULTS 2026-12-13.
 
+- 2026-12-13 evening (Marco): notebook section "Architecture of the bin-values-only model" (rebuilt from `out_flat_s0/meta.json`: fixed
+  normalization (ln y + 6.0) / 1.35, layer table, 349,595 parameters). Night plan (Marco: "implement both and also a bigger set transformer";
+  runs approved, 10 h): code `flat_sigma_scale = "own"` (LOGSIG_CENTRE −10.4, LOGSIG_SCALE 1.5; default "depth" keeps `out_flatsig_s0`
+  reproducible) and `flat_norm` (flat MLP on (y / c − 1) / s with c width-weighted, plus ln c, ln s; = the Set Transformer's normalization, to
+  separate normalization from embedding); 3 new tests in `tests_jax/test_slice012_flat.py`, full JAX suite passes. Input scales on 1000 ariel test
+  spectra: σ block mean −0.06, sd 1.01; r / s block mean 0.31, sd 1.05 (weighted mean 0 by construction); ln c −0.05 / 0.96; ln s 0.48 / 0.67.
+  Bigger Set Transformer, probes (600 steps, alone): d 192 / 4 layers at 128 × 4 out of GPU memory on the longest layouts (three at once: all
+  out of memory); **d 256, 4 layers, 8 heads at 64 × 8**: ≈ 0.2 s/step alone, ≈ 6 GB → chosen (2.78M parameters vs 604k). Started 22:38:
+  `flatsig2_s0`, `_s1`, `flatnorm_s0`, `_s1` (tag flat2) and `stbig_s0` (tag stbig, 100k cosine, compare with `out_st_s0`, `_s1`).
+
+- 2026-12-13 23:48, **flat2 done** (RESULTS 2026-12-14): flat norm s0 / s1 R̄ ariel 0.4163 / 0.4160 (+0.4 / +0.3 % vs ST SP 0.4147, no
+  clipping, all members alive); flat + σ fixed 0.4387 / 0.4365 (clips 90 %; s0 member 1 dead 5k–15k, recovered). Reading: **the 5b gap was the
+  input normalization**, not the set embedding; on the fixed binning a plain MLP on normalized bins ≈ Set Transformer. σ on raw depths: worse,
+  not interpretable (badly conditioned base). Also: the old `flat_s0` had a dead member at 5k–15k that recovered.
+- 2026-12-13 23:59, **stbig at 10k**: member 4 dead before 5k (NLL 3.0, gradient max 7e3 → 2.6e4; rescue cannot revive it); the 4 live members
+  on par with / slightly ahead of the 604k Set Transformer at 10k (member val NLL −0.91 to −1.00 vs −0.77 to −0.91). Kept running (ensemble
+  size ≤ 0.4 %, so the 4 live members are a fair comparison; a restart would cost ≈ 1 h and could lose a member again). 0–10k took 63 min
+  sharing the GPU with the four flat runs.
+
+- 2026-12-14 05:22, **stbig done** (06:05 evaluated; RESULTS 2026-12-14). Selection by ensemble NLL picked step 25k (the dead member spoils
+  the ensemble NLL), so the final weights were evaluated separately (`--which ensemble_last.eqx`, CPU, 40 min) and the 4 live members combined
+  (`eval/ensemble_last_live4.json`): R̄ ariel 0.4160, A 0.6950, F 0.4078, merged 0.4409 → −0.4 / −0.2 / −0.0 / −0.5 % vs the 604k ST at 100k.
+  4.6× the parameters buys nothing: capacity is not the limit. Notebook: own cell "Bigger Set Transformer" (not in `VARIANTS`: the generic
+  tables would read the 25k-selected `summary.json`).
+
+- 2026-12-14 (Marco): commit; close the slice, **lower the A bar and accept** the Set Transformer; the σ test goes to slice 013. Notebook
+  summary rewritten as "Outcome".
+
 ## Outcome
-(2026-12-13; final model = step 4; verdict on the A bar pending Marco)
+(2026-12-14, slice closed with Marco's OK. **The A bar of 2 % was lowered and the Set Transformer accepted** (Marco, 2026-12-14): no variant
+reached it (best −1.4 % at 100k, −1.3 % at 250k), and A looks close to an information floor. Final model = step 4.)
 - **Final model: Set Transformer on the normalized inputs, 200k + 50k decay** (`runs/2026_12_12_model_improvements/out_dec200_st_s{0,1}`).
   Against 011's runs of record (same recipe): R̄ ariel −4.4 %, A −1.3 / −1.4 %, F −1.1 %, merged −5.1 %; every parameter better (ariel T −12 %,
   molecules −1.6 to −3.7 %); NLL ariel −5.30 vs −4.69; sane beyond the training range (C2 R̄ 0.55 vs 57–68). Seeds agree to 0.05 %.
@@ -218,7 +247,16 @@ Runs from a detached worktree at a committed code version (RUNBOOK); outputs in 
   −2.5 / −0.2 %, residual Deep Sets + multi pooling nothing extra, same-size wide Deep Sets −3.0 / −0.4 % → the gain is attention, not parameters.
 - **The models are near a floor**: 250k vs 100k −0.1 to −0.2 %; ensemble size 1 → 20 members ≤ 0.4 %; on set F all models within 0.408–0.415.
   Whether that is the information floor: slice 013 (MCMC reference posteriors).
-- **Formally no variant passes the reading rule** (A bar ≥ 2 %); A looks close to an information floor (seed noise 0.01 %).
+- **Formally no variant passed the reading rule as fixed** (A bar ≥ 2 %); A looks close to an information floor (seed noise 0.01 %); bar lowered
+  after the fact by Marco (2026-12-14), documented here as a post-hoc decision.
+- **Bigger Set Transformer** (d 256, 4 layers, 2.78M vs 604k parameters, 100k, 4 live members): −0.4 % ariel, −0.2 % A, 0.0 % F → no gain;
+  capacity is not the limit.
 - Calibration (side info): cov68 0.66–0.71; median pull width 1.04–1.10 on the molecules (σ ≈ 5–10 % small at the median).
-- Step 5b: an Ariel-only MLP on the bin values only is ≈ 3 % worse than the Set Transformer SP (0.427 vs 0.415): the set embedding does not
-  cost accuracy. The σ variant failed from a scaling bug (2 of 5 members dead) and is not interpretable.
+- Step 5b: an Ariel-only MLP on the raw bin values is ≈ 3 % worse than the Set Transformer SP (0.427 vs 0.415); **the same MLP on the Set
+  Transformer's normalization reaches 0.416** (+0.3 %): the gap was the input normalization; on a fixed binning the set embedding neither costs
+  nor gains. σ (fixed scaling) on the raw depths: 0.437–0.439, worse; not interpretable (badly conditioned base, 90 % clipping).
+- Moved to slice 013 (Marco, 2026-12-14): **does σ carry information?** Test: σ / (c s) as an extra block on the flat-norm inputs (or σ's level
+  as one scalar), two seeds, 100k ≈ 70 min. The 013 MCMC conditions on σ's level anyway.
+- Lessons (RUNBOOK): check every new input block's scale before training; dead members at the first evaluation cannot be rescued, and they
+  spoil the selection by ensemble NLL (evaluate `ensemble_last.eqx` and the live members); big attention models need micro-batch 64.
+- Not done: LSTM (the GRU did not lead), probit targets and calibration work (postponed, IDEAS), the Deep Sets capacity control beyond 612k.

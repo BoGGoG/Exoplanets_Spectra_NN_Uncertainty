@@ -84,6 +84,12 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
   training range as accurate and sharp as the exact posterior (RMSE, 68 % area within 1–3 %) and calibrated at every level; beyond it the bin width
   breaks it (68 % coverage hides it, the full calibration curve shows it); the members' disagreement D flags it (89 % at 500 bins, ≥ 97 % from 800,
   1–3 % inside). Stage 0a was trained in TF32. Open (IDEAS): D as the out-of-range check; TF32 fix. RESULTS 2026-12-09 (slice 010).
+- **2026-12-14 (slice 012 closed, Marco's OK):** the binning-independent model is now a **Set Transformer on per-spectrum normalized inputs**
+  ((y/c − 1)/s, ln c, ln s), 200k + 50k: R̄ ariel −4.4 %, A −1.3 %, F −1.1 %, merged −5.1 % vs 011, every parameter better, sane far outside
+  the training range; within 0.6 % of an Ariel-only specialist. The gain is attention (same-size Deep Sets −3 % vs −5 %). **Near a floor**:
+  more steps, ensemble members and a 4.6× bigger Set Transformer each ≤ 1 %. On a fixed binning a plain MLP matches it if the inputs are
+  normalized the same way (the gain there is the normalization). The planned 2 % bar on set A was not reached (best −1.4 %) and was lowered
+  by Marco. Next: slice 013 (MCMC floor; also whether σ carries information). RESULTS 2026-12-12 to 2026-12-14.
 
 ## Active / next slices
 | Slice | Status |
@@ -99,8 +105,8 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [009 Stage 0a follow-up](slices/009-stage0a-followup.md) | **done** 2026-12-09 (Marco's OK): number of spectra seen = main brake; layout pool + precision features → Stage 0a at R ≤ 100 passes (two seeds); R range, revised protocol, loss spikes → IDEAS |
 | [010 Stage 0a evaluation notebook](slices/010-stage0a-eval.md) | **done** 2026-12-09 (Marco's OK): notebook on model L s0 (ten feedback rounds); as good as exact inside the range, calibrated; member disagreement D flags the out-of-range failure; D as a check and the TF32 fix → IDEAS |
 | [011 realistic generator](slices/011-realistic-generator.md) | **done** 2026-12-11 (Marco's OK): ballpark JAX generator (bands-v1); Deep Sets model L on it (250k steps): binning independent (merged Ariel bins fine), but miscalibrated (flat-topped log X posteriors), G − SP 0.68 nats on the Ariel bins; next: improve the model (slice 012) |
-| [012 model improvements](slices/012-model-improvements.md) | **in progress** 2026-12-12 (worktree `../Exoplanets_Marco_012`): 100k comparison done (10 h, 2 seeds): Set Transformer on normalized inputs best (R̄ ariel −5 %, A −1.4 %, NLL ariel −5.29 vs −4.61; sane outside the training range), GRU second, input normalization −2.5 %; no variant passes the A bar (2 %); next: winner at 200k + 50k vs 011 (step 4) |
-| [013 MCMC floor](slices/013-mcmc-floor.md) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it (012: ensemble size, steps and capacity buy ≤ 1 %) |
+| [012 model improvements](slices/012-model-improvements.md) | **done** 2026-12-14 (Marco's OK; A bar lowered post hoc, model accepted): final model Set Transformer on normalized inputs, 200k + 50k (R̄ ariel −4.4 %, A −1.3 %, F −1.1 %, merged −5.1 % vs 011); attention, not parameters; near a floor (steps, members, 4.6× capacity ≤ 1 %); flat MLP on normalized Ariel bins ≈ Set Transformer (gain = normalization); σ question → 013 |
+| [013 MCMC floor](slices/013-mcmc-floor.md) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it (012: ensemble size, steps and capacity buy ≤ 1 %); step 6 (2026-12-14): does σ carry information (moved from 012) |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats
