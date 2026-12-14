@@ -8,7 +8,7 @@ JPY=~/miniconda3/envs/exoplanets-jax/bin/python
 for s in 0 1; do
   [ -f $R/out_s$s/meta.json ] && { echo "out_s$s done, skipped"; continue; }
   mkdir -p $R/out_s$s
-  PYTHONPATH=. nohup $JPY -m source_jax.atmo.train --config $R/config.toml --out $R/out_s$s --resume \
+  PYTHONUNBUFFERED=1 PYTHONPATH=. nohup $JPY -m source_jax.atmo.train --config $R/config.toml --out $R/out_s$s --resume \
     --set train.seed=$s --set "train.init_from=\"$P/out_st_s$s/ensemble_last.eqx\"" >> $R/out_s$s.log 2>&1 &
   echo "seed $s: pid $!"
 done

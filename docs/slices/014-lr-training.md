@@ -20,6 +20,9 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       (`out_dec200_st_s*`). Reading rule (fixed before the runs): a gain = test R̄ on A and F better by > 1 % than the parent (seed scatter ≤ 0.7 %).
 - [ ] 2. (draft, from the old 015 step 7) R2: constant 1e-4 for 80k, then linear to 1e-5 over 20k, from the final 250k model. Needs a hold phase
       in the schedule (code) and Marco's OK.
+- [ ] 2b. **Smaller batches** (Marco, 2026-12-14, for later). Now 512 spectra per step (128 × 4 accumulated). Draft: 128 or 256 per step
+      (no accumulation) at the same number of spectra seen or the same number of steps; the lr likely needs scaling with the batch
+      (√ or linear). Design and runs with Marco's OK, after step 1.
 - [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: lr and validation curves of parent + restarts, test R̄ per set and parameter.
 
 ## Code
@@ -32,5 +35,6 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-14: Marco: try smaller batches (step 2b); integrated gradients → IDEAS (binning-independent section).
 - 2026-12-14: slice created (Marco: MCMC → 015; 014 = lr and training). Code `init_from` / `snapshot_every` + test (atmo train tests pass on CPU).
   Check: `out_st_s0/ensemble_last.eqx` loads into the run config; at step 0 val NLL −1.50990 (CPU) = parent's last record −1.50990 (GPU).
