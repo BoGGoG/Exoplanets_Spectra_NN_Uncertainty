@@ -1279,3 +1279,17 @@ evaluations or CPU inference with saved weights. Models: final Set Transformer `
 - **Attention of the final model (member 1, the seed-48 planet of the notebook on the Ariel bins):** effective number of bins a bin attends to
   (exp of the entropy, mean over bins), per head: layer 1 18, 15, 11, 12; layer 2 35, 36, 20, 38 (of 52).
 - Merged Ariel bins vs Ariel bins (R̄): DS +6.8 %, ST +6.0 %, specialist +1009 %. Training wall time (shared GPU): DS 1.9 h, ST 10.2 h.
+
+## 2026-12-14 — slice 013 (review): 100k vs 250k steps of the same Set Transformer
+Runs `runs/2026_12_12_model_improvements/out_st_s{0,1}` (100k, cosine 2e-3 → 1e-5 within the 100k) vs `out_dec200_st_s{0,1}` (cosine over 1M
+stopped at 200k + 50k linear decay = 250k); same model, data and test sets (stored `eval/summary.json`, CPU evaluation). R̄ = mean over the
+6 parameters of RMSE(ensemble mean) / prior sd; mean of the two seeds.
+| set | 100k | 250k | Δ |
+|---|---|---|---|
+| ariel | 0.4176 | 0.4172 | −0.1 % |
+| A | 0.6964 | 0.6951 | −0.2 % |
+| F | 0.4079 | 0.4074 | −0.1 % |
+| C | 0.5069 | 0.5048 | −0.4 % |
+| C2 (R 300–1000) | 0.5498 | 0.5450 | −0.9 % |
+- NLL 250k better by 0.01–0.12 (largest on C2); validation NLL (seed 0) −1.512 (100k) vs −1.537 (250k). Seed-to-seed R̄ differences up to 0.7 %.
+- Reading: 2.5× the steps buy ≤ 1 % in R̄; both runs gain most while the lr decays. Not tested: a long low-lr phase or a warm restart → slice 014 step 7.

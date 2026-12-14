@@ -37,7 +37,7 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 010 | [A closer look at the Stage 0a models (evaluation notebook)](010-stage0a-eval.md) | done (2026-12-09) |
 | 011 | [A simple spectrum generator in the right ballpark, for the binning-independent model](011-realistic-generator.md) | done (2026-12-11) |
 | 012 | [Improve the binning-independent model (normalization and architecture)](012-model-improvements.md) | done (2026-12-14) |
-| 013 | [Evaluation of the binning-independent models (overview for the supervisor)](013-binning-eval.md) | in progress |
+| 013 | [Evaluation of the binning-independent models (overview for the supervisor)](013-binning-eval.md) | done (2026-12-14) |
 | 014 | [How good can a prediction be? The information floor by MCMC](014-mcmc-floor.md) | planned (was 013 until 2026-12-14) |
 
 ## Template

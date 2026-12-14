@@ -1225,7 +1225,8 @@ def _(LEN_TEST, mo, pl):
     - both runs reach about the same level once their learning rate has decayed: **2.5× more steps changes R̄ by {_d.min():+.1f} to
       {_d.max():+.1f} %** on the test sets (seed-to-seed differences up to {_seed:.1f} %); NLL {_dn.min():+.2f} to {_dn.max():+.2f}
     - → we are close to what this model + data can reach; longer training alone is not where the next gain is (→ floor by MCMC, slice 014)
-    - not tried: much longer (≥ 1M steps) with a decay at the end; more layouts (section 3)
+    - but the 250k curve still falls when the lr reaches its minimum → **open: more time at low lr, or a warm restart** (e.g. back to 1e-3,
+      or 80k steps at 1e-4, both from the final model) → slice 014, step 7; also more layouts (section 3)
     """)
 
 
@@ -1848,6 +1849,109 @@ def _(mo):
     - **real data:** WASP-39b needs its error bars, $R > 100$ and λ > 7.8 µm → wider training range first
     - **warning signal:** member disagreement D works out of range, but also flags 17 % of the Ariel spectra → threshold per layout type?
     """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 9. All runs (slices 007–012)
+
+    - every training run of the binning-independent work, read from the run folders (`runs/<folder>/out_*`; outputs live in the main checkout)
+    - **toy:** metric = median KL(network ‖ exact posterior) on test set A (lower = better); **realistic:** $\bar R$ on the test sets
+      (section 3; 1 = guessing the prior mean)
+    - **val (last):** the validation metric at the last logged step (toy: median KL; realistic: $\bar R$ on 2048 random-layout spectra)
+    - empty test columns: not evaluated on that set (or a fixed-binning model on other binnings); runs without `meta.json` (parents of
+      decay branches, diverged runs) show only what their history has
+    - ★ = shown in this notebook
+    """)
+
+
+@app.cell
+def _(MAIN, json, mo, np, pl):
+    # run folder -> (generator, slice)
+    _GROUPS = {
+        "2026_12_03_stage0a": ("toy", "007"), "2026_12_08_stage0a_long": ("toy", "009"), "2026_12_08_stage0a_lr": ("toy", "009"),
+        "2026_12_08_stage0a_restarts": ("toy", "009"), "2026_12_08_stage0a_steps12": ("toy", "009"), "2026_12_09_stage0a_pool": ("toy", "009"),
+        "2026_12_09_atmo_deepsets": ("realistic", "011"), "2026_12_12_model_improvements": ("realistic", "012"),
+    }
+    # short notes per run name (prefix match on the part after "out_"; first match wins)
+    _NOTES = [
+        ("90k_rmin05_died", "crashed at 15k (2026-12-04)"),
+        ("diag_wide", "007 diagnostic"), ("diag_270k", "D1: 270k steps"), ("90k_rmin05", "2b: 90k, R from 0.5"),
+        ("90k", "90k steps"),
+        ("lr", "peak lr test (cosine, 90k)"), ("r2_", "warm restarts"), ("r4_", "warm restarts"),
+        ("o1_", "O1: oracle bin average as a feature"), ("o2_", "O2: batch 512 (4 × 128)"),
+        ("p_s", "layout pool 1M"), ("f_s", "pool + precision features"), ("l_s0", "★ L: final toy model (pool 4M, precision features)"),
+        ("l_s1", "L, seed 1"),
+        ("v0_first", "first try (before stability fixes)"), ("v1_first", "second try (before stability fixes)"),
+        ("first_sp", "specialist (Ariel bins only), 100k"), ("first_g", "general, 100k"),
+        ("diverged", "1M cosine, diverged from ≈ 80k (dying members) → stability fixes"),
+        ("dec200_g_s0", "★ Deep Sets (011) of record: 200k + 50k decay"), ("dec200_g", "Deep Sets (011), 200k + 50k decay"),
+        ("dec200_sp", "★ Ariel-only specialist (011) of record"),
+        ("dec200_stsp", "Set Transformer, Ariel bins only, 200k + 50k"),
+        ("dec200_st_s0", "★ final model: Set Transformer 200k + 50k"), ("dec200_st", "final recipe, seed 1"),
+        ("g_s0", "★ parent of dec200_g (cosine over 1M, stopped at 200k)"), ("g_s", "parent of dec200_g (stopped at 200k)"),
+        ("sp_s", "parent of dec200_sp (stopped at 200k)"),
+        ("long_stsp", "parent of dec200_stsp (stopped at 200k)"),
+        ("long_st_s0", "★ parent of dec200_st (cosine over 1M, stopped at 200k)"), ("long_st", "parent of dec200_st, seed 1"),
+        ("base", "011 inputs, Deep Sets (012 baseline)"), ("norm", "input normalization (Deep Sets)"),
+        ("ds2ab", "norm + residual MLP + multi pooling"), ("ds2d", "norm, wide Deep Sets (control)"),
+        ("gru", "bidirectional GRU, bins sorted by λ"), ("stbig", "bigger Set Transformer (2.8M parameters)"),
+        ("st_s", "★ Set Transformer, 100k (section 5.1)"),
+        ("flatsig2", "MLP on 52 depths + ln σ (fixed scaling)"), ("flatsig", "MLP on 52 depths + ln σ (scaling bug)"),
+        ("flatnorm", "MLP on the Set Transformer's normalized inputs"), ("flat", "MLP on the 52 depths only"),
+        ("probe", "1.5k-step speed probe"),
+    ]
+
+    _NOTE_EXACT = {("2026_12_03_stage0a", "out"): "first Stage 0a run (30k)", ("2026_12_08_stage0a_long", "out"): "1M steps, R up to 300"}
+
+    def _note(group, name):
+        if (group, name) in _NOTE_EXACT:
+            return _NOTE_EXACT[(group, name)]
+        _n = name.removeprefix("out_")
+        return next((t for k, t in _NOTES if _n.startswith(k)), "")
+
+    _rows = []
+    for _g, (_gen, _sl) in _GROUPS.items():
+        for _d in sorted((MAIN / "runs" / _g).glob("out*")):
+            _hf = _d / "history.jsonl"
+            if not _hf.exists() or _d.name.startswith(("out_code", "out_sysmon")):
+                continue
+            _h = [json.loads(l) for l in _hf.read_text().splitlines() if l.strip()]
+            if not _h:
+                continue
+            _m = json.loads((_d / "meta.json").read_text()) if (_d / "meta.json").exists() else {}
+            _t, _c = _m.get("train_config", {}), _m.get("set_config", {})
+            if _c:
+                _model = _c.get("encoder", "deepsets") + (" (Ariel bins only)" if _t.get("layout_set") == "ariel" else "")
+            else:  # no meta.json: model from the run name (011 = Deep Sets; "st" = Set Transformer; "sp" = Ariel bins only)
+                _n = _d.name.removeprefix("out_")
+                _model = ("settransformer" if "_st" in f"_{_n}" else "deepsets") + (" (Ariel bins only)" if "sp_s" in _n else "")
+            _sched = ""
+            if _t:
+                _sched = f"cosine, peak {_t['lr']:.0e}" + (f", {_t['restarts']} restarts ×{_t['restart_decay']}" if _t.get("restarts") else "")
+                if _t.get("branch_from"):
+                    _sched = f"linear decay branch (+{_t['branch_steps'] // 1000}k)"
+            _last = _h[-1]
+            _val = _last.get("kl_median_ensemble") if _gen == "toy" else (float(np.mean(_last["rmse_rel_prior"])) if "rmse_rel_prior" in _last else None)
+            _row = {"generator": _gen, "slice": _sl, "folder": _g, "run": _d.name, "model": _model,
+                    "R range": f"{_t['r_min']:g}–{_t['r_max']:g}" if "r_min" in _t and _t.get("layout_set") != "ariel" else ("Ariel" if _t.get("layout_set") == "ariel" else ""),
+                    "steps": int(_last["step"]), "batch": (_t.get("batch_size") or 0) * (_t.get("grad_accum") or 1) or None,
+                    "schedule": _sched, "GPU h": round(_m["train_time_s"] / 3600, 1) if _m.get("train_time_s") else None,
+                    "val (last)": None if _val is None or not np.isfinite(_val) else round(float(_val), 4),
+                    "toy KL A": None, "R̄ ariel": None, "R̄ A": None, "R̄ F": None, "R̄ C2": None, "note": _note(_g, _d.name)}
+            _ev = _d / "eval/summary.json"
+            if _ev.exists():
+                _s = json.loads(_ev.read_text())
+                if _gen == "toy" and "kl_median" in _s.get("A", {}):
+                    _row["toy KL A"] = round(_s["A"]["kl_median"], 4)
+                for _k in ("ariel", "A", "F", "C2"):
+                    if _gen == "realistic" and _k in _s.get("sets", {}):
+                        _row[f"R̄ {_k}"] = round(float(np.mean(_s["sets"][_k]["rmse_rel_prior"])), 3)
+            _rows.append(_row)
+    ALL_RUNS = pl.DataFrame(_rows, infer_schema_length=None)
+    mo.ui.table(ALL_RUNS, selection=None, page_size=40, show_download=True,
+                label=f"{ALL_RUNS.height} runs ({(ALL_RUNS['generator'] == 'toy').sum()} toy, {(ALL_RUNS['generator'] == 'realistic').sum()} realistic)")
 
 
 @app.cell

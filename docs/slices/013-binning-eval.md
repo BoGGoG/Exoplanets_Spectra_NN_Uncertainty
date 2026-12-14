@@ -1,5 +1,5 @@
 # 013: Evaluation of the binning-independent models (overview for the supervisor)
-Status: in progress (Outcome written 2026-12-14; waiting for Marco's OK to close) | Created: 2026-12-14 | Depends on: 007–012 (all merged) | Branch: `slice-013-binning-eval` (worktree `../Exoplanets_Marco_013`, from `main` at `9300d6c`)
+Status: done (2026-12-14, Marco's OK) | Created: 2026-12-14 | Depends on: 007–012 (all merged) | Branch: `slice-013-binning-eval` (worktree `../Exoplanets_Marco_013`, from `main` at `9300d6c`)
 
 ## Goal
 One marimo notebook `notebooks/slice_013_binning_eval.py` that shows **what we did with the binning-independent models and what came
@@ -49,7 +49,7 @@ Until 2026-12-14 the number 013 was the MCMC floor plan; that plan is now slice 
 - Notebook with sections 0–8, `marimo check` clean, HTML export, figures as PNG + PDF; Marco's OK.
 
 ## Outcome
-(2026-12-14; slice not closed yet: needs Marco's OK.)
+(2026-12-14; closed with Marco's OK after two review rounds.)
 - **Deliverable:** `notebooks/slice_013_binning_eval.py` (sections 0–8, ≈ 32 s on the CPU), its HTML export without code (14 MB, not
   committed) and 22 figures as PNG + PDF via the button at the end (`notebooks/figures/slice_013/`, gitignored; the model diagram also as SVG).
 - **Story of the notebook (= the state of the binning-independent work):** one network reads any binning; on the Ariel bins it matches an
@@ -61,7 +61,12 @@ Until 2026-12-14 the number 013 was the MCMC floor plan; that plan is now slice 
   (ST flags 1 % on F, 29 % at 800 bins, 83 % at 1200, 77 % on C2, but also 17 % on the Ariel bins); pull widths per set (A worse than ariel / F).
 - **Open (section 8 of the notebook → IDEAS / slice 014):** information floor and σ information (014), calibration (Gaussianized targets,
   flow / mixture head), training on TauREx spectra (Stage 1), wider R / λ range before WASP-39b, a D threshold per layout type.
+- **Review (Marco):** notebook split into Part A (toy, section 2) and Part B (realistic, sections 3–7) with a table of the two generators;
+  layout pool explained (1M layouts, each seen ≈ 128×, test layouts never in the pool); attention with equations; new 5.1 (100k vs 250k:
+  R̄ within 0.1–0.9 %; the lr-schedule test → 014 step 7); D defined, with its distribution per test set; new section 9: table of all 77
+  runs of slices 007–012 (read from the run folders, one note each).
 - Not done: WASP-39b (taken out, Marco).
+- Not in git: HTML export and figures (gitignored; regenerate from the main checkout after the merge).
 
 ## Log
 - 2026-12-14: created (Marco). Answers: no training; Stage 0a short; comparison = 011 / final / specialist (rest collapsed); figures as files;
@@ -106,3 +111,6 @@ Until 2026-12-14 the number 013 was the MCMC floor plan; that plan is now slice 
   4 models, 5 training (5.1 longer training), 6 results, 7 calibration; headings name the generator. Summary points tagged (toy / realistic /
   both); cross-references and figure export names renumbered (new export `05_train_length`). Figure title of the 12 layouts: "(examples;
   training uses a pool of 1M)".
+- 2026-12-14 (Marco): section 9, table of all runs (77: 30 toy, 47 realistic; generator, slice, model, R range, steps, batch, schedule,
+  GPU h, last validation metric, test metrics, a note per run; runs without meta.json from their history and name). 5.1 points to 014 step 7
+  (warm restart to 1e-3 / 80k at 1e-4, Marco's idea). Slice closed (Marco's OK).
