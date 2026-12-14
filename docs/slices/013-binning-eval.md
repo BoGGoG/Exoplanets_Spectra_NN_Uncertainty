@@ -114,3 +114,6 @@ Until 2026-12-14 the number 013 was the MCMC floor plan; that plan is now slice 
 - 2026-12-14 (Marco): section 9, table of all runs (77: 30 toy, 47 realistic; generator, slice, model, R range, steps, batch, schedule,
   GPU h, last validation metric, test metrics, a note per run; runs without meta.json from their history and name). 5.1 points to 014 step 7
   (warm restart to 1e-3 / 80k at 1e-4, Marco's idea). Slice closed (Marco's OK).
+- 2026-12-14: final correctness pass before the merge (every number in the text against the stored data): toy "within 1–3 %" → within ≈ 1 %
+  (inside the training range; 4–5 % at 500 bins), set A median 10 bins (not 11), "0.415" named as the Ariel-only Set Transformer, section
+  list and the "learned query" wording updated.

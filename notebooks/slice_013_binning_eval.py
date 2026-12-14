@@ -110,7 +110,7 @@ def _(mo):
     | here | section 2 | sections 3–7 |
 
     Sections: 0 summary · 1 why · **Part A (toy):** 2 check against an exact answer · **Part B (realistic):** 3 data · 4 models ·
-    5 training · 6 results · 7 calibration · 8 limits and open questions
+    5 training · 6 results · 7 calibration · 8 limits and open questions · 9 table of all runs
 
     /// details | Words used throughout
     - **bin:** an interval $[lo, hi]$ of wavelength with one measured depth $y$ and its error bar $\sigma$
@@ -446,7 +446,7 @@ def _(TOY_FLAG, TOY_S, TOY_SETS, mo, np):
     _x800 = _rm(TOY_S[800]["est"], TOY_S[800]["theta"]) / _rm(TOY_S[800]["exact_mean"], TOY_S[800]["theta"])
     _inA = 100 * np.mean(TOY_SETS["A"]["D"] > TOY_FLAG)
     mo.md(f"""
-    - **inside the training range: as good as the exact posterior** (error within 1–3 %) and **calibrated at every level** (curves on the diagonal)
+    - **inside the training range: as good as the exact posterior** (RMSE within ≈ 1 % of the exact posterior's) and **calibrated at every level** (curves on the diagonal)
     - **beyond it (bins narrower than seen in training): it breaks fast** (800 bins: RMSE {_x800:.0f}× the exact posterior's); the calibration curve bends,
       while the 68 % coverage alone still looks fine (≈ 0.7) → check the full curve, not one level
     - **the members notice:** $D$ = how far the 5 member means lie apart in units of the predicted width (needs no truth → usable on real
@@ -905,7 +905,7 @@ def _(NORM_Q, RBAR, mo):
     - bottom: with a fixed scale (011) the token's wiggles span **{NORM_Q['old'][2] / NORM_Q['old'][0]:.0f}×** between spectra
       (5–95 %: {NORM_Q['old'][0]:.3f} … {NORM_Q['old'][2]:.2f}): for flat spectra every token ≈ 0. With its own $s$ (012) the spread is ≈ 1 for every spectrum
     - **effect** (slice 012): normalization alone −2.5 % error on the Ariel bins; for the flat MLP on the Ariel bins raw depths 0.427 →
-      normalized 0.416, i.e. as good as the Set Transformer (0.415) → on a *fixed* binning, the normalization is the whole gain
+      normalized 0.416, i.e. as good as the Set Transformer trained on the Ariel bins only (0.415) → on a *fixed* binning, the normalization is the whole gain
     """)
 
 
@@ -953,7 +953,7 @@ def _(mo):
 
     $$b_{kj} = \operatorname{softmax}_j\!\big(W_Q s_k \cdot W_K x_j / \sqrt{32}\big), \qquad z_k = W_O \Big[\textstyle\sum_j b_{kj}\, W_V x_j\Big]_{\text{4 heads}}$$
 
-    - **"question" $k$ in the plot = learned query $s_k$**: a fixed probe that asks every bin "how relevant are you to me?"; the answer
+    - **"learned query $k$" in the plot = $s_k$**: a fixed probe that asks every bin "how relevant are you to me?"; the answer
       $b_{kj}$ depends on the bin's content, so different spectra get different weights
     - $h = (z_1, z_2, z_3, z_4)$, $4 \times 128 = 512$ numbers → MLP head → mean and covariance of θ
     - with 1 query and equal weights this would be a plain mean (≈ Deep Sets)
@@ -1527,7 +1527,7 @@ def _(DS_KEY, PARAM_LABELS, POST, S0, SP_KEY, ST_KEY, mo, np, pl):
         mo.ui.table(pl.DataFrame(_rows), selection=None, show_download=False),
         mo.md(r"""
     - on the Ariel bins all three within ≈ 5 % of each other; Set Transformer ≈ specialist, Deep Sets slightly worse (T: −12 % for the ST)
-    - **set A is much harder** (median 11 bins, often a sub-range): less information, larger errors; this is the data, not the model
+    - **set A is much harder** (median 10 bins, often a sub-range): less information, larger errors; this is the data, not the model
     - set F (full range, ≥ 35 bins): about as good as the Ariel bins
     """),
     ])
@@ -1643,9 +1643,9 @@ def _(MAIN, alt, json, mo, np, pl):
         mo.md(r"""
     - **Set Transformer best** (ariel −5 %, A −1.4 %); GRU second; normalization alone −2.5 % on ariel
     - **wide Deep Sets with the Set Transformer's parameter count: −3 %** → the gain is attention, not size
-    - longer training (250k vs 100k): −0.1 to −0.2 %; 1 → 20 ensemble members: ≤ 0.4 %; a **4.6× bigger Set Transformer: ≤ 0.5 %**
+    - longer training (250k vs 100k): −0.1 to −0.2 % on ariel / A (section 5.1); 1 → 20 ensemble members: ≤ 0.4 %; a **4.6× bigger Set Transformer: ≤ 0.5 %**
       → close to a floor (whether it is the information floor: slice 014, MCMC)
-    - flat MLP on the 52 normalized Ariel values: 0.416 vs Set Transformer 0.415 → on a fixed binning the normalization is the gain
+    - flat MLP on the 52 normalized Ariel values: 0.416 vs Ariel-only Set Transformer 0.415 → on a fixed binning the normalization is the gain
     """)])})
     return (fig_variants,)
 
