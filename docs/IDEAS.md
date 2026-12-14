@@ -172,3 +172,8 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - **The paper draft (`Writeup/LaTeX/`) is stale** (Marco, 2026-11-26): its ensembles use dropout. Do not refer to it in notes or slides. A new paper is written
   once there are enough good results. Until then `docs/notes/repulsive_ensembles.tex` is the running document, updated with new findings.
   -> [slice 004](slices/004-paper-writeup.md)
+
+- **Member disagreement D on the realistic models (slice 013, 2026-12-14):** with the threshold from set A (95 %), the final Set Transformer
+  flags 17 % of the Ariel spectra and 23 % of the merged ones although their errors are small, while it flags 29 % at 800 bins and 77 % on C2.
+  A threshold per layout type (or D relative to its value on in-range spectra of the same layout) might separate "unfamiliar binning" from
+  "fixed layout the members treat a bit differently". Numbers: RESULTS 2026-12-14 (slice 013).

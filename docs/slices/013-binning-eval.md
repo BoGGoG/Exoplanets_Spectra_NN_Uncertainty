@@ -1,5 +1,5 @@
 # 013: Evaluation of the binning-independent models (overview for the supervisor)
-Status: in progress | Created: 2026-12-14 | Depends on: 007–012 (all merged) | Branch: `slice-013-binning-eval` (worktree `../Exoplanets_Marco_013`, from `main` at `9300d6c`)
+Status: in progress (Outcome written 2026-12-14; waiting for Marco's OK to close) | Created: 2026-12-14 | Depends on: 007–012 (all merged) | Branch: `slice-013-binning-eval` (worktree `../Exoplanets_Marco_013`, from `main` at `9300d6c`)
 
 ## Goal
 One marimo notebook `notebooks/slice_013_binning_eval.py` that shows **what we did with the binning-independent models and what came
@@ -39,14 +39,29 @@ Until 2026-12-14 the number 013 was the MCMC floor plan; that plan is now slice 
 
 ## Plan (each step with Marco's feedback)
 - [x] 0. Branch + worktree; MCMC plan renumbered to 014; this file.
-- [x] 1. Notebook skeleton + sections 0–2 (summary placeholder + headline figure, motivation, data); figure export button. Waiting for feedback.
-- [x] 2. Sections 3–4 (models, normalization, training). Waiting for feedback.
-- [x] 3. Section 5 (Stage 0a, short). Waiting for feedback.
-- [x] 4. Sections 6–7 (results, calibration). Waiting for feedback.
+- [x] 1. Notebook skeleton + sections 0–2 (summary placeholder + headline figure, motivation, data); figure export button.
+- [x] 2. Sections 3–4 (models, normalization, training).
+- [x] 3. Section 5 (Stage 0a, short).
+- [x] 4. Sections 6–7 (results, calibration).
 - [x] 5. Summary page, section 8 (limits), figure export, `marimo check`, HTML export; RESULTS entry if any new numbers; Outcome.
 
 ## Definition of done
 - Notebook with sections 0–8, `marimo check` clean, HTML export, figures as PNG + PDF; Marco's OK.
+
+## Outcome
+(2026-12-14; slice not closed yet: needs Marco's OK.)
+- **Deliverable:** `notebooks/slice_013_binning_eval.py` (sections 0–8, ≈ 32 s on the CPU), its HTML export without code (14 MB, not
+  committed) and 22 figures as PNG + PDF via the button at the end (`notebooks/figures/slice_013/`, gitignored; the model diagram also as SVG).
+- **Story of the notebook (= the state of the binning-independent work):** one network reads any binning; on the Ariel bins it matches an
+  Ariel-only specialist (R̄ 0.417 vs 0.415), which fails on every other binning (R̄ 5–1300); on the toy with an exact posterior the method is
+  exact and calibrated inside the training range; the gain came from per-spectrum input normalization and attention; close to a floor;
+  the Set Transformer stays sane beyond the training range (C2 0.55 vs Deep Sets 68); error bars roughly honest (molecules' σ 5–20 % small in
+  the core, tails too wide); everything on our simplified generator.
+- **New numbers** (RESULTS 2026-12-14, slice 013): toy example network = exact (means within 0.02, sds within 3 %); D on the realistic models
+  (ST flags 1 % on F, 29 % at 800 bins, 83 % at 1200, 77 % on C2, but also 17 % on the Ariel bins); pull widths per set (A worse than ariel / F).
+- **Open (section 8 of the notebook → IDEAS / slice 014):** information floor and σ information (014), calibration (Gaussianized targets,
+  flow / mixture head), training on TauREx spectra (Stage 1), wider R / λ range before WASP-39b, a D threshold per layout type.
+- Not done: WASP-39b (taken out, Marco).
 
 ## Log
 - 2026-12-14: created (Marco). Answers: no training; Stage 0a short; comparison = 011 / final / specialist (rest collapsed); figures as files;

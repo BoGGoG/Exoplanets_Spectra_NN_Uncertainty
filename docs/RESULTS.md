@@ -1244,3 +1244,38 @@ Reported here: the final weights (`ensemble_last.eqx`, `eval/ensemble_last_summa
 | merged | 0.4409 | 0.4416–0.4422 | 0.4432 | −0.52 % | 0.4422 | −4.80 / — |
 - Per parameter (ariel): T −1.0 %, molecules −0.1 to −0.4 %. One seed only, but the gains are far below the 2 % bar and at the size of the
   step 4 gain from 250k steps. **Capacity is not the limit**: consistent with the floor reading (ensemble size, steps, width all ≤ 1 %) → slice 013.
+
+## 2026-12-14 — slice 013: overview notebook of the binning-independent models; few new numbers (toy example, attention, D on the realistic models, pull widths per set)
+Evaluation only, no training. Notebook `notebooks/slice_013_binning_eval.py` (commit `225d929` + Outcome commit). All numbers below come from stored
+evaluations or CPU inference with saved weights. Models: final Set Transformer `runs/2026_12_12_model_improvements/out_dec200_st_s0`, 011 Deep Sets
+`runs/2026_12_09_atmo_deepsets/out_dec200_g_s0`, Ariel-only specialist `.../out_dec200_sp_s0` (all 200k + 50k, seed 0); Stage 0a model L s0
+`runs/2026_12_09_stage0a_pool/out_l_s0`. Test sets as in slices 010 / 011 (fixed seeds).
+- **Toy example (new; L s0, one atmosphere (r, a) = (1.1, 0.9), exposure 1, noise seeds 500–502):** posterior mean / sd of (r, a), exact vs network:
+  | binning | exact mean | network mean | exact sd | network sd |
+  |---|---|---|---|---|
+  | 20 bins (Fig. 1 fine) | 1.090, 0.868 | 1.089, 0.870 | 0.020, 0.058 | 0.020, 0.058 |
+  | 4 bins (Fig. 1 coarse) | 1.121, 0.779 | 1.120, 0.789 | 0.056, 0.215 | 0.055, 0.208 |
+  | 1 bin | 1.069, 1.029 | 1.064, 1.048 | 0.110, 0.428 | 0.109, 0.425 |
+- **Stage 0a D flag (recomputed from `runs/2026_12_09_stage0a_best`, as slice 010):** threshold 0.189 (95 % of set A); flagged 1–3 % at 8–200 bins,
+  10 % at 300, 89 % at 500, 97–100 % from 800. Matches slice 010.
+- **Member disagreement D on the realistic models (stored `D_frac_flagged`; threshold = 95 % of set A: ST 0.334, DS 0.588):**
+  | set | F | ariel | merged | S300 | S500 | S800 | S1200 | C (R 150–300) | C2 (R 300–1000) |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Set Transformer | 1.1 % | 16.5 % | 22.7 % | 1.2 % | 5.8 % | 28.8 % | 83.2 % | 15.0 % | 77.4 % |
+  | Deep Sets (011) | 5.4 % | 33.8 % | 27.6 % | 15.2 % | 67.2 % | 100 % | 99.8 % | 83.5 % | 99.2 % |
+  Weaker than in the toy for the Set Transformer, which also degrades far less beyond the range (C2 R̄ 0.55 vs DS 67.7). The Ariel bins are
+  flagged more often than random layouts although the error there is small: the threshold from set A does not transfer to a fixed layout.
+- **Pull widths w = median |pull| / 0.6745 (ensemble Gaussian), T, H2O, CO2, CH4, CO, NH3:**
+  | model, set | w | 
+  |---|---|
+  | ST, ariel | 0.93, 1.08, 1.04, 1.09, 1.06, 1.10 |
+  | ST, A | 0.95, 1.18, 1.15, 1.14, 1.18, 1.20 |
+  | ST, F | 0.96, 1.07, 1.02, 1.06, 1.02, 1.09 |
+  | DS, ariel | 0.91, 1.00, 0.96, 1.03, 1.02, 1.03 |
+  | DS, A | 0.90, 1.17, 1.13, 1.12, 1.17, 1.18 |
+  cov95 (ST) ariel 0.955–0.980, A 0.956–0.979 → molecules' σ too small in the core, too large in the tails (non-Gaussian posteriors, Gaussian head).
+- **Input normalization (3000 generator spectra, random layouts with ≥ 5 bins):** within-spectrum sd of the depth token, 5 / 50 / 95 %:
+  011 ((y/c − 1) / 0.1) 0.054 / 0.33 / 1.23; 012 ((y/c − 1) / s) 0.93 / 1.01 / 1.10.
+- **Attention of the final model (member 1, the seed-48 planet of the notebook on the Ariel bins):** effective number of bins a bin attends to
+  (exp of the entropy, mean over bins), per head: layer 1 18, 15, 11, 12; layer 2 35, 36, 20, 38 (of 52).
+- Merged Ariel bins vs Ariel bins (R̄): DS +6.8 %, ST +6.0 %, specialist +1009 %. Training wall time (shared GPU): DS 1.9 h, ST 10.2 h.
