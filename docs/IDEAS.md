@@ -172,7 +172,7 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   For a fair comparison: specialists with the same encoder and the new inputs (Set Transformer on Ariel only), plus a plain fixed-input model
   (MLP / CNN on the 52 bins, as in the PyTorch models), at the same steps; possibly a second fixed binning.
 
-- **Integrated gradients** (Marco, 2026-12-14, for later): which parts of the spectrum (bins / wavelengths) drive each predicted parameter
+- **Integrated gradients** (Marco, 2026-12-14; **moved to slice 014, step 4**): which parts of the spectrum (bins / wavelengths) drive each predicted parameter
   (mean and σ) of the Set Transformer. Attributions per input bin w.r.t. a baseline (flat spectrum at the mean depth?), averaged over test
   spectra per parameter; check against the known molecular bands of the generator (H2O, CO2 at 4.3 µm, CH4 3.3 µm, CO 4.6 µm, NH3).
   Works on any binning (attribution per bin, then mapped to λ). Own slice or part of an evaluation slice.

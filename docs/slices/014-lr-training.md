@@ -20,10 +20,33 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       (`out_dec200_st_s*`). Reading rule (fixed before the runs): a gain = test R̄ on A and F better by > 1 % than the parent (seed scatter ≤ 0.7 %).
 - [ ] 2. (draft, from the old 015 step 7) R2: constant 1e-4 for 80k, then linear to 1e-5 over 20k, from the final 250k model. Needs a hold phase
       in the schedule (code) and Marco's OK.
-- [ ] 2b. **Smaller batches** (Marco, 2026-12-14, for later). Now 512 spectra per step (128 × 4 accumulated). Draft: 128 or 256 per step
-      (no accumulation) at the same number of spectra seen or the same number of steps; the lr likely needs scaling with the batch
-      (√ or linear). Design and runs with Marco's OK, after step 1.
-- [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: lr and validation curves of parent + restarts, test R̄ per set and parameter.
+- [ ] 2b. **Smaller batches** (Marco, 2026-12-14: 256, 128, 64; lr √-scaled; both comparisons; max 2–3 h per group; start in a later
+      session). Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
+      512 = 128 × 4, lr 2e-3, warmup 500, cosine to 1e-5); config checked equal to its meta. lr = 2e-3 · √(B / 512) (square-root rule for
+      Adam): 256 1.41e-3, 128 1.0e-3, 64 7.1e-4. Each run: warmup 500, cosine over its own steps.
+      - **Group "steps"** (same 100k steps): b256 (128 × 2), b128 (128 × 1), b64 (64 × 1); they see 1/2, 1/4, 1/8 of the spectra of
+        `out_st_s*` (b512). Question: does a step with fewer spectra lose accuracy, or gain by more gradient noise?
+      - **Group "spectra"** (same 12.8M spectra seen): b512 25k, b256 50k, b128 100k (= the "steps" run, reused), b64 200k. The same
+        spectra at 51.2M (= `out_st_s*`) would need 200k / 400k / 800k steps: far over the budget. Question: per spectrum seen, are more
+        and smaller steps better? (b512 25k is a new control run of the old batch size.)
+      - Time (today's runs: 5k steps of 512 = 20k micro-batches of 128 in ≈ 510 s with two runs on the GPU): each group, one seed, three
+        runs in parallel ≈ 1.5–2 h ("spectra" possibly ≈ 2.5 h: b64 200k steps); GPU memory allows ≈ 3 runs at once. Seed 1 of a group
+        only if seed 0 shows a difference above the seed scatter (≤ 0.7 %).
+      - Evaluation: test sets of 012 (CPU, ≈ 45 min for 3–4 in parallel), same spectra for all.
+      - Reading rule (before the runs): within a group, a size is **better** than the reference (group "steps": b512 100k; group
+        "spectra": b512 25k) if R̄ on A and F is lower by > 1 % (then repeat with seed 1), **worse** if higher by > 1 %, else equal.
+- [ ] 4. **Integrated gradients** (Marco, 2026-12-14; moved here from IDEAS): which parts of the spectrum drive each prediction of the
+      final Set Transformer (`runs/2026_12_12_model_improvements/out_dec200_st_s0`, ensemble). Draft:
+      - IG of each predicted mean (6 parameters, standardized) and each predicted log σ w.r.t. the input depths y per bin; σ input held
+        fixed (its level carries T / μ information, slice 015 question; an IG w.r.t. σ as a second pass). Baseline: the same spectrum flat at
+        its weighted mean depth (no features, same σ and layout). 64-step Riemann (trapezoid), completeness check: Σ attributions =
+        f(x) − f(baseline) within 1 %. JAX code `source_jax/atmo/attribution.py` + test (linear toy: IG = exact).
+      - Aggregation: Ariel layout, 1000 test spectra: mean |IG| and mean signed IG per bin and parameter, against λ, with the generator's
+        band positions (H2O, CO2 4.3 µm, CH4 3.3 µm, CO 4.6 µm, NH3) marked; split by true abundance (detectable vs not). Random layouts
+        (set A): IG per bin divided by bin width, binned in λ. Examples: single spectra with their IG.
+      - CPU only (no training). Notebook section in the slice 014 notebook.
+- [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: batch-size results (curves, test R̄ per set and parameter), integrated gradients;
+      the restarts are in the 013 notebook, section 5.1 (link or short summary).
       Step 1's curves and test table are already in the 013 notebook, section 5.1 (Marco, 2026-12-14: add the plots to the previous slice's notebook).
 
 ## Code
@@ -36,6 +59,8 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-14 evening: step 2b planned (Marco: lr √-scaled; both same steps and same spectra seen; start in a later session);
+  integrated gradients added as step 4 (from IDEAS).
 - 2026-12-14 afternoon: step 1 done. Runs (≈ 3.0 h each, both seeds in parallel; first launch without PYTHONUNBUFFERED → stopped at
   ≈ 1080 steps by SIGTERM and resumed, no steps lost). **No gain** by the rule: R̄ on ariel / A / F −0.05 to −0.10 % vs the 100k model;
   restart 2 (200k) ≈ the 250k model; C2 −0.8 %. RESULTS 2026-12-14. Test evaluation `evaluate.sh` (4 in parallel on the CPU ≈ 45 min).

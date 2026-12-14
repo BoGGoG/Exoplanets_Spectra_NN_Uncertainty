@@ -16,6 +16,8 @@ Training reads only config, code and `data/` (split indices and caches in `data/
 resume from their checkpoint, so after a crash: recreate the `/tmp` copy and restart the same command.
 When the queue is done: unlink the two symlinks by hand, then `git worktree remove ../Exoplanets_Marco_run<NNN>` (no `--force` needed then).
 
+- **`PYTHONUNBUFFERED=1` in every launch line** (2026-12-14): under `nohup … >> log`, Python buffers its prints and the log stays empty
+  for a long time. Fix on running jobs: SIGTERM (the trainer checkpoints the current step), relaunch with `--resume`.
 - **Never edit a queue script while bash runs it**: bash reads it while running and executes garbled lines. Run queues from a copy.
 - A WSL restart clears `/tmp` (the queue copies are gone).
 - **Stoppable parallel batches** (slice 011, `runs/2026_12_09_atmo_deepsets/run_batch.sh` + `stop_batch.sh`): a stop *flag file* instead of

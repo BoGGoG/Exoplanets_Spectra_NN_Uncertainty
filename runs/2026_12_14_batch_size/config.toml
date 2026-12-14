@@ -1,0 +1,42 @@
+# Slice 014, step 2b: smaller batches. Base = the 100k Set Transformer of slice 012 (runs/2026_12_12_model_improvements/out_st_s{0,1}:
+# batch 512 = 128 x 4, lr 2e-3, warmup 500, cosine to 1e-5 over 100k steps). Same steps (100k), batch and lr per run by --set (launch.sh).
+[model]
+precision_feats = true
+n_freq = 10
+phi_width = 128
+phi_depth = 3
+code_dim = 64
+rho_width = 256
+rho_depth = 3
+min_diag = 0.01
+c_weighted = true
+amp_norm = true
+snr_sigma = true
+encoder = "settransformer"
+d_model = 128
+n_heads = 4
+n_layers = 2
+n_seeds = 4
+
+[train]
+seed = 0
+n_members = 5
+steps = 100000
+batch_size = 128
+grad_accum = 4
+pool_size = 1000000
+lr = 2e-3
+lr_final = 1e-5
+warmup = 500
+weight_decay = 1e-4
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 2048
+grad_clip = 100.0
+ema_decay = 0.9999
+checkpoint_every = 10000
+keep_best = true
+nll_q_cap = 50.0
+rescue_margin = 1.0
+max_rescues = 5
