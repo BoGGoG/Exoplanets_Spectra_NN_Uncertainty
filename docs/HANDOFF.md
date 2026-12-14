@@ -19,7 +19,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 011 realistic generator | (none; closed; run outputs moved to the main checkout) | `slice-011-realistic-generator` | [`handoff/011.md`](handoff/011.md) | **done** 2026-12-11 (Marco's OK); merged into `main` (fast-forward) and pushed 2026-12-12 |
 | 012 model improvements | (none; closed) | `slice-012-model-improvements` (pushed) | [`handoff/012.md`](handoff/012.md) | **done** 2026-12-14 (Marco's OK; A bar lowered, Set Transformer accepted); rebased onto `main`, merged (fast-forward) and pushed; outputs moved to the main checkout; σ question and MCMC floor → 014 (renumbered from 013) |
 | 013 binning-independent evaluation | (none; closed) | `slice-013-binning-eval` (pushed) | [`handoff/013.md`](handoff/013.md) | **done** 2026-12-14 (Marco's OK); merged into `main` (fast-forward) and pushed; worktree removed; next: slice 014 |
-| 014 lr and training | `../Exoplanets_Marco_014` | `slice-014-lr-training` | [`handoff/014.md`](handoff/014.md) | in progress 2026-12-14: warm-restart code + test ready; runs wait for Marco's OK |
+| 014 lr and training | `../Exoplanets_Marco_014` | `slice-014-lr-training` | [`handoff/014.md`](handoff/014.md) | in progress 2026-12-14: step 1 (warm restarts) done, no gain; next: smaller batches |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;

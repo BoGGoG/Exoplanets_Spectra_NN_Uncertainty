@@ -11,7 +11,7 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Out: new encoders / model variants (each only with Marco's OK), the MCMC floor (015).
 
 ## Plan (each run with Marco's OK)
-- [ ] 1. **Two warm restarts of the 100k model** (Marco, 2026-12-14). Start: final weights of `out_st_s{0,1}` (`ensemble_last.eqx`,
+- [x] 1. **Two warm restarts of the 100k model** (Marco, 2026-12-14). Start: final weights of `out_st_s{0,1}` (`ensemble_last.eqx`,
       step 100k; the last full checkpoint is at 90k, so Adam moments are not available → fresh Adam, warmup 500 as the parent).
       Cycle 1: cosine 1e-3 → 1e-5 over 50k steps; cycle 2: 5e-4 → 1e-5 over 50k steps. Snapshots at 50k and 100k (raw + EMA).
       Run `runs/2026_12_14_warm_restart/` (one 100k run per seed holds both cycles). "50 epochs" read as 50k steps (training draws fresh
@@ -24,6 +24,7 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       (no accumulation) at the same number of spectra seen or the same number of steps; the lr likely needs scaling with the batch
       (√ or linear). Design and runs with Marco's OK, after step 1.
 - [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: lr and validation curves of parent + restarts, test R̄ per set and parameter.
+      Step 1's curves and test table are already in the 013 notebook, section 5.1 (Marco, 2026-12-14: add the plots to the previous slice's notebook).
 
 ## Code
 - `source_jax/atmo/train.py`: `init_from` (start from an ensemble file: fresh optimizer, EMA = the weights, own schedule, training data
@@ -35,6 +36,10 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-14 afternoon: step 1 done. Runs (≈ 3.0 h each, both seeds in parallel; first launch without PYTHONUNBUFFERED → stopped at
+  ≈ 1080 steps by SIGTERM and resumed, no steps lost). **No gain** by the rule: R̄ on ariel / A / F −0.05 to −0.10 % vs the 100k model;
+  restart 2 (200k) ≈ the 250k model; C2 −0.8 %. RESULTS 2026-12-14. Test evaluation `evaluate.sh` (4 in parallel on the CPU ≈ 45 min).
+  Plots + text added to the 013 notebook, section 5.1 (third curve, two rows in the test table); its MCMC references → slice 015.
 - 2026-12-14: Marco: try smaller batches (step 2b); integrated gradients → IDEAS (binning-independent section).
 - 2026-12-14: slice created (Marco: MCMC → 015; 014 = lr and training). Code `init_from` / `snapshot_every` + test (atmo train tests pass on CPU).
   Check: `out_st_s0/ensemble_last.eqx` loads into the run config; at step 0 val NLL −1.50990 (CPU) = parent's last record −1.50990 (GPU).

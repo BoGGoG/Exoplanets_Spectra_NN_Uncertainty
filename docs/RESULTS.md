@@ -1293,3 +1293,23 @@ stopped at 200k + 50k linear decay = 250k); same model, data and test sets (stor
 | C2 (R 300–1000) | 0.5498 | 0.5450 | −0.9 % |
 - NLL 250k better by 0.01–0.12 (largest on C2); validation NLL (seed 0) −1.512 (100k) vs −1.537 (250k). Seed-to-seed R̄ differences up to 0.7 %.
 - Reading: 2.5× the steps buy ≤ 1 % in R̄; both runs gain most while the lr decays. Not tested: a long low-lr phase or a warm restart → slice 014 step 7.
+
+## 2026-12-14 — slice 014, step 1: warm restarts of the 100k Set Transformer
+Runs `runs/2026_12_14_warm_restart/out_s{0,1}` (seeds 0, 1; GPU, both in parallel, ≈ 3.0 h each). Start: final weights of
+`runs/2026_12_12_model_improvements/out_st_s{0,1}` (100k), fresh Adam, warmup 500, cosine 1e-3 → 1e-5 over 50k (restart 1), then 5e-4 → 1e-5
+over 50k (restart 2); training data on new seeds, same layout pool and validation set. Restart 1 = raw weights at 50k (`out_s*_c1`, lower val
+NLL than EMA for both seeds); restart 2 = the trainer's selection (EMA, step 95k / 100k). Test sets of 012 (CPU, `source_jax.atmo.evaluate`).
+R̄ = mean over the 6 parameters of RMSE(ensemble mean) / prior sd; mean of the two seeds; Δ vs 100k.
+| set | 100k | + restart 1 (150k) | + restart 2 (200k) | 250k (final, 012) |
+|---|---|---|---|---|
+| ariel | 0.4176 | 0.4173 (−0.1 %) | 0.4172 (−0.1 %) | 0.4172 (−0.1 %) |
+| A | 0.6964 | 0.6960 (−0.0 %) | 0.6957 (−0.1 %) | 0.6951 (−0.2 %) |
+| F | 0.4079 | 0.4077 (−0.1 %) | 0.4075 (−0.1 %) | 0.4074 (−0.1 %) |
+| merged | 0.4432 | 0.4427 (−0.1 %) | 0.4423 (−0.2 %) | 0.4421 (−0.2 %) |
+| C | 0.5069 | 0.5061 (−0.2 %) | 0.5054 (−0.3 %) | 0.5048 (−0.4 %) |
+| C2 | 0.5498 | 0.5480 (−0.3 %) | 0.5453 (−0.8 %) | 0.5450 (−0.9 %) |
+- Test NLL (mean of seeds), 100k / r1 / r2 / 250k: ariel −5.290 / −5.299 / −5.309 / −5.301; A −1.429 / −1.440 / −1.448 / −1.455;
+  F −5.551 / −5.555 / −5.560 / −5.562. Validation NLL (best of raw / EMA): s0 −1.512 / −1.521 / −1.528 / −1.537; s1 −1.429 / −1.444 / −1.448 / −1.442.
+- Per parameter (A, F): every change ≤ 0.002 in RMSE / prior sd.
+- Reading rule (fixed before the runs: gain = R̄ on A and F better by > 1 % than the 100k model): **no gain**. Restart 2 ≈ the 250k model at
+  200k steps; each restart first worsens the validation NLL (raw weights −1.52 → −1.44), then recovers as the lr decays.

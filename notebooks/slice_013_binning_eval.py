@@ -61,6 +61,7 @@ def _():
         PARAMS,
         PARAM_LABELS,
         PLANS,
+        REPO,
         alt,
         eqx,
         jax,
@@ -1155,35 +1156,47 @@ def _(mo):
     - the drop at the decay is what a falling learning rate does (less gradient noise), not by itself a sign of too few steps
     - test: the **same model trained 2.5× shorter** (100k steps, cosine to 1e-5 within the 100k; slice 012, `out_st_s{0,1}`) vs the final
       250k-step runs (`out_dec200_st_s{0,1}`); 250k is the longest stable training we have (the 490k Deep Sets runs of 011 diverged)
+    - added in slice 014: **warm restarts** of the 100k model (fresh Adam, cosine 1e-3 → 1e-5 over 50k, then 5e-4 → 1e-5 over 50k;
+      `runs/2026_12_14_warm_restart`): after restart 1 = 150k steps, after restart 2 = 200k steps
     """)
 
 
 @app.cell
-def _(INK, MAIN, json, np, pl):
+def _(INK, MAIN, REPO, json, np, pl):
     _R = MAIN / "runs/2026_12_12_model_improvements"
+    # warm restarts (slice 014): outputs in this checkout or in the main checkout
+    _W = next(p for p in (REPO, MAIN) if (p / "runs/2026_12_14_warm_restart/out_s0/meta.json").exists()) / "runs/2026_12_14_warm_restart"
     _ST = "#c2185b"
-    LEN_RUNS = {"100k steps": ("out_st_s0", "out_st_s1"), "250k steps (final)": ("out_dec200_st_s0", "out_dec200_st_s1")}
+    _RS1, _RS2 = "100k + restart 1 (150k)", "100k + restarts 1, 2 (200k)"
+    LEN_RUNS = {"100k steps": (_R / "out_st_s0", _R / "out_st_s1"), _RS1: (_W / "out_s0_c1", _W / "out_s1_c1"),
+                _RS2: (_W / "out_s0", _W / "out_s1"), "250k steps (final)": (_R / "out_dec200_st_s0", _R / "out_dec200_st_s1")}
 
     def _h(d):
-        return [json.loads(l) for l in (_R / d / "history.jsonl").read_text().splitlines() if l.strip()]
+        return [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines() if l.strip()]
 
-    # learning curves (seed 0): the 250k run = parent up to 200k + decay branch
-    _rows = []
-    for _name, _parts in (("100k steps", [_h("out_st_s0")]),
-                          ("250k steps (final)", [[x for x in _h("out_long_st_s0") if x["step"] <= 200000], _h("out_dec200_st_s0")])):
-        for _x in sum(_parts, []):
-            _rows.append(dict(run=_name, step=_x["step"], lr=_x["lr"], val_nll=_x["nll_ensemble"], val_rbar=float(np.mean(_x["rmse_rel_prior"]))))
+    # learning curves (seed 0): the 250k run = parent up to 200k + decay branch; the restarts continue the 100k run (steps + 100k):
+    # restart 1 = 100k-150k (starts at the parent's last point, lr 1e-3), restart 2 = 150k-200k (starts at the end of restart 1, lr 5e-4)
+    def _row(name, x, lr=None):
+        return dict(run=name, step=x["step"], lr=x["lr"] if lr is None else lr, val_nll=x["nll_ensemble"],
+                    val_rbar=float(np.mean(x["rmse_rel_prior"])))
+
+    _p, _w0 = _h(_R / "out_st_s0"), [{**x, "step": x["step"] + 100000} for x in _h(_W / "out_s0")]
+    _end1 = next(x for x in _w0 if x["step"] == 150000)
+    _rows = [_row("100k steps", x) for x in _p]
+    _rows += [_row(_RS1, _p[-1], 1e-3)] + [_row(_RS1, x, 1e-5 if x is _end1 else None) for x in _w0 if x["step"] <= 150000]
+    _rows += [_row(_RS2, x) for x in _w0 if x["step"] >= 150000]
+    _rows += [_row("250k steps (final)", x) for x in [x for x in _h(_R / "out_long_st_s0") if x["step"] <= 200000] + _h(_R / "out_dec200_st_s0")]
     LEN_CURVES = pl.DataFrame(_rows)
 
     # test sets: R̄ (mean RMSE / prior sd) and NLL of the ensemble, both seeds
     _t = []
     for _name, _dirs in LEN_RUNS.items():
         for _s, _d in enumerate(_dirs):
-            _S = json.loads((_R / _d / "eval/summary.json").read_text())["sets"]
+            _S = json.loads((_d / "eval/summary.json").read_text())["sets"]
             for _set in ("ariel", "A", "F", "C", "C2"):
                 _t.append(dict(run=_name, seed=_s, set=_set, rbar=float(np.mean(_S[_set]["rmse_rel_prior"])), nll=_S[_set]["nll"]))
     LEN_TEST = pl.DataFrame(_t)
-    LEN_COLORS = (["100k steps", "250k steps (final)"], ["#f2a6c4", _ST], INK)
+    LEN_COLORS = (["100k steps", _RS1, _RS2, "250k steps (final)"], ["#f2a6c4", "#7cb342", "#2e7d32", _ST], INK)
     return LEN_COLORS, LEN_CURVES, LEN_TEST
 
 
@@ -1213,20 +1226,30 @@ def _(LEN_COLORS, LEN_CURVES, LEN_TEST, alt, mo, pl):
 
 
 @app.cell
-def _(LEN_TEST, mo, pl):
+def _(LEN_COLORS, LEN_TEST, mo, pl):
+    _dom = LEN_COLORS[0]
     _w = LEN_TEST.group_by("run", "set").agg(pl.col("rbar").mean()).pivot(on="run", index="set", values="rbar")
-    _d = 100 * (_w["250k steps (final)"] / _w["100k steps"] - 1)
-    # seed-to-seed difference of R̄ (|s1 / s0 − 1|), largest over sets and both lengths
+    _d = {r: 100 * (_w[r] / _w["100k steps"] - 1) for r in _dom[1:]}
+    _main = _w["set"].is_in(["ariel", "A", "F"])
+    # seed-to-seed difference of R̄ (|s1 / s0 − 1|), largest over sets and runs
     _sd = LEN_TEST.pivot(on="seed", index=["run", "set"], values="rbar")
     _seed = float((100 * (_sd["1"] / _sd["0"] - 1).abs()).max())
     _n = LEN_TEST.group_by("run", "set").agg(pl.col("nll").mean()).pivot(on="run", index="set", values="nll")
     _dn = _n["250k steps (final)"] - _n["100k steps"]
+
+    def _rng(x, m=None):
+        x = x.filter(m) if m is not None else x
+        return f"{x.min():+.2f} to {x.max():+.2f} %"
+
     mo.md(f"""
-    - both runs reach about the same level once their learning rate has decayed: **2.5× more steps changes R̄ by {_d.min():+.1f} to
-      {_d.max():+.1f} %** on the test sets (seed-to-seed differences up to {_seed:.1f} %); NLL {_dn.min():+.2f} to {_dn.max():+.2f}
-    - → we are close to what this model + data can reach; longer training alone is not where the next gain is (→ floor by MCMC, slice 014)
-    - but the 250k curve still falls when the lr reaches its minimum → **open: more time at low lr, or a warm restart** (e.g. back to 1e-3,
-      or 80k steps at 1e-4, both from the final model) → slice 014, step 7; also more layouts (section 3)
+    - both runs reach about the same level once their learning rate has decayed: **2.5× more steps changes R̄ by {_rng(_d[_dom[3]])}**
+      on the test sets (seed-to-seed differences up to {_seed:.1f} %); NLL {_dn.min():+.2f} to {_dn.max():+.2f}
+    - **warm restarts (slice 014):** each restart first makes the model worse (lr back up), then better as the lr decays again;
+      against the 100k model, R̄ on ariel / A / F: restart 1 {_rng(_d[_dom[1]], _main)}, restart 2 {_rng(_d[_dom[2]], _main)}
+      → **restart 2 ≈ the 250k model**, far below the 1 % gain fixed before the runs; the largest change is on C2
+      (R 300–1000, beyond the training range: {_d[_dom[2]].filter(_w["set"] == "C2")[0]:+.1f} %)
+    - → we are close to what this model + data can reach; longer training (straight or with restarts) is not where the next gain is
+      (→ floor by MCMC, slice 015); also more layouts (section 3)
     """)
 
 
@@ -1644,7 +1667,7 @@ def _(MAIN, alt, json, mo, np, pl):
     - **Set Transformer best** (ariel −5 %, A −1.4 %); GRU second; normalization alone −2.5 % on ariel
     - **wide Deep Sets with the Set Transformer's parameter count: −3 %** → the gain is attention, not size
     - longer training (250k vs 100k): −0.1 to −0.2 % on ariel / A (section 5.1); 1 → 20 ensemble members: ≤ 0.4 %; a **4.6× bigger Set Transformer: ≤ 0.5 %**
-      → close to a floor (whether it is the information floor: slice 014, MCMC)
+      → close to a floor (whether it is the information floor: slice 015, MCMC)
     - flat MLP on the 52 normalized Ariel values: 0.416 vs Ariel-only Set Transformer 0.415 → on a fixed binning the normalization is the gain
     """)])})
     return (fig_variants,)
@@ -1842,8 +1865,8 @@ def _(mo):
     - **output:** one Gaussian per spectrum → cannot represent upper limits or multimodal posteriors exactly (section 7)
 
     **Open questions / next steps**
-    - **how good could it be?** reference posteriors by MCMC on the generator → the floor per parameter and the gap to it (slice 014)
-    - **does σ carry information** beyond its overall level? (slice 014)
+    - **how good could it be?** reference posteriors by MCMC on the generator → the floor per parameter and the gap to it (slice 015)
+    - **does σ carry information** beyond its overall level? (slice 015)
     - **calibration:** Gaussianized targets or a flow / mixture head
     - **real simulator:** train on TauREx spectra (our ABC data come from it; planet parameters are public) → Stage 1 of the plan
     - **real data:** WASP-39b needs its error bars, $R > 100$ and λ > 7.8 µm → wider training range first
