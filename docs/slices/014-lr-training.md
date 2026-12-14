@@ -35,7 +35,7 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       - Evaluation: test sets of 012 (CPU, ≈ 45 min for 3–4 in parallel), same spectra for all.
       - Reading rule (before the runs): within a group, a size is **better** than the reference (group "steps": b512 100k; group
         "spectra": b512 25k) if R̄ on A and F is lower by > 1 % (then repeat with seed 1), **worse** if higher by > 1 %, else equal.
-- [ ] 4. **Integrated gradients** (Marco, 2026-12-14; moved here from IDEAS): which parts of the spectrum drive each prediction of the
+- [x] 4. **Integrated gradients** (Marco, 2026-12-14; moved here from IDEAS): which parts of the spectrum drive each prediction of the
       final Set Transformer (`runs/2026_12_12_model_improvements/out_dec200_st_s0`, ensemble). Draft:
       - IG of each predicted mean (6 parameters, standardized) and each predicted log σ w.r.t. the input depths y per bin; σ input held
         fixed (its level carries T / μ information, slice 015 question; an IG w.r.t. σ as a second pass). Baseline: the same spectrum flat at
@@ -45,6 +45,10 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
         band positions (H2O, CO2 4.3 µm, CH4 3.3 µm, CO 4.6 µm, NH3) marked; split by true abundance (detectable vs not). Random layouts
         (set A): IG per bin divided by bin width, binned in λ. Examples: single spectra with their IG.
       - CPU only (no training). Notebook section in the slice 014 notebook.
+      - **Done 2026-12-14** (CPU, `runs/2026_12_14_integrated_gradients/`, RESULTS). Changes to the draft: normalization (c, s) held at
+        the spectrum's values along the path ("frozen"; with c, s recomputed, s collapses to its floor near the baseline and the path changes
+        only the amplitude; per-bin maps of both modes correlate 0.98–0.996 on 8 spectra, "free" needs 256 steps instead of 64). IG shown
+        **per unit ln λ** (Marco: IG / bin width, else the wide photometer bins dominate). Not done: the IG w.r.t. σ (second pass).
 - [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: batch-size results (curves, test R̄ per set and parameter), integrated gradients;
       the restarts are in the 013 notebook, section 5.1 (link or short summary).
       Step 1's curves and test table are already in the 013 notebook, section 5.1 (Marco, 2026-12-14: add the plots to the previous slice's notebook).
@@ -55,10 +59,22 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
   missing in an older checkpoint as their default (before, any new field broke `--resume` of older checkpoints). Default behaviour unchanged.
   Test `test_warm_restart_from_ensemble`.
 
+- `source_jax/atmo/attribution.py` (slice 014, step 4): integrated gradients of the ensemble's mixture mean and log sd w.r.t. y (trapezoid,
+  flat baseline, modes "frozen" / "free"; spectra sorted by bin count and chunks trimmed to their own padding, ≈ 6× faster on set A);
+  CLI `python -m source_jax.atmo.attribution --out <run> --set ariel|A --dest DIR`. Test `tests_jax/test_attribution.py` (linear and
+  quadratic exact, completeness on a small model, padded bins 0, the hook unchanged).
+- `source_jax/binning/model.py`: `spectrum_norm` (c, s factored out of `_tokens_v2`) and an optional `norm = (c, s)` argument of
+  `__call__` / `summary` / `_tokens_v2` (default None: same ops as before; parameter pytree unchanged, checkpoints load).
+
 ## Definition of done
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-14 late: step 4 (integrated gradients) done on CPU while the GPU was busy (Marco: IG first). 1000 spectra each of ariel and A,
+  ≈ 50 min (ariel) / ≈ 35 min (A, after the padding fix; the first A launch with the global padding ran ≈ 6× slower and was stopped).
+  Completeness: |Σ IG − (f(y) − f(b))| ≤ 7e-3 z on every output. Notebook `notebooks/slice_014_lr_training.py` (IG section; per ln λ, split by
+  true value; set A density; 15 example spectra with the 6 parameter IGs; Marco's layout). Bands found: CH4 3.3, NH3 3.0, CO 4.6 + 2.35,
+  CO2 4.3 + 4.0, H2O 1.4 / 1.9 / 2.6–2.7 µm; H2O on the Ariel bins also uses the 0.55 / 0.69 µm photometers (continuum level); T spread out.
 - 2026-12-14 evening: step 2b planned (Marco: lr √-scaled; both same steps and same spectra seen; start in a later session);
   integrated gradients added as step 4 (from IDEAS).
 - 2026-12-14 afternoon: step 1 done. Runs (≈ 3.0 h each, both seeds in parallel; first launch without PYTHONUNBUFFERED → stopped at

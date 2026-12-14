@@ -335,16 +335,26 @@ class DeepSetsGaussian(eqx.Module):
             raise ValueError(f"unknown encoder {cfg.encoder!r}")
         self.rho = _net(cfg, cfg.rho_in, cfg.rho_width, cfg.rho_depth, cfg.d_out + cfg.n_tril, k2)
 
-    def _tokens_v2(self, lo, hi, y, sigma, mask):
-        """Slice 012 normalization (relative mode with c_weighted / amp_norm / snr_sigma): (tokens, extra rho features)."""
+    def spectrum_norm(self, lo, hi, y, mask):
+        """(c, s) of the slice 012 normalization: c = mean depth (weighted by bin width in log lambda with c_weighted), s = weighted sd of
+        y / c - 1 with floor S_FLOOR (amp_norm; else 1)."""
         cfg = self.cfg
         wgt = jnp.where(mask, jnp.log(hi / lo), 0.0) if cfg.c_weighted else mask.astype(y.dtype)
         wsum = jnp.maximum(jnp.sum(wgt), 1e-30)
         c = jnp.sum(wgt * jnp.where(mask, y, 0.0)) / wsum
         r = jnp.where(mask, y / c - 1.0, 0.0)
+        s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + S_FLOOR**2) if cfg.amp_norm else jnp.ones_like(c)
+        return c, s
+
+    def _tokens_v2(self, lo, hi, y, sigma, mask, norm=None):
+        """Slice 012 normalization (relative mode with c_weighted / amp_norm / snr_sigma): (tokens, extra rho features).
+        norm = (c, s): use these instead of the values computed from y (slice 014, integrated gradients with the normalization held fixed);
+        None (default) = as before."""
+        cfg = self.cfg
+        c, s = self.spectrum_norm(lo, hi, y, mask) if norm is None else norm
+        r = jnp.where(mask, y / c - 1.0, 0.0)
         extra = [((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None]]
         if cfg.amp_norm:
-            s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + S_FLOOR**2)
             y_t = r / s
             extra.append(((jnp.log(s) - LOGS_CENTRE) / LOGS_SCALE)[None])
         else:
@@ -365,9 +375,11 @@ class DeepSetsGaussian(eqx.Module):
             feats += [w[..., None], (w * y_t)[..., None]]
         return jnp.concatenate(feats, -1), extra
 
-    def summary(self, lo, hi, y, sigma, mask):
-        """rho input for one spectrum. Shapes [n]."""
+    def summary(self, lo, hi, y, sigma, mask, norm=None):
+        """rho input for one spectrum. Shapes [n]. norm: see ``_tokens_v2`` (slice 012 normalization only)."""
         cfg = self.cfg
+        if norm is not None and not (cfg.c_weighted or cfg.amp_norm):
+            raise ValueError("norm needs the slice 012 normalization (c_weighted / amp_norm)")
         if cfg.encoder == "flat":
             n = cfg.n_flat
             if y.shape[0] < n:
@@ -388,7 +400,7 @@ class DeepSetsGaussian(eqx.Module):
             return self.enc(x)
         relative = cfg.y_mode == "relative"
         if cfg.c_weighted or cfg.amp_norm:
-            t, extra = self._tokens_v2(lo, hi, y, sigma, mask)
+            t, extra = self._tokens_v2(lo, hi, y, sigma, mask, norm)
         else:
             if relative:
                 c = jnp.sum(jnp.where(mask, y, 0.0)) / jnp.maximum(jnp.sum(mask), 1)
@@ -417,9 +429,9 @@ class DeepSetsGaussian(eqx.Module):
                 raise ValueError(f"unknown pooling {cfg.pooling!r}")
         return jnp.concatenate([h] + extra) if extra else h
 
-    def __call__(self, lo, hi, y, sigma, mask):
-        """(mu [d], L [d, d]) for one spectrum."""
-        out = self.rho(self.summary(lo, hi, y, sigma, mask))
+    def __call__(self, lo, hi, y, sigma, mask, norm=None):
+        """(mu [d], L [d, d]) for one spectrum. norm: see ``_tokens_v2`` (default None = as before)."""
+        out = self.rho(self.summary(lo, hi, y, sigma, mask, norm))
         d = self.cfg.d_out
         mu = out[:d]
         raw = out[d:]

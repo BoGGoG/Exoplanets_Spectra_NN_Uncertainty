@@ -1313,3 +1313,20 @@ R̄ = mean over the 6 parameters of RMSE(ensemble mean) / prior sd; mean of the 
 - Per parameter (A, F): every change ≤ 0.002 in RMSE / prior sd.
 - Reading rule (fixed before the runs: gain = R̄ on A and F better by > 1 % than the 100k model): **no gain**. Restart 2 ≈ the 250k model at
   200k steps; each restart first worsens the validation NLL (raw weights −1.52 → −1.44), then recovers as the lr decays.
+
+## 2026-12-14 — slice 014, step 4: integrated gradients of the final Set Transformer
+Model `runs/2026_12_12_model_improvements/out_dec200_st_s0` (5 members). Run `runs/2026_12_14_integrated_gradients/` (CPU; code
+`source_jax/atmo/attribution.py`). Spectra: the first 1000 of the 012 test sets ariel and A (same seeds as `evaluate.py`).
+IG of the 12 outputs (ensemble mixture mean and log sd per parameter, standardized units z) w.r.t. the depths y; σ fixed; baseline = the spectrum
+flat at its mean depth c; the model's normalization (c, amplitude s) held at the spectrum's values ("frozen"); 64 trapezoid steps.
+- Completeness |Σ_i IG_i − (f(y) − f(b))|: max 5.7e-3 (ariel), 7.2e-3 (A) in z; 99 % of outputs within 0.5 % of max(|f − f0|, 0.1).
+- Median |f(y) − f(b)| (ariel, means): T 0.44, H2O 0.88, CO2 0.73, CH4 1.04, CO 0.93, NH3 0.23 z.
+- Ariel bins, mean |IG| **per ln λ**, spectra with the true value in the upper third, top 5 bins (µm) and their share of the total:
+  T 2.31, 4.31, 3.72, 2.36, 3.30 (0.18); H2O 0.55, 1.41, 2.60, 0.69, 2.65 (0.30); CO2 4.31, 4.03, 0.55, 2.71, 4.60 (0.49);
+  CH4 3.30, 3.37, 3.24, 3.44, 3.18 (0.39); CO 4.60, 2.36, 2.31, 4.91, 2.40 (0.53); NH3 2.99, 3.05, 2.93, 3.11, 2.87 (0.41).
+  Per bin (not divided by width) the photometers 0.55 / 0.69 / 0.94 µm were in the top 5 of every parameter.
+- Set A (median 11 bins), |IG| density per ln λ (80 cells), largest peaks (µm): T 4.28, 3.86, 2.30; H2O 1.33, 1.88, 2.64; CO2 4.28, 0.54;
+  CH4 3.36, 1.69; CO 4.58, 2.30; NH3 3.03, 1.53.
+- Reading: the network uses each molecule's strongest generator bands (`bands.py`: made-up strengths at real positions); T draws on many bins.
+  Check of the method choice (8 ariel spectra): per-bin maps with c, s recomputed along the path ("free", 256 steps) correlate 0.98–0.996
+  (median per output) with "frozen".
