@@ -90,6 +90,8 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
   more steps, ensemble members and a 4.6× bigger Set Transformer each ≤ 1 %. On a fixed binning a plain MLP matches it if the inputs are
   normalized the same way (the gain there is the normalization). The planned 2 % bar on set A was not reached (best −1.4 %) and was lowered
   by Marco. Next: slice 013 (MCMC floor; also whether σ carries information). RESULTS 2026-12-12 to 2026-12-14.
+- **2026-12-14 (slice 013 started, Marco):** 013 is now a pure evaluation slice of the binning-independent models (overview notebook for the
+  supervisor); the MCMC floor plan is renumbered 014 (earlier mentions of "slice 013" for the MCMC floor mean 014).
 
 ## Active / next slices
 | Slice | Status |
@@ -106,7 +108,8 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [010 Stage 0a evaluation notebook](slices/010-stage0a-eval.md) | **done** 2026-12-09 (Marco's OK): notebook on model L s0 (ten feedback rounds); as good as exact inside the range, calibrated; member disagreement D flags the out-of-range failure; D as a check and the TF32 fix → IDEAS |
 | [011 realistic generator](slices/011-realistic-generator.md) | **done** 2026-12-11 (Marco's OK): ballpark JAX generator (bands-v1); Deep Sets model L on it (250k steps): binning independent (merged Ariel bins fine), but miscalibrated (flat-topped log X posteriors), G − SP 0.68 nats on the Ariel bins; next: improve the model (slice 012) |
 | [012 model improvements](slices/012-model-improvements.md) | **done** 2026-12-14 (Marco's OK; A bar lowered post hoc, model accepted): final model Set Transformer on normalized inputs, 200k + 50k (R̄ ariel −4.4 %, A −1.3 %, F −1.1 %, merged −5.1 % vs 011); attention, not parameters; near a floor (steps, members, 4.6× capacity ≤ 1 %); flat MLP on normalized Ariel bins ≈ Set Transformer (gain = normalization); σ question → 013 |
-| [013 MCMC floor](slices/013-mcmc-floor.md) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it (012: ensemble size, steps and capacity buy ≤ 1 %); step 6 (2026-12-14): does σ carry information (moved from 012) |
+| [013 binning-independent evaluation](slices/013-binning-eval.md) | **in progress** 2026-12-14: evaluation only (no training); one notebook with the overview for Marco's supervisor (data, models, normalization, training, Stage 0a check, results, calibration; no WASP-39b); figures also as PNG / PDF |
+| [014 MCMC floor](slices/014-mcmc-floor.md) (was 013) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it (012: ensemble size, steps and capacity buy ≤ 1 %); step 6 (2026-12-14): does σ carry information (moved from 012) |
 | noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
 
 ## Known issues / caveats

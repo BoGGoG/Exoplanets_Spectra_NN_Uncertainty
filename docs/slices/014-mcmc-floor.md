@@ -1,5 +1,5 @@
-# 013: How good can a prediction be? The information floor by MCMC on the generator
-Status: planned (draft 2026-12-12, from slice 012) | Created: 2026-12-12 | Depends on: 012 (Set Transformer runs, test sets, generator of 011) | Branch: not created yet (`slice-013-mcmc-floor`, from 012's final tip or from `main` after 012 is merged)
+# 014: How good can a prediction be? The information floor by MCMC on the generator
+Status: planned (draft 2026-12-12, from slice 012; renumbered 013 → 014 on 2026-12-14, Marco: 013 = evaluation slice) | Created: 2026-12-12 | Depends on: 012 (Set Transformer runs, test sets, generator of 011) | Branch: not created yet (`slice-014-mcmc-floor`, from `main`)
 
 ## Goal
 Measure, per parameter and test set, the **lowest RMSE any model can reach** on our generator (the RMSE of the exact posterior mean,
@@ -48,7 +48,7 @@ or a common bias. Only reference posteriors tell which.
 - [ ] 2. Timing probe (10 spectra) and SBC (≈ 500 prior spectra, ariel layout + random layouts).
 - [ ] 3. Reference posteriors for ariel / F / A (300 each), diagnostics, dynesty cross-check on 20.
 - [ ] 4. Gaps against the Set Transformer (100k and 012 step 4) and the 011 baseline; RESULTS entry.
-- [ ] 5. Notebook `notebooks/slice_013_mcmc_floor.py`: gap per parameter and set, gap vs true value, example posteriors (MCMC histogram vs the
+- [ ] 5. Notebook `notebooks/slice_014_mcmc_floor.py`: gap per parameter and set, gap vs true value, example posteriors (MCMC histogram vs the
       network's Gaussian), SBC ranks.
 - [ ] 6. **Does σ carry information?** (moved from 012, Marco 2026-12-14). In 012 an Ariel-only MLP on the raw bin values got *worse* with the
       52 ln σ added (R̄ ariel 0.437–0.439 vs 0.427; `runs/2026_12_12_model_improvements/out_flatsig2_s*`), but that base is badly conditioned
@@ -71,6 +71,8 @@ or a common bias. Only reference posteriors tell which.
 - SBC passed; floor and gap per parameter and set with CIs; RESULTS entry; notebook (`marimo check` clean, HTML export); Outcome.
 
 ## Log
+- 2026-12-14: renumbered 013 → 014 (Marco): slice 013 is now the evaluation notebook of the binning-independent models. References to
+  "slice 013" in the 012 log and RESULTS (before this date) mean this slice.
 - 2026-12-14: step 6 (σ information) added (Marco: "put this in slice 013"). 012 closed: final model = Set Transformer 200k + 50k
   (`out_dec200_st_s*`); a 4.6× bigger Set Transformer gains ≤ 0.5 %; a flat MLP on normalized Ariel bins ≈ Set Transformer SP.
 - 2026-12-12: planned from the 012 findings (ensemble size, steps, capacity buy ≤ 1 %); Marco: "plan the MCMC floor check for the next slice".
