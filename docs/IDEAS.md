@@ -159,6 +159,10 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
 - Stage 3: identify the WASP-39b source data products (Rustamkulov 2023, Powell 2024), their bin widths and published uncertainties.
 - Encoder for long spectra (native JWST resolution, thousands of bins): Perceiver-style latent cross-attention (plan Sec. 5), if Deep Sets is too slow or too coarse.
 
+- **More training layouts (Marco, 2026-12-14, slice 013 review).** The realistic models (011, 012) train on a pool of 1M random layouts drawn once
+  (seed 4000); 250k steps × 512 = 128M spectra → each layout seen ≈ 128×. Try more layouts: a larger pool (memory on the GPU) or fresh layouts
+  drawn on the device. In the Stage 0a toy a 1M pool was about as good as fresh layouts (RESULTS 2026-12-09, KL 0.0125–0.0131 vs 0.0118, 90k steps,
+  ≈ 46 reuses), so the gain may be small; check on set A / F and on layout types the pool never contained (Ariel, regular bins).
 - **Calibration of the binning-independent model (postponed from slice 012, Marco 2026-12-12: accuracy first).** Gaussianized-prior targets
   u = Φ⁻¹(F_prior(θ)) per parameter (bounded posteriors in θ, NLL_θ with the Jacobian); 011 found log X 68 % coverage 0.62–0.65 on set A.
   Plan text in the 012 slice file at `5751d40`.

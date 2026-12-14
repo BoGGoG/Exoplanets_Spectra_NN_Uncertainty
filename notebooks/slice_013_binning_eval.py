@@ -96,8 +96,21 @@ def _(mo):
     - **Answer so far:** yes, on simulated data. The final model (Set Transformer) is as good on the Ariel bins as a network trained only
       for those bins, and it still works on binnings it never saw in training.
 
-    Sections: 0 summary · 1 why · 2 data · 3 models · 4 training · 5 check against an exact answer · 6 results · 7 calibration ·
-    8 limits and open questions
+    **Two simulators, used one after the other** (both our own; neither is TauREx):
+
+    | | **toy generator** (Part A) | **realistic generator** (Part B) |
+    |---|---|---|
+    | spectrum | $d(\lambda) = r + a\,f(\lambda)$, one fixed template | isothermal transit formula, made-up molecular bands at the real positions, random planet and star |
+    | parameters | 2: $r$ (continuum), $a$ (band strength) | 6, as our data: $T$, $\log X$ of H₂O, CO₂, CH₄, CO, NH₃ |
+    | exact posterior | **yes** (linear + Gaussian) | no |
+    | question | does the network learn the *correct* posterior on any binning? | how accurate and honest on spectra like ours? |
+    | models | L: Deep Sets, 5 members | Deep Sets, **Set Transformer (final)**, Ariel-only specialist; 5 members each |
+    | training | 1M steps × 512 spectra | 250k steps × 512 spectra |
+    | slices | 007–010 | 011–012 |
+    | here | section 2 | sections 3–7 |
+
+    Sections: 0 summary · 1 why · **Part A (toy):** 2 check against an exact answer · **Part B (realistic):** 3 data · 4 models ·
+    5 training · 6 results · 7 calibration · 8 limits and open questions
 
     /// details | Words used throughout
     - **bin:** an interval $[lo, hi]$ of wavelength with one measured depth $y$ and its error bar $\sigma$
@@ -124,19 +137,19 @@ def _(mo):
     mo.md(r"""
     ## 0. Summary
 
-    1. **One network reads any binning.** On the Ariel bins it is as accurate as a network trained only for them ($\bar R$ 0.417 vs
+    1. *(realistic)* **One network reads any binning.** On the Ariel bins it is as accurate as a network trained only for them ($\bar R$ 0.417 vs
        0.415); that specialist fails on every other binning ($\bar R$ 5–1300, worse than guessing). [sections 6.3, 6.4]
-    2. **The method is sound:** on a toy with a known exact posterior the network reproduces it (mean, width, correlations) on any
-       binning inside the training range, and is calibrated at every level. [section 5]
-    3. **What made the difference:** per-spectrum **input normalization** and **attention between bins** (Set Transformer). More steps,
-       more members or a 4.6× bigger model each gain ≤ 1 % → close to a floor. [sections 3.2, 6 (collapsed details)]
-    4. **Beyond the training range** (bins finer than seen) the Set Transformer stays sane; Deep Sets break. The members' disagreement
-       warns about unfamiliar binnings. [sections 6.4, 7.1]
-    5. **Error bars roughly honest, not perfect:** molecules' σ 5–20 % too small in the core, tails too wide (non-Gaussian posteriors,
+    2. *(toy)* **The method is sound:** on a toy with a known exact posterior the network reproduces it (mean, width, correlations) on any
+       binning inside the training range, and is calibrated at every level. [section 2]
+    3. *(realistic)* **What made the difference:** per-spectrum **input normalization** and **attention between bins** (Set Transformer). More steps,
+       more members or a 4.6× bigger model each gain ≤ 1 % → close to a floor. [sections 4.2, 5.1, 6 (collapsed details)]
+    4. *(both)* **Beyond the training range** (bins finer than seen) the Set Transformer stays sane; Deep Sets break. The members' disagreement
+       warns about unfamiliar binnings (toy: clearly; realistic: weaker). [sections 2, 6.4, 7.1]
+    5. *(realistic)* **Error bars roughly honest, not perfect:** molecules' σ 5–20 % too small in the core, tails too wide (non-Gaussian posteriors,
        Gaussian output). [section 7]
-    6. **All on simulated data** from our own simplified generator; not yet applied to real spectra. [section 8]
+    6. **All on simulated data** from our own simplified generators; not yet applied to real spectra. [section 8]
 
-    **Headline:** error of three models on test sets with different binnings. The specialist is trained only on the 52 Ariel bins. The
+    **Headline (realistic generator):** error of three models on test sets with different binnings. The specialist is trained only on the 52 Ariel bins. The
     other two are trained on random binnings.
     """)
 
@@ -251,662 +264,26 @@ def _(PLANS, json, mo, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 2. Data
-
-    No real simulator on arbitrary bins was available → **our own fast generator** (slice 011), in the ballpark of our 105,887 ABC spectra
-    (TauREx, Ariel bins).
-
-    - **same 6 parameters, same prior** as our data: $T$ 100–5500 K (distribution of our labels), $\log X$ uniform
-      (H₂O, CH₄: −9…−3; CO₂, NH₃: −9…−4; CO: −6…−3)
-    - **nuisance** (drawn, not predicted): planet size ($R_0/R_\star$ from our data, given $T$), star radius, mass → gravity, exposure
-    - **spectrum:** isothermal transit formula (Heng & Kitzmann 2017) with **made-up molecular bands at the real band positions**
-    - **bins:** top-hat average over each bin; **noise** $\sigma_i \propto$ depth of one scale height × stellar photon noise × $1/\sqrt{\text{width}}$
-    - **fresh on the GPU every batch** (≈ 2 ms per 512 spectra): the network never sees the same spectrum twice
-    - not a real simulator: good enough to develop the networks, **not for conclusions about real planets**
-    """)
-
-
-@app.cell
-def _(G, jax, jnp, np):
-    # one generator draw, binned four ways (same atmosphere, same planet; independent noise per binning)
-    GEN = G.make()
-    ARIEL_LO, ARIEL_HI = G.ariel_layout()
-    # seed 48: picked among 60 prior draws for clearly visible bands (all five molecules between 1e-6 and 1e-4)
-    _key = jax.random.PRNGKey(48)
-    EX_THETA = G.sample_theta(_key, GEN, 1)
-    EX_NU = G.sample_nuisance(jax.random.fold_in(_key, 1), EX_THETA, GEN)
-
-    def bin_example(lo, hi, seed):
-        """Noise-free bin averages, sigma and one noisy measurement of the example atmosphere on the bins (lo, hi)."""
-        _lo, _hi = jnp.asarray(np.asarray(lo)[None], jnp.float32), jnp.asarray(np.asarray(hi)[None], jnp.float32)
-        mu = np.asarray(G.binned_depth(GEN, EX_THETA, EX_NU, _lo, _hi))[0]
-        sg = np.asarray(G.noise_sd(EX_THETA, EX_NU, _lo, _hi))[0]
-        return mu, sg, mu + sg * np.random.default_rng(seed).standard_normal(mu.size)
-
-    return ARIEL_HI, ARIEL_LO, EX_THETA, GEN, bin_example
-
-
-@app.cell
-def _(
-    ARIEL_HI,
-    ARIEL_LO,
-    BLUE,
-    EX_THETA,
-    GREY,
-    INK,
-    alt,
-    bin_example,
-    lam_x,
-    log_edges,
-    np,
-    pl,
-    random_layout,
-):
-    _e = log_edges(0.5, 7.8, 300)
-    _fine, _, _ = bin_example(_e[:-1], _e[1:], 0)
-    _fine_df = pl.DataFrame({"λ": np.sqrt(_e[1:] * _e[:-1]), "d": 1e6 * _fine})
-    _e100, _e10 = log_edges(0.5, 7.8, 100), log_edges(0.5, 7.8, 8)
-    _rl = random_layout(np.random.default_rng(5), r_range=(20.0, 60.0), lam_range=(0.5, 7.8))
-    _lays = [
-        ("Ariel: 52 bins", ARIEL_LO, ARIEL_HI),
-        (f"R = 100: {_e100.size - 1} bins", _e100[:-1], _e100[1:]),
-        (f"R = 8: {_e10.size - 1} bins", _e10[:-1], _e10[1:]),
-        (f"a random training layout: {_rl[0].size} bins", _rl[0], _rl[1]),
-    ]
-    _panels = []
-    for _i, (_name, _lo, _hi) in enumerate(_lays):
-        _mu, _sg, _y = bin_example(_lo, _hi, 100 + _i)
-        _b = pl.DataFrame({"lo": _lo, "hi": _hi, "λ": np.sqrt(_lo * _hi), "y": 1e6 * _y, "ylo": 1e6 * (_y - _sg), "yhi": 1e6 * (_y + _sg)})
-        _base = alt.Chart(_fine_df).mark_line(color=GREY, strokeWidth=0.8).encode(x=lam_x(), y=alt.Y("d:Q", title="depth (ppm)", scale=alt.Scale(zero=False)))
-        _wid = alt.Chart(_b).mark_rule(color=BLUE, strokeWidth=1.5, opacity=0.6).encode(x="lo:Q", x2="hi:Q", y="y:Q")
-        _err = alt.Chart(_b).mark_rule(color=INK, strokeWidth=1).encode(x="λ:Q", y="ylo:Q", y2="yhi:Q")
-        _pt = alt.Chart(_b).mark_point(color=INK, size=14, filled=True).encode(x="λ:Q", y="y:Q")
-        _panels.append((_base + _wid + _err + _pt).properties(width=400, height=200, title=_name))
-    _t = np.asarray(EX_THETA)[0]
-    fig_binnings = alt.vconcat(alt.hconcat(*_panels[:2]), alt.hconcat(*_panels[2:])).properties(
-        title=f"one simulated planet, four binnings (T = {_t[0]:.0f} K, chosen for visible bands; grey: noise-free at R = 300; blue: bin width; black: y ± σ)")
-    fig_binnings
-    return (fig_binnings,)
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    - **what the network gets per bin:** $(lo_i, hi_i, y_i, \sigma_i)$; any number of bins, any order
-    - wider bins → smaller $\sigma$ (more light) but features washed out; the red end is noisier (fewer stellar photons)
-
-    ### Random binnings in training
-    Every training example gets a fresh random layout: $R$ log-uniform in 0.5–100, full range (50 %) or a sub-range ≥ 1.5 µm, jittered edges,
-    random merges, dropped bins, one gap.
-    """)
-
-
-@app.cell
-def _(INK, alt, np, pl, random_layout):
-    _rng = np.random.default_rng(7)
-    _rows = []
-    for _j in range(12):
-        _lo, _hi = random_layout(_rng, r_range=(0.5, 100.0), lam_range=(0.5, 7.8))
-        _rows.append(pl.DataFrame({"lo": _lo, "hi": _hi, "row": f"layout {_j + 1} ({_lo.size} bins)"}))
-    _df = pl.concat(_rows)
-    _order = _df["row"].unique(maintain_order=True).to_list()
-    _lay = alt.Chart(_df).mark_bar(color=INK, opacity=0.8, stroke="white", strokeWidth=0.6, height=12).encode(
-        x=alt.X("lo:Q", title="wavelength λ (µm)", scale=alt.Scale(type="log", domain=[0.5, 7.8], nice=False),
-                axis=alt.Axis(values=[0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7], format="~g")),
-        x2="hi:Q", y=alt.Y("row:N", sort=_order, title=None)).properties(width=520, height=20 * 12, title="12 random training layouts")
-
-    # distribution of the number of bins over 20,000 training layouts
-    _n = np.array([random_layout(_rng, r_range=(0.5, 100.0), lam_range=(0.5, 7.8))[0].size for _ in range(20000)])
-    _edges = np.unique(np.round(np.geomspace(1, 400, 40)))
-    _c, _ = np.histogram(_n, _edges)
-    _hist = alt.Chart(pl.DataFrame({"lo": _edges[:-1], "hi": _edges[1:], "f": _c / _c.sum(), "zero": 0.0})).mark_rect(
-        color=INK, opacity=0.7, stroke="white", strokeWidth=0.5).encode(
-        x=alt.X("lo:Q", title="number of bins", scale=alt.Scale(type="log", domain=[1, 400], nice=False), axis=alt.Axis(values=[1, 3, 10, 30, 100, 300])),
-        x2="hi:Q", y=alt.Y("f:Q", title="fraction of layouts"), y2="zero:Q").properties(width=300, height=240,
-        title=f"bins per training layout (median {int(np.median(_n))}, max {_n.max()})")
-    fig_layouts = alt.hconcat(_lay, _hist)
-    fig_layouts
-    return (fig_layouts,)
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    - half the training layouts have **≤ 11 bins** → set A (layouts like training) is hard on purpose: many spectra carry little information
-
-    ### In the ballpark of our data?
-    Shape of the spectra on the Ariel bins, noise-free: generator (20,000 draws) vs our 105,887 ABC spectra. Shape $s = (d - \min d)/(\max d - \min d)$.
-    """)
-
-
-@app.cell
-def _(ARIEL_HI, ARIEL_LO, G, GEN, jax, jnp, np):
-    DATA_D = np.load("data/cleaned_up_version/cache/spectra.npy")
-    _n = 20000
-    _LO = jnp.asarray(np.tile(ARIEL_LO, (_n, 1)), jnp.float32)
-    _HI = jnp.asarray(np.tile(ARIEL_HI, (_n, 1)), jnp.float32)
-    GEN_D = np.asarray(G.simulate(jax.random.PRNGKey(0), GEN, _LO, _HI, jnp.ones_like(_LO, bool))["mu"], np.float64)
-    return DATA_D, GEN_D
-
-
-@app.cell
-def _(ARIEL_HI, ARIEL_LO, DATA_D, GEN_D, INK, ORANGE, alt, lam_x, np, pl):
-    _c = np.sqrt(ARIEL_LO * ARIEL_HI)
-    _col = alt.Color("source:N", scale=alt.Scale(domain=["our data (ABC)", "generator"], range=[INK, ORANGE]), legend=alt.Legend(orient="top", title=None))
-    _rng = np.random.default_rng(1)
-    _ex, _rows = [], []
-    for _src, _d in (("our data (ABC)", DATA_D), ("generator", GEN_D)):
-        _s = (_d - _d.min(1, keepdims=True)) / (_d.max(1) - _d.min(1))[:, None]
-        _p = np.percentile(_s, [25, 50, 75], axis=0)
-        _rows.append(pl.DataFrame({"λ": _c, "lo": _p[0], "med": _p[1], "hi": _p[2], "source": _src}))
-        for _i in _rng.choice(_d.shape[0], 10, replace=False):
-            _ex.append(pl.DataFrame({"λ": _c, "rel": 100 * (_d[_i] / _d[_i].mean() - 1), "source": _src, "id": f"{_src}{_i}"}))
-    _df = pl.concat(_rows)
-    _band = alt.Chart(_df).mark_area(opacity=0.18).encode(x=lam_x(), y=alt.Y("lo:Q", title="shape s"), y2="hi:Q", color=_col)
-    _line = alt.Chart(_df).mark_line(strokeWidth=2).encode(x=lam_x(), y="med:Q", color=_col)
-    _shape = (_band + _line).properties(width=420, height=240, title="shape: median and 25–75 %")
-    _exs = alt.Chart(pl.concat(_ex)).mark_line(strokeWidth=1, opacity=0.7).encode(
-        x=lam_x(), y=alt.Y("rel:Q", title="depth / mean − 1 (%)", scale=alt.Scale(domain=[-30, 40], clamp=True)), color=_col, detail="id:N",
-    ).properties(width=420, height=240, title="10 random spectra each")
-    fig_ballpark = alt.hconcat(_exs, _shape)
-    fig_ballpark
-    return (fig_ballpark,)
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    - same depth levels (by construction), same band positions (1.4, 1.9, 2.7, 3.3, 4.3 µm), same overall shape
-    - differences in the details: our data have a higher red end, smoother band systems; generator bands ≈ 1.4× too strong
-    - details: slice 011 notebook, section 2
-
-    ### Test sets
-    Fixed seeds, never used in training; every model is evaluated on **the same spectra**.
-    """)
-
-
-@app.cell
-def _(mo, pl):
-    _rows = [
-        ("ariel", "5000", "the 52 Ariel bins", "the target instrument; specialist's home turf"),
-        ("merged", "5000", "Ariel bins merged in pairs (26 bins)", "consistency: coarser bins must not help"),
-        ("A", "5000", "random layouts as in training (R 0.5–100)", "the training distribution (many near-empty layouts)"),
-        ("F", "5000", "random layouts over the full range, ≥ 35 bins", "informative layouts"),
-        ("S1 … S1200", "500 each", "regular log bins over the full range, 1 to 1200 bins", "error vs number of bins (> 288 bins: beyond training)"),
-        ("C", "2000", "random layouts, R 150–300", "beyond training (finer bins)"),
-        ("C2", "2000", "random layouts, R 300–1000", "far beyond training"),
-    ]
-    mo.ui.table(pl.DataFrame(_rows, schema=["set", "spectra", "binning", "tests"], orient="row"), selection=None, show_download=False)
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ## 3. Models
-
-    **Idea: a spectrum is a *set* of bins.** The network must accept any number of bins, in any order, and give the same answer for the
-    same bins. All our models share this pipeline; only the **encoder** (the part that turns $n$ bins into one fixed-size vector) differs.
-    """)
-
-
-@app.cell
-def _(BLUE, GREY, INK, MAIN, ORANGE, eqx, jax, json):
-    from source_jax.binning.model import DeepSetsGaussian, SetConfig
-
-    def _count(tree):
-        return int(sum(x.size for x in jax.tree_util.tree_leaves(eqx.filter(tree, eqx.is_array))))
-
-    def _build(run_dir):
-        _cfg = SetConfig(**json.loads((run_dir / "meta.json").read_text())["set_config"])
-        _m = DeepSetsGaussian(_cfg, key=jax.random.PRNGKey(0))
-        _enc = _m.phi if _m.enc is None else _m.enc
-        return dict(cfg=_cfg, enc=_count(_enc), rho=_count(_m.rho), total=_count(_m))
-
-    # parameter counts of one member, read off freshly built models with each run's own config
-    N_PAR = {
-        "Deep Sets (011)": _build(MAIN / "runs/2026_12_09_atmo_deepsets/out_dec200_g_s0"),
-        "Set Transformer (012, final)": _build(MAIN / "runs/2026_12_12_model_improvements/out_dec200_st_s0"),
-        "flat MLP, Ariel bins only (012)": _build(MAIN / "runs/2026_12_12_model_improvements/out_flatnorm_s0"),
-        "big Set Transformer (012, control)": _build(MAIN / "runs/2026_12_12_model_improvements/out_stbig_s0"),
-    }
-
-    # ---- SVG diagram: the shared pipeline (top row) and the three encoders (rows below)
-    _svg = []
-
-    def _t(x, y, s, size=12, weight="normal", color=INK, anchor="middle", italic=False):
-        _svg.append(f"<text x='{x:.1f}' y='{y:.1f}' font-size='{size}' font-weight='{weight}' fill='{color}' text-anchor='{anchor}'"
-                    + (" font-style='italic'" if italic else "") + f">{s}</text>")
-
-    def _box(x, y, w, h, title, lines, kind="fixed", color=INK):
-        """kind: data (solid ink), fixed (dashed grey: a formula, nothing learned), learned (filled colour)."""
-        if kind == "learned":
-            _style = f"fill='{color}' fill-opacity='0.12' stroke='{color}' stroke-width='2'"
-        elif kind == "data":
-            _style = f"fill='white' stroke='{INK}' stroke-width='1.5'"
-        else:
-            _style = f"fill='white' stroke='{GREY}' stroke-width='1.5' stroke-dasharray='6 4'"
-        _svg.append(f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='8' {_style}/>")
-        _t(x + w / 2, y + 20, title, 13, "bold", color if kind == "learned" else INK)
-        for _k, _line in enumerate(lines):
-            _t(x + w / 2, y + 40 + 17 * _k, _line, 11.5)
-        return x + w
-
-    def _arrow(x1, y1, x2, y2, label="", below=""):
-        _svg.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='{INK}' stroke-width='1.4' marker-end='url(#arr)'/>")
-        if label:
-            _t((x1 + x2) / 2, min(y1, y2) - 6, label, 10.5, color="#555")
-        if below:
-            _t((x1 + x2) / 2, max(y1, y2) + 15, below, 10.5, color="#555")
-
-    _st, _ds, _fl = N_PAR["Set Transformer (012, final)"], N_PAR["Deep Sets (011)"], N_PAR["flat MLP, Ariel bins only (012)"]
-    _c = _st["cfg"]
-    _y0, _h, _g = 40, 120, 46
-    _x = 10
-    _x = _box(_x, _y0, 130, _h, "spectrum", ["n bins, any n,", "any order", "per bin:", "(lo, hi, y, σ)"], "data")
-    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2)
-    _x = _box(_x + _g, _y0, 150, _h, "normalize", ["c = mean depth", "s = spread of y/c − 1", "(both per spectrum)", "→ 3.2"])
-    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2)
-    _x = _box(_x + _g, _y0, 150, _h, "token per bin", [f"{_c.n_token} numbers:", "position, width,", "(y/c − 1)/s, ln σ/(cs),", "sin/cos, precision → 3.3"])
-    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2, "n × 26")
-    _xe = _x + _g
-    _x = _box(_xe, _y0, 170, _h, "ENCODER", ["n tokens → one vector h", "(fixed size)", "learned; 3 options ↓", ""], "learned", BLUE)
-    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2, "h", "+ln c, s")
-    _x = _box(_x + _g, _y0, 150, _h, "ρ: MLP", [f"{_c.rho_depth} hidden layers × {_c.rho_width}", "once per spectrum", f"{_st['rho']:,} parameters", ""], "learned", ORANGE)
-    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2, "6 + 21")
-    _x = _box(_x + _g, _y0, 160, _h, "Gaussian over θ", ["mean μ (6 numbers)", "covariance Σ = L Lᵀ", "(21 numbers in L)", "6 params jointly"])
-    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2)
-    _x = _box(_x + _g, _y0, 150, _h, "ensemble", ["5 members,", "own random starts", "→ mixture of", "5 Gaussians"])
-    _W = _x + 10
-    # encoder options
-    _rows = [
-        ("Deep Sets (011)", f"{_ds['enc']:,} parameters", [
-            ("φ: MLP on each bin alone", [f"{_ds['cfg'].phi_depth} layers × {_ds['cfg'].phi_width}", f"→ code of {_ds['cfg'].code_dim} per bin", "same weights for all bins"], "learned"),
-            ("sum over bins", ["Σ codes, then", "sign · ln(1 + |·|)", "order and n drop out"], "fixed"),
-        ], "bins never see each other: only the sum mixes them"),
-        ("Set Transformer (012, final)", f"{_st['enc']:,} parameters", [
-            ("embed", [f"linear 26 → {_c.d_model}", "per bin", ""], "learned"),
-            (f"{_c.n_layers} × self-attention", ["every bin looks at", f"every other bin ({_c.n_heads} heads)", "+ MLP per bin → 3.4"], "learned"),
-            ("pool by attention", [f"{_c.n_seeds} learned 'questions',", "each a weighted mean", f"over bins → {_c.n_seeds}×{_c.d_model}"], "learned"),
-        ], "bins compare with each other before pooling"),
-        ("flat MLP (012; Ariel bins only)", f"{_fl['enc']:,} parameters", [
-            ("52 values in a row", ["(y/c − 1)/s of the", "52 Ariel bins", "+ ln c, ln s"], "fixed"),
-            ("MLP", [f"{_fl['cfg'].phi_depth} layers × {_fl['cfg'].rho_width}", "position = input slot", "(no λ, no σ given)"], "learned"),
-        ], "a control: works only on the one fixed binning"),
-    ]
-    _yr = _y0 + _h + 70
-    _t(_xe, _yr - 22, "the three encoders:", 13, "bold", BLUE, anchor="start")
-    _svg.append(f"<path d='M{_xe + 85},{_y0 + _h + 4} V{_yr - 36}' stroke='{BLUE}' stroke-width='1.4' stroke-dasharray='4 3' marker-end='url(#arrb)'/>")
-    _hr, _wb = 92, 175
-    for _i, (_name, _npar, _boxes, _note) in enumerate(_rows):
-        _yy = _yr + _i * (_hr + 22)
-        _t(10, _yy + 30, _name, 13, "bold", BLUE, anchor="start")
-        _t(10, _yy + 50, _npar, 11.5, anchor="start")
-        _t(10, _yy + 68, _note, 11, color="#555", anchor="start", italic=True)
-        _xx = 330
-        for _j, (_title, _lines, _kind) in enumerate(_boxes):
-            if _j:
-                _arrow(_xx + 2, _yy + _hr / 2, _xx + _g - 2, _yy + _hr / 2)
-                _xx += _g
-            _xx = _box(_xx, _yy, _wb, _hr, _title, _lines, _kind, BLUE)
-        _arrow(_xx + 2, _yy + _hr / 2, _xx + _g - 2, _yy + _hr / 2, "h")
-    _H = _yr + 3 * (_hr + 22) + 10
-    # legend
-    _svg.append(f"<rect x='10' y='8' width='26' height='14' rx='3' fill='{BLUE}' fill-opacity='0.25' stroke='{BLUE}'/>")
-    _t(42, 20, "learned (trained weights)", 12, anchor="start")
-    _svg.append(f"<rect x='220' y='8' width='26' height='14' rx='3' fill='white' stroke='{GREY}' stroke-dasharray='5 3'/>")
-    _t(252, 20, "fixed formula (nothing learned)", 12, anchor="start")
-    _t(_W - 10, 20, f"top row = final model; one member: {_st['total']:,} parameters, the ensemble of 5: {5 * _st['total'] / 1e6:.1f}M", 12, anchor="end")
-    MODEL_SVG = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {_W} {_H}' width='{_W}' height='{_H}' style='font-family:sans-serif'>"
-                 f"<rect width='100%' height='100%' fill='white'/>"
-                 f"<defs><marker id='arr' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'>"
-                 f"<path d='M0,0 L10,5 L0,10 z' fill='{INK}'/></marker>"
-                 f"<marker id='arrb' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'>"
-                 f"<path d='M0,0 L10,5 L0,10 z' fill='{BLUE}'/></marker></defs>{''.join(_svg)}</svg>")
-    return MODEL_SVG, N_PAR
-
-
-@app.cell
-def _(MODEL_SVG, mo):
-    mo.vstack([
-        mo.md("### 3.1 Overview"),
-        mo.Html(f"<div style='overflow-x:auto'>{MODEL_SVG}</div>"),
-        mo.md(r"""
-    - top row = the final model; the 011 Deep Sets normalized by $c$ only (plain mean, no $s$)
-    - **output:** a full Gaussian over the 6 parameters (in prior-standardized units): mean + covariance (correlations, e.g. $T$ vs abundances)
-    - **loss:** Gaussian negative log-likelihood of the true $\theta$ → the network learns both a best guess and its uncertainty
-    - **permutation invariant by construction:** shuffling the bins does not change the output; padding bins are masked out
-    """),
-    ])
-
-
-@app.cell
-def _(N_PAR, mo, pl):
-    _rows = [dict(model=k, encoder=v["enc"], rho=v["rho"], **{"one member": v["total"], "ensemble (5)": 5 * v["total"]}) for k, v in N_PAR.items()]
-    mo.vstack([mo.md("Parameters (read off the built models):"),
-               mo.ui.table(pl.DataFrame(_rows), selection=None, show_download=False, format_mapping={c: "{:,}" for c in ["encoder", "rho", "one member", "ensemble (5)"]})])
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ### 3.2 Input normalization (the step that mattered most besides attention)
-
-    Depths differ by **orders of magnitude** between planets (planet / star size), the features by another factor ≈ 20. A network learns
-    poorly from inputs spread over such ranges. Per spectrum, from its own bins (fixed formulas):
-
-    - $c$ = mean depth (weighted by bin width in $\ln\lambda$, so densely binned regions do not dominate)
-    - $s$ = spread of $y/c - 1$ over the bins (feature size)
-    - token gets $(y_i/c - 1)/s$ (shape, always of order 1) and $\ln\big(\sigma_i / (c\,s)\big)$ (noise relative to the feature size)
-    - $\ln c$ and $\ln s$ are **not thrown away**: they go to ρ next to h (the feature size carries information on $T$ and $\mu$)
-    """)
-
-
-@app.cell
-def _(G, GEN, jax, np, random_layout):
-    from source_jax.atmo.train import simulate_layouts
-
-    # 3000 spectra on random training layouts (fixed seed): raw and normalized token values
-    _rng = np.random.default_rng(31)
-    _lays = [random_layout(_rng, r_range=(0.5, 100.0), lam_range=(0.5, 7.8)) for _ in range(3000)]
-    NORM_SIM = simulate_layouts(GEN, _lays, jax.random.PRNGKey(31))
-    # three Ariel-bin spectra with very different depth levels (1 %, 50 %, 99 % quantile of c over 3000 prior draws)
-    _lo, _hi = G.ariel_layout()
-    NORM_ARIEL = simulate_layouts(GEN, [(_lo, _hi)] * 3000, jax.random.PRNGKey(32))
-    return NORM_ARIEL, NORM_SIM
-
-
-@app.cell
-def _(BLUE, INK, NORM_ARIEL, NORM_SIM, ORANGE, alt, lam_x, np, pl):
-    def _norm(lo, hi, y, m):
-        """c (width-weighted mean), s (spread) and the normalized values, as in the model (S_FLOOR 1e-3)."""
-        w = np.where(m, np.log(hi / lo), 0.0)
-        c = (w * y).sum(-1) / w.sum(-1)
-        r = np.where(m, y / c[:, None] - 1, 0.0)
-        s = np.sqrt((w * r * r).sum(-1) / w.sum(-1) + 1e-6)
-        return c, s, r, r / s[:, None]
-
-    _A = NORM_ARIEL
-    _c, _s, _r, _z = _norm(_A["LO"], _A["HI"], _A["y"], _A["M"])
-    _pick = [int(np.argsort(_c)[int(q * (len(_c) - 1))]) for q in (0.02, 0.5, 0.98)]
-    _nb = int(_A["M"][0].sum())  # the 52 real bins (the rest is padding)
-    _lam = np.sqrt(_A["LO"][0, :_nb] * _A["HI"][0, :_nb])
-    _cols = [BLUE, INK, ORANGE]
-    _rows = []
-    for _k, _i in enumerate(_pick):
-        _lab = f"planet {'abc'[_k]}: c = {1e6 * _c[_i]:,.0f} ppm, s = {100 * _s[_i]:.1f} %"
-        _rows.append(pl.DataFrame({"λ": _lam, "raw": 1e6 * _A["y"][_i, :_nb], "rel": 100 * _r[_i, :_nb], "norm": _z[_i, :_nb], "planet": _lab}))
-    _df = pl.concat(_rows)
-    _col = alt.Color("planet:N", scale=alt.Scale(range=_cols), legend=alt.Legend(orient="top", title=None, columns=1))
-
-    def _panel(field, title, ytitle, log=False):
-        _y = alt.Y(f"{field}:Q", title=ytitle, scale=alt.Scale(type="log") if log else alt.Scale(zero=False))
-        return alt.Chart(_df).mark_line(strokeWidth=1.4, point=alt.OverlayMarkDef(size=10)).encode(
-            x=lam_x(), y=_y, color=_col).properties(width=280, height=200, title=title)
-
-    _p = alt.hconcat(_panel("raw", "raw depth y", "ppm (log)", log=True), _panel("rel", "y / c − 1", "%"),
-                     _panel("norm", "token: (y / c − 1) / s", "units of s"))
-
-    # spread of the depth token within each spectrum, 3000 spectra on random layouts (≥ 5 bins):
-    # 011 (plain mean c, fixed scale 0.1) vs 012 (width-weighted c, own s); 012 is 1 by construction
-    _S = NORM_SIM
-    _m = _S["M"].astype(bool)
-    _keep = _m.sum(-1) >= 5
-    _cp = np.where(_m, _S["y"], 0).sum(-1) / _m.sum(-1)
-    _old_tok = np.where(_m, (_S["y"] / _cp[:, None] - 1) / 0.1, np.nan)
-    _new_tok = np.where(_m, _norm(_S["LO"], _S["HI"], _S["y"], _m)[3], np.nan)
-    _sd_old, _sd_new = np.nanstd(_old_tok, -1)[_keep], np.nanstd(_new_tok, -1)[_keep]
-    _edges = np.geomspace(1e-3, 30, 61)
-    _h = []
-    for _lab, _v in (("011: (y/c − 1) / 0.1", _sd_old), ("012: (y/c − 1) / s", _sd_new)):
-        _cnt, _ = np.histogram(np.clip(_v, 1.01e-3, 29.9), _edges)
-        _h.append(pl.DataFrame({"lo": _edges[:-1], "hi": _edges[1:], "f": _cnt / _cnt.sum(), "zero": 0.0, "token": _lab}))
-    _hist = alt.Chart(pl.concat(_h)).mark_rect(opacity=0.6).encode(
-        x=alt.X("lo:Q", title="spread (sd) of the depth token within one spectrum", scale=alt.Scale(type="log", domain=[1e-3, 30], nice=False),
-                axis=alt.Axis(values=[0.001, 0.01, 0.1, 1, 10], format="~g")),
-        x2="hi:Q", y=alt.Y("f:Q", title="fraction of spectra"), y2="zero:Q",
-        color=alt.Color("token:N", scale=alt.Scale(range=["#9aa0a6", "#c2185b"]), legend=alt.Legend(orient="top", title=None, columns=1)),
-    ).properties(width=420, height=200, title="3000 spectra on random layouts: how big the token's wiggles are")
-    fig_norm = alt.vconcat(_p, _hist).resolve_scale(color="independent")
-    NORM_Q = dict(old=np.percentile(_sd_old, [5, 50, 95]), new=np.percentile(_sd_new, [5, 50, 95]))
-    fig_norm
-    return NORM_Q, fig_norm
-
-
-@app.cell
-def _(NORM_Q, RBAR, mo):
-    _ = RBAR
-    mo.md(f"""
-    - top: three planets on the Ariel bins → after normalization all three shapes live on the same scale
-    - bottom: with a fixed scale (011) the token's wiggles span **{NORM_Q['old'][2] / NORM_Q['old'][0]:.0f}×** between spectra
-      (5–95 %: {NORM_Q['old'][0]:.3f} … {NORM_Q['old'][2]:.2f}): for flat spectra every token ≈ 0. With its own $s$ (012) the spread is ≈ 1 for every spectrum
-    - **effect** (slice 012): normalization alone −2.5 % error on the Ariel bins; for the flat MLP on the Ariel bins raw depths 0.427 →
-      normalized 0.416, i.e. as good as the Set Transformer (0.415) → on a *fixed* binning, the normalization is the whole gain
-    """)
-
-
-@app.cell
-def _(N_PAR, mo, pl):
-    _c = N_PAR["Set Transformer (012, final)"]["cfg"]
-    _rows = [
-        ("1", "position", "2u − 1, u = ln(λ/0.5 µm) / ln(7.8/0.5)", "where the bin is (−1 … 1)"),
-        ("2", "relative width", "(ln(Δλ/λ) + 3) / 2", "how wide (≈ −ln R)"),
-        ("3", "depth", "(y/c − 1) / s", "the measurement, normalized (3.2)"),
-        ("4", "error bar", "ln(σ / (c s) / 0.165)", "noise relative to the feature size"),
-        (f"5–{4 + 2 * _c.n_freq}", "fine position", f"sin, cos(2π k u), k = 1, 2, 4, …, {2 ** (_c.n_freq - 1)}", "lets the net tell nearby λ apart"),
-        (f"{5 + 2 * _c.n_freq}–{6 + 2 * _c.n_freq}", "precision", "w = (0.165 / (σ/(cs)))², capped; w · depth", "inverse-variance weight, ready-made"),
-    ]
-    mo.vstack([
-        mo.md(f"### 3.3 One token per bin ({_c.n_token} numbers, fixed formulas)"),
-        mo.ui.table(pl.DataFrame(_rows, schema=["#", "feature", "formula", "why"], orient="row"), selection=None, show_download=False),
-        mo.md("- no learned lookup table: the first learned layer (embed / φ) maps these numbers into the network's own space"),
-    ])
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ### 3.4 Attention, shown on the trained model
-
-    - **Deep Sets:** each bin is encoded *alone*, then all codes are summed. A bin cannot know what its neighbours look like
-      (e.g. "is this a band or the continuum?") until after the sum
-    - **self-attention:** every bin computes a weighted average of all other bins' codes and adds it to its own. The weights come from the
-      data (how well a bin's "query" matches the others' "keys") → bins can compare with each other
-    - **pooling by attention:** 4 learned "questions" (queries); each gives a weighted average over the bins → the summary h
-    - below: the final model (member 1) on the planet of section 2, Ariel bins
-    """)
-
-
-@app.cell
-def _(ARIEL_HI, ARIEL_LO, MODELS, bin_example, eqx, jax, jnp, np):
-    from source_jax.atmo.train import load as load_ensemble
-
-    ST_MODELS, _scfg, _tcfg = load_ensemble(MODELS["Set Transformer (012, final)"][0])
-    _m = jax.tree_util.tree_map(lambda x: x[0] if eqx.is_array(x) else x, ST_MODELS)
-
-    def _weights(att, q_in, k_in, mask_k):
-        """Attention weights [heads, queries, keys] of an equinox MultiheadAttention (as inside it: softmax(q k / sqrt(d)))."""
-        q = jax.vmap(att.query_proj)(q_in).reshape(q_in.shape[0], att.num_heads, -1)
-        k = jax.vmap(att.key_proj)(k_in).reshape(k_in.shape[0], att.num_heads, -1)
-        lg = jnp.einsum("qhd,khd->hqk", q, k) / jnp.sqrt(q.shape[-1])
-        return jax.nn.softmax(jnp.where(mask_k[None, None, :], lg, -jnp.inf), -1)
-
-    def attention_maps(lo, hi, y, sg):
-        """Self-attention weights of every block [layers, heads, n, n] and pooling weights [heads, seeds, n] of member 1."""
-        lo, hi, y, sg = (jnp.asarray(a, jnp.float32) for a in (lo, hi, y, sg))
-        mask = jnp.ones(lo.shape[0], bool)
-        t, _ = _m._tokens_v2(lo, hi, y, sg, mask)
-        x = jax.vmap(_m.enc.embed)(t)
-        selfw = []
-        for b in _m.enc.blocks:
-            h = jax.vmap(b.ln1)(x)
-            selfw.append(np.asarray(_weights(b.att, h, h, mask)))
-            x = b(x, mask)
-        pool = np.asarray(_weights(_m.enc.pma, _m.enc.seeds, jax.vmap(_m.enc.ln)(x), mask))
-        return np.stack(selfw), pool
-
-    _, _sg, _y = bin_example(ARIEL_LO, ARIEL_HI, 100)
-    ATT_SELF, ATT_POOL = attention_maps(ARIEL_LO, ARIEL_HI, _y, _sg)
-    ATT_Y = _y
-    return ATT_POOL, ATT_SELF, ATT_Y
-
-
-@app.cell
-def _(ARIEL_HI, ARIEL_LO, ATT_POOL, ATT_SELF, ATT_Y, INK, alt, lam_x, np, pl):
-    _lam = np.sqrt(ARIEL_LO * ARIEL_HI)
-    _n = _lam.size
-    _lab = [f"{v:.2f}" for v in _lam]
-    _rows = []
-    for _l in range(ATT_SELF.shape[0]):
-        for _hd in range(ATT_SELF.shape[1]):
-            _w = ATT_SELF[_l, _hd]
-            _qi, _ki = np.meshgrid(np.arange(_n), np.arange(_n), indexing="ij")
-            _rows.append(pl.DataFrame({"query": _qi.ravel(), "key": _ki.ravel(), "w": np.round(_w.ravel(), 4),
-                                       "panel": f"layer {_l + 1}, head {_hd + 1}"}))
-    _df = pl.concat(_rows)
-    _ticks = [int(i) for i in np.searchsorted(_lam, [1, 2, 3, 4, 6])]
-    _ax = dict(values=_ticks, labelExpr=f"{_lab}[datum.value]")
-    _heat = alt.Chart(_df).mark_rect().encode(
-        x=alt.X("key:O", title="bin looked at (λ, µm)", axis=alt.Axis(**_ax, labelAngle=0)),
-        y=alt.Y("query:O", title="bin looking (λ, µm)", axis=alt.Axis(**_ax)),
-        color=alt.Color("w:Q", title="weight", scale=alt.Scale(scheme="blues", type="sqrt", domain=[0, 0.3], clamp=True)),
-        tooltip=["panel", "query", "key", "w"],
-    ).properties(width=190, height=190).facet(facet=alt.Facet("panel:N", title=None), columns=4)
-
-    # pooling: weight of each bin for each learned question (heads averaged), with the measured spectrum on top
-    _pw = ATT_POOL.mean(0)
-    _pdf = pl.concat([pl.DataFrame({"λ": _lam, "w": _pw[_k], "question": f"question {_k + 1}"}) for _k in range(_pw.shape[0])])
-    _spec = alt.Chart(pl.DataFrame({"λ": _lam, "y": 1e6 * ATT_Y})).mark_line(color=INK, point=alt.OverlayMarkDef(size=12)).encode(
-        x=lam_x(title=None), y=alt.Y("y:Q", title="depth (ppm)", scale=alt.Scale(zero=False))).properties(width=640, height=110,
-        title="the measured spectrum (Ariel bins)")
-    _pool = alt.Chart(_pdf).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=10)).encode(
-        x=lam_x(), y=alt.Y("w:Q", title="pooling weight"), color=alt.Color("question:N", scale=alt.Scale(scheme="tableau10"),
-                                                                              legend=alt.Legend(orient="right", title=None)),
-    ).properties(width=640, height=170, title="pooling: how much each bin counts for each of the 4 learned questions (heads averaged)")
-    _uni = alt.Chart(pl.DataFrame({"y": [1 / _n]})).mark_rule(color="#888", strokeDash=[4, 3]).encode(y="y:Q")
-    fig_attention = alt.vconcat(_heat.properties(title="self-attention weights: each row sums to 1"), alt.vconcat(_spec, _pool + _uni))
-    fig_attention
-    return (fig_attention,)
-
-
-@app.cell
-def _(ATT_SELF, mo, np):
-    _ent = -(ATT_SELF * np.log(ATT_SELF + 1e-12)).sum(-1)  # [layers, heads, queries]
-    _eff = np.exp(_ent).mean(-1)
-    mo.md(f"""
-    - each heatmap row: where one bin looks (bins in index order: 10 below 2 µm, 32 in the dense channel 2–4 µm, 10 above)
-    - vertical stripes: many bins look at the **same few bins** (e.g. the 4.3 µm CO₂ band, the photometers below 1 µm)
-    - pooling: broad bins below 2 µm and the 4–5 µm region get the most weight *per bin*; in the dense 2–4 µm channel many bins share it;
-      dashed line = equal weight $1/52$
-    - effective number of bins a bin looks at (exp of the entropy, mean over bins): layer 1 heads
-      {", ".join(f"{v:.0f}" for v in _eff[0])}; layer 2 {", ".join(f"{v:.0f}" for v in _eff[1])} (of 52)
-    - read with care: attention maps show *where* information flows, not *what* it is used for
+    ---
+    # Part A: toy generator (Stage 0a, slices 007–010)
+    *2 parameters, exact posterior known → does the method learn the **correct** posterior on any binning?*
     """)
 
 
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 4. Training
-
-    - **data:** fresh spectra from the generator every step (θ, planet, noise); layouts from a pool of 1M random layouts → **no epochs**,
-      no overfitting to a fixed training set
-    - **loss:** Gaussian NLL of the true θ (standardized by the prior), per member; very large Mahalanobis distances capped (q > 50 → log growth)
-    - **optimizer:** AdamW, weight decay 1e-4, gradient clip 100; batch 512 spectra (4 × 128); 5 members trained side by side
-    - **schedule (final recipe):** warmup 500 steps → cosine from 2e-3 (planned over 1M steps, **stopped at 200k**) → **linear decay to 1e-5
-      over 50k** = 250k steps ≈ 128M spectra
-    - **validation:** 2048 spectra on random layouts every 5k steps; reported model = the one with the best validation NLL
-    """)
-
-
-@app.cell
-def _(MAIN, json, np, pl):
-    def _hist(d):
-        return [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines() if l.strip()]
-
-    _R = MAIN / "runs"
-    # parent run (cosine, stopped at 200k) + decay branch (200k -> 250k)
-    _runs = {
-        "Deep Sets (011)": (_R / "2026_12_09_atmo_deepsets/out_g_s0", _R / "2026_12_09_atmo_deepsets/out_dec200_g_s0"),
-        "Set Transformer (012, final)": (_R / "2026_12_12_model_improvements/out_long_st_s0", _R / "2026_12_12_model_improvements/out_dec200_st_s0"),
-    }
-    _rows, _mem = [], []
-    TRAIN_TIME = {}
-    for _name, (_p, _b) in _runs.items():
-        _hp = [h for h in _hist(_p) if h["step"] <= 200000]
-        _hb = _hist(_b)
-        TRAIN_TIME[_name] = (_hp[-1]["time_s"] + _hb[-1]["time_s"]) / 3600
-        for _h in _hp + _hb:
-            _rows.append(dict(model=_name, step=_h["step"], lr=_h["lr"], train_nll=float(np.mean(_h["train_nll_members"])),
-                              val_nll=_h["nll_ensemble"], val_rbar=float(np.mean(_h["rmse_rel_prior"]))))
-            for _k, _v in enumerate(_h["nll_members"]):
-                _mem.append(dict(model=_name, step=_h["step"], member=str(_k + 1), val_nll=_v))
-    TRAIN_DF, MEMBER_DF = pl.DataFrame(_rows), pl.DataFrame(_mem)
-    return MEMBER_DF, TRAIN_DF, TRAIN_TIME
-
-
-@app.cell
-def _(GREY, INK, MEMBER_DF, TRAIN_DF, alt, np, pl):
-    _dom = ["Deep Sets (011)", "Set Transformer (012, final)"]
-    _col = alt.Color("model:N", scale=alt.Scale(domain=_dom, range=[GREY, "#c2185b"]), legend=alt.Legend(orient="top", title=None))
-    _x = alt.X("step:Q", title="step", axis=alt.Axis(format="~s"), scale=alt.Scale(domain=[0, 250000]))
-    _dec = alt.Chart(pl.DataFrame({"x": [200000]})).mark_rule(color="#bbb", strokeDash=[3, 3]).encode(x="x:Q")
-
-    def _clip(col, df=TRAIN_DF):
-        """y range: from the minimum to the maximum after the first 20k steps (the first evaluations are off scale)."""
-        v = df[col].to_numpy()
-        lo, hi = float(v.min()), float(df.filter(pl.col("step") >= 20000)[col].max())
-        return [lo - 0.05 * (hi - lo), hi + 0.05 * (hi - lo)]
-
-    # learning rate: the exact schedule (warmup, cosine over 1M stopped at 200k, linear decay); the logged values are every 5k only
-    _s = np.arange(0, 250001, 500)
-    _cos = 1e-5 + 0.5 * (2e-3 - 1e-5) * (1 + np.cos(np.pi * np.clip((_s - 500) / (1e6 - 500), 0, 1)))
-    _lr200 = 1e-5 + 0.5 * (2e-3 - 1e-5) * (1 + np.cos(np.pi * (200000 - 500) / (1e6 - 500)))
-    _lr = np.where(_s < 500, 2e-3 * _s / 500, np.where(_s <= 200000, _cos, _lr200 + (1e-5 - _lr200) * (_s - 200000) / 50000))
-    _lrc = alt.Chart(pl.DataFrame({"step": _s, "lr": _lr})).mark_line(color=INK, strokeWidth=1.8).encode(
-        x=_x, y=alt.Y("lr:Q", title="learning rate", axis=alt.Axis(format=".1e"))).properties(width=300, height=200, title="learning rate (both models)")
-    _tr = alt.Chart(TRAIN_DF).transform_fold(["train_nll", "val_nll"], as_=["which", "nll"]).mark_line(strokeWidth=1.6).encode(
-        x=_x, y=alt.Y("nll:Q", title="NLL (lower = better)", scale=alt.Scale(domain=[min(_clip("train_nll")[0], _clip("val_nll")[0]), max(_clip("train_nll")[1], _clip("val_nll")[1])], clamp=True)), color=_col,
-        strokeDash=alt.StrokeDash("which:N", scale=alt.Scale(domain=["train_nll", "val_nll"], range=[[1, 0], [5, 3]]),
-                                  legend=alt.Legend(orient="top", title=None, labelExpr="datum.label == 'train_nll' ? 'train (mean of members)' : 'validation (ensemble)'")),
-    ).properties(width=300, height=200, title="loss")
-    _rb = alt.Chart(TRAIN_DF).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=12)).encode(
-        x=_x, y=alt.Y("val_rbar:Q", title="validation R̄", scale=alt.Scale(domain=_clip("val_rbar"), clamp=True)), color=_col,
-    ).properties(width=300, height=200, title="error R̄ on validation (random layouts)")
-    _mm = alt.Chart(MEMBER_DF).mark_line(strokeWidth=1, opacity=0.8).encode(
-        x=_x, y=alt.Y("val_nll:Q", title="validation NLL per member", scale=alt.Scale(domain=_clip("val_nll", MEMBER_DF), clamp=True)),
-        color=_col, detail="member:N").properties(width=300, height=200, title="the 5 members (all alive)")
-    fig_training = alt.vconcat(alt.hconcat(_lrc, _dec + _tr), alt.hconcat(_dec + _rb, _dec + _mm)).resolve_scale(strokeDash="independent")
-    fig_training
-    return (fig_training,)
-
-
-@app.cell
-def _(TRAIN_DF, TRAIN_TIME, mo, pl):
-    _last = TRAIN_DF.filter(pl.col("step") == 250000)
-    _v = {r["model"]: r for r in _last.iter_rows(named=True)}
-    _ds, _st = _v["Deep Sets (011)"], _v["Set Transformer (012, final)"]
-    mo.md(f"""
-    - y axes start at 20k steps (the first evaluations are off scale); dotted vertical line: start of the decay (200k)
-    - the cosine was planned over 1M steps, so up to 200k the learning rate barely drops; the decay does the rest
-    - train and validation NLL stay together → **no overfitting** (fresh data every step)
-    - the **decay** gives a last drop in both models; at 250k: validation R̄ Deep Sets {_ds['val_rbar']:.3f}, Set Transformer {_st['val_rbar']:.3f}
-    - members: no dead or diverging member in either final run (dead members happened in other runs; slice 012 lessons)
-    - wall time (GPU shared with other runs): Deep Sets ≈ {TRAIN_TIME['Deep Sets (011)']:.1f} h, Set Transformer ≈ {TRAIN_TIME['Set Transformer (012, final)']:.1f} h
-    """)
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ## 5. Check against an exact answer (Stage 0a toy)
+    ## 2. Check against an exact answer (toy generator)
 
     Before the realistic generator: can a set network learn the **correct posterior on any binning** at all? Tested on a toy where the
     exact answer is known (slices 007–010).
 
     - **toy spectrum:** $d(\lambda) = r + a\,f(\lambda)$, $f$ = fixed template (two bands + unresolved lines); 2 parameters $(r, a)$
     - linear in $(r, a)$ + Gaussian noise + Gaussian prior → **exact posterior in closed form** for every binning
-    - **model L:** Deep Sets, Gaussian head, ensemble of 5; trained on random layouts with $R \le 100$ (as in section 2); **trained only on the
-      true $\theta$**, never shown the exact posterior
+    - **model L:** Deep Sets, Gaussian head, ensemble of 5; trained on random layouts with $R \le 100$ (the same recipe as later for the realistic
+      model, section 3); **trained only on the true $\theta$**, never shown the exact posterior
+    - **training of L** (slice 009): 1M steps × 512 toy spectra, pool of 4M layouts, cosine 2e-3 → 1e-5; Deep Sets = each bin encoded
+      alone, codes summed (section 4.4)
     """)
 
 
@@ -1082,9 +459,782 @@ def _(TOY_FLAG, TOY_S, TOY_SETS, mo, np):
 @app.cell
 def _(mo):
     mo.md(r"""
+    ---
+    # Part B: realistic generator (slices 011–012)
+    *6 parameters like our data, no exact posterior → how accurate and how honest on spectra like ours? Everything from here to section 7.*
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 3. Data: the realistic generator
+
+    No real simulator on arbitrary bins was available → **our own fast generator** (slice 011), in the ballpark of our 105,887 ABC spectra
+    (TauREx, Ariel bins).
+
+    - **same 6 parameters, same prior** as our data: $T$ 100–5500 K (distribution of our labels), $\log X$ uniform
+      (H₂O, CH₄: −9…−3; CO₂, NH₃: −9…−4; CO: −6…−3)
+    - **nuisance** (drawn, not predicted): planet size ($R_0/R_\star$ from our data, given $T$), star radius, mass → gravity, exposure
+    - **spectrum:** isothermal transit formula (Heng & Kitzmann 2017) with **made-up molecular bands at the real band positions**
+    - **bins:** top-hat average over each bin; **noise** $\sigma_i \propto$ depth of one scale height × stellar photon noise × $1/\sqrt{\text{width}}$
+    - **fresh on the GPU every batch** (≈ 2 ms per 512 spectra): the network never sees the same spectrum twice
+    - not a real simulator: good enough to develop the networks, **not for conclusions about real planets**
+    """)
+
+
+@app.cell
+def _(G, jax, jnp, np):
+    # one generator draw, binned four ways (same atmosphere, same planet; independent noise per binning)
+    GEN = G.make()
+    ARIEL_LO, ARIEL_HI = G.ariel_layout()
+    # seed 48: picked among 60 prior draws for clearly visible bands (all five molecules between 1e-6 and 1e-4)
+    _key = jax.random.PRNGKey(48)
+    EX_THETA = G.sample_theta(_key, GEN, 1)
+    EX_NU = G.sample_nuisance(jax.random.fold_in(_key, 1), EX_THETA, GEN)
+
+    def bin_example(lo, hi, seed):
+        """Noise-free bin averages, sigma and one noisy measurement of the example atmosphere on the bins (lo, hi)."""
+        _lo, _hi = jnp.asarray(np.asarray(lo)[None], jnp.float32), jnp.asarray(np.asarray(hi)[None], jnp.float32)
+        mu = np.asarray(G.binned_depth(GEN, EX_THETA, EX_NU, _lo, _hi))[0]
+        sg = np.asarray(G.noise_sd(EX_THETA, EX_NU, _lo, _hi))[0]
+        return mu, sg, mu + sg * np.random.default_rng(seed).standard_normal(mu.size)
+
+    return ARIEL_HI, ARIEL_LO, EX_THETA, GEN, bin_example
+
+
+@app.cell
+def _(
+    ARIEL_HI,
+    ARIEL_LO,
+    BLUE,
+    EX_THETA,
+    GREY,
+    INK,
+    alt,
+    bin_example,
+    lam_x,
+    log_edges,
+    np,
+    pl,
+    random_layout,
+):
+    _e = log_edges(0.5, 7.8, 300)
+    _fine, _, _ = bin_example(_e[:-1], _e[1:], 0)
+    _fine_df = pl.DataFrame({"λ": np.sqrt(_e[1:] * _e[:-1]), "d": 1e6 * _fine})
+    _e100, _e10 = log_edges(0.5, 7.8, 100), log_edges(0.5, 7.8, 8)
+    _rl = random_layout(np.random.default_rng(5), r_range=(20.0, 60.0), lam_range=(0.5, 7.8))
+    _lays = [
+        ("Ariel: 52 bins", ARIEL_LO, ARIEL_HI),
+        (f"R = 100: {_e100.size - 1} bins", _e100[:-1], _e100[1:]),
+        (f"R = 8: {_e10.size - 1} bins", _e10[:-1], _e10[1:]),
+        (f"a random training layout: {_rl[0].size} bins", _rl[0], _rl[1]),
+    ]
+    _panels = []
+    for _i, (_name, _lo, _hi) in enumerate(_lays):
+        _mu, _sg, _y = bin_example(_lo, _hi, 100 + _i)
+        _b = pl.DataFrame({"lo": _lo, "hi": _hi, "λ": np.sqrt(_lo * _hi), "y": 1e6 * _y, "ylo": 1e6 * (_y - _sg), "yhi": 1e6 * (_y + _sg)})
+        _base = alt.Chart(_fine_df).mark_line(color=GREY, strokeWidth=0.8).encode(x=lam_x(), y=alt.Y("d:Q", title="depth (ppm)", scale=alt.Scale(zero=False)))
+        _wid = alt.Chart(_b).mark_rule(color=BLUE, strokeWidth=1.5, opacity=0.6).encode(x="lo:Q", x2="hi:Q", y="y:Q")
+        _err = alt.Chart(_b).mark_rule(color=INK, strokeWidth=1).encode(x="λ:Q", y="ylo:Q", y2="yhi:Q")
+        _pt = alt.Chart(_b).mark_point(color=INK, size=14, filled=True).encode(x="λ:Q", y="y:Q")
+        _panels.append((_base + _wid + _err + _pt).properties(width=400, height=200, title=_name))
+    _t = np.asarray(EX_THETA)[0]
+    fig_binnings = alt.vconcat(alt.hconcat(*_panels[:2]), alt.hconcat(*_panels[2:])).properties(
+        title=f"one simulated planet, four binnings (T = {_t[0]:.0f} K, chosen for visible bands; grey: noise-free at R = 300; blue: bin width; black: y ± σ)")
+    fig_binnings
+    return (fig_binnings,)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **what the network gets per bin:** $(lo_i, hi_i, y_i, \sigma_i)$; any number of bins, any order
+    - wider bins → smaller $\sigma$ (more light) but features washed out; the red end is noisier (fewer stellar photons)
+
+    ### Random binnings in training
+    Random layout per training example: $R$ log-uniform in 0.5–100, full range (50 %) or a sub-range ≥ 1.5 µm, jittered edges,
+    random merges, dropped bins, one gap.
+
+    - **the 12 below are only examples** of the distribution
+    - **training:** a **pool of 1,000,000 layouts**, drawn once before training (seed 4000), kept on the GPU; each spectrum takes a random
+      layout from the pool, with fresh θ, planet and noise → 250k steps × 512 = 128M spectra → **each layout seen ≈ 128×**
+    - **test:** every set draws its **own layouts with its own seed** (A: 201, F: 206, …) → no test layout is in the training pool
+      (A: same *distribution* as training; F, S, C, C2, Ariel: different distributions)
+    - pool instead of fresh layouts: drawing layouts in Python was slower than the training step; in the toy (slice 009) a 1M pool was
+      about as good as fresh layouts (KL 0.0125–0.0131 vs 0.0118). **To try:** more layouts (larger pool, or fresh ones) for the realistic model
+    """)
+
+
+@app.cell
+def _(INK, alt, np, pl, random_layout):
+    _rng = np.random.default_rng(7)
+    _rows = []
+    for _j in range(12):
+        _lo, _hi = random_layout(_rng, r_range=(0.5, 100.0), lam_range=(0.5, 7.8))
+        _rows.append(pl.DataFrame({"lo": _lo, "hi": _hi, "row": f"layout {_j + 1} ({_lo.size} bins)"}))
+    _df = pl.concat(_rows)
+    _order = _df["row"].unique(maintain_order=True).to_list()
+    _lay = alt.Chart(_df).mark_bar(color=INK, opacity=0.8, stroke="white", strokeWidth=0.6, height=12).encode(
+        x=alt.X("lo:Q", title="wavelength λ (µm)", scale=alt.Scale(type="log", domain=[0.5, 7.8], nice=False),
+                axis=alt.Axis(values=[0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7], format="~g")),
+        x2="hi:Q", y=alt.Y("row:N", sort=_order, title=None)).properties(width=520, height=20 * 12, title="12 random training layouts (examples; training uses a pool of 1M)")
+
+    # distribution of the number of bins over 20,000 training layouts
+    _n = np.array([random_layout(_rng, r_range=(0.5, 100.0), lam_range=(0.5, 7.8))[0].size for _ in range(20000)])
+    _edges = np.unique(np.round(np.geomspace(1, 400, 40)))
+    _c, _ = np.histogram(_n, _edges)
+    _hist = alt.Chart(pl.DataFrame({"lo": _edges[:-1], "hi": _edges[1:], "f": _c / _c.sum(), "zero": 0.0})).mark_rect(
+        color=INK, opacity=0.7, stroke="white", strokeWidth=0.5).encode(
+        x=alt.X("lo:Q", title="number of bins", scale=alt.Scale(type="log", domain=[1, 400], nice=False), axis=alt.Axis(values=[1, 3, 10, 30, 100, 300])),
+        x2="hi:Q", y=alt.Y("f:Q", title="fraction of layouts"), y2="zero:Q").properties(width=300, height=240,
+        title=f"bins per training layout (median {int(np.median(_n))}, max {_n.max()})")
+    fig_layouts = alt.hconcat(_lay, _hist)
+    fig_layouts
+    return (fig_layouts,)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - half the training layouts have **≤ 11 bins** → set A (layouts like training) is hard on purpose: many spectra carry little information
+
+    ### In the ballpark of our data?
+    Shape of the spectra on the Ariel bins, noise-free: generator (20,000 draws) vs our 105,887 ABC spectra. Shape $s = (d - \min d)/(\max d - \min d)$.
+    """)
+
+
+@app.cell
+def _(ARIEL_HI, ARIEL_LO, G, GEN, jax, jnp, np):
+    DATA_D = np.load("data/cleaned_up_version/cache/spectra.npy")
+    _n = 20000
+    _LO = jnp.asarray(np.tile(ARIEL_LO, (_n, 1)), jnp.float32)
+    _HI = jnp.asarray(np.tile(ARIEL_HI, (_n, 1)), jnp.float32)
+    GEN_D = np.asarray(G.simulate(jax.random.PRNGKey(0), GEN, _LO, _HI, jnp.ones_like(_LO, bool))["mu"], np.float64)
+    return DATA_D, GEN_D
+
+
+@app.cell
+def _(ARIEL_HI, ARIEL_LO, DATA_D, GEN_D, INK, ORANGE, alt, lam_x, np, pl):
+    _c = np.sqrt(ARIEL_LO * ARIEL_HI)
+    _col = alt.Color("source:N", scale=alt.Scale(domain=["our data (ABC)", "generator"], range=[INK, ORANGE]), legend=alt.Legend(orient="top", title=None))
+    _rng = np.random.default_rng(1)
+    _ex, _rows = [], []
+    for _src, _d in (("our data (ABC)", DATA_D), ("generator", GEN_D)):
+        _s = (_d - _d.min(1, keepdims=True)) / (_d.max(1) - _d.min(1))[:, None]
+        _p = np.percentile(_s, [25, 50, 75], axis=0)
+        _rows.append(pl.DataFrame({"λ": _c, "lo": _p[0], "med": _p[1], "hi": _p[2], "source": _src}))
+        for _i in _rng.choice(_d.shape[0], 10, replace=False):
+            _ex.append(pl.DataFrame({"λ": _c, "rel": 100 * (_d[_i] / _d[_i].mean() - 1), "source": _src, "id": f"{_src}{_i}"}))
+    _df = pl.concat(_rows)
+    _band = alt.Chart(_df).mark_area(opacity=0.18).encode(x=lam_x(), y=alt.Y("lo:Q", title="shape s"), y2="hi:Q", color=_col)
+    _line = alt.Chart(_df).mark_line(strokeWidth=2).encode(x=lam_x(), y="med:Q", color=_col)
+    _shape = (_band + _line).properties(width=420, height=240, title="shape: median and 25–75 %")
+    _exs = alt.Chart(pl.concat(_ex)).mark_line(strokeWidth=1, opacity=0.7).encode(
+        x=lam_x(), y=alt.Y("rel:Q", title="depth / mean − 1 (%)", scale=alt.Scale(domain=[-30, 40], clamp=True)), color=_col, detail="id:N",
+    ).properties(width=420, height=240, title="10 random spectra each")
+    fig_ballpark = alt.hconcat(_exs, _shape)
+    fig_ballpark
+    return (fig_ballpark,)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - same depth levels (by construction), same band positions (1.4, 1.9, 2.7, 3.3, 4.3 µm), same overall shape
+    - differences in the details: our data have a higher red end, smoother band systems; generator bands ≈ 1.4× too strong
+    - details: slice 011 notebook, section 2
+
+    ### Test sets
+    Fixed seeds, never used in training; every model is evaluated on **the same spectra**.
+    """)
+
+
+@app.cell
+def _(mo, pl):
+    _rows = [
+        ("ariel", "5000", "the 52 Ariel bins", "the target instrument; specialist's home turf"),
+        ("merged", "5000", "Ariel bins merged in pairs (26 bins)", "consistency: coarser bins must not help"),
+        ("A", "5000", "random layouts as in training (R 0.5–100)", "the training distribution (many near-empty layouts)"),
+        ("F", "5000", "random layouts over the full range, ≥ 35 bins", "informative layouts"),
+        ("S1 … S1200", "500 each", "regular log bins over the full range, 1 to 1200 bins", "error vs number of bins (> 288 bins: beyond training)"),
+        ("C", "2000", "random layouts, R 150–300", "beyond training (finer bins)"),
+        ("C2", "2000", "random layouts, R 300–1000", "far beyond training"),
+    ]
+    mo.ui.table(pl.DataFrame(_rows, schema=["set", "spectra", "binning", "tests"], orient="row"), selection=None, show_download=False)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 4. Models (realistic generator)
+
+    **Idea: a spectrum is a *set* of bins.** The network must accept any number of bins, in any order, and give the same answer for the
+    same bins. All our models share this pipeline; only the **encoder** (the part that turns $n$ bins into one fixed-size vector) differs.
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, INK, MAIN, ORANGE, eqx, jax, json):
+    from source_jax.binning.model import DeepSetsGaussian, SetConfig
+
+    def _count(tree):
+        return int(sum(x.size for x in jax.tree_util.tree_leaves(eqx.filter(tree, eqx.is_array))))
+
+    def _build(run_dir):
+        _cfg = SetConfig(**json.loads((run_dir / "meta.json").read_text())["set_config"])
+        _m = DeepSetsGaussian(_cfg, key=jax.random.PRNGKey(0))
+        _enc = _m.phi if _m.enc is None else _m.enc
+        return dict(cfg=_cfg, enc=_count(_enc), rho=_count(_m.rho), total=_count(_m))
+
+    # parameter counts of one member, read off freshly built models with each run's own config
+    N_PAR = {
+        "Deep Sets (011)": _build(MAIN / "runs/2026_12_09_atmo_deepsets/out_dec200_g_s0"),
+        "Set Transformer (012, final)": _build(MAIN / "runs/2026_12_12_model_improvements/out_dec200_st_s0"),
+        "flat MLP, Ariel bins only (012)": _build(MAIN / "runs/2026_12_12_model_improvements/out_flatnorm_s0"),
+        "big Set Transformer (012, control)": _build(MAIN / "runs/2026_12_12_model_improvements/out_stbig_s0"),
+    }
+
+    # ---- SVG diagram: the shared pipeline (top row) and the three encoders (rows below)
+    _svg = []
+
+    def _t(x, y, s, size=12, weight="normal", color=INK, anchor="middle", italic=False):
+        _svg.append(f"<text x='{x:.1f}' y='{y:.1f}' font-size='{size}' font-weight='{weight}' fill='{color}' text-anchor='{anchor}'"
+                    + (" font-style='italic'" if italic else "") + f">{s}</text>")
+
+    def _box(x, y, w, h, title, lines, kind="fixed", color=INK):
+        """kind: data (solid ink), fixed (dashed grey: a formula, nothing learned), learned (filled colour)."""
+        if kind == "learned":
+            _style = f"fill='{color}' fill-opacity='0.12' stroke='{color}' stroke-width='2'"
+        elif kind == "data":
+            _style = f"fill='white' stroke='{INK}' stroke-width='1.5'"
+        else:
+            _style = f"fill='white' stroke='{GREY}' stroke-width='1.5' stroke-dasharray='6 4'"
+        _svg.append(f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='8' {_style}/>")
+        _t(x + w / 2, y + 20, title, 13, "bold", color if kind == "learned" else INK)
+        for _k, _line in enumerate(lines):
+            _t(x + w / 2, y + 40 + 17 * _k, _line, 11.5)
+        return x + w
+
+    def _arrow(x1, y1, x2, y2, label="", below=""):
+        _svg.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='{INK}' stroke-width='1.4' marker-end='url(#arr)'/>")
+        if label:
+            _t((x1 + x2) / 2, min(y1, y2) - 6, label, 10.5, color="#555")
+        if below:
+            _t((x1 + x2) / 2, max(y1, y2) + 15, below, 10.5, color="#555")
+
+    _st, _ds, _fl = N_PAR["Set Transformer (012, final)"], N_PAR["Deep Sets (011)"], N_PAR["flat MLP, Ariel bins only (012)"]
+    _c = _st["cfg"]
+    _y0, _h, _g = 40, 120, 46
+    _x = 10
+    _x = _box(_x, _y0, 130, _h, "spectrum", ["n bins, any n,", "any order", "per bin:", "(lo, hi, y, σ)"], "data")
+    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2)
+    _x = _box(_x + _g, _y0, 150, _h, "normalize", ["c = mean depth", "s = spread of y/c − 1", "(both per spectrum)", "→ 3.2"])
+    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2)
+    _x = _box(_x + _g, _y0, 150, _h, "token per bin", [f"{_c.n_token} numbers:", "position, width,", "(y/c − 1)/s, ln σ/(cs),", "sin/cos, precision → 3.3"])
+    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2, "n × 26")
+    _xe = _x + _g
+    _x = _box(_xe, _y0, 170, _h, "ENCODER", ["n tokens → one vector h", "(fixed size)", "learned; 3 options ↓", ""], "learned", BLUE)
+    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2, "h", "+ln c, s")
+    _x = _box(_x + _g, _y0, 150, _h, "ρ: MLP", [f"{_c.rho_depth} hidden layers × {_c.rho_width}", "once per spectrum", f"{_st['rho']:,} parameters", ""], "learned", ORANGE)
+    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2, "6 + 21")
+    _x = _box(_x + _g, _y0, 160, _h, "Gaussian over θ", ["mean μ (6 numbers)", "covariance Σ = L Lᵀ", "(21 numbers in L)", "6 params jointly"])
+    _arrow(_x + 2, _y0 + _h / 2, _x + _g - 2, _y0 + _h / 2)
+    _x = _box(_x + _g, _y0, 150, _h, "ensemble", ["5 members,", "own random starts", "→ mixture of", "5 Gaussians"])
+    _W = _x + 10
+    # encoder options
+    _rows = [
+        ("Deep Sets (011)", f"{_ds['enc']:,} parameters", [
+            ("φ: MLP on each bin alone", [f"{_ds['cfg'].phi_depth} layers × {_ds['cfg'].phi_width}", f"→ code of {_ds['cfg'].code_dim} per bin", "same weights for all bins"], "learned"),
+            ("sum over bins", ["Σ codes, then", "sign · ln(1 + |·|)", "order and n drop out"], "fixed"),
+        ], "bins never see each other: only the sum mixes them"),
+        ("Set Transformer (012, final)", f"{_st['enc']:,} parameters", [
+            ("embed", [f"linear 26 → {_c.d_model}", "per bin", ""], "learned"),
+            (f"{_c.n_layers} × self-attention", ["every bin looks at", f"every other bin ({_c.n_heads} heads)", "+ MLP per bin → 3.4"], "learned"),
+            ("pool by attention", [f"{_c.n_seeds} learned 'questions',", "each a weighted mean", f"over bins → {_c.n_seeds}×{_c.d_model}"], "learned"),
+        ], "bins compare with each other before pooling"),
+        ("flat MLP (012; Ariel bins only)", f"{_fl['enc']:,} parameters", [
+            ("52 values in a row", ["(y/c − 1)/s of the", "52 Ariel bins", "+ ln c, ln s"], "fixed"),
+            ("MLP", [f"{_fl['cfg'].phi_depth} layers × {_fl['cfg'].rho_width}", "position = input slot", "(no λ, no σ given)"], "learned"),
+        ], "a control: works only on the one fixed binning"),
+    ]
+    _yr = _y0 + _h + 70
+    _t(_xe, _yr - 22, "the three encoders:", 13, "bold", BLUE, anchor="start")
+    _svg.append(f"<path d='M{_xe + 85},{_y0 + _h + 4} V{_yr - 36}' stroke='{BLUE}' stroke-width='1.4' stroke-dasharray='4 3' marker-end='url(#arrb)'/>")
+    _hr, _wb = 92, 175
+    for _i, (_name, _npar, _boxes, _note) in enumerate(_rows):
+        _yy = _yr + _i * (_hr + 22)
+        _t(10, _yy + 30, _name, 13, "bold", BLUE, anchor="start")
+        _t(10, _yy + 50, _npar, 11.5, anchor="start")
+        _t(10, _yy + 68, _note, 11, color="#555", anchor="start", italic=True)
+        _xx = 330
+        for _j, (_title, _lines, _kind) in enumerate(_boxes):
+            if _j:
+                _arrow(_xx + 2, _yy + _hr / 2, _xx + _g - 2, _yy + _hr / 2)
+                _xx += _g
+            _xx = _box(_xx, _yy, _wb, _hr, _title, _lines, _kind, BLUE)
+        _arrow(_xx + 2, _yy + _hr / 2, _xx + _g - 2, _yy + _hr / 2, "h")
+    _H = _yr + 3 * (_hr + 22) + 10
+    # legend
+    _svg.append(f"<rect x='10' y='8' width='26' height='14' rx='3' fill='{BLUE}' fill-opacity='0.25' stroke='{BLUE}'/>")
+    _t(42, 20, "learned (trained weights)", 12, anchor="start")
+    _svg.append(f"<rect x='220' y='8' width='26' height='14' rx='3' fill='white' stroke='{GREY}' stroke-dasharray='5 3'/>")
+    _t(252, 20, "fixed formula (nothing learned)", 12, anchor="start")
+    _t(_W - 10, 20, f"top row = final model; one member: {_st['total']:,} parameters, the ensemble of 5: {5 * _st['total'] / 1e6:.1f}M", 12, anchor="end")
+    MODEL_SVG = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {_W} {_H}' width='{_W}' height='{_H}' style='font-family:sans-serif'>"
+                 f"<rect width='100%' height='100%' fill='white'/>"
+                 f"<defs><marker id='arr' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'>"
+                 f"<path d='M0,0 L10,5 L0,10 z' fill='{INK}'/></marker>"
+                 f"<marker id='arrb' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'>"
+                 f"<path d='M0,0 L10,5 L0,10 z' fill='{BLUE}'/></marker></defs>{''.join(_svg)}</svg>")
+    return MODEL_SVG, N_PAR
+
+
+@app.cell
+def _(MODEL_SVG, mo):
+    mo.vstack([
+        mo.md("### 4.1 Overview"),
+        mo.Html(f"<div style='overflow-x:auto'>{MODEL_SVG}</div>"),
+        mo.md(r"""
+    - top row = the final model; the 011 Deep Sets normalized by $c$ only (plain mean, no $s$)
+    - **output:** a full Gaussian over the 6 parameters (in prior-standardized units): mean + covariance (correlations, e.g. $T$ vs abundances)
+    - **loss:** Gaussian negative log-likelihood of the true $\theta$ → the network learns both a best guess and its uncertainty
+    - **permutation invariant by construction:** shuffling the bins does not change the output; padding bins are masked out
+    """),
+    ])
+
+
+@app.cell
+def _(N_PAR, mo, pl):
+    _rows = [dict(model=k, encoder=v["enc"], rho=v["rho"], **{"one member": v["total"], "ensemble (5)": 5 * v["total"]}) for k, v in N_PAR.items()]
+    mo.vstack([mo.md("Parameters (read off the built models):"),
+               mo.ui.table(pl.DataFrame(_rows), selection=None, show_download=False, format_mapping={c: "{:,}" for c in ["encoder", "rho", "one member", "ensemble (5)"]})])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.2 Input normalization (the step that mattered most besides attention)
+
+    Depths differ by **orders of magnitude** between planets (planet / star size), the features by another factor ≈ 20. A network learns
+    poorly from inputs spread over such ranges. Per spectrum, from its own bins (fixed formulas):
+
+    - $c$ = mean depth (weighted by bin width in $\ln\lambda$, so densely binned regions do not dominate)
+    - $s$ = spread of $y/c - 1$ over the bins (feature size)
+    - token gets $(y_i/c - 1)/s$ (shape, always of order 1) and $\ln\big(\sigma_i / (c\,s)\big)$ (noise relative to the feature size)
+    - $\ln c$ and $\ln s$ are **not thrown away**: they go to ρ next to h (the feature size carries information on $T$ and $\mu$)
+    """)
+
+
+@app.cell
+def _(G, GEN, jax, np, random_layout):
+    from source_jax.atmo.train import simulate_layouts
+
+    # 3000 spectra on random training layouts (fixed seed): raw and normalized token values
+    _rng = np.random.default_rng(31)
+    _lays = [random_layout(_rng, r_range=(0.5, 100.0), lam_range=(0.5, 7.8)) for _ in range(3000)]
+    NORM_SIM = simulate_layouts(GEN, _lays, jax.random.PRNGKey(31))
+    # three Ariel-bin spectra with very different depth levels (1 %, 50 %, 99 % quantile of c over 3000 prior draws)
+    _lo, _hi = G.ariel_layout()
+    NORM_ARIEL = simulate_layouts(GEN, [(_lo, _hi)] * 3000, jax.random.PRNGKey(32))
+    return NORM_ARIEL, NORM_SIM
+
+
+@app.cell
+def _(BLUE, INK, NORM_ARIEL, NORM_SIM, ORANGE, alt, lam_x, np, pl):
+    def _norm(lo, hi, y, m):
+        """c (width-weighted mean), s (spread) and the normalized values, as in the model (S_FLOOR 1e-3)."""
+        w = np.where(m, np.log(hi / lo), 0.0)
+        c = (w * y).sum(-1) / w.sum(-1)
+        r = np.where(m, y / c[:, None] - 1, 0.0)
+        s = np.sqrt((w * r * r).sum(-1) / w.sum(-1) + 1e-6)
+        return c, s, r, r / s[:, None]
+
+    _A = NORM_ARIEL
+    _c, _s, _r, _z = _norm(_A["LO"], _A["HI"], _A["y"], _A["M"])
+    _pick = [int(np.argsort(_c)[int(q * (len(_c) - 1))]) for q in (0.02, 0.5, 0.98)]
+    _nb = int(_A["M"][0].sum())  # the 52 real bins (the rest is padding)
+    _lam = np.sqrt(_A["LO"][0, :_nb] * _A["HI"][0, :_nb])
+    _cols = [BLUE, INK, ORANGE]
+    _rows = []
+    for _k, _i in enumerate(_pick):
+        _lab = f"planet {'abc'[_k]}: c = {1e6 * _c[_i]:,.0f} ppm, s = {100 * _s[_i]:.1f} %"
+        _rows.append(pl.DataFrame({"λ": _lam, "raw": 1e6 * _A["y"][_i, :_nb], "rel": 100 * _r[_i, :_nb], "norm": _z[_i, :_nb], "planet": _lab}))
+    _df = pl.concat(_rows)
+    _col = alt.Color("planet:N", scale=alt.Scale(range=_cols), legend=alt.Legend(orient="top", title=None, columns=1))
+
+    def _panel(field, title, ytitle, log=False):
+        _y = alt.Y(f"{field}:Q", title=ytitle, scale=alt.Scale(type="log") if log else alt.Scale(zero=False))
+        return alt.Chart(_df).mark_line(strokeWidth=1.4, point=alt.OverlayMarkDef(size=10)).encode(
+            x=lam_x(), y=_y, color=_col).properties(width=280, height=200, title=title)
+
+    _p = alt.hconcat(_panel("raw", "raw depth y", "ppm (log)", log=True), _panel("rel", "y / c − 1", "%"),
+                     _panel("norm", "token: (y / c − 1) / s", "units of s"))
+
+    # spread of the depth token within each spectrum, 3000 spectra on random layouts (≥ 5 bins):
+    # 011 (plain mean c, fixed scale 0.1) vs 012 (width-weighted c, own s); 012 is 1 by construction
+    _S = NORM_SIM
+    _m = _S["M"].astype(bool)
+    _keep = _m.sum(-1) >= 5
+    _cp = np.where(_m, _S["y"], 0).sum(-1) / _m.sum(-1)
+    _old_tok = np.where(_m, (_S["y"] / _cp[:, None] - 1) / 0.1, np.nan)
+    _new_tok = np.where(_m, _norm(_S["LO"], _S["HI"], _S["y"], _m)[3], np.nan)
+    _sd_old, _sd_new = np.nanstd(_old_tok, -1)[_keep], np.nanstd(_new_tok, -1)[_keep]
+    _edges = np.geomspace(1e-3, 30, 61)
+    _h = []
+    for _lab, _v in (("011: (y/c − 1) / 0.1", _sd_old), ("012: (y/c − 1) / s", _sd_new)):
+        _cnt, _ = np.histogram(np.clip(_v, 1.01e-3, 29.9), _edges)
+        _h.append(pl.DataFrame({"lo": _edges[:-1], "hi": _edges[1:], "f": _cnt / _cnt.sum(), "zero": 0.0, "token": _lab}))
+    _hist = alt.Chart(pl.concat(_h)).mark_rect(opacity=0.6).encode(
+        x=alt.X("lo:Q", title="spread (sd) of the depth token within one spectrum", scale=alt.Scale(type="log", domain=[1e-3, 30], nice=False),
+                axis=alt.Axis(values=[0.001, 0.01, 0.1, 1, 10], format="~g")),
+        x2="hi:Q", y=alt.Y("f:Q", title="fraction of spectra"), y2="zero:Q",
+        color=alt.Color("token:N", scale=alt.Scale(range=["#9aa0a6", "#c2185b"]), legend=alt.Legend(orient="top", title=None, columns=1)),
+    ).properties(width=420, height=200, title="3000 spectra on random layouts: how big the token's wiggles are")
+    fig_norm = alt.vconcat(_p, _hist).resolve_scale(color="independent")
+    NORM_Q = dict(old=np.percentile(_sd_old, [5, 50, 95]), new=np.percentile(_sd_new, [5, 50, 95]))
+    fig_norm
+    return NORM_Q, fig_norm
+
+
+@app.cell
+def _(NORM_Q, RBAR, mo):
+    _ = RBAR
+    mo.md(f"""
+    - top: three planets on the Ariel bins → after normalization all three shapes live on the same scale
+    - bottom: with a fixed scale (011) the token's wiggles span **{NORM_Q['old'][2] / NORM_Q['old'][0]:.0f}×** between spectra
+      (5–95 %: {NORM_Q['old'][0]:.3f} … {NORM_Q['old'][2]:.2f}): for flat spectra every token ≈ 0. With its own $s$ (012) the spread is ≈ 1 for every spectrum
+    - **effect** (slice 012): normalization alone −2.5 % error on the Ariel bins; for the flat MLP on the Ariel bins raw depths 0.427 →
+      normalized 0.416, i.e. as good as the Set Transformer (0.415) → on a *fixed* binning, the normalization is the whole gain
+    """)
+
+
+@app.cell
+def _(N_PAR, mo, pl):
+    _c = N_PAR["Set Transformer (012, final)"]["cfg"]
+    _rows = [
+        ("1", "position", "2u − 1, u = ln(λ/0.5 µm) / ln(7.8/0.5)", "where the bin is (−1 … 1)"),
+        ("2", "relative width", "(ln(Δλ/λ) + 3) / 2", "how wide (≈ −ln R)"),
+        ("3", "depth", "(y/c − 1) / s", "the measurement, normalized (3.2)"),
+        ("4", "error bar", "ln(σ / (c s) / 0.165)", "noise relative to the feature size"),
+        (f"5–{4 + 2 * _c.n_freq}", "fine position", f"sin, cos(2π k u), k = 1, 2, 4, …, {2 ** (_c.n_freq - 1)}", "lets the net tell nearby λ apart"),
+        (f"{5 + 2 * _c.n_freq}–{6 + 2 * _c.n_freq}", "precision", "w = (0.165 / (σ/(cs)))², capped; w · depth", "inverse-variance weight, ready-made"),
+    ]
+    mo.vstack([
+        mo.md(f"### 4.3 One token per bin ({_c.n_token} numbers, fixed formulas)"),
+        mo.ui.table(pl.DataFrame(_rows, schema=["#", "feature", "formula", "why"], orient="row"), selection=None, show_download=False),
+        mo.md("- no learned lookup table: the first learned layer (embed / φ) maps these numbers into the network's own space"),
+    ])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.4 Attention, shown on the trained model
+
+    **Deep Sets** (011): every bin $i$ is encoded *alone*, $c_i = \phi(t_i)$ ($t_i$ = token of 4.3), then summed, $h = \sum_i c_i$.
+    A bin cannot know what its neighbours look like ("band or continuum?") before the sum.
+
+    **Self-attention** (one head; vectors $x_i \in \mathbb{R}^{128}$ per bin, after the embedding $x_i = W_e t_i$):
+
+    $$q_i = W_Q x_i, \quad k_j = W_K x_j, \quad v_j = W_V x_j \qquad (\text{query, key, value}; W \text{ learned}, 32 \times 128)$$
+
+    $$a_{ij} = \frac{\exp(q_i \cdot k_j / \sqrt{32})}{\sum_{j'} \exp(q_i \cdot k_{j'} / \sqrt{32})}, \qquad
+      x_i \leftarrow x_i + W_O \Big[\textstyle\sum_j a_{ij}\, v_j\Big]_{\text{4 heads}}$$
+
+    - $a_{ij}$ = **how much bin $i$ looks at bin $j$**; $\sum_j a_{ij} = 1$ (a weighted average over all bins)
+    - the weights depend on the data: large if $i$'s query matches $j$'s key → each bin collects information from the bins that matter for it
+    - **4 heads** = 4 independent sets $(W_Q, W_K, W_V)$ in parallel, outputs concatenated; then a small MLP per bin; LayerNorm before each
+      part (pre-LN); **2 such layers**
+    - permutation invariant: no bin order enters, only the token contents (λ, width, y, σ)
+
+    **Pooling by attention** (from $n$ bins to a fixed-size summary): the same formula, but the queries are **4 learned vectors**
+    $s_1, \dots, s_4$ ("seeds"), the same for every spectrum:
+
+    $$b_{kj} = \operatorname{softmax}_j\!\big(W_Q s_k \cdot W_K x_j / \sqrt{32}\big), \qquad z_k = W_O \Big[\textstyle\sum_j b_{kj}\, W_V x_j\Big]_{\text{4 heads}}$$
+
+    - **"question" $k$ in the plot = learned query $s_k$**: a fixed probe that asks every bin "how relevant are you to me?"; the answer
+      $b_{kj}$ depends on the bin's content, so different spectra get different weights
+    - $h = (z_1, z_2, z_3, z_4)$, $4 \times 128 = 512$ numbers → MLP head → mean and covariance of θ
+    - with 1 query and equal weights this would be a plain mean (≈ Deep Sets)
+
+    Below: the final model (member 1) on the planet of section 3, Ariel bins. Heatmaps: $a_{ij}$ (row $i$ = bin looking, column $j$ = bin
+    looked at) per layer and head; line plot: $b_{kj}$ averaged over the 4 heads, one line per learned query $k$.
+    """)
+
+
+@app.cell
+def _(ARIEL_HI, ARIEL_LO, MODELS, bin_example, eqx, jax, jnp, np):
+    from source_jax.atmo.train import load as load_ensemble
+
+    ST_MODELS, _scfg, _tcfg = load_ensemble(MODELS["Set Transformer (012, final)"][0])
+    _m = jax.tree_util.tree_map(lambda x: x[0] if eqx.is_array(x) else x, ST_MODELS)
+
+    def _weights(att, q_in, k_in, mask_k):
+        """Attention weights [heads, queries, keys] of an equinox MultiheadAttention (as inside it: softmax(q k / sqrt(d)))."""
+        q = jax.vmap(att.query_proj)(q_in).reshape(q_in.shape[0], att.num_heads, -1)
+        k = jax.vmap(att.key_proj)(k_in).reshape(k_in.shape[0], att.num_heads, -1)
+        lg = jnp.einsum("qhd,khd->hqk", q, k) / jnp.sqrt(q.shape[-1])
+        return jax.nn.softmax(jnp.where(mask_k[None, None, :], lg, -jnp.inf), -1)
+
+    def attention_maps(lo, hi, y, sg):
+        """Self-attention weights of every block [layers, heads, n, n] and pooling weights [heads, seeds, n] of member 1."""
+        lo, hi, y, sg = (jnp.asarray(a, jnp.float32) for a in (lo, hi, y, sg))
+        mask = jnp.ones(lo.shape[0], bool)
+        t, _ = _m._tokens_v2(lo, hi, y, sg, mask)
+        x = jax.vmap(_m.enc.embed)(t)
+        selfw = []
+        for b in _m.enc.blocks:
+            h = jax.vmap(b.ln1)(x)
+            selfw.append(np.asarray(_weights(b.att, h, h, mask)))
+            x = b(x, mask)
+        pool = np.asarray(_weights(_m.enc.pma, _m.enc.seeds, jax.vmap(_m.enc.ln)(x), mask))
+        return np.stack(selfw), pool
+
+    _, _sg, _y = bin_example(ARIEL_LO, ARIEL_HI, 100)
+    ATT_SELF, ATT_POOL = attention_maps(ARIEL_LO, ARIEL_HI, _y, _sg)
+    ATT_Y = _y
+    return ATT_POOL, ATT_SELF, ATT_Y
+
+
+@app.cell
+def _(ARIEL_HI, ARIEL_LO, ATT_POOL, ATT_SELF, ATT_Y, INK, alt, lam_x, np, pl):
+    _lam = np.sqrt(ARIEL_LO * ARIEL_HI)
+    _n = _lam.size
+    _lab = [f"{v:.2f}" for v in _lam]
+    _rows = []
+    for _l in range(ATT_SELF.shape[0]):
+        for _hd in range(ATT_SELF.shape[1]):
+            _w = ATT_SELF[_l, _hd]
+            _qi, _ki = np.meshgrid(np.arange(_n), np.arange(_n), indexing="ij")
+            _rows.append(pl.DataFrame({"query": _qi.ravel(), "key": _ki.ravel(), "w": np.round(_w.ravel(), 4),
+                                       "panel": f"layer {_l + 1}, head {_hd + 1}"}))
+    _df = pl.concat(_rows)
+    _ticks = [int(i) for i in np.searchsorted(_lam, [1, 2, 3, 4, 6])]
+    _ax = dict(values=_ticks, labelExpr=f"{_lab}[datum.value]")
+    _heat = alt.Chart(_df).mark_rect().encode(
+        x=alt.X("key:O", title="bin looked at (λ, µm)", axis=alt.Axis(**_ax, labelAngle=0)),
+        y=alt.Y("query:O", title="bin looking (λ, µm)", axis=alt.Axis(**_ax)),
+        color=alt.Color("w:Q", title="weight", scale=alt.Scale(scheme="blues", type="sqrt", domain=[0, 0.3], clamp=True)),
+        tooltip=["panel", "query", "key", "w"],
+    ).properties(width=190, height=190).facet(facet=alt.Facet("panel:N", title=None), columns=4)
+
+    # pooling: weight of each bin for each learned question (heads averaged), with the measured spectrum on top
+    _pw = ATT_POOL.mean(0)
+    _pdf = pl.concat([pl.DataFrame({"λ": _lam, "w": _pw[_k], "query": f"learned query {_k + 1}"}) for _k in range(_pw.shape[0])])
+    _spec = alt.Chart(pl.DataFrame({"λ": _lam, "y": 1e6 * ATT_Y})).mark_line(color=INK, point=alt.OverlayMarkDef(size=12)).encode(
+        x=lam_x(title=None), y=alt.Y("y:Q", title="depth (ppm)", scale=alt.Scale(zero=False))).properties(width=640, height=110,
+        title="the measured spectrum (Ariel bins)")
+    _pool = alt.Chart(_pdf).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=10)).encode(
+        x=lam_x(), y=alt.Y("w:Q", title="pooling weight"), color=alt.Color("query:N", scale=alt.Scale(scheme="tableau10"),
+                                                                              legend=alt.Legend(orient="right", title=None)),
+    ).properties(width=640, height=170, title="pooling weights b_kj: how much each bin counts for each of the 4 learned queries (heads averaged)")
+    _uni = alt.Chart(pl.DataFrame({"y": [1 / _n]})).mark_rule(color="#888", strokeDash=[4, 3]).encode(y="y:Q")
+    fig_attention = alt.vconcat(_heat.properties(title="self-attention weights a_ij: each row sums to 1"), alt.vconcat(_spec, _pool + _uni))
+    fig_attention
+    return (fig_attention,)
+
+
+@app.cell
+def _(ATT_POOL, ATT_SELF, mo, np):
+    _iu = np.triu_indices(ATT_POOL.shape[1], 1)
+    _pc = np.corrcoef(ATT_POOL.mean(0))[_iu]
+    _ph = np.concatenate([np.corrcoef(_w)[_iu] for _w in ATT_POOL])  # per head
+    _ent = -(ATT_SELF * np.log(ATT_SELF + 1e-12)).sum(-1)  # [layers, heads, queries]
+    _eff = np.exp(_ent).mean(-1)
+    mo.md(f"""
+    - each heatmap row: where one bin looks (bins in index order: 10 below 2 µm, 32 in the dense channel 2–4 µm, 10 above)
+    - vertical stripes: many bins look at the **same few bins** (e.g. the 4.3 µm CO₂ band, the photometers below 1 µm)
+    - pooling: broad bins below 2 µm and the 4–5 µm region get the most weight *per bin*; in the dense 2–4 µm channel many bins share it;
+      dashed line = equal weight $1/52$ (= a plain mean)
+    - averaged over heads the 4 queries look **similar** (correlation of their weights {_pc.min():.2f}–{_pc.max():.2f}); per head they differ
+      more ({_ph.min():.2f}–{_ph.max():.2f}). $W_V$ is shared by all queries, so the 4 summaries $z_k$ differ *only* through these weights
+    - effective number of bins a bin looks at (exp of the entropy, mean over bins): layer 1 heads
+      {", ".join(f"{v:.0f}" for v in _eff[0])}; layer 2 {", ".join(f"{v:.0f}" for v in _eff[1])} (of 52)
+    - read with care: attention maps show *where* information flows, not *what* it is used for
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 5. Training (realistic generator)
+
+    - **data:** fresh spectra from the generator every step (θ, planet, noise); layouts from a pool of 1M random layouts → **no epochs**,
+      no overfitting to a fixed training set
+    - **loss:** Gaussian NLL of the true θ (standardized by the prior), per member; very large Mahalanobis distances capped (q > 50 → log growth)
+    - **optimizer:** AdamW, weight decay 1e-4, gradient clip 100; batch 512 spectra (4 × 128); 5 members trained side by side
+    - **schedule (final recipe):** warmup 500 steps → cosine from 2e-3 (planned over 1M steps, **stopped at 200k**) → **linear decay to 1e-5
+      over 50k** = 250k steps ≈ 128M spectra
+    - **validation:** 2048 spectra on random layouts every 5k steps; reported model = the one with the best validation NLL
+    """)
+
+
+@app.cell
+def _(MAIN, json, np, pl):
+    def _hist(d):
+        return [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines() if l.strip()]
+
+    _R = MAIN / "runs"
+    # parent run (cosine, stopped at 200k) + decay branch (200k -> 250k)
+    _runs = {
+        "Deep Sets (011)": (_R / "2026_12_09_atmo_deepsets/out_g_s0", _R / "2026_12_09_atmo_deepsets/out_dec200_g_s0"),
+        "Set Transformer (012, final)": (_R / "2026_12_12_model_improvements/out_long_st_s0", _R / "2026_12_12_model_improvements/out_dec200_st_s0"),
+    }
+    _rows, _mem = [], []
+    TRAIN_TIME = {}
+    for _name, (_p, _b) in _runs.items():
+        _hp = [h for h in _hist(_p) if h["step"] <= 200000]
+        _hb = _hist(_b)
+        TRAIN_TIME[_name] = (_hp[-1]["time_s"] + _hb[-1]["time_s"]) / 3600
+        for _h in _hp + _hb:
+            _rows.append(dict(model=_name, step=_h["step"], lr=_h["lr"], train_nll=float(np.mean(_h["train_nll_members"])),
+                              val_nll=_h["nll_ensemble"], val_rbar=float(np.mean(_h["rmse_rel_prior"]))))
+            for _k, _v in enumerate(_h["nll_members"]):
+                _mem.append(dict(model=_name, step=_h["step"], member=str(_k + 1), val_nll=_v))
+    TRAIN_DF, MEMBER_DF = pl.DataFrame(_rows), pl.DataFrame(_mem)
+    return MEMBER_DF, TRAIN_DF, TRAIN_TIME
+
+
+@app.cell
+def _(GREY, INK, MEMBER_DF, TRAIN_DF, alt, np, pl):
+    _dom = ["Deep Sets (011)", "Set Transformer (012, final)"]
+    _col = alt.Color("model:N", scale=alt.Scale(domain=_dom, range=[GREY, "#c2185b"]), legend=alt.Legend(orient="top", title=None))
+    _x = alt.X("step:Q", title="step", axis=alt.Axis(format="~s"), scale=alt.Scale(domain=[0, 250000]))
+    _dec = alt.Chart(pl.DataFrame({"x": [200000]})).mark_rule(color="#bbb", strokeDash=[3, 3]).encode(x="x:Q")
+
+    def _clip(col, df=TRAIN_DF):
+        """y range: from the minimum to the maximum after the first 20k steps (the first evaluations are off scale)."""
+        v = df[col].to_numpy()
+        lo, hi = float(v.min()), float(df.filter(pl.col("step") >= 20000)[col].max())
+        return [lo - 0.05 * (hi - lo), hi + 0.05 * (hi - lo)]
+
+    # learning rate: the exact schedule (warmup, cosine over 1M stopped at 200k, linear decay); the logged values are every 5k only
+    _s = np.arange(0, 250001, 500)
+    _cos = 1e-5 + 0.5 * (2e-3 - 1e-5) * (1 + np.cos(np.pi * np.clip((_s - 500) / (1e6 - 500), 0, 1)))
+    _lr200 = 1e-5 + 0.5 * (2e-3 - 1e-5) * (1 + np.cos(np.pi * (200000 - 500) / (1e6 - 500)))
+    _lr = np.where(_s < 500, 2e-3 * _s / 500, np.where(_s <= 200000, _cos, _lr200 + (1e-5 - _lr200) * (_s - 200000) / 50000))
+    _lrc = alt.Chart(pl.DataFrame({"step": _s, "lr": _lr})).mark_line(color=INK, strokeWidth=1.8).encode(
+        x=_x, y=alt.Y("lr:Q", title="learning rate", axis=alt.Axis(format=".1e"))).properties(width=300, height=200, title="learning rate (both models)")
+    _tr = alt.Chart(TRAIN_DF).transform_fold(["train_nll", "val_nll"], as_=["which", "nll"]).mark_line(strokeWidth=1.6).encode(
+        x=_x, y=alt.Y("nll:Q", title="NLL (lower = better)", scale=alt.Scale(domain=[min(_clip("train_nll")[0], _clip("val_nll")[0]), max(_clip("train_nll")[1], _clip("val_nll")[1])], clamp=True)), color=_col,
+        strokeDash=alt.StrokeDash("which:N", scale=alt.Scale(domain=["train_nll", "val_nll"], range=[[1, 0], [5, 3]]),
+                                  legend=alt.Legend(orient="top", title=None, labelExpr="datum.label == 'train_nll' ? 'train (mean of members)' : 'validation (ensemble)'")),
+    ).properties(width=300, height=200, title="loss")
+    _rb = alt.Chart(TRAIN_DF).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=12)).encode(
+        x=_x, y=alt.Y("val_rbar:Q", title="validation R̄", scale=alt.Scale(domain=_clip("val_rbar"), clamp=True)), color=_col,
+    ).properties(width=300, height=200, title="error R̄ on validation (random layouts)")
+    _mm = alt.Chart(MEMBER_DF).mark_line(strokeWidth=1, opacity=0.8).encode(
+        x=_x, y=alt.Y("val_nll:Q", title="validation NLL per member", scale=alt.Scale(domain=_clip("val_nll", MEMBER_DF), clamp=True)),
+        color=_col, detail="member:N").properties(width=300, height=200, title="the 5 members (all alive)")
+    fig_training = alt.vconcat(alt.hconcat(_lrc, _dec + _tr), alt.hconcat(_dec + _rb, _dec + _mm)).resolve_scale(strokeDash="independent")
+    fig_training
+    return (fig_training,)
+
+
+@app.cell
+def _(TRAIN_DF, TRAIN_TIME, mo, pl):
+    _last = TRAIN_DF.filter(pl.col("step") == 250000)
+    _v = {r["model"]: r for r in _last.iter_rows(named=True)}
+    _ds, _st = _v["Deep Sets (011)"], _v["Set Transformer (012, final)"]
+    mo.md(f"""
+    - y axes start at 20k steps (the first evaluations are off scale); dotted vertical line: start of the decay (200k)
+    - the cosine was planned over 1M steps, so up to 200k the learning rate barely drops; the decay does the rest
+    - train and validation NLL stay together → **no overfitting** (fresh data every step)
+    - the **decay** gives a last drop in both models; at 250k: validation R̄ Deep Sets {_ds['val_rbar']:.3f}, Set Transformer {_st['val_rbar']:.3f}
+    - members: no dead or diverging member in either final run (dead members happened in other runs; slice 012 lessons)
+    - wall time (GPU shared with other runs): Deep Sets ≈ {TRAIN_TIME['Deep Sets (011)']:.1f} h, Set Transformer ≈ {TRAIN_TIME['Set Transformer (012, final)']:.1f} h
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 5.1 Would longer training help?
+
+    - the drop at the decay is what a falling learning rate does (less gradient noise), not by itself a sign of too few steps
+    - test: the **same model trained 2.5× shorter** (100k steps, cosine to 1e-5 within the 100k; slice 012, `out_st_s{0,1}`) vs the final
+      250k-step runs (`out_dec200_st_s{0,1}`); 250k is the longest stable training we have (the 490k Deep Sets runs of 011 diverged)
+    """)
+
+
+@app.cell
+def _(INK, MAIN, json, np, pl):
+    _R = MAIN / "runs/2026_12_12_model_improvements"
+    _ST = "#c2185b"
+    LEN_RUNS = {"100k steps": ("out_st_s0", "out_st_s1"), "250k steps (final)": ("out_dec200_st_s0", "out_dec200_st_s1")}
+
+    def _h(d):
+        return [json.loads(l) for l in (_R / d / "history.jsonl").read_text().splitlines() if l.strip()]
+
+    # learning curves (seed 0): the 250k run = parent up to 200k + decay branch
+    _rows = []
+    for _name, _parts in (("100k steps", [_h("out_st_s0")]),
+                          ("250k steps (final)", [[x for x in _h("out_long_st_s0") if x["step"] <= 200000], _h("out_dec200_st_s0")])):
+        for _x in sum(_parts, []):
+            _rows.append(dict(run=_name, step=_x["step"], lr=_x["lr"], val_nll=_x["nll_ensemble"], val_rbar=float(np.mean(_x["rmse_rel_prior"]))))
+    LEN_CURVES = pl.DataFrame(_rows)
+
+    # test sets: R̄ (mean RMSE / prior sd) and NLL of the ensemble, both seeds
+    _t = []
+    for _name, _dirs in LEN_RUNS.items():
+        for _s, _d in enumerate(_dirs):
+            _S = json.loads((_R / _d / "eval/summary.json").read_text())["sets"]
+            for _set in ("ariel", "A", "F", "C", "C2"):
+                _t.append(dict(run=_name, seed=_s, set=_set, rbar=float(np.mean(_S[_set]["rmse_rel_prior"])), nll=_S[_set]["nll"]))
+    LEN_TEST = pl.DataFrame(_t)
+    LEN_COLORS = (["100k steps", "250k steps (final)"], ["#f2a6c4", _ST], INK)
+    return LEN_COLORS, LEN_CURVES, LEN_TEST
+
+
+@app.cell
+def _(LEN_COLORS, LEN_CURVES, LEN_TEST, alt, mo, pl):
+    _dom, _rng, _ = LEN_COLORS
+    _col = alt.Color("run:N", scale=alt.Scale(domain=_dom, range=_rng), legend=alt.Legend(orient="top", title=None))
+    _x = alt.X("step:Q", title="step", axis=alt.Axis(format="~s"), scale=alt.Scale(domain=[0, 250000]))
+    _late = LEN_CURVES.filter(pl.col("step") >= 20000)
+    _lr = alt.Chart(LEN_CURVES).mark_line(strokeWidth=1.8).encode(x=_x, y=alt.Y("lr:Q", title="learning rate", axis=alt.Axis(format=".1e")),
+                                                                  color=_col).properties(width=260, height=190, title="learning rate (logged every 5k)")
+    _nll = alt.Chart(_late).mark_line(strokeWidth=1.8, point=alt.OverlayMarkDef(size=10)).encode(
+        x=_x, y=alt.Y("val_nll:Q", title="validation NLL (ensemble)", scale=alt.Scale(zero=False)), color=_col).properties(
+        width=260, height=190, title="validation NLL (seed 0)")
+    _rb = alt.Chart(_late).mark_line(strokeWidth=1.8, point=alt.OverlayMarkDef(size=10)).encode(
+        x=_x, y=alt.Y("val_rbar:Q", title="validation R̄", scale=alt.Scale(zero=False)), color=_col).properties(
+        width=260, height=190, title="validation R̄ (seed 0)")
+    fig_train_length = alt.hconcat(_lr, _nll, _rb)
+
+    _tab = (LEN_TEST.group_by("run", "set").agg(pl.col("rbar").mean().round(3).alias("R̄ (mean of 2 seeds)"),
+                                                 pl.col("nll").mean().round(2).alias("NLL"))
+            .with_columns(pl.col("set").replace_strict({"ariel": 0, "A": 1, "F": 2, "C": 3, "C2": 4}).alias("_o"))
+            .sort("_o", "run").drop("_o"))
+    mo.vstack([fig_train_length, mo.md("Test sets (5000 spectra; C, C2 2000):"),
+               mo.ui.table(_tab, selection=None, show_download=False, pagination=False)])
+    return (fig_train_length,)
+
+
+@app.cell
+def _(LEN_TEST, mo, pl):
+    _w = LEN_TEST.group_by("run", "set").agg(pl.col("rbar").mean()).pivot(on="run", index="set", values="rbar")
+    _d = 100 * (_w["250k steps (final)"] / _w["100k steps"] - 1)
+    # seed-to-seed difference of R̄ (|s1 / s0 − 1|), largest over sets and both lengths
+    _sd = LEN_TEST.pivot(on="seed", index=["run", "set"], values="rbar")
+    _seed = float((100 * (_sd["1"] / _sd["0"] - 1).abs()).max())
+    _n = LEN_TEST.group_by("run", "set").agg(pl.col("nll").mean()).pivot(on="run", index="set", values="nll")
+    _dn = _n["250k steps (final)"] - _n["100k steps"]
+    mo.md(f"""
+    - both runs reach about the same level once their learning rate has decayed: **2.5× more steps changes R̄ by {_d.min():+.1f} to
+      {_d.max():+.1f} %** on the test sets (seed-to-seed differences up to {_seed:.1f} %); NLL {_dn.min():+.2f} to {_dn.max():+.2f}
+    - → we are close to what this model + data can reach; longer training alone is not where the next gain is (→ floor by MCMC, slice 014)
+    - not tried: much longer (≥ 1M steps) with a decay at the end; more layouts (section 3)
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     ## 6. Results on the realistic generator
 
-    Three models, all ensembles of 5, all trained 200k + 50k steps (section 4), evaluated on the **same test spectra** (section 2):
+    Three models, all ensembles of 5, all trained 200k + 50k steps (section 5), evaluated on the **same test spectra** (section 3):
     - **Deep Sets (011)**, **Set Transformer (012, final)**: trained on random binnings
     - **Ariel-only specialist (011)**: the same Deep Sets, trained only on the 52 Ariel bins (the "fixed-grid" approach)
     """)
@@ -1430,7 +1580,7 @@ def _(DS_KEY, RBAR, ST_KEY, mo):
     - more bins → smaller error, levelling off from ≈ 50 bins (the bands are resolved; noise per bin grows as bins narrow)
     - 1–3 bins: little better than the prior (one number per broad band)
     - **beyond the training range:** Deep Sets break (1200 bins: {_d['S1200']:.2f}; C2: {_d['C2']:.0f}), the **Set Transformer stays sane**
-      (1200 bins: {_s['S1200']:.2f}; C2: {_s['C2']:.2f}). Unlike the toy (section 5), attention generalizes to finer bins here
+      (1200 bins: {_s['S1200']:.2f}; C2: {_s['C2']:.2f}). Unlike the toy (section 2), attention generalizes to finer bins here
     """)
 
 
@@ -1502,7 +1652,7 @@ def _(MAIN, alt, json, mo, np, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 7. Calibration: are the error bars honest?
+    ## 7. Calibration (realistic generator): are the error bars honest?
 
     - **pull** = (predicted mean − true) / predicted σ, per parameter. Honest error bars → pulls follow a standard normal
     - pulls narrower than normal → σ too large (cautious); wider → σ too small (over-confident)
@@ -1576,7 +1726,8 @@ def _(DS_KEY, MODELS, PARAMS, ST_KEY, alt, json, pl):
 
 
 @app.cell
-def _(mo):
+def _(MODELS, ST_KEY, json, mo):
+    _tau = json.loads((MODELS[ST_KEY][0] / "eval/summary.json").read_text())["D_flag"]
     mo.md(r"""
     - coverage at every level (Ariel bins; 0 = calibrated, + = intervals too wide, − = too narrow)
     - **roughly calibrated, not perfect** (Set Transformer):
@@ -1587,12 +1738,27 @@ def _(mo):
       only a Gaussian head; the Deep Sets show the same pattern
     - calibration was **not** optimized so far (slice 012: accuracy first); options: Gaussianized targets, mixture or flow heads
 
-    ### 7.1 Do the members warn about unfamiliar binnings? (as in the toy, section 5)
-    """)
+    ### 7.1 Do the members warn about unfamiliar binnings? (the same check as for the toy, section 2)
+
+    Idea: inside the training range the 5 members agree; on unfamiliar input they extrapolate differently → their **disagreement** warns,
+    without knowing the truth (usable on real data).
+
+    Member $m$ predicts mean $\mu_m$ and covariance $\Sigma_m$ (standardized θ, 6 numbers); ensemble mean $\bar\mu = \frac{1}{5}\sum_m \mu_m$,
+    mean covariance $\bar\Sigma = \frac{1}{5}\sum_m \Sigma_m$:
+
+    $$D = \sqrt{\frac{1}{5} \sum_{m=1}^{5} (\mu_m - \bar\mu)^\top\, \bar\Sigma^{-1} (\mu_m - \bar\mu)}$$
+
+    - = how far the member means lie apart, **in units of the predicted error bars** (rms Mahalanobis distance)
+    - $D \ll 1$: members agree well within their error bars; $D \gtrsim 1$: they disagree by about one error bar
+    - **warning** = $D > \tau$; threshold $\tau$ = 95 % quantile of $D$ on set A (layouts as in training) → by construction 5 % of set A is flagged
+      (Set Transformer: $\tau$ = TAU_PLACEHOLDER)
+    - **it works if** the flagged fraction stays ≈ 5 % inside the training range and rises to ≈ 100 % outside
+    """.replace("TAU_PLACEHOLDER", f"{_tau:.2f}"))
 
 
 @app.cell
-def _(DS_KEY, MODELS, ST_KEY, alt, json, pl):
+def _(DS_KEY, INK, MODELS, ST_KEY, alt, json, np, pl):
+    # left: fraction of spectra with D > tau vs number of regular bins (both models)
     _rows = []
     for _k in (DS_KEY, ST_KEY):
         _summ = json.loads((MODELS[_k][0] / "eval/summary.json").read_text())["sets"]
@@ -1600,12 +1766,49 @@ def _(DS_KEY, MODELS, ST_KEY, alt, json, pl):
     _x = alt.X("n:Q", title="number of bins (regular, full range)", scale=alt.Scale(type="log", domain=[1, 1300], nice=False),
                axis=alt.Axis(values=[1, 3, 10, 30, 100, 300, 1000], format="~g"))
     _train = alt.Chart(pl.DataFrame({"a": [1], "b": [280]})).mark_rect(color="#2e7d32", opacity=0.07).encode(x="a:Q", x2="b:Q")
-    fig_flag = (_train + alt.Chart(pl.DataFrame(_rows)).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=35)).encode(
-        x=_x, y=alt.Y("frac:Q", title="spectra flagged by D", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+    _tlab = alt.Chart(pl.DataFrame({"n": [1.3], "y": [0.9]})).mark_text(align="left", fontSize=11, color="#2e7d32").encode(
+        x="n:Q", y="y:Q", text=alt.value("inside training range"))
+    _five = alt.Chart(pl.DataFrame({"y": [0.05]})).mark_rule(color="#888", strokeDash=[4, 3]).encode(y="y:Q")
+    _fivelab = alt.Chart(pl.DataFrame({"n": [1.3], "y": [0.05]})).mark_text(align="left", dy=-7, fontSize=10, color="#666").encode(
+        x="n:Q", y="y:Q", text=alt.value("5 % (false alarms on set A, by construction)"))
+    _left = (_train + _tlab + _five + _fivelab + alt.Chart(pl.DataFrame(_rows)).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=35)).encode(
+        x=_x, y=alt.Y("frac:Q", title="spectra flagged (D > τ)", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
         color=alt.Color("model:N", scale=alt.Scale(domain=[DS_KEY, ST_KEY], range=[MODELS[DS_KEY][1], MODELS[ST_KEY][1]]),
                         legend=alt.Legend(orient="top", title=None)),
-        tooltip=["model", "n", alt.Tooltip("frac:Q", format=".1%")])).properties(width=420, height=230,
-        title="member disagreement D above its threshold (5 % of set A)")
+        tooltip=["model", "n", alt.Tooltip("frac:Q", format=".1%")])).properties(width=380, height=250,
+        title="warning rate vs number of bins (warns where the curve rises)")
+
+    # right: the distribution of D per test set (Set Transformer), with the threshold tau
+    _d = MODELS[ST_KEY][0] / "eval"
+    _tau = json.loads((_d / "summary.json").read_text())["D_flag"]
+    _sets = [("A", "A: as training", "in"), ("F", "F: full range, ≥ 35 bins", "in"), ("ariel", "Ariel 52 bins", "in"),
+             ("S300", "300 regular bins", "edge"), ("S500", "500 regular bins", "beyond"), ("S800", "800 regular bins", "beyond"),
+             ("S1200", "1200 regular bins", "beyond"), ("C", "C: R 150–300", "beyond"), ("C2", "C2: R 300–1000", "beyond")]
+    _q = []
+    with np.load(_d / "arrays.npz") as _z:
+        for _s, _lab, _w in _sets:
+            _v = _z[f"{_s}__D"]
+            _p = np.percentile(_v, [5, 25, 50, 75, 95])
+            _q.append(dict(set=_lab, where=_w, p5=_p[0], p25=_p[1], p50=_p[2], p75=_p[3], p95=_p[4], flagged=float(np.mean(_v > _tau))))
+    _qdf = pl.DataFrame(_q)
+    _order = [l for _, l, _ in _sets]
+    _wcol = alt.Color("where:N", scale=alt.Scale(domain=["in", "edge", "beyond"], range=["#2e7d32", "#9aa0a6", "#f47230"]),
+                      legend=alt.Legend(orient="top", title="binning", labelExpr="datum.label == 'in' ? 'inside training range' : datum.label == 'edge' ? 'at the edge' : 'beyond'"))
+    _y = alt.Y("set:N", sort=_order, title=None)
+    _xd = alt.X("p5:Q", title="D (member spread / predicted error bar)", scale=alt.Scale(type="log", domain=[0.01, 10], nice=False, clamp=True),
+                axis=alt.Axis(values=[0.01, 0.03, 0.1, 0.3, 1, 3, 10], format="~g"))
+    _whisk = alt.Chart(_qdf).mark_rule(strokeWidth=1.2).encode(x=_xd, x2="p95:Q", y=_y, color=_wcol)
+    _box = alt.Chart(_qdf).mark_bar(size=11, opacity=0.8).encode(x="p25:Q", x2="p75:Q", y=_y, color=_wcol,
+                                                                 tooltip=["set", alt.Tooltip("p50:Q", format=".2f"), alt.Tooltip("flagged:Q", format=".0%", title="flagged")])
+    _med = alt.Chart(_qdf).mark_tick(color="white", thickness=2, size=11).encode(x="p50:Q", y=_y)
+    _thr = alt.Chart(pl.DataFrame({"x": [_tau]})).mark_rule(color=INK, strokeDash=[5, 3], strokeWidth=1.5).encode(x="x:Q")
+    _thrlab = alt.Chart(pl.DataFrame({"x": [_tau]})).mark_text(align="left", dx=4, dy=-118, fontSize=10, color=INK).encode(
+        x="x:Q", text=alt.value(f"τ = {_tau:.2f}: right of it = warning"))
+    _pct = alt.Chart(_qdf).mark_text(align="left", dx=6, fontSize=10, color="#444").encode(
+        x=alt.value(392), y=_y, text=alt.Text("flagged:Q", format=".0%"))
+    _right = (_whisk + _box + _med + _thr + _thrlab + _pct).properties(width=380, height=250,
+        title="D per test set (Set Transformer; box 25–75 %, line 5–95 %, white = median; right: % flagged)")
+    fig_flag = alt.hconcat(_left, _right).resolve_scale(color="independent")
     fig_flag
     return (fig_flag,)
 
@@ -1614,6 +1817,8 @@ def _(DS_KEY, MODELS, ST_KEY, alt, json, pl):
 def _(MODELS, ST_KEY, json, mo):
     _s = json.loads((MODELS[ST_KEY][0] / "eval/summary.json").read_text())["sets"]
     mo.md(f"""
+    - **how to read:** left, the fraction of spectra with $D > \\tau$; a good warning stays near the dashed 5 % line in the green region and
+      jumps up outside it. Right: the whole distribution of $D$; the further right of the dashed $\\tau$ line, the stronger the warning
     - Set Transformer: flagged {100 * _s['F']['D_frac_flagged']:.0f} % on set F, {100 * _s['ariel']['D_frac_flagged']:.0f} % on the Ariel bins,
       {100 * _s['S800']['D_frac_flagged']:.0f} % at 800 bins, {100 * _s['S1200']['D_frac_flagged']:.0f} % at 1200 bins,
       {100 * _s['C2']['D_frac_flagged']:.0f} % on C2
@@ -1675,6 +1880,7 @@ def _(
     fig_pulls,
     fig_toy_examples,
     fig_toy_summary,
+    fig_train_length,
     fig_training,
     fig_variants,
     fig_wasp_rebin,
@@ -1685,14 +1891,15 @@ def _(
     _figs = {
         "00_headline": fig_headline,
         "01_wasp39b_rebinnings": fig_wasp_rebin,
-        "02_four_binnings": fig_binnings,
-        "02_layouts": fig_layouts,
-        "02_ballpark": fig_ballpark,
-        "03_normalization": fig_norm,
-        "03_attention": fig_attention,
-        "04_training": fig_training,
-        "05_toy_examples": fig_toy_examples,
-        "05_toy_summary": fig_toy_summary,
+        "03_four_binnings": fig_binnings,
+        "03_layouts": fig_layouts,
+        "03_ballpark": fig_ballpark,
+        "04_normalization": fig_norm,
+        "04_attention": fig_attention,
+        "05_training": fig_training,
+        "05_train_length": fig_train_length,
+        "02_toy_examples": fig_toy_examples,
+        "02_toy_summary": fig_toy_summary,
         "06_examples_ariel": fig_examples_ariel,
         "06_examples_F": fig_examples_f,
         "06_examples_A": fig_examples_a,
@@ -1710,9 +1917,9 @@ def _(
         _fig.save(str(FIG_DIR / f"{_name}.pdf"))
     import vl_convert as _vlc
 
-    (FIG_DIR / "03_model.svg").write_text(MODEL_SVG)
-    (FIG_DIR / "03_model.png").write_bytes(_vlc.svg_to_png(MODEL_SVG, scale=2))
-    (FIG_DIR / "03_model.pdf").write_bytes(_vlc.svg_to_pdf(MODEL_SVG))
+    (FIG_DIR / "04_model.svg").write_text(MODEL_SVG)
+    (FIG_DIR / "04_model.png").write_bytes(_vlc.svg_to_png(MODEL_SVG, scale=2))
+    (FIG_DIR / "04_model.pdf").write_bytes(_vlc.svg_to_pdf(MODEL_SVG))
     mo.md(f"saved {len(_figs) + 1} figures to `{FIG_DIR.relative_to(FIG_DIR.parents[2])}`")
 
 

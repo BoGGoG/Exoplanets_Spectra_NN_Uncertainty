@@ -91,3 +91,18 @@ Until 2026-12-14 the number 013 was the MCMC floor plan; that plan is now slice 
   Figure export tested: 22 figures (21 altair + the SVG model diagram) as PNG + PDF in `notebooks/figures/slice_013/` (22 MB, gitignored).
   HTML export without code (`marimo-to-html`): 14 MB, 21 charts + 1 diagram + 1 image, no code, no errors. Model diagram: arrow label
   between encoder and ρ split ("h" above, "+ln c, s" below; overlapped the boxes). Waiting for Marco's review.
+- 2026-12-14 (Marco's review, round 1): (1) Section 2: the 12 layouts are examples only; training uses a pool of 1M layouts (seed 4000,
+  each seen ≈ 128× in 250k × 512 spectra), every test set draws its own layouts (own seeds) → no test layout is in the pool. Marco: try more
+  layouts → IDEAS. (2) 3.4: attention with equations (q/k/v, softmax, 4 heads, pre-LN, 2 layers; PMA with 4 learned queries s_k); "question"
+  renamed "learned query". Checked: head-averaged pooling weights of the 4 queries correlate 0.82–0.95, per head 0.21–0.91 (W_V shared by
+  all queries). (3) New 4.1: same Set Transformer at 100k (`out_st_s{0,1}`, full cosine) vs the final 250k (`out_dec200_st_s{0,1}`):
+  R̄ ariel 0.417 vs 0.417, A 0.697 vs 0.695, F 0.408 vs 0.407, C2 0.550 vs 0.545 → 2.5× more steps gives < 1.5 %; the drop at the decay is
+  the learning rate annealing. No longer stable run exists (the 490k Deep Sets runs of 011 diverged). (4) 7.1: definition of D (rms Mahalanobis
+  distance of the member means under the mean member covariance, threshold τ = 95 % quantile on set A, ST τ = 0.33), how to read the
+  plot, second panel with the D distribution per test set and τ.
+- 2026-12-14 (Marco's review, round 2: toy vs realistic was unclear): notebook restructured. Intro: table of the two generators (spectrum,
+  parameters, exact posterior, question, models, training, slices, sections). Part A (toy, Stage 0a) = section 2, the exact-posterior check
+  (was section 5, sat between realistic training and results), plus a line on how L was trained. Part B (realistic) = sections 3 data,
+  4 models, 5 training (5.1 longer training), 6 results, 7 calibration; headings name the generator. Summary points tagged (toy / realistic /
+  both); cross-references and figure export names renumbered (new export `05_train_length`). Figure title of the 12 layouts: "(examples;
+  training uses a pool of 1M)".
