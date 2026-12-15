@@ -75,6 +75,28 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
+    ### Test sets (of slices 011 / 012)
+
+    - All from the training simulator (same priors, planets, noise model), fixed seeds: every run sees the same spectra.
+    - **Only the binning (layout) differs** between the sets.
+
+    | set | spectra | binning | tests |
+    |---|---|---|---|
+    | **A** | 5000 | training distribution: random layouts, R 0.5–100 | the main in-distribution score |
+    | **ariel** | 5000 | always the fixed Ariel 52 bins | the realistic fixed-instrument case |
+    | **F** | 5000 | as A, but full 0.5–7.8 µm, no holes, ≥ 35 bins (median 92) | A without the uninformative spectra |
+    | **merged** | 5000 | the ariel spectra, neighbouring bins merged in pairs → 26 bins | coarser binning, same θ as ariel |
+    | **C** | 2000 | R 150–300 | finer than training (just outside) |
+    | **C2** | 2000 | R 300–1000 | much finer than training (extrapolation) |
+
+    - **A is messy:** only half its layouts span the full range (else a sub-range ≥ 1.5 µm); bins merged, up to 30 % dropped, sometimes one gap; R down to 0.5 → a few bins only. All models are about equally bad there, which **dilutes model differences** → **F** (added in 012) shows the informative case.
+    - **R̄** = mean over the 6 parameters of RMSE / prior sd (1 = no better than the prior mean; lower is better). Plots show the **% change vs a reference run**.
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     ## 1. Step 2: long constant low lr after the final model
 
     - Start: the final Set Transformer of 012 (250k steps, `out_dec200_st_s{0,1}`), its last weights, fresh Adam.
@@ -213,6 +235,22 @@ def _(mo):
     - **Same steps:** b128 100k vs b512 100k (b128 sees 1/4 of the spectra). **Same spectra seen** (12.8M): b128 100k vs b512 25k.
     - Seed 0 only. Rule (fixed before): better / worse = R̄ on A and F lower / higher by **> 1 %**.
     - Result: **equal in both** → no gain; at the same steps b128 is consistently a little worse (+0.5 %, NLL worse). 2b stopped here (b256, b64 not run).
+
+    **The three runs (colours in the plots)**
+
+    | colour | run | batch | lr | steps | spectra seen | what it is |
+    |---|---|---|---|---|---|---|
+    | black | b512, 100k (012) | 512 | 2e-3 | 100k | 51.2M | the **reference**: the 100k model of 012, not retrained |
+    | orange | b128, 100k | 128 | 1e-3 | 100k | 12.8M | the **test**: 4× smaller batch, same steps |
+    | blue | b512, 25k | 512 | 2e-3 | 25k | 12.8M | the **control**: same batch as black, but 4× shorter → same spectra as orange |
+
+    - **Black and blue are both b512; they differ only in the training length** (100k vs 25k steps).
+    - Blue is **not** black stopped at 25k: it is a separate run whose whole lr schedule (warmup 500, cosine to 1e-5) is squeezed into 25k steps, so it ends fully decayed (black at step 25k still has a high lr).
+    - Why blue: a smaller batch at the same steps also means fewer spectra. Blue separates the two effects:
+        - orange vs black (**same steps**): batch size *and* data amount differ.
+        - orange vs blue (**same spectra**): only the batch size differs.
+    - Top row (x = spectra seen): orange and blue lie on top of each other → **only the number of spectra seen matters**, not the batch size; black goes on to 51M.
+    - Bottom row (x = step): same data, plotted per step; orange lags behind black.
     """)
 
 
@@ -348,6 +386,7 @@ def _(
     BD,
     BLUE,
     GREY,
+    INK,
     LAM_TICKS,
     MODEL_LABEL,
     ORANGE,
@@ -360,6 +399,31 @@ def _(
 ):
     OUTPUTS = {"mean": 0, "log sd": 6}  # offset of the output block in the 12 IG outputs
     GREEN = "#2e9e5b"  # IG of the log sd in the density plots
+    SPEC = "|spectrum|"  # label of the mean |y_t| curve
+
+    def abs_yt(r):
+        """|y_t| per bin, y_t = (y / c - 1) / s: the normalized spectrum the model sees (IG ∝ y_t - 0, the flat baseline); 0 in padding."""
+        return np.where(r["M"], np.abs((r["y"] / r["c"][:, None] - 1.0) / r["s"][:, None]), 0.0)
+
+    def density_grid(n_grid=80):
+        return np.linspace(np.log(0.5), np.log(7.8), n_grid + 1)
+
+    def overlap(r, g):
+        """Length (in ln λ) of the overlap of every bin with every grid cell [B, N, G]; 0 for padding."""
+        lo, hi = np.log(r["LO"]), np.log(r["HI"])
+        ov = np.clip(np.minimum(hi[..., None], g[1:]) - np.maximum(lo[..., None], g[:-1]), 0, None)
+        return np.where(r["M"][..., None], ov, 0.0)
+
+    def spectrum_profile(r, g):
+        """Mean |y_t| per grid cell over the spectra that cover it (each bin's value over its range, weighted by the overlap)."""
+        ov = overlap(r, g)
+        return np.einsum("bn,bng->g", abs_yt(r), ov) / np.maximum(ov.sum((0, 1)), 1e-12)
+
+    def ig_density(r, k, g):
+        """Mean |IG| of output k per ln λ (each bin's |IG| spread over its range), area 1."""
+        ov = overlap(r, g) / np.maximum(np.log(r["HI"] / r["LO"]), 1e-12)[..., None]
+        dens = np.einsum("bn,bng->g", np.abs(r["ig"][:, k]), ov) / np.diff(g)
+        return dens / (dens * np.diff(g)).sum()
 
     def band_rules(mol):
         """Vertical rules at the generator's bands of molecule mol (the 3 strongest labelled); None for T."""
@@ -397,27 +461,54 @@ def _(
         bars = alt.Chart(d).mark_rect(opacity=0.55 if split else 0.7).encode(
             x=_x_bins(), x2="hi:Q", y=alt.Y("value:Q", title="mean |IG| per ln λ"), y2=alt.datum(0), color=color,
             tooltip=["group", alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("value:Q", format=".4f")])
-        return _with_bands(bars, j).properties(width=width, height=110, title=title or f"{PARAM_LABELS[j]} ({output})")
+        # mean |y_t| of all spectra (not split), on its own axis (right)
+        ds = pl.DataFrame(dict(λ=np.sqrt(lo * hi), spec=abs_yt(r)[:, :n].mean(0)))
+        spec = alt.Chart(ds).mark_line(color=INK, strokeWidth=1.2, point=alt.OverlayMarkDef(color=INK, size=8)).encode(
+            x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8])),
+            y=alt.Y("spec:Q", title="mean |y_t|", scale=alt.Scale(zero=False), axis=alt.Axis(orient="right", titleColor=INK)),
+            tooltip=[alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("spec:Q", format=".3f", title="mean |y_t|")])
+        return _with_bands(alt.layer(bars, spec).resolve_scale(y="independent"), j).properties(
+            width=width, height=110, title=title or f"{PARAM_LABELS[j]} ({output})")
 
     def density_chart(r, j, width=760, n_grid=80):
         """Random layouts: each bin's |IG| spread over its range, per ln λ, averaged over spectra, normalized to area 1;
-        posterior mean (blue) and log sd (green) of parameter j in one panel."""
-        g = np.linspace(np.log(0.5), np.log(7.8), n_grid + 1)
-        lo, hi, m = np.log(r["LO"]), np.log(r["HI"]), r["M"]
-        ov = np.clip(np.minimum(hi[..., None], g[1:]) - np.maximum(lo[..., None], g[:-1]), 0, None)
-        ov = np.where(m[..., None], ov / np.maximum(hi - lo, 1e-12)[..., None], 0.0)
-        parts = []
-        for output in OUTPUTS:
-            dens = np.einsum("bn,bng->g", np.abs(r["ig"][:, OUTPUTS[output] + j]), ov) / np.diff(g)
-            dens = dens / (dens * np.diff(g)).sum()
-            parts.append(pl.DataFrame(dict(output=output, λ=np.exp(0.5 * (g[1:] + g[:-1])), density=dens)))
+        posterior mean (blue) and log sd (green) of parameter j in one panel; the mean |y_t| (dashed black) on its own axis (right)."""
+        g = density_grid(n_grid)
+        lam = np.exp(0.5 * (g[1:] + g[:-1]))
+        parts = [pl.DataFrame(dict(output=o, λ=lam, density=ig_density(r, OUTPUTS[o] + j, g))) for o in OUTPUTS]
+        x = alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)"))
+        color = alt.Color("output:N", scale=alt.Scale(domain=[*OUTPUTS, SPEC], range=[BLUE, GREEN, INK]),
+                          legend=alt.Legend(orient="top", title=None))
+        tip = ["output", alt.Tooltip("λ:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")]
         area = alt.Chart(pl.concat(parts)).mark_area(opacity=0.35, line=True).encode(
-            x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)")),
-            y=alt.Y("density:Q", title="|IG| per ln λ (area 1)", stack=None),
-            color=alt.Color("output:N", scale=alt.Scale(domain=list(OUTPUTS), range=[BLUE, GREEN]),
-                            legend=alt.Legend(orient="top", title="IG of the")),
-            tooltip=["output", alt.Tooltip("λ:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")])
-        return _with_bands(area, j).properties(width=width, height=110, title=PARAM_LABELS[j])
+            x=x, y=alt.Y("density:Q", title="per ln λ (area 1)", stack=None), color=color, tooltip=tip)
+        spec = alt.Chart(pl.DataFrame(dict(output=SPEC, λ=lam, density=spectrum_profile(r, g)))).mark_line(
+            strokeWidth=1.4, strokeDash=[5, 3]).encode(
+            x=x, y=alt.Y("density:Q", title="mean |y_t|", scale=alt.Scale(zero=False), axis=alt.Axis(orient="right", titleColor=INK)),
+            color=color, tooltip=tip)
+        return _with_bands(alt.layer(area, spec).resolve_scale(y="independent"), j).properties(
+            width=width, height=110, title=PARAM_LABELS[j])
+
+    def profile_corr(r, fixed_layout):
+        """Pearson correlation of the averaged profiles over wavelength, per parameter: IG of the mean, IG of the log sd, mean |y_t|.
+        fixed_layout (ariel): per bin, IG per ln λ (as in bins_chart); else (random layouts) on the density grid (as in density_chart)."""
+        if fixed_layout:
+            n = int(r["M"][0].sum())
+            w = np.log(r["HI"][0, :n] / r["LO"][0, :n])
+            prof = {k: np.abs(r["ig"][:, k, :n]).mean(0) / w for k in range(12)}
+            spec = abs_yt(r)[:, :n].mean(0)
+        else:
+            g = density_grid()
+            prof = {k: ig_density(r, k, g) for k in range(12)}
+            spec = spectrum_profile(r, g)
+
+        def corr(a, b):
+            return round(float(np.corrcoef(a, b)[0, 1]), 2)
+
+        return pl.DataFrame(dict(parameter=PARAM_LABELS, **{
+            "IG mean vs IG log sd": [corr(prof[j], prof[6 + j]) for j in range(6)],
+            "IG mean vs |spectrum|": [corr(prof[j], spec) for j in range(6)],
+            "IG log sd vs |spectrum|": [corr(prof[6 + j], spec) for j in range(6)]}))
 
     def source_title(text, spectra):
         """Plot title with the model, the simulator and the spectra as subtitle lines."""
@@ -429,7 +520,14 @@ def _(
         return alt.vconcat(*[alt.hconcat(*[make(j, c) for c in columns]) for j in range(6)]).resolve_scale(
             y="independent", color="shared").properties(title=source_title(title, spectra))
 
-    return band_rules, bins_chart, density_chart, grid, source_title
+    return (
+        band_rules,
+        bins_chart,
+        density_chart,
+        grid,
+        profile_corr,
+        source_title,
+    )
 
 
 @app.cell
@@ -445,14 +543,23 @@ def _(mo):
         - log λ axis → **area under the curve = summed IG** of that range
     - Bars = bins. Dashed = the generator's bands of that molecule (3 strongest labelled, µm).
     - Colour: true value in the **upper** vs **lower** third of the prior range (T: by quantile). Lower third of a log X ≈ not detectable.
+    - **Black line (right axis): the mean |spectrum|**, mean of |y_t| over the same 1000 spectra (all, not split). y_t = (y / c − 1) / s = the normalized spectrum the model sees (c mean depth, s amplitude).
+        - Why: IG_i = (y_t,i − 0) × averaged gradient, so IG is large where the spectrum deviates from flat. If the gradient were the same everywhere, every IG map would just copy |y_t| → mean and log sd would look alike for a trivial reason.
+        - Table below the plots: correlation of the profiles over wavelength.
+    - **Reading:** IG mean vs IG log sd correlate 0.90–0.99 for every parameter, but each with |y_t| far less (≈ 0.3–0.65 for T, CO2, CH4, CO; ≈ 0 for H2O, NH3). So the similarity is **not** the spectrum shape; it comes from the gradients.
+        - Likely (not tested): the bins that move a parameter's estimate also set how sure the model is about it (a visible band shifts the mean *and* narrows the sd).
+        - |IG| has no sign: these plots cannot separate "pushes up" from "pushes down".
     """)
 
 
 @app.cell
-def _(bins_chart, grid, ig_sets):
-    grid(lambda j, out: bins_chart(ig_sets["ariel"], out, j), ["mean", "log sd"],
-         "IG w.r.t. the depths, per ln λ, Ariel bins (left: posterior mean, right: log sd)",
-         "the first 1000 of the 012 test set ariel (52 Ariel bins)")
+def _(bins_chart, grid, ig_sets, mo, profile_corr):
+    mo.vstack([
+        grid(lambda j, out: bins_chart(ig_sets["ariel"], out, j), ["mean", "log sd"],
+             "IG w.r.t. the depths, per ln λ, Ariel bins (left: posterior mean, right: log sd; black: mean |y_t|)",
+             "the first 1000 of the 012 test set ariel (52 Ariel bins)"),
+        mo.md("**Correlation of the profiles over the 52 bins** (IG per ln λ, mean |y_t|; ariel, 1000 spectra):"),
+        profile_corr(ig_sets["ariel"], fixed_layout=True)])
 
 
 @app.cell
@@ -462,15 +569,19 @@ def _(mo):
 
     - Each bin's |IG| spread over its wavelength range, per unit ln λ, then averaged over 1000 spectra (R 0.5–100, any coverage).
     - Where the model looks, independent of the Ariel binning. Blue = posterior **mean**, green = **log sd**; each curve area 1.
+    - Dashed black (right axis) = **mean |y_t|** (as above) at each λ, over the spectra whose bins cover that λ.
     """)
 
 
 @app.cell
-def _(density_chart, grid, ig_sets, mo):
+def _(density_chart, grid, ig_sets, mo, profile_corr):
     mo.stop(ig_sets["A"] is None, mo.md("Set A: no IG output yet."))
-    grid(lambda j, _: density_chart(ig_sets["A"], j), ["mean and log sd"],
-         "IG w.r.t. the depths, density per ln λ, random layouts (blue: posterior mean, green: log sd)",
-         "the first 1000 of the 012 test set A (random layouts, R 0.5–100)")
+    mo.vstack([
+        grid(lambda j, _: density_chart(ig_sets["A"], j), ["mean and log sd"],
+             "IG w.r.t. the depths, density per ln λ, random layouts (blue: posterior mean, green: log sd, dashed: mean |y_t|)",
+             "the first 1000 of the 012 test set A (random layouts, R 0.5–100)"),
+        mo.md("**Correlation of the profiles over λ** (80 grid cells in ln λ; set A, 1000 spectra):"),
+        profile_corr(ig_sets["A"], fixed_layout=False)])
 
 
 @app.cell

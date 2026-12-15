@@ -81,6 +81,9 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-15 (session 5): notebook (Marco): test-set table at the top; 1b explains the three runs (black / blue both b512, 100k vs 25k).
+  IG: mean |y_t| (the normalized spectrum, own right axis) added to the ariel and set A plots + profile correlations. IG mean vs IG log sd
+  0.90–0.99 for every parameter, each vs |y_t| only ≈ 0.3–0.65 (T, CO2, CH4, CO) and ≈ 0 (H2O, NH3): the similarity is not the spectrum shape.
 - 2026-12-15 (session 4, later): step 2b test evaluation done (CPU, ≈ 45 min). By the rule **equal** in both groups, so **no gain**: b128 100k +0.48 / +0.49 % on A / F vs b512 100k (> 5× seed scatter, NLL −1.35 vs −1.43 on A), b128 100k vs b512 25k −0.01 / −0.00 %. Marco: stop 2b here (b256, b64 and the rest of the spectra group not run). RESULTS entry; notebook section 1b. Run worktree removed. Notebook also: ln λ explanation in the IG section; set A density plot with mean (blue) and log sd (green) in one panel; band rules on the log x-scale (the layered linear scale had widened the axis below 0.5 µm).
 - 2026-12-15 (session 4): step 2b, first pair started with Marco's OK (1-h budget): b128 100k and b512 25k, seed 0, in parallel from a
   detached run worktree (`565605c`; `/tmp/s014/launch2.sh` = launch.sh limited to these two, absolute output paths). Done in 2410 s / 2776 s
