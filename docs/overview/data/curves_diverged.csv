@@ -1,0 +1,346 @@
+version,step,network,validation
+first version,10000,1,-0.29414
+first version,10000,2,-0.32867
+first version,10000,3,-0.36751
+first version,10000,4,-0.31365
+first version,10000,5,-0.33638
+first version,20000,1,-0.32925
+first version,20000,2,-0.29371
+first version,20000,3,-0.27027
+first version,20000,4,-0.34208
+first version,20000,5,-0.2546
+first version,30000,1,-0.54169
+first version,30000,2,-0.54129
+first version,30000,3,-0.5068
+first version,30000,4,-0.49369
+first version,30000,5,-0.49588
+first version,40000,1,-0.60747
+first version,40000,2,-0.64535
+first version,40000,3,-0.628
+first version,40000,4,-0.53781
+first version,40000,5,-0.62726
+first version,50000,1,-0.57827
+first version,50000,2,-0.54088
+first version,50000,3,-0.62956
+first version,50000,4,-0.63149
+first version,50000,5,-0.58673
+first version,60000,1,-0.67266
+first version,60000,2,-0.53067
+first version,60000,3,-0.63349
+first version,60000,4,-0.52506
+first version,60000,5,-0.63553
+first version,70000,1,-0.65091
+first version,70000,2,-0.62396
+first version,70000,3,-0.61204
+first version,70000,4,-0.67148
+first version,70000,5,-0.56767
+first version,80000,1,-0.6534
+first version,80000,2,-0.63426
+first version,80000,3,-0.6956
+first version,80000,4,-0.65411
+first version,80000,5,-0.6299
+first version,90000,1,-0.67387
+first version,90000,2,-0.68202
+first version,90000,3,-0.65672
+first version,90000,4,-0.54256
+first version,90000,5,-0.69358
+first version,100000,1,-0.53511
+first version,100000,2,-0.52316
+first version,100000,3,-0.47949
+first version,100000,4,-0.43983
+first version,100000,5,-0.28812
+first version,110000,1,44.705
+first version,110000,2,-0.67622
+first version,110000,3,-0.76502
+first version,110000,4,-0.72932
+first version,110000,5,-0.32161
+first version,120000,1,0.12548
+first version,120000,2,-0.63093
+first version,120000,3,-0.53562
+first version,120000,4,-0.6505
+first version,120000,5,-0.57359
+first version,130000,1,-0.27514
+first version,130000,2,-0.11542
+first version,130000,3,-0.7218
+first version,130000,4,-0.70812
+first version,130000,5,-0.73601
+first version,140000,1,-0.086085
+first version,140000,2,-0.543
+first version,140000,3,-0.66682
+first version,140000,4,2.8549
+first version,140000,5,-0.74381
+first version,150000,1,-0.32777
+first version,150000,2,-0.66041
+first version,150000,3,-0.73735
+first version,150000,4,3.0044
+first version,150000,5,-0.54737
+first version,160000,1,-0.41696
+first version,160000,2,0.33459
+first version,160000,3,-0.68301
+first version,160000,4,3.0048
+first version,160000,5,-0.67413
+first version,170000,1,-0.18867
+first version,170000,2,0.5424
+first version,170000,3,-0.67455
+first version,170000,4,3.004
+first version,170000,5,-0.64501
+first version,180000,1,-0.25272
+first version,180000,2,-0.25358
+first version,180000,3,-0.61439
+first version,180000,4,3.0046
+first version,180000,5,-0.73108
+first version,190000,1,-0.42114
+first version,190000,2,0.025909
+first version,190000,3,-0.77463
+first version,190000,4,3.0027
+first version,190000,5,-0.48009
+first version,200000,1,-0.26029
+first version,200000,2,-0.33285
+first version,200000,3,-0.76983
+first version,200000,4,3.0045
+first version,200000,5,-0.81386
+first version,210000,1,3.2381
+first version,210000,2,-0.42071
+first version,210000,3,-0.75951
+first version,210000,4,3.0048
+first version,210000,5,-0.8338
+first version,220000,1,-0.44948
+first version,220000,2,-0.52501
+first version,220000,3,-0.76507
+first version,220000,4,3.0076
+first version,220000,5,-0.73349
+first version,230000,1,0.11029
+first version,230000,2,-0.41953
+first version,230000,3,-0.68964
+first version,230000,4,3.0035
+first version,230000,5,-0.72891
+first version,240000,1,-0.16131
+first version,240000,2,-0.19362
+first version,240000,3,-0.70175
+first version,240000,4,3.0038
+first version,240000,5,-0.69976
+first version,250000,1,12.795
+first version,250000,2,-0.44004
+first version,250000,3,-0.55203
+first version,250000,4,3.0045
+first version,250000,5,-0.76431
+first version,260000,1,-0.48431
+first version,260000,2,-0.59936
+first version,260000,3,-0.9117
+first version,260000,4,3.0033
+first version,260000,5,-0.90563
+first version,270000,1,-0.40356
+first version,270000,2,-0.68029
+first version,270000,3,-0.87426
+first version,270000,4,3.0012
+first version,270000,5,-0.90261
+first version,280000,1,-0.31594
+first version,280000,2,-0.66903
+first version,280000,3,-0.79817
+first version,280000,4,3.0035
+first version,280000,5,-0.84863
+first version,290000,1,-0.45292
+first version,290000,2,-0.57833
+first version,290000,3,-0.73702
+first version,290000,4,3.0023
+first version,290000,5,-0.7135
+first version,300000,1,-0.4589
+first version,300000,2,-0.1382
+first version,300000,3,-0.73935
+first version,300000,4,3.0044
+first version,300000,5,-0.81156
+first version,310000,1,-0.55699
+first version,310000,2,-0.64147
+first version,310000,3,-0.47056
+first version,310000,4,3.0037
+first version,310000,5,-0.79294
+first version,320000,1,-0.52274
+first version,320000,2,-0.6571
+first version,320000,3,-0.64663
+first version,320000,4,3.0031
+first version,320000,5,-0.42915
+first version,330000,1,-0.63425
+first version,330000,2,0.62581
+first version,330000,3,-0.7268
+first version,330000,4,3.004
+first version,330000,5,-0.89139
+first version,340000,1,0.52467
+first version,340000,2,-0.62039
+first version,340000,3,-0.50972
+first version,340000,4,3.0037
+first version,340000,5,-0.82158
+first version,350000,1,-0.248
+first version,350000,2,-0.71657
+first version,350000,3,-0.89194
+first version,350000,4,3.0024
+first version,350000,5,-0.87843
+first version,360000,1,-0.38578
+first version,360000,2,-0.71268
+first version,360000,3,-0.94909
+first version,360000,4,3.0047
+first version,360000,5,-0.88722
+first version,370000,1,-0.52173
+first version,370000,2,-0.65223
+first version,370000,3,-0.90354
+first version,370000,4,3.005
+first version,370000,5,-0.92953
+first version,380000,1,-0.46594
+first version,380000,2,-0.79205
+first version,380000,3,-0.93992
+first version,380000,4,3.0051
+first version,380000,5,-0.91871
+first version,390000,1,-0.6488
+first version,390000,2,-0.68106
+first version,390000,3,-0.94415
+first version,390000,4,3.0023
+first version,390000,5,-0.85535
+first version,400000,1,-0.62008
+first version,400000,2,-0.8036
+first version,400000,3,-0.77508
+first version,400000,4,3.0046
+first version,400000,5,-0.87445
+first version,410000,1,14.036
+first version,410000,2,-0.82405
+first version,410000,3,-0.83032
+first version,410000,4,3.0022
+first version,410000,5,-0.90198
+first version,420000,1,-0.65456
+first version,420000,2,-0.82066
+first version,420000,3,-0.68292
+first version,420000,4,3.0047
+first version,420000,5,-0.95618
+first version,430000,1,-0.72662
+first version,430000,2,-0.77187
+first version,430000,3,0.26978
+first version,430000,4,3.0031
+first version,430000,5,-0.58671
+first version,440000,1,-0.65698
+first version,440000,2,-0.80753
+first version,440000,3,-0.12312
+first version,440000,4,3.0042
+first version,440000,5,-1.0355
+first version,450000,1,-0.71612
+first version,450000,2,-0.786
+first version,450000,3,-0.97387
+first version,450000,4,3.002
+first version,450000,5,-0.92465
+first version,460000,1,-0.73246
+first version,460000,2,-0.69863
+first version,460000,3,-0.90946
+first version,460000,4,3.0038
+first version,460000,5,3.3897
+first version,470000,1,-0.57762
+first version,470000,2,-0.83447
+first version,470000,3,-1.0012
+first version,470000,4,3.0029
+first version,470000,5,-1.0055
+first version,480000,1,-0.76996
+first version,480000,2,-0.82429
+first version,480000,3,-0.86644
+first version,480000,4,3.0048
+first version,480000,5,-1.0382
+first version,490000,1,-0.4761
+first version,490000,2,-0.85402
+first version,490000,3,-0.94934
+first version,490000,4,3.0049
+first version,490000,5,-0.97521
+after the fix,10000,1,-0.41111
+after the fix,10000,2,-0.43972
+after the fix,10000,3,-0.43744
+after the fix,10000,4,-0.36115
+after the fix,10000,5,-0.26794
+after the fix,20000,1,-0.22576
+after the fix,20000,2,-0.44737
+after the fix,20000,3,-0.10912
+after the fix,20000,4,-0.35777
+after the fix,20000,5,-0.28082
+after the fix,30000,1,-0.5441
+after the fix,30000,2,-0.59287
+after the fix,30000,3,-0.60637
+after the fix,30000,4,-0.51483
+after the fix,30000,5,-0.65314
+after the fix,40000,1,-0.68948
+after the fix,40000,2,-0.66047
+after the fix,40000,3,-0.64914
+after the fix,40000,4,-0.60987
+after the fix,40000,5,-0.65326
+after the fix,50000,1,-0.67374
+after the fix,50000,2,-0.62732
+after the fix,50000,3,-0.68775
+after the fix,50000,4,-0.6878
+after the fix,50000,5,-0.6297
+after the fix,60000,1,-0.75259
+after the fix,60000,2,-0.67291
+after the fix,60000,3,-0.76067
+after the fix,60000,4,-0.77641
+after the fix,60000,5,-0.62102
+after the fix,70000,1,-0.69146
+after the fix,70000,2,-0.7319
+after the fix,70000,3,-0.73958
+after the fix,70000,4,-0.65601
+after the fix,70000,5,-0.67973
+after the fix,80000,1,-0.7323
+after the fix,80000,2,-0.70323
+after the fix,80000,3,-0.71558
+after the fix,80000,4,-0.70814
+after the fix,80000,5,-0.70653
+after the fix,90000,1,-0.74228
+after the fix,90000,2,-0.70608
+after the fix,90000,3,-0.72012
+after the fix,90000,4,-0.59557
+after the fix,90000,5,-0.7196
+after the fix,100000,1,-0.64228
+after the fix,100000,2,-0.56167
+after the fix,100000,3,-0.69396
+after the fix,100000,4,-0.61552
+after the fix,100000,5,-0.51608
+after the fix,110000,1,-0.70562
+after the fix,110000,2,-0.68197
+after the fix,110000,3,-0.73894
+after the fix,110000,4,-0.5935
+after the fix,110000,5,-0.80796
+after the fix,120000,1,-0.84462
+after the fix,120000,2,-0.7723
+after the fix,120000,3,-0.77232
+after the fix,120000,4,-0.82414
+after the fix,120000,5,-0.83531
+after the fix,130000,1,-0.8919
+after the fix,130000,2,-0.75091
+after the fix,130000,3,-0.82878
+after the fix,130000,4,-0.81994
+after the fix,130000,5,-0.83031
+after the fix,140000,1,-0.86082
+after the fix,140000,2,-0.75171
+after the fix,140000,3,-0.52887
+after the fix,140000,4,-0.70889
+after the fix,140000,5,-0.73751
+after the fix,150000,1,-0.76587
+after the fix,150000,2,-0.67947
+after the fix,150000,3,-0.78232
+after the fix,150000,4,-0.78753
+after the fix,150000,5,-0.762
+after the fix,160000,1,-0.75454
+after the fix,160000,2,-0.65936
+after the fix,160000,3,-0.80671
+after the fix,160000,4,-0.74327
+after the fix,160000,5,-0.75889
+after the fix,170000,1,-0.74896
+after the fix,170000,2,-0.76295
+after the fix,170000,3,-0.81388
+after the fix,170000,4,-0.75662
+after the fix,170000,5,-0.68553
+after the fix,180000,1,-0.89129
+after the fix,180000,2,-0.73342
+after the fix,180000,3,-0.8047
+after the fix,180000,4,-0.79939
+after the fix,180000,5,-0.85309
+after the fix,190000,1,-0.85892
+after the fix,190000,2,-0.71889
+after the fix,190000,3,-0.86738
+after the fix,190000,4,-0.773
+after the fix,190000,5,-0.73763
+after the fix,200000,1,-0.53311
+after the fix,200000,2,-0.83229
+after the fix,200000,3,-0.88056
+after the fix,200000,4,-0.80855
+after the fix,200000,5,-0.80713

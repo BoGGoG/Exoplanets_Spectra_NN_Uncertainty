@@ -96,6 +96,19 @@ def _(mo):
     - **Two questions:** can we trust the error bars? · can one network read *any* binning?
     - Everything on **simulated spectra**; WASP-39b only as a first look
 
+    /// admonition | In short
+
+    We train neural networks that read a planet's temperature and gases from its spectrum, and that also say how sure they are.
+
+    **It is going well, on simulated spectra:** the error bars are now right for planets like those in the training data, and one single network
+    reads spectra in very different binnings. For the Ariel telescope it is as accurate as a network trained only for Ariel.
+
+    **Not solved yet:** for planets unlike the training data the error bars can be too small, and we cannot trust results on real planets yet.
+    Right now we are making the noise in the training more realistic.
+
+    **Next:** replace our simplified simulator with a more realistic one, then go back to the real planet WASP-39b.
+    ///
+
     # Part 1: what we did
     """)
 
@@ -236,8 +249,8 @@ def _(DATA, INK, alt, pl):
 
     def table(name):
         """One of the small tables written by docs/overview/extract_plots.py; adds readable parameter names."""
-        df = pl.read_csv(DATA / f"{name}.csv")
-        return df.with_columns(name=pl.col("parameter").replace_strict(NAMES)) if "parameter" in df.columns else df
+        df = pl.read_csv(DATA / f"{name}.csv", infer_schema_length=None)
+        return df.with_columns(name=pl.col("parameter").replace_strict(NAMES | {"all": "mean"})) if "parameter" in df.columns else df
 
 
     def colors(mapping, **legend):
@@ -281,22 +294,147 @@ def _(mo):
     mo.md(r"""
     # Part 2: what came out
 
-    /// details | Words used below
-    - **ensemble:** 5 or 10 networks from different random starts; prediction = their combination
-    - **pull:** (predicted − true) / error bar; honest error bars → bell curve of width 1
-    - **coverage:** share of true values inside the 1σ error bar; should be 68 %
-    - **error $\bar R$:** mean error over the 6 parameters, relative to pure guessing: 1 = guessing, 0 = perfect
-    - **repulsion:** extra training term that pushes the networks of an ensemble apart
-    - **Ariel bins:** the 52 wavelength bins of our simulated data
+    ### Words used below
+
+    Click to open.
+
+    /// details | Planet and spectrum: transit depth, scale height, abundance, bin, retrieval
+    - **Transit depth:** share of the starlight that the planet blocks, $d(\lambda) = \big(R_p(\lambda)/R_\star\big)^2$. At wavelengths where a gas absorbs, the planet looks larger
+    - **Transmission spectrum:** $d$ as a function of the wavelength $\lambda$. This is the input of our networks
+    - **Scale height:** height over which the pressure falls by a factor $e$:
+
+    $$H = \frac{k_B T}{\mu\, m_u\, g}, \qquad \text{depth of one scale height:}\quad \delta_H \approx \frac{2 R_0 H}{R_\star^2}$$
+
+      hot, light atmospheres and low gravity → large features. (Here $\mu$ = mean molecular weight; everywhere else $\mu$ = predicted mean. $g$: gravity, $R_0$: reference radius)
+    - **Cross section** $\sigma_k(\lambda, T)$: how strongly one molecule of gas $k$ absorbs. **Band:** wavelength range where it is large
+    - **Abundance** $X_k$: share of the molecules that are gas $k$ (volume mixing ratio). We predict $\log_{10} X_k$
+    - **dex:** difference in $\log_{10}$. 1 dex = factor 10, 0.3 dex ≈ factor 2
+    - **ppm:** $10^{-6}$ in transit depth. 100 ppm = 0.01 %
+    - **Binning:** the list of wavelength intervals over which the telescope averages. **Resolution** $R = \lambda/\Delta\lambda$: large $R$ = narrow bins
+    - **Ariel bins:** the 52 bins from 0.5 to 7.8 µm of our simulated data (the CNN first used 51 of them). Ariel = ESA space telescope, not launched yet
+    - **Retrieval:** going back from the spectrum to the parameters. Classical: compute the posterior (next box) for each planet with a sampler, thousands to millions of simulated spectra per planet
+    ///
+
+    /// details | Probability: prior, posterior, Gaussian output, NLL, KL divergence
+    - **Parameters** $\theta = (T, \log X_\mathrm{H_2O}, \log X_\mathrm{CO_2}, \log X_\mathrm{CH_4}, \log X_\mathrm{CO}, \log X_\mathrm{NH_3})$, **spectrum** $y$
+    - **Prior** $p(\theta)$: what we assume before seeing the spectrum, here the distribution used for the simulations
+    - **Posterior** $p(\theta\mid y)$: what we know after seeing it (Bayes):
+
+    $$p(\theta\mid y) = \frac{p(y\mid\theta)\,p(\theta)}{p(y)}, \qquad p(y\mid\theta)\ \text{for independent Gaussian noise:}\ \prod_i N\big(y_i;\, d_i(\theta),\, \sigma_i^2\big)$$
+
+    - **Our output:** a Gaussian $q(\theta\mid y) = N(\mu, \Sigma)$ as approximation of the posterior. CNN: one $\sigma_j$ per parameter. Any binning: full covariance $\Sigma = LL^\top$, so also the **correlations** between the parameters
+    - **NLL** (negative log-likelihood) $= -\ln q(\theta_\text{true}\mid y)$, our training loss. Can be negative, lower = better; constants are left out
+    - **Why this loss gives error bars:** averaged over all simulations
+
+    $$\mathbb E\big[-\ln q(\theta\mid y)\big] = \mathbb E_y\Big[\mathrm{KL}\big(p(\cdot\mid y)\,\|\,q(\cdot\mid y)\big)\Big] + \text{const}$$
+
+      → smallest when $\mu$ and $\Sigma$ are the mean and the covariance of the true posterior
+    - **KL divergence:** distance from one distribution to another, 0 = identical. For two Gaussians in $k$ dimensions:
+
+    $$\mathrm{KL}(p\,\|\,q) = \tfrac12\Big[\mathrm{tr}(\Sigma_q^{-1}\Sigma_p) + (\mu_q-\mu_p)^\top\Sigma_q^{-1}(\mu_q-\mu_p) - k + \ln\frac{\det\Sigma_q}{\det\Sigma_p}\Big]$$
+
+      "distance to the exact answer" for the toy: $p$ = exact posterior, $q$ = network, median over the test spectra
+    - **Upper limit:** too little of a gas leaves no trace. The posterior is then flat below some abundance, which a Gaussian cannot show well
+    ///
+
+    /// details | Error bars: aleatoric, epistemic, pull, coverage, calibration
+    - **Ensemble:** $M$ = 5 or 10 networks, same data, different random start. Combined like a mixture with equal weights:
+
+    $$\mu_* = \frac1M\sum_m\mu_m, \qquad \sigma_*^2 = \underbrace{\frac1M\sum_m\sigma_m^2}_{\text{aleatoric}} + \underbrace{\frac1M\sum_m(\mu_m-\mu_*)^2}_{\text{epistemic}}$$
+
+    - **Aleatoric:** uncertainty in the spectrum itself (noise, two gases with similar effect). More training does not help. In our code and notes: $\sigma_\text{syst}$
+    - **Epistemic:** uncertainty of the network (too little training data in this region), seen as disagreement of the networks. In our code and notes: $\sigma_\text{stat}$
+    - **Pull:** $z = (\mu_* - \theta_\text{true})/\sigma_*$. Honest error bars → mean 0, width 1. Width 2 = error bars 2× too small (**overconfident**), width 0.5 = 2× too large
+    - **Width of the pulls,** not sensitive to outliers: $w = \mathrm{median}\,|z| \,/\, 0.6745$ (0.6745 = median of $|z|$ for a bell curve)
+    - **Coverage:** share of the true values inside the error bar. Should be 68 % for $|z| \le 1$ and 95 % for $|z| \le 1.96$
+    - **Calibrated = honest:** the coverage is right. Not the same as accurate: always answering "prior mean ± prior width" is also calibrated
+    - **Correction factor** (only the CNN with combined networks, section 5): one number per parameter that rescales $\sigma_*$, fitted on validation spectra
+    ///
+
+    /// details | Measuring the error: R̄, RMSE, training, validation and test set
+    - **RMSE** (root mean square error) for parameter $j$: $\ \mathrm{RMSE}_j = \sqrt{\tfrac1N\sum_n (\mu_{*,nj}-\theta_{nj})^2}$. One bad prediction counts a lot
+    - **Error** $\bar R$: RMSE relative to pure guessing, mean over the 6 parameters:
+
+    $$\bar R = \frac16\sum_{j=1}^6\frac{\mathrm{RMSE}_j}{\mathrm{sd}_j(\text{prior})}$$
+
+      1 = always answering the prior mean, 0 = perfect. It cannot reach 0: noise and upper limits set a floor, which we do not know exactly
+    - **Standardized:** $(\theta_j - \text{mean}_j)/\mathrm{sd}_j$, so that temperature (K) and abundances (dex) count the same in the loss
+    - **Training set:** the network learns from it. **Validation set:** we choose the best step and settings with it. **Test set:** only for the final numbers
+    - **Split by planet:** spectra of the same planet never appear in both training and test set, so that the test is fair. Used since slice 006; compared with a random split we saw no measurable difference
+    - **Overfitting:** the training loss falls further, the validation loss does not. Not possible to the same degree with endless fresh spectra
+    - **Away from the training data** (out of distribution, OOD): inputs unlike those in training, e.g. hotter planets, finer bins or other noise
+    - **Seed:** start value of the random numbers. Same settings, other seed → shows how much is chance
+    ///
+
+    /// details | Networks: CNN, token, Deep Sets, GRU, attention, Set Transformer
+    - **MLP:** plain network, layers $x \to g(Wx+b)$ with learned $W, b$ and a fixed curve $g$. Fixed number of inputs
+    - **CNN:** slides small learned filters along the spectrum: the same pattern is recognized at every position. Needs the same bins every time
+    - **Token:** one bin, written as a vector $t_i$ of 26 numbers (depth, position, width, noise, …). A spectrum = a **set** of $n$ tokens, $n$ is free
+    - **Encoder:** turns the $n$ tokens into *one* vector $h$ of fixed length. **Pooling:** the step that merges $n$ vectors into one
+    - **Deep Sets:** $h = \sum_i\phi(t_i)$, then the output $\rho(h)$, with two MLPs $\phi$ and $\rho$. The order of the bins does not matter
+    - **GRU:** reads the bins one after the other and keeps a memory (recurrent network)
+    - **Attention:** every bin $i$ asks all bins $j$ and takes a weighted mean of their contents:
+
+    $$\mathrm{Att}(x)_i = \sum_j a_{ij}\,V x_j, \qquad a_{ij} = \mathrm{softmax}_j\Big(\frac{Qx_i\cdot Kx_j}{\sqrt{d}}\Big), \qquad \mathrm{softmax}_j(u) = \frac{e^{u_j}}{\sum_l e^{u_l}}$$
+
+      $Q$ = what I look for, $K$ = what I offer, $V$ = what I pass on, all learned. **4 heads** = 4 of these side by side, $d = 32$ numbers each
+    - **Set Transformer:** 2 layers of attention between the bins, then pooling by attention with 4 learned questions
+    - **Position encoding:** the wavelength as $\sin$ and $\cos$ of several frequencies, so that the network can tell close bins apart
+    - **Dropout:** during training, a random 10 % of the values inside the network are set to 0. Meant against overfitting; here it made the error bars too wide (section 5)
+    ///
+
+    /// details | Training: learning rate, batch, cosine, restarts, AdamW, averaged weights
+    - **Batch:** number $B$ of spectra per step. **Step:** one update of the weights. **Epoch / pass:** every training spectrum seen once. Spectra seen = steps × $B$
+    - **Learning rate** $\eta$: size of a step. Simplest form: $w \leftarrow w - \eta\,\nabla_w\mathcal L$
+    - **AdamW:** the version we use. Each weight gets its own step size from running means of the gradient $g$ and of $g^2$; in addition the weights shrink a little every step (weight decay $\gamma$):
+
+    $$w \leftarrow w - \eta\Big(\frac{\hat m}{\sqrt{\hat v}+\epsilon} + \gamma w\Big), \qquad m \leftarrow \beta_1 m + (1-\beta_1)\,g, \quad v \leftarrow \beta_2 v + (1-\beta_2)\,g^2$$
+
+    - **Warmup:** the rate rises from 0 at the start. **Cosine:** then it falls smoothly over $S$ steps:
+
+    $$\eta(s) = \eta_\text{end} + \tfrac12(\eta_\text{max}-\eta_\text{end})\Big(1+\cos\frac{\pi s}{S}\Big)$$
+
+    - **Restarts:** the cosine starts again at a high rate. CNN: 4 cycles, each longer than the one before, highest rate × 0.6 each time
+    - **Why the decay matters:** with rate $\eta$ the weights jitter around the minimum; a smaller $\eta$ → less jitter → lower loss
+    - **Averaged weights (EMA):** running mean of the weights, $\bar w \leftarrow 0.9999\,\bar w + 0.0001\,w$. Smooths the jitter without a decay
+    - **Gradient clipping:** if $|g| > 100$, $g$ is shortened to length 100. Protects against single extreme spectra
+    ///
+
+    /// details | Special methods: repulsion, warning D, importance, bootstrap, random priors
+    - **Repulsion:** extra term in the loss that pushes the predictions of the networks apart, so that they disagree where the data do not decide:
+
+    $$\mathcal L_\text{rep} = \frac{\beta}{N}\sum_m\ln\sum_{m'}\exp\Big(-\frac{|\mu_m-\mu_{m'}|^2}{h}\Big)$$
+
+      $\beta$ = strength, $h$ = range of the push (squared distance), $N$ = number of training spectra. Networks much further apart than $\sqrt h$ no longer feel it
+    - **Warning** $D$: disagreement of the networks in units of their own error bars,
+
+    $$D^2 = \frac1M\sum_m(\mu_m-\mu_*)^\top\,\bar\Sigma^{-1}(\mu_m-\mu_*), \qquad \bar\Sigma = \frac1M\sum_m\Sigma_m$$
+
+      warning if $D$ is above the 95 % level of normal spectra. Needs no true values
+    - **Importance (integrated gradients):** shares out the difference between the prediction for the spectrum $y$ and for a flat spectrum $b$ among the bins:
+
+    $$\mathrm{IG}_i = (y_i-b_i)\int_0^1\frac{\partial f}{\partial y_i}\big(b+\alpha(y-b)\big)\,d\alpha, \qquad \sum_i\mathrm{IG}_i = f(y)-f(b)$$
+
+    - **Bootstrap:** every network weights the training spectra differently at random, so that the networks differ. No gain for us
+    - **Random priors:** network output = trained network + $s$ × a fixed, untrained network. Should cause disagreement where there are no data; for us it widened the error bars everywhere
+    ///
+
+    /// details | Simulators: TauREx, Ariel Big Challenge, our generator, toy
+    - **Simulator / forward model:** computes the spectrum $d(\lambda)$ from the parameters $\theta$. The network learns the way back
+    - **TauREx 3:** public simulator for exoplanet atmospheres. Follows the starlight through 100 layers of the atmosphere with measured or computed cross sections
+    - **Ariel Big Challenge:** public data set of TauREx spectra for realistic planets. "Our data" = 105,887 of these spectra
+    - **Our generator:** one formula instead of layers (same temperature and mixture at every height), simplified bands. Much faster, any binning
+    - **Toy:** 2 parameters, linear in $\theta$, Gaussian noise and prior → the exact posterior is a formula. The only place where we can check the network against the *right* answer
+    - **Simulation-based inference:** the general name for what we do: learn $p(\theta\mid y)$ from simulated pairs $(\theta, y)$
     ///
 
     **Three kinds of simulated spectra**, never mixed in one plot:
 
     | | used in | |
     |:--|:--|:--|
+    | toy | section 7 | 2 parameters, exact answer known |
     | our data | sections 1, 5, 6 | 105,887 spectra, Ariel bins, no noise |
-    | toy | section 8 | 2 parameters, exact answer known |
-    | our generator | sections 7, 9–12 | simplified physics, any binning, with noise |
+    | our generator | sections 8–12 | simplified physics, any binning, with noise |
 
     ## 1. The task: spectrum in, 6 numbers *with error bars* out
     """)
@@ -338,7 +476,40 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     ## 2. The simulators
-    Parameters and priors (same for our data and our generator):
+
+    ### 2.1 Toy: 2 parameters, exact answer known
+
+    $$y_i = r + a\,\bar f_i + \sigma_i\,\varepsilon_i, \qquad \sigma_i = 0.075\,m\,\sqrt{0.3\ \text{µm}/\Delta\lambda_i}, \qquad r \sim N(1, 0.35^2),\; a \sim N(1, 0.45^2)$$
+
+    - $r$: flat level · $a$: strength of a fixed pattern $f(\lambda)$ (two bands with fine lines), $\bar f_i$ = its average over bin $i$
+    - Noise $\sigma_i$: wide bins collect more light → smaller; $m$: exposure, 0.5–2, random per spectrum · $\varepsilon_i \sim N(0,1)$
+    - Linear + Gaussian → the correct answer is a **formula**:
+
+    $$\Sigma = \Big(S^{-1} + \sum_i \frac{h_i h_i^\top}{\sigma_i^2}\Big)^{-1}, \qquad \mu = \Sigma\,\Big(S^{-1} m_0 + \sum_i \frac{h_i\,y_i}{\sigma_i^2}\Big), \qquad h_i = \binom{1}{\bar f_i}$$
+
+    - $m_0, S$: prior mean and covariance. It is a **sum over bins** → the idea behind Deep Sets (section 3)
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, INK, alt, pl, styled, table):
+    toy_truth = table("toy_template").with_columns(depth=1 + pl.col("f"))
+    toy_measured = table("toy_bins_example").with_columns(
+        center=(pl.col("lo") * pl.col("hi")).sqrt(), low=pl.col("y") - pl.col("sigma"), high=pl.col("y") + pl.col("sigma"))
+    toy_x = alt.X("wavelength:Q", title="wavelength (µm)", scale=alt.Scale(type="log", domain=[0.5, 9.5], nice=False), axis=alt.Axis(values=[0.5, 1, 2, 3, 5, 9], format="~g"))
+    fig_toy_data = styled((
+        alt.Chart(toy_truth).mark_line(color=GREY, strokeWidth=1).encode(x=toy_x, y=alt.Y("depth:Q", title="depth (arbitrary units)", scale=alt.Scale(zero=False)))
+        + alt.Chart(toy_measured).mark_rule(color=INK, strokeWidth=1).encode(x="center:Q", y="low:Q", y2="high:Q")
+        + alt.Chart(toy_measured).mark_rule(color=BLUE, strokeWidth=3).encode(x="lo:Q", x2="hi:Q", y="y:Q")
+    ).properties(width=620, height=190, title="Toy spectrum with r = a = 1 (grey) and one measurement in 24 bins (blue)"))
+    fig_toy_data
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 2.2 Our data: full radiative transfer (TauREx 3)
+    6 parameters; priors (the same in our generator, 2.3):
 
     | | range | prior |
     |:--|:--|:--|
@@ -349,8 +520,6 @@ def _(mo):
 
     $X$ = volume mixing ratio; the rest is H₂ and He. Not predicted, but varied: planet radius, mass, star radius.
 
-    ### 2.1 Our data: full radiative transfer (TauREx 3)
-
     $$d(\lambda) = \frac{1}{R_\star^2}\Big[R_0^2 + 2\int_0^{\infty} (R_0+z)\,\big(1-e^{-\tau(\lambda, z)}\big)\,dz\Big], \qquad
     \tau(\lambda, z) = \sum_k \int n_k\,\sigma_k(\lambda)\,ds$$
 
@@ -359,7 +528,7 @@ def _(mo):
     - 1 temperature per planet, 100 layers, real cross sections, no clouds
     - **Limit:** stored only on the 52 Ariel bins → no use for other binnings → own generator
 
-    ### 2.2 Our generator: the same in one formula
+    ### 2.3 Our generator: the same in one formula
 
     Isothermal atmosphere, constant cross section with height → the integral has a closed form (Heng & Kitzmann 2017):
 
@@ -461,7 +630,7 @@ def _(mo):
     - Same band positions and overall shape; ours has sharper bands and a lower red end
     - → good enough to develop the **method**, not for statements about real planets
 
-    ### 2.3 Bins and noise
+    ### 2.4 Bins and noise of our generator
 
     $$y_i = \underbrace{\frac{1}{\Delta\lambda_i}\int_{\mathrm{bin}\ i} d(\lambda)\,d\lambda}_{\text{average over the bin}} + \;\sigma_i\,\varepsilon_i, \qquad
     \sigma_i = 0.25\;\delta_H\; m\; s(\lambda_i)\,\sqrt{\frac{0.1\ \text{µm}}{\Delta\lambda_i}}, \qquad \varepsilon_i \sim N(0,1)$$
@@ -470,54 +639,27 @@ def _(mo):
     - Wide bins collect more light → smaller noise
     - **Weak point:** $\delta_H$ contains $T$ → the error bars give the planet away (section 11, slice 015)
     - **Every training spectrum gets a random binning:** resolution, range, gaps, merged and missing bins
+    - **1 million different binnings** in training, each used ≈ 130 times, every time with a new planet and new noise
     """)
 
 
 @app.cell
-def _(BLUE, alt, pl, styled, table, wavelength_axis):
+def _(BLUE, INK, alt, pl, styled, table, wavelength_axis):
     layouts = table("layouts").with_columns(label=pl.col("bins").cast(pl.String) + " bins", width=(pl.col("hi") / pl.col("lo")).log())
     layout_chart = alt.Chart(layouts).mark_bar(color=BLUE, stroke="white", strokeWidth=0.5, height=13).encode(
         x=wavelength_axis("lo:Q"), x2="hi:Q",
         y=alt.Y("layout:O", title=None, axis=None),
-    ).properties(width=520, height=200, title="10 random binnings (each box = one bin)")
+    ).properties(width=520, height=200, title=alt.TitleParams("Only 10 examples: training uses 1,000,000 random binnings", subtitle="one row = one binning, one box = one bin"))
     layout_names = alt.Chart(layouts.group_by("layout", "label").agg(pl.len())).mark_text(align="right", dx=-8, fontSize=12).encode(
         x=alt.value(0), y="layout:O", text="label:N")
     bins_chart = alt.Chart(table("layout_bins").with_columns(zero=pl.lit(0.0))).mark_rect(color=BLUE, stroke="white").encode(
         x=alt.X("lo:Q", title="number of bins", scale=alt.Scale(type="log", domain=[1, 400], nice=False), axis=alt.Axis(values=[1, 3, 10, 30, 100, 300])),
         x2="hi:Q", y=alt.Y("share:Q", title="share of the binnings", axis=alt.Axis(format="%", tickCount=4)), y2="zero:Q",
-    ).properties(width=260, height=200, title="Bins per spectrum (median 11)")
-    fig_layouts = styled(alt.hconcat(layout_chart + layout_names, bins_chart, spacing=35))
+    ).properties(width=260, height=200, title="Bins per spectrum, all binnings (median 11)")
+    more_layouts = alt.Chart(pl.DataFrame({"text": ["... and 999,990 more"]})).mark_text(fontSize=14, fontWeight="bold", color=INK).encode(
+        text="text:N").properties(width=520, height=22)
+    fig_layouts = styled(alt.hconcat(alt.vconcat(layout_chart + layout_names, more_layouts, spacing=0), bins_chart, spacing=35))
     fig_layouts
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ### 2.4 Toy: 2 parameters, exact answer known
-
-    $$y_i = r + a\,\bar f_i + \sigma_i\,\varepsilon_i, \qquad \sigma_i = 0.075\,m\,\sqrt{0.3\ \text{µm}/\Delta\lambda_i}, \qquad r \sim N(1, 0.35^2),\; a \sim N(1, 0.45^2)$$
-
-    - $r$: flat level · $a$: strength of a fixed pattern $f(\lambda)$ (two bands with fine lines), $\bar f_i$ = its average over bin $i$
-    - Linear + Gaussian → the correct answer is a **formula**:
-
-    $$\Sigma = \Big(S^{-1} + \sum_i \frac{h_i h_i^\top}{\sigma_i^2}\Big)^{-1}, \qquad \mu = \Sigma\,\Big(S^{-1} m_0 + \sum_i \frac{h_i\,y_i}{\sigma_i^2}\Big), \qquad h_i = \binom{1}{\bar f_i}$$
-
-    - $m_0, S$: prior mean and covariance. It is a **sum over bins** → the idea behind Deep Sets (section 3)
-    """)
-
-
-@app.cell
-def _(BLUE, GREY, INK, alt, pl, styled, table):
-    toy_truth = table("toy_template").with_columns(depth=1 + pl.col("f"))
-    toy_measured = table("toy_bins_example").with_columns(
-        center=(pl.col("lo") * pl.col("hi")).sqrt(), low=pl.col("y") - pl.col("sigma"), high=pl.col("y") + pl.col("sigma"))
-    toy_x = alt.X("wavelength:Q", title="wavelength (µm)", scale=alt.Scale(type="log", domain=[0.5, 9.5], nice=False), axis=alt.Axis(values=[0.5, 1, 2, 3, 5, 9], format="~g"))
-    fig_toy_data = styled((
-        alt.Chart(toy_truth).mark_line(color=GREY, strokeWidth=1).encode(x=toy_x, y=alt.Y("depth:Q", title="depth (arbitrary units)", scale=alt.Scale(zero=False)))
-        + alt.Chart(toy_measured).mark_rule(color=INK, strokeWidth=1).encode(x="center:Q", y="low:Q", y2="high:Q")
-        + alt.Chart(toy_measured).mark_rule(color=BLUE, strokeWidth=3).encode(x="lo:Q", x2="hi:Q", y="y:Q")
-    ).properties(width=620, height=190, title="Toy spectrum with r = a = 1 (grey) and one measurement in 24 bins (blue)"))
-    fig_toy_data
 
 
 @app.cell
@@ -682,6 +824,255 @@ def _(mo):
     - **Set Transformer:** fresh spectra all the time → no overfitting; the decay at the end gives the last gain
     - The two losses cannot be compared: other data, other binnings, noise only on the right
     - The saved step is chosen on validation spectra only. But: the model *variants* of section 9 were compared on the **test** spectra → a final number needs a fresh test set
+    """)
+
+
+@app.cell
+def _(BLUE, alt, colors, pl, styled, table):
+    GREEN = "#2a9d8f"
+    RATES = ["#b9d4f7", "#7fb0f0", BLUE, "#1c5aa6", "#0b2f5c"]  # light = low learning rate, dark = high
+    curve_data = table("curves")
+
+
+    def curve_figure(figure, run_colors, panels, title, start=0, legend_title=None):
+        """Panels side by side, one line per run. panels: (x field, x title, y field, panel title, options); options: log, domain, x_log, format, dash_train."""
+        data = curve_data.filter((pl.col("figure") == figure) & pl.col("run").is_in(list(run_colors)))
+        scale, legend = colors(run_colors, symbolType="stroke", title=legend_title)
+        charts = []
+        for x_field, x_title, y_field, panel_title, options in panels:
+            shown = data if y_field == "lr" else data.filter(pl.col("step") >= start)
+            x_scale = alt.Scale(type="log", nice=False) if options.get("x_log") else alt.Scale(nice=False)
+            y_options = dict(type="log", nice=False) if options.get("log") else dict(zero=False)
+            if "domain" in options:
+                y_options["domain"] = options["domain"]
+            encoding = dict(
+                x=alt.X(f"{x_field}:Q", title=x_title, scale=x_scale, axis=alt.Axis(format="~s", tickCount=5)),
+                color=alt.Color("run:N", scale=scale, legend=legend),
+                tooltip=["run", "step", alt.Tooltip("lr:Q", format=".1e"), alt.Tooltip(f"{y_field}:Q", format=".4g")])
+            y = alt.Y(f"{y_field}:Q", title=None, scale=alt.Scale(**y_options), axis=alt.Axis(format=options.get("format", "~g"), tickCount=5))
+            chart = alt.Chart(shown).mark_line(strokeWidth=2, clip=True).encode(y=y, **encoding)
+            if options.get("dash_train"):
+                chart += alt.Chart(shown).mark_line(strokeWidth=1.3, strokeDash=[4, 3], clip=True).encode(y=alt.Y("train:Q"), **encoding)
+            charts.append(chart.properties(width=options.get("width", 255), height=185, title=panel_title))
+        return styled(alt.hconcat(*charts, spacing=22).properties(title=title))
+
+
+    return GREEN, RATES, curve_figure
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 4.1 Learning rate: CNN on our data
+
+    How to read all plots below: one color = one training run, lower = better · loss and error on **validation** spectra
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, ORANGE, curve_figure):
+    passes = "passes through the data"
+    fig_cnn_schedule = curve_figure(
+        "cnn_schedule", {"constant": GREY, "constant, then decay": ORANGE, "restarts": BLUE},
+        [("step", passes, "lr", "learning rate", {"log": True, "domain": [1e-6, 1.2e-3], "format": ".0e"}),
+         ("step", passes, "validation", "loss (mean of the networks)", {"domain": [-28.5, -10]}),
+         ("step", passes, "error", "error of the ensemble", {"log": True, "domain": [0.05, 0.3]})],
+        "Which schedule?", start=3)
+    fig_cnn_schedule
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Decay at the end is essential:** without it the loss stays at −21 instead of −27.5, and the error bars are too wide
+    - **Restarts** reach the same loss as one decay, but a **15 % smaller error** → our choice for the CNN
+    - Error = mean over the 6 parameters, in units of their spread
+    """)
+
+
+@app.cell
+def _(RATES, curve_figure):
+    def rate_figure(figure, title, rates):
+        return curve_figure(
+            figure, dict(zip(rates, RATES[-len(rates):])),
+            [("step", "passes through the data", "validation", "loss (mean of the networks)", {"domain": [-28.5, -10], "width": 290}),
+             ("step", "passes through the data", "error", "error of the ensemble", {"log": True, "domain": [0.05, 0.3], "width": 290})],
+            title, start=3, legend_title="learning rate")
+
+
+    fig_cnn_constant = rate_figure("cnn_constant", "Constant learning rate", ["3e-5", "1e-4", "3e-4", "1e-3"])
+    fig_cnn_decay = rate_figure("cnn_decay", "Constant, then decay over the last quarter", ["1e-4", "3e-4", "6e-4", "1e-3"])
+    fig_cnn_constant
+    return (fig_cnn_decay,)
+
+
+@app.cell
+def _(fig_cnn_decay):
+    fig_cnn_decay
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - No constant value works: high = noisy, low = slow
+    - With decay there is a **trade-off**: high rate → smaller error, low rate → better loss (better error bars). Restarts give both
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, ORANGE, curve_figure):
+    fig_cnn_cycles = curve_figure(
+        "cnn_cycles", {"4 cycles, 123 passes": BLUE, "5 cycles, 198 passes": ORANGE, "1 long cycle, 198 passes": GREY},
+        [("step", "passes through the data", "lr", "learning rate", {"format": ".1e"}),
+         ("step", "passes through the data", "validation", "loss (dashed: training spectra)", {"domain": [-29, -14], "dash_train": True}),
+         ("step", "passes through the data", "error", "error of the ensemble", {"log": True, "domain": [0.05, 0.3]})],
+        "Longer training?", start=3)
+    fig_cnn_cycles
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - 60 % longer: loss a little better, error the same; training and validation start to separate = **overfitting begins**
+    - → stay with 4 cycles. (Other split and bins than in the plots above: compare only within a figure)
+
+    ### 4.2 Learning rate and batch size: toy
+
+    Here we can measure the **distance to the exact answer** (KL divergence, 0 = identical) instead of a loss.
+    """)
+
+
+@app.cell
+def _(ORANGE, RATES, curve_figure):
+    toy_rate_colors = dict(zip(["1e-4", "3e-4", "1e-3", "2e-3", "3e-3"], RATES)) | {"5e-3": ORANGE}
+    kl_axis = {"log": True, "domain": [0.015, 5], "width": 290}
+    fig_toy_rate = curve_figure(
+        "toy_rate", toy_rate_colors,
+        [("step", "steps", "lr", "learning rate", {"log": True, "format": ".0e", "width": 290}),
+         ("step", "steps", "error", "distance to the exact answer", kl_axis)],
+        "Which highest learning rate?", legend_title="highest rate")
+    fig_toy_rate
+
+
+@app.cell
+def _(BLUE, GREY, ORANGE, curve_figure):
+    fig_toy_restarts = curve_figure(
+        "toy_restarts", {"one cosine": BLUE, "2 restarts": ORANGE, "4 restarts": GREY},
+        [("step", "steps", "lr", "learning rate", {"format": ".1e", "width": 290}),
+         ("step", "steps", "error", "distance to the exact answer", {"log": True, "domain": [0.015, 5], "width": 290})],
+        "Restarts?")
+    fig_toy_restarts
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Highest rate:** 1e-3 to 3e-3 all the same, lower = too slow, 5e-3 diverges → 2e-3
+    - **Restarts:** better in between, not at the end → one cosine is enough here (unlike for the CNN)
+    """)
+
+
+@app.cell
+def _(BLUE, GREEN, GREY, ORANGE, curve_figure):
+    fig_toy_batch = curve_figure(
+        "toy_batch", {"batch 128, 90k steps": GREY, "batch 128, 270k steps": GREEN, "batch 512, 90k steps": ORANGE, "batch 512, 1M steps (final)": BLUE},
+        [("step", "steps", "error", "against the steps", {"log": True, "x_log": True, "domain": [0.0025, 5], "width": 290}),
+         ("spectra", "spectra seen (millions)", "error", "against the spectra seen", {"log": True, "x_log": True, "domain": [0.0025, 5], "width": 290})],
+        "Batch size and length: distance to the exact answer")
+    fig_toy_batch
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **What counts is the number of spectra seen**, not the number of steps: green (35 M) and orange (46 M) end close together
+    - The final toy run saw 512 M spectra → 8× closer to the exact answer than the 90k-step run with batch 128
+    - (Final run: also two extra input numbers per bin; green: highest rate 1e-3 instead of 2e-3)
+
+    ### 4.3 Realistic spectra: length, batch size, encoder
+    """)
+
+
+@app.cell
+def _(BLUE, GREEN, GREY, ORANGE, curve_figure):
+    fig_real_length = curve_figure(
+        "real_length", {"100k steps": GREY, "100k + 2 restarts": GREEN, "250k steps (final)": BLUE, "final + low constant rate": ORANGE},
+        [("step", "steps", "lr", "learning rate", {"log": True, "format": ".0e"}),
+         ("step", "steps", "validation", "loss of the ensemble", {"domain": [-1.56, -1.2]}),
+         ("step", "steps", "error", "error (1 = guessing)", {"domain": [0.685, 0.705], "format": ".3f"})],
+        "Set Transformer: longer, restarts, low constant rate", start=10000)
+    fig_real_length
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - 100k steps are nearly enough: everything after that improves the error by **less than 1 %**
+    - Each restart first makes it worse, then ends at about the same point → **converged**
+    - Validation = random binnings and noise, harder than real instruments (Ariel: error 0.42)
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, ORANGE, curve_figure):
+    fig_real_batch = curve_figure(
+        "real_batch", {"batch 512, 100k steps": GREY, "batch 128, 100k steps": ORANGE, "batch 512, 25k steps": BLUE},
+        [("step", "steps", "validation", "loss against the steps", {"domain": [-1.55, -0.2], "width": 290}),
+         ("spectra", "spectra seen (millions)", "validation", "loss against the spectra seen", {"domain": [-1.55, -0.2], "width": 290})],
+        "Set Transformer: batch size")
+    fig_real_batch
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - Same number of spectra (12.8 M): **batch 128 and 512 end at the same point** (orange, blue) → as in the toy, only the spectra count
+    - 4× more spectra (grey): loss better, error on the test sets only 0.5 % smaller
+    """)
+
+
+@app.cell
+def _(BLUE, GREEN, GREY, INK, ORANGE, curve_figure):
+    fig_real_encoder = curve_figure(
+        "real_encoder", {"Deep Sets (011)": GREY, "+ normalized input": INK, "wider Deep Sets": GREEN, "GRU": ORANGE, "Set Transformer": BLUE},
+        [("step", "steps", "validation", "loss of the ensemble", {"domain": [-1.55, -0.6], "width": 290}),
+         ("step", "steps", "error", "error (1 = guessing)", {"domain": [0.685, 0.76], "format": ".2f", "width": 290})],
+        "The encoders, same training (100k steps)", start=5000)
+    fig_real_encoder
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - The Set Transformer leads from early on; the ranking does not change at the end (final comparison on the test sets: section 9)
+
+    **When training goes wrong:** the first long runs lost networks. One line = one of the 5 networks.
+    """)
+
+
+@app.cell
+def _(BLUE, INK, alt, pl, rule, styled, table):
+    diverged = table("curves_diverged").with_columns(shown=pl.min_horizontal("validation", pl.lit(6.0)))
+
+
+    def diverged_panel(version, title, color):
+        lines = alt.Chart(diverged.filter(pl.col("version") == version)).mark_line(strokeWidth=1.6, color=color).encode(
+            x=alt.X("step:Q", title="steps", scale=alt.Scale(domain=[0, 500000], nice=False), axis=alt.Axis(format="~s", tickCount=5)),
+            y=alt.Y("shown:Q", title="loss (cut at 6)", scale=alt.Scale(domain=[-1.5, 6.2], nice=False)), detail="network:N",
+            tooltip=["network", "step", alt.Tooltip("validation:Q", format=".3g")])
+        return (rule(3) + lines).properties(width=360, height=170, title=title)
+
+
+    fig_diverged = styled(alt.hconcat(diverged_panel("first version", "First version (Deep Sets)", INK), diverged_panel("after the fix", "After the fix (stopped at 200k on purpose)", BLUE), spacing=30))
+    fig_diverged
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - Dashed line: loss of a network that only guesses. One network ended there, others jump up for a while
+    - **Cause:** high learning rate for long → a network becomes far too sure on a rare spectrum → huge loss → weights thrown off
+    - **Fix:** smallest allowed error bar 10× larger · very large losses count only logarithmically · a lost network restarts from its last good state
     """)
 
 
@@ -884,9 +1275,57 @@ def _(mo):
     - **Where** repulsion acts matters: on the training spectra no effect, **on the new spectra it helps**
     - Hot planets: close to honest, CO still 2× too small. Gap: overshoots, now 2× too wide
     - Caveat: strength tuned on the same removed planets; a third, untouched range is still to be tested
+    """)
 
-    ## 7. One network for any binning: it works
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 7. One network for any binning, first on the toy: is the answer *correct*?
     Every telescope delivers other wavelength bins. Usual networks only accept the bins they were trained on.
+    """)
+
+
+@app.cell
+def _(BLUE, GREY, INK, alt, colors, pl, styled, table):
+    toy_scale, toy_legend = colors({"network": BLUE, "exact answer": INK}, symbolType="stroke")
+    ellipses = table("toy_ellipses")
+
+
+    def toy_layers(data, encoding):
+        """Network as a solid line, exact answer dashed on top."""
+        return alt.layer(*[
+            alt.Chart(data.filter(pl.col("who") == who)).mark_line(strokeWidth=width, strokeDash=dash, clip=True).encode(
+                color=alt.Color("who:N", scale=toy_scale, legend=toy_legend), **encoding)
+            for who, width, dash in (("network", 4, [1, 0]), ("exact answer", 1.8, [5, 4]))
+        ])
+
+
+    def ellipse_panel(name):
+        return toy_layers(ellipses.filter(pl.col("panel") == name), dict(
+            x=alt.X("r:Q", title="parameter 1", scale=alt.Scale(domain=[0.85, 1.3], nice=False), axis=alt.Axis(tickCount=4)),
+            y=alt.Y("a:Q", title="parameter 2" if name.startswith("20") else None, scale=alt.Scale(domain=[0.3, 1.8], nice=False), axis=alt.Axis(tickCount=4)),
+            order="k:Q")).properties(width=130, height=200, title=name)
+
+
+    toy_trained = alt.Chart(pl.DataFrame({"a": [1], "b": [294]})).mark_rect(color=GREY, opacity=0.15).encode(x="a:Q", x2="b:Q")
+    toy_scan = (toy_trained + toy_layers(table("toy_bins"), dict(
+        x=alt.X("bins:Q", title="number of bins (shaded: seen in training)", scale=alt.Scale(type="log", domain=[1, 1300], nice=False), axis=alt.Axis(values=[1, 10, 100, 1000], format="~g")),
+        y=alt.Y("error:Q", title="error (1 = guessing)", scale=alt.Scale(domain=[0, 1.1]))))).properties(width=270, height=200, title="Error vs number of bins")
+    fig_toy = styled(alt.hconcat(*[ellipse_panel(n) for n in ("20 bins", "4 bins", "1 bin")], toy_scan, spacing=18)
+                     .properties(title="Same spectrum in 20, 4 and 1 bins: 68 % region of the two parameters"))
+    fig_toy
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - Network = exact answer, incl. the tilt (correlation), although it never saw the exact answer
+    - Inside the training range within ≈ 1 % of the best possible error
+    - Far outside it breaks, **but we notice**: the 5 networks disagree (89 % of spectra flagged at 500 bins, ≈ 100 % from 800)
+    - Price: ≈ 500 million simulated spectra → cheap spectra are essential
+
+    ## 8. One network for any binning, realistic spectra: it works
     """)
 
 
@@ -945,23 +1384,43 @@ def _(mo):
 
 
 @app.cell
+def _(mo):
+    mo.md(r"""
+    ### 8.1 Does the flexibility cost accuracy?
+
+    | | input | trained on |
+    |---|---|---|
+    | **plain network** | the 52 depths as a fixed list, **no tokens**, knows no wavelengths | Ariel bins only |
+    | **Set Transformer, Ariel only** | tokens (depth, position, width, noise per bin) | Ariel bins only |
+    | **Set Transformer, final** | the same tokens | 1 million random binnings |
+    """)
+
+
+@app.cell
 def _(BLUE, GREY, INK, ORANGE, alt, colors, pl, rule, styled, table):
+    GREEN_PLAIN = "#2a9d8f"
     rbar = table("rbar")
-    model_colors = {"Ariel-only network": ORANGE, "Deep Sets (011)": GREY, "Set Transformer (final)": BLUE}
-    model_scale, model_legend = colors(model_colors)
+    PLAIN, ARIEL_ONLY, OLD, FINAL = "plain network, Ariel only", "Set Transformer, Ariel only", "Deep Sets, any binning (011)", "Set Transformer, any binning (final)"
+    model_colors = {PLAIN: GREEN_PLAIN, ARIEL_ONLY: ORANGE, OLD: GREY, FINAL: BLUE}
+    model_scale, model_legend = colors(model_colors, columns=2, labelLimit=320)
     test_sets = {"ariel": "Ariel bins", "merged": "Ariel, pairs merged", "F": "random bins", "C2": "much finer bins"}
-    rbar_sets = rbar.filter(pl.col("set").is_in(list(test_sets))).with_columns(
-        label=pl.col("set").replace_strict(test_sets), shown=pl.min_horizontal("error", pl.lit(1.15)))
+    ariel_only = table("ariel_only")
+    rbar_sets = ariel_only.filter(pl.col("parameter") == "all").with_columns(
+        label=pl.col("set").replace_strict(test_sets), shown=pl.min_horizontal("error", pl.lit(1.15)), text=pl.col("error").round(1).cast(pl.String))
+    cannot_read = pl.DataFrame({"model": [PLAIN] * 3, "label": list(test_sets.values())[1:], "shown": [0.02] * 3})
     rbar_x = alt.X("label:N", sort=list(test_sets.values()), title=None, axis=alt.Axis(labelAngle=0, labelLimit=140))
-    rbar_base = alt.Chart(rbar_sets).encode(x=rbar_x, xOffset=alt.XOffset("model:N", sort=list(model_colors)))
-    rbar_bars = rbar_base.mark_bar(cornerRadiusEnd=3, width=20).encode(
+    rbar_offset = alt.XOffset("model:N", sort=list(model_colors), scale=alt.Scale(domain=list(model_colors)))
+    rbar_base = alt.Chart(rbar_sets).encode(x=rbar_x, xOffset=rbar_offset)
+    rbar_bars = rbar_base.mark_bar(cornerRadiusEnd=3, width=19).encode(
         y=alt.Y("shown:Q", title="error (1 = guessing)", scale=alt.Scale(domain=[0, 1.25]), axis=alt.Axis(values=[0, 0.25, 0.5, 0.75, 1], format="~g")),
         color=alt.Color("model:N", scale=model_scale, legend=model_legend), tooltip=["model", "label", alt.Tooltip("error:Q", format=".3f")])
-    rbar_text = rbar_base.transform_filter("datum.error > 1.15").mark_text(dy=-8, fontSize=12, color=INK).encode(
-        y="shown:Q", text=alt.Text("error:Q", format=",.0f"))
-    sets_chart = (rbar_bars + rbar_text + rule(1)).properties(width=440, height=240, title="Error per kind of binning (cut-off bars: value on top)")
+    rbar_text = rbar_base.transform_filter("datum.error > 1.15").mark_text(dy=-8, fontSize=12, color=INK).encode(y="shown:Q", text="text:N")
+    rbar_cannot = alt.Chart(cannot_read).mark_text(baseline="bottom", fontSize=15, fontWeight="bold", color=GREEN_PLAIN).encode(
+        x=rbar_x, xOffset=rbar_offset, y="shown:Q", text=alt.value("×"))
+    sets_chart = (rbar_bars + rbar_text + rbar_cannot + rule(1)).properties(width=480, height=240, title="Error per kind of binning (× = cannot read it)")
 
-    scan = rbar.filter(pl.col("set").str.contains(r"^S\d") & (pl.col("model") != "Ariel-only network")).with_columns(bins=pl.col("set").str.slice(1).cast(pl.Int64))
+    scan = rbar.filter(pl.col("set").str.contains(r"^S\d") & (pl.col("model") != "Ariel-only network")).with_columns(
+        bins=pl.col("set").str.slice(1).cast(pl.Int64), model=pl.col("model").replace({"Deep Sets (011)": OLD, "Set Transformer (final)": FINAL}))
     trained = alt.Chart(pl.DataFrame({"a": [1], "b": [280]})).mark_rect(color=GREY, opacity=0.15).encode(x="a:Q", x2="b:Q")
     scan_chart = (
         trained
@@ -973,16 +1432,129 @@ def _(BLUE, GREY, INK, ORANGE, alt, colors, pl, rule, styled, table):
     ).properties(width=290, height=240, title="Error vs number of bins")
     fig_rbar = styled(alt.hconcat(sets_chart, scan_chart, spacing=25))
     fig_rbar
+    return ARIEL_ONLY, FINAL, PLAIN, ariel_only, model_colors
 
 
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **Ariel bins:** as good as a network trained only for them (0.417 vs 0.415)
-    - **Other bins:** the Ariel-only network is useless, ours just works
-    - **Finer than ever seen:** the Set Transformer stays reasonable, the older Deep Sets model breaks
+    - **Ariel bins:** our network for any binning is as good as the networks trained only for Ariel
+    - **Other bins:** the plain network cannot read them at all, the Ariel-only Set Transformer is much worse (0.77 to 3.5); ours just works
+    - **Finer than ever seen:** the final model stays reasonable, the older Deep Sets model breaks
+    """)
 
-    **Does it notice unfamiliar binnings?** Measure = disagreement $D$ of the 5 networks, in units of their error bars:
+
+@app.cell
+def _(
+    ARIEL_ONLY,
+    FINAL,
+    NAMES,
+    PARAMS,
+    PLAIN,
+    alt,
+    ariel_only,
+    colors,
+    model_colors,
+    pl,
+    styled,
+):
+    three = {m: model_colors[m] for m in (PLAIN, ARIEL_ONLY, FINAL)}
+    three_scale, three_legend = colors(three, labelLimit=320)
+    quantities = {p: NAMES[p] for p in PARAMS} | {"all": "mean"}
+    per_parameter = ariel_only.filter((pl.col("set") == "ariel") & pl.col("model").is_in(list(three))).with_columns(name=pl.col("parameter").replace_strict(quantities))
+    fig_ariel_only = styled(alt.Chart(per_parameter).mark_bar(cornerRadiusEnd=3, width=20).encode(
+        x=alt.X("name:N", sort=list(quantities.values()), title=None, axis=alt.Axis(labelAngle=0)),
+        xOffset=alt.XOffset("model:N", sort=list(three)),
+        y=alt.Y("error:Q", title="error (1 = guessing)", axis=alt.Axis(tickCount=5), scale=alt.Scale(domain=[0, 0.6])),
+        color=alt.Color("model:N", scale=three_scale, legend=three_legend), tooltip=["model", "name", alt.Tooltip("error:Q", format=".3f")],
+    ).properties(width=640, height=190, title="On the Ariel bins, per parameter"))
+    fig_ariel_only
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - On the Ariel bins **all three are equally good**: 0.416 · 0.415 · 0.417 → one network for all binnings costs **less than 1 %**
+    - Tokens and attention bring nothing on *one* fixed binning; they are the price for reading *any* binning
+    - The plain network needs the same input scaling; with raw depths it is 3 % worse
+    - Trained on Ariel bins only, the Set Transformer *can* read other bins, but badly → **the random binnings in training matter, not only the tokens**
+    - (Plain network: 100k training steps, the others 250k; for the final model that makes 0.1 %)
+
+    **Four Ariel spectra, the three networks** (random test spectra, not picked). Left: input, right: answers; black line = truth
+    """)
+
+
+@app.cell
+def _(
+    BLUE,
+    GREY,
+    INK,
+    NAMES,
+    PARAMS,
+    alt,
+    colors,
+    pl,
+    styled,
+    table,
+    wavelength_axis,
+):
+    example_tables = {k: table(f"examples_{k}") for k in ("bins", "truth", "answers")}
+    full_range = {"T": [100, 5480], "H2O": [-9, -3], "CO2": [-9, -4], "CH4": [-9, -3], "CO": [-6, -3], "NH3": [-9, -4]}
+
+
+    def example_row(set_name, example, run_colors, title):
+        here = (pl.col("set") == set_name) & (pl.col("example") == example)
+        bins, truth, answers = (example_tables[k].filter(here) for k in ("bins", "truth", "answers"))
+        bins = bins.with_columns(center=(pl.col("lo") * pl.col("hi")).sqrt(), low=pl.col("depth") - pl.col("sigma"), high=pl.col("depth") + pl.col("sigma"))
+        y = alt.Y("depth:Q", title="depth (%)", scale=alt.Scale(zero=False), axis=alt.Axis(tickCount=4))
+        spectrum = (
+            alt.Chart(truth).mark_line(color=GREY, strokeWidth=1).encode(x=wavelength_axis(), y=y)
+            + alt.Chart(bins).mark_rule(color=INK, strokeWidth=1).encode(x="center:Q", y="low:Q", y2="high:Q")
+            + alt.Chart(bins).mark_rule(color=BLUE, strokeWidth=3).encode(x="lo:Q", x2="hi:Q", y="depth:Q")
+        ).properties(width=330, height=170, title=f"{title}: {bins.height} bin{'s' if bins.height > 1 else ''}")
+        scale, legend = colors(run_colors, symbolType="stroke", labelLimit=320)
+
+        def answer(p):
+            low, high = full_range[p]
+            curves = []
+            for r in answers.filter(pl.col("parameter") == p).iter_rows(named=True):
+                grid = sorted([low + (high - low) * i / 80 for i in range(81)] + [r["mean"] + r["sd"] * i / 10 for i in range(-40, 41)])
+                curves += [dict(x=v, density=2.718281828 ** (-0.5 * ((v - r["mean"]) / r["sd"]) ** 2) / r["sd"], model=r["model"]) for v in grid if low <= v <= high]
+            x = alt.X("x:Q", title=NAMES[p], scale=alt.Scale(domain=[low, high], nice=False), axis=alt.Axis(tickCount=3, format="~s" if p == "T" else "~g"))
+            true = answers.filter(pl.col("parameter") == p)["true"][0]
+            return (alt.Chart(pl.DataFrame(curves)).mark_line(strokeWidth=2).encode(x=x, y=alt.Y("density:Q", axis=None), color=alt.Color("model:N", scale=scale, legend=legend))
+                    + alt.Chart(pl.DataFrame({"x": [true]})).mark_rule(color=INK, strokeWidth=2).encode(x="x:Q")).properties(width=140, height=50)
+
+        panels = [answer(p) for p in PARAMS]
+        return alt.hconcat(spectrum, alt.vconcat(alt.hconcat(*panels[:3], spacing=8), alt.hconcat(*panels[3:], spacing=8), spacing=4), spacing=15)
+
+
+    def example_figure(set_name, run_colors, title, examples=(1, 2, 3, 4)):
+        return styled(alt.vconcat(*[example_row(set_name, e, run_colors, f"{title} {e}") for e in examples], spacing=12))
+
+    return (example_figure,)
+
+
+@app.cell
+def _(ARIEL_ONLY, FINAL, PLAIN, example_figure, model_colors):
+    fig_examples_ariel = example_figure("ariel", {m: model_colors[m] for m in (PLAIN, ARIEL_ONLY, FINAL)}, "Ariel")
+    fig_examples_ariel
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - The three answers lie almost on top of each other
+    - Wide flat curve = the spectrum says little about this molecule
+
+    ### 8.2 Does it notice unfamiliar binnings?
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    Measure = disagreement $D$ of the 5 networks, in units of their error bars:
 
     $$D^2 = \frac15\sum_m (\mu_m-\bar\mu)^\top\,\bar\Sigma^{-1}(\mu_m-\bar\mu), \qquad \bar\Sigma = \frac15\sum_m\Sigma_m$$
     """)
@@ -1013,49 +1585,6 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 8. Is the answer *correct*? Toy with a known exact answer
-    """)
-
-
-@app.cell
-def _(BLUE, GREY, INK, alt, colors, pl, styled, table):
-    toy_scale, toy_legend = colors({"network": BLUE, "exact answer": INK}, symbolType="stroke")
-    ellipses = table("toy_ellipses")
-
-
-    def toy_layers(data, encoding):
-        """Network as a solid line, exact answer dashed on top."""
-        return alt.layer(*[
-            alt.Chart(data.filter(pl.col("who") == who)).mark_line(strokeWidth=width, strokeDash=dash, clip=True).encode(
-                color=alt.Color("who:N", scale=toy_scale, legend=toy_legend), **encoding)
-            for who, width, dash in (("network", 4, [1, 0]), ("exact answer", 1.8, [5, 4]))
-        ])
-
-
-    def ellipse_panel(name):
-        return toy_layers(ellipses.filter(pl.col("panel") == name), dict(
-            x=alt.X("r:Q", title="parameter 1", scale=alt.Scale(domain=[0.85, 1.3], nice=False), axis=alt.Axis(tickCount=4)),
-            y=alt.Y("a:Q", title="parameter 2" if name.startswith("20") else None, scale=alt.Scale(domain=[0.3, 1.8], nice=False), axis=alt.Axis(tickCount=4)),
-            order="k:Q")).properties(width=130, height=200, title=name)
-
-
-    toy_trained = alt.Chart(pl.DataFrame({"a": [1], "b": [294]})).mark_rect(color=GREY, opacity=0.15).encode(x="a:Q", x2="b:Q")
-    toy_scan = (toy_trained + toy_layers(table("toy_bins"), dict(
-        x=alt.X("bins:Q", title="number of bins (shaded: seen in training)", scale=alt.Scale(type="log", domain=[1, 1300], nice=False), axis=alt.Axis(values=[1, 10, 100, 1000], format="~g")),
-        y=alt.Y("error:Q", title="error (1 = guessing)", scale=alt.Scale(domain=[0, 1.1]))))).properties(width=270, height=200, title="Error vs number of bins")
-    fig_toy = styled(alt.hconcat(*[ellipse_panel(n) for n in ("20 bins", "4 bins", "1 bin")], toy_scan, spacing=18)
-                     .properties(title="Same spectrum in 20, 4 and 1 bins: 68 % region of the two parameters"))
-    fig_toy
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    - Network = exact answer, incl. the tilt (correlation), although it never saw the exact answer
-    - Inside the training range within ≈ 1 % of the best possible error
-    - Far outside it breaks, **but we notice**: the 5 networks disagree (89 % of spectra flagged at 500 bins, ≈ 100 % from 800)
-    - Price: ≈ 500 million simulated spectra → cheap spectra are essential
-
     ## 9. What made it better, and what did not
     """)
 
@@ -1087,10 +1616,47 @@ def _(mo):
     mo.md(r"""
     - **Helped:** scaling every spectrum to the same size (included in all five bars) · **attention** between the bins (Set Transformer)
     - **Did not help (≤ 1 %):** 2.5× more steps · 4.6× bigger model · restarts, other learning rates, smaller batches · more ensemble members
+    - Training curves of these tests: section 4
     - → probably close to what the spectra allow; not proven yet
     - From the error-bar work, also no gain: repulsion on the training spectra · random subsets of the data per network (bootstrap) · random priors · constant learning rate
 
     ## 10. How good is the final model?
+
+    ### 10.1 Example spectra and answers
+
+    Random test spectra, not picked · blue bars = bins (input), grey = spectrum without noise (not seen) · right: answers, black line = truth
+
+    **Random binnings over the full range (at least 35 bins):**
+    """)
+
+
+@app.cell
+def _(BLUE, FINAL, example_figure):
+    fig_examples_full = example_figure("F", {FINAL: BLUE}, "Full range")
+    fig_examples_full
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **Any random binning, also few bins or only a part of the range:**
+    """)
+
+
+@app.cell
+def _(BLUE, FINAL, example_figure):
+    fig_examples_any = example_figure("A", {FINAL: BLUE}, "Random")
+    fig_examples_any
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - Many bins over the full range → sharp answers where a molecule has visible bands
+    - Few bins or a short range → **wide answers instead of wrong ones**
+    - Temperature looks known even from one bin: partly read from the **size of the error bars** → being fixed (section 11, slice 015)
+
+    ### 10.2 All test spectra
     """)
 
 
@@ -1157,7 +1723,7 @@ def _(mo):
 
 
 @app.cell
-def _(BLUE, GREY, NAMES, PARAMS, alt, pl, styled, table, wavelength_axis):
+def _(BLUE, NAMES, PARAMS, alt, pl, styled, table, wavelength_axis):
     importance, molecule_bands = table("ig"), table("bands")
 
 
@@ -1172,7 +1738,6 @@ def _(BLUE, GREY, NAMES, PARAMS, alt, pl, styled, table, wavelength_axis):
     fig_importance = styled(alt.vconcat(
         alt.hconcat(*[importance_panel(p, i == 0) for i, p in enumerate(PARAMS[:3])]), alt.hconcat(*[importance_panel(p, i == 0) for i, p in enumerate(PARAMS[3:])])
     ).properties(title="Which wavelengths drive each prediction (dashed: absorption bands of the molecule)"))
-    _ = GREY
     fig_importance
 
 
@@ -1264,8 +1829,8 @@ def _(mo):
 
     /// details | How do you know that the error bars are right?
     - On simulated spectra the truth is known: count how often it lies inside (sections 5, 10)
-    - In the toy: direct comparison with the exact answer (section 8)
-    - On real spectra: not checkable this way; only the warning $D$ (section 7)
+    - In the toy: direct comparison with the exact answer (section 7)
+    - On real spectra: not checkable this way; only the warning $D$ (section 8)
     ///
 
     /// details | Do the error bars include errors of the simulator?

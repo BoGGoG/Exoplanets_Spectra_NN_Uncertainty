@@ -1,0 +1,121 @@
+set,example,model,parameter,true,mean,sd
+ariel,1,"plain network, Ariel only",T,1387.7,1562.1,369.63
+ariel,1,"plain network, Ariel only",H2O,-7.6828,-7.5303,0.8303
+ariel,1,"plain network, Ariel only",CO2,-5.4856,-5.5526,0.19311
+ariel,1,"plain network, Ariel only",CH4,-5.2866,-5.4303,0.15863
+ariel,1,"plain network, Ariel only",CO,-3.732,-3.6442,0.28808
+ariel,1,"plain network, Ariel only",NH3,-7.0188,-7.2717,0.86369
+ariel,1,"Set Transformer, Ariel only",T,1387.7,1556.4,363.1
+ariel,1,"Set Transformer, Ariel only",H2O,-7.6828,-7.5531,0.83251
+ariel,1,"Set Transformer, Ariel only",CO2,-5.4856,-5.5384,0.19375
+ariel,1,"Set Transformer, Ariel only",CH4,-5.2866,-5.4244,0.16339
+ariel,1,"Set Transformer, Ariel only",CO,-3.732,-3.6277,0.28978
+ariel,1,"Set Transformer, Ariel only",NH3,-7.0188,-7.2769,0.88782
+ariel,1,"Set Transformer, any binning (final)",T,1387.7,1559.6,380.43
+ariel,1,"Set Transformer, any binning (final)",H2O,-7.6828,-7.5724,0.83022
+ariel,1,"Set Transformer, any binning (final)",CO2,-5.4856,-5.5346,0.20721
+ariel,1,"Set Transformer, any binning (final)",CH4,-5.2866,-5.4315,0.17297
+ariel,1,"Set Transformer, any binning (final)",CO,-3.732,-3.5915,0.28382
+ariel,1,"Set Transformer, any binning (final)",NH3,-7.0188,-7.353,0.86948
+ariel,2,"plain network, Ariel only",T,737.73,404.46,120.73
+ariel,2,"plain network, Ariel only",H2O,-4.6736,-3.9399,0.31567
+ariel,2,"plain network, Ariel only",CO2,-7.1714,-6.0523,0.56972
+ariel,2,"plain network, Ariel only",CH4,-6.6603,-7.0584,0.92135
+ariel,2,"plain network, Ariel only",CO,-4.887,-4.5529,0.66348
+ariel,2,"plain network, Ariel only",NH3,-7.2903,-7.0018,1.1416
+ariel,2,"Set Transformer, Ariel only",T,737.73,453.91,138.64
+ariel,2,"Set Transformer, Ariel only",H2O,-4.6736,-4.1116,0.28344
+ariel,2,"Set Transformer, Ariel only",CO2,-7.1714,-6.1553,0.59694
+ariel,2,"Set Transformer, Ariel only",CH4,-6.6603,-7.0938,0.9129
+ariel,2,"Set Transformer, Ariel only",CO,-4.887,-4.7272,0.63844
+ariel,2,"Set Transformer, Ariel only",NH3,-7.2903,-7.0983,1.0639
+ariel,2,"Set Transformer, any binning (final)",T,737.73,424.69,143.56
+ariel,2,"Set Transformer, any binning (final)",H2O,-4.6736,-4.0623,0.32948
+ariel,2,"Set Transformer, any binning (final)",CO2,-7.1714,-6.1217,0.64725
+ariel,2,"Set Transformer, any binning (final)",CH4,-6.6603,-7.1401,0.94871
+ariel,2,"Set Transformer, any binning (final)",CO,-4.887,-4.6821,0.66725
+ariel,2,"Set Transformer, any binning (final)",NH3,-7.2903,-7.0934,1.101
+ariel,3,"plain network, Ariel only",T,739.66,870.08,257.16
+ariel,3,"plain network, Ariel only",H2O,-4.8495,-4.8744,0.11915
+ariel,3,"plain network, Ariel only",CO2,-6.6087,-6.7597,0.28884
+ariel,3,"plain network, Ariel only",CH4,-5.2638,-5.1913,0.15519
+ariel,3,"plain network, Ariel only",CO,-4.8019,-4.6262,0.33339
+ariel,3,"plain network, Ariel only",NH3,-5.6337,-6.0409,0.74166
+ariel,3,"Set Transformer, Ariel only",T,739.66,890.69,270.73
+ariel,3,"Set Transformer, Ariel only",H2O,-4.8495,-4.8744,0.12295
+ariel,3,"Set Transformer, Ariel only",CO2,-6.6087,-6.7831,0.3074
+ariel,3,"Set Transformer, Ariel only",CH4,-5.2638,-5.194,0.16154
+ariel,3,"Set Transformer, Ariel only",CO,-4.8019,-4.6133,0.3552
+ariel,3,"Set Transformer, Ariel only",NH3,-5.6337,-6.1966,0.85069
+ariel,3,"Set Transformer, any binning (final)",T,739.66,841.85,249.02
+ariel,3,"Set Transformer, any binning (final)",H2O,-4.8495,-4.8748,0.13372
+ariel,3,"Set Transformer, any binning (final)",CO2,-6.6087,-6.7745,0.32223
+ariel,3,"Set Transformer, any binning (final)",CH4,-5.2638,-5.1849,0.16996
+ariel,3,"Set Transformer, any binning (final)",CO,-4.8019,-4.5982,0.35766
+ariel,3,"Set Transformer, any binning (final)",NH3,-5.6337,-6.1996,0.85608
+ariel,4,"plain network, Ariel only",T,149.09,200.26,54.418
+ariel,4,"plain network, Ariel only",H2O,-8.0082,-7.3903,1.0168
+ariel,4,"plain network, Ariel only",CO2,-8.859,-6.8343,0.91002
+ariel,4,"plain network, Ariel only",CH4,-3.5949,-3.4095,0.28962
+ariel,4,"plain network, Ariel only",CO,-4.2325,-4.1212,0.62267
+ariel,4,"plain network, Ariel only",NH3,-5.5493,-6.2583,1.2455
+ariel,4,"Set Transformer, Ariel only",T,149.09,190.14,48.555
+ariel,4,"Set Transformer, Ariel only",H2O,-8.0082,-7.3787,0.99209
+ariel,4,"Set Transformer, Ariel only",CO2,-8.859,-6.9157,0.92405
+ariel,4,"Set Transformer, Ariel only",CH4,-3.5949,-3.3623,0.27539
+ariel,4,"Set Transformer, Ariel only",CO,-4.2325,-4.0074,0.55652
+ariel,4,"Set Transformer, Ariel only",NH3,-5.5493,-6.07,1.1743
+ariel,4,"Set Transformer, any binning (final)",T,149.09,205.38,51.816
+ariel,4,"Set Transformer, any binning (final)",H2O,-8.0082,-7.4355,0.95359
+ariel,4,"Set Transformer, any binning (final)",CO2,-8.859,-7.0994,0.93105
+ariel,4,"Set Transformer, any binning (final)",CH4,-3.5949,-3.4223,0.30802
+ariel,4,"Set Transformer, any binning (final)",CO,-4.2325,-4.0675,0.6172
+ariel,4,"Set Transformer, any binning (final)",NH3,-5.5493,-6.4774,1.2078
+F,1,"Set Transformer, any binning (final)",T,995.05,948.58,129.99
+F,1,"Set Transformer, any binning (final)",H2O,-6.3877,-7.4223,0.94175
+F,1,"Set Transformer, any binning (final)",CO2,-4.2828,-4.2126,0.15299
+F,1,"Set Transformer, any binning (final)",CH4,-5.1328,-5.0846,0.17107
+F,1,"Set Transformer, any binning (final)",CO,-4.3082,-4.3589,0.70823
+F,1,"Set Transformer, any binning (final)",NH3,-8.2076,-6.9298,1.0143
+F,2,"Set Transformer, any binning (final)",T,875.02,1033.8,136.51
+F,2,"Set Transformer, any binning (final)",H2O,-5.1615,-5.4475,0.27949
+F,2,"Set Transformer, any binning (final)",CO2,-7.6666,-7.8536,0.53396
+F,2,"Set Transformer, any binning (final)",CH4,-6.6961,-6.7143,0.8061
+F,2,"Set Transformer, any binning (final)",CO,-4.8957,-4.8872,0.2376
+F,2,"Set Transformer, any binning (final)",NH3,-4.0337,-4.1426,0.092168
+F,3,"Set Transformer, any binning (final)",T,1116.6,1051.0,189.28
+F,3,"Set Transformer, any binning (final)",H2O,-7.094,-5.9619,1.2785
+F,3,"Set Transformer, any binning (final)",CO2,-7.0274,-7.579,0.85193
+F,3,"Set Transformer, any binning (final)",CH4,-3.3245,-3.4894,0.24985
+F,3,"Set Transformer, any binning (final)",CO,-3.1986,-3.3399,0.24896
+F,3,"Set Transformer, any binning (final)",NH3,-4.7012,-5.15,0.77884
+F,4,"Set Transformer, any binning (final)",T,429.47,668.13,232.54
+F,4,"Set Transformer, any binning (final)",H2O,-5.6862,-7.0748,1.0054
+F,4,"Set Transformer, any binning (final)",CO2,-6.796,-6.5436,0.61353
+F,4,"Set Transformer, any binning (final)",CH4,-6.4238,-7.2978,0.91067
+F,4,"Set Transformer, any binning (final)",CO,-3.2953,-4.4389,0.57762
+F,4,"Set Transformer, any binning (final)",NH3,-4.6754,-4.6776,0.23076
+A,1,"Set Transformer, any binning (final)",T,2303.4,2289.8,309.57
+A,1,"Set Transformer, any binning (final)",H2O,-3.1027,-3.1505,0.1361
+A,1,"Set Transformer, any binning (final)",CO2,-4.5492,-4.7791,0.19598
+A,1,"Set Transformer, any binning (final)",CH4,-6.9505,-7.339,0.98876
+A,1,"Set Transformer, any binning (final)",CO,-4.7664,-4.6913,0.76709
+A,1,"Set Transformer, any binning (final)",NH3,-5.7524,-6.6873,1.3492
+A,2,"Set Transformer, any binning (final)",T,1942.7,1273.9,690.16
+A,2,"Set Transformer, any binning (final)",H2O,-7.0095,-6.3385,1.6445
+A,2,"Set Transformer, any binning (final)",CO2,-5.5758,-6.0546,1.4044
+A,2,"Set Transformer, any binning (final)",CH4,-5.2796,-5.8649,1.6731
+A,2,"Set Transformer, any binning (final)",CO,-5.7343,-4.2594,0.85725
+A,2,"Set Transformer, any binning (final)",NH3,-6.0396,-6.3361,1.4774
+A,3,"Set Transformer, any binning (final)",T,1121.4,1066.3,379.3
+A,3,"Set Transformer, any binning (final)",H2O,-5.1927,-6.1697,1.6818
+A,3,"Set Transformer, any binning (final)",CO2,-6.7255,-6.6181,1.4142
+A,3,"Set Transformer, any binning (final)",CH4,-5.7646,-6.1636,1.6785
+A,3,"Set Transformer, any binning (final)",CO,-4.3393,-4.5225,0.86156
+A,3,"Set Transformer, any binning (final)",NH3,-8.968,-6.5677,1.4202
+A,4,"Set Transformer, any binning (final)",T,1984.3,1796.7,814.65
+A,4,"Set Transformer, any binning (final)",H2O,-5.607,-6.0049,1.7398
+A,4,"Set Transformer, any binning (final)",CO2,-6.9192,-6.5069,1.4438
+A,4,"Set Transformer, any binning (final)",CH4,-6.4779,-6.0079,1.7303
+A,4,"Set Transformer, any binning (final)",CO,-5.7905,-4.5066,0.86503
+A,4,"Set Transformer, any binning (final)",NH3,-7.9254,-6.496,1.4441

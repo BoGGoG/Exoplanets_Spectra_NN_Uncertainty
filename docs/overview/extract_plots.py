@@ -384,9 +384,128 @@ def final_extra():
     save("final_pulls", rows)
 
 
+# ---------- training curves of the experiments with learning rate, batch size, length, encoder (seed 0, raw weights) ----------
+def curves():
+    read = lambda d: [json.loads(x) for x in (RUNS / d / "history.jsonl").read_text().splitlines() if x.strip()]
+    rows = []
+
+    # CNN on our data: one point per epoch, mean of the 10 networks
+    def cnn(figure, run, folder):
+        for r in read(folder):
+            rows.append(dict(figure=figure, run=run, step=r["epoch"] + 1, lr=r["lr"], validation=float(np.mean(r["val_nll"])), train=float(np.mean(r["train_nll"])),
+                             error=float(np.mean(r["val_rmse_ensmean"]))))
+
+    cnn("cnn_schedule", "restarts", "2026_11_26_lr_decay/out/cos52_seed0")
+    cnn("cnn_schedule", "constant", "2026_11_26_constant_lr/out/lr3e-4_seed0")
+    cnn("cnn_schedule", "constant, then decay", "2026_11_26_lr_decay/out/wsd3e-4_seed0")
+    for rate in ("3e-5", "1e-4", "3e-4", "1e-3"):
+        cnn("cnn_constant", rate, f"2026_11_26_constant_lr/out/lr{rate}_seed0")
+    for rate in ("1e-4", "3e-4", "6e-4", "1e-3"):
+        cnn("cnn_decay", rate, f"2026_11_26_lr_decay/out/wsd{rate}_seed0")
+    cnn("cnn_cycles", "4 cycles, 123 passes", "2026_11_24_nodropout/out/beta0_seed0")
+    cnn("cnn_cycles", "5 cycles, 198 passes", "2026_11_25_lr_schedule/out/cyc5_seed0")
+    cnn("cnn_cycles", "1 long cycle, 198 passes", "2026_11_25_lr_schedule/out/onecos198_seed0")
+
+    # toy: distance to the exact answer (median KL of the ensemble on 512 validation spectra)
+    def toy(figure, run, folder, batch):
+        for r in read(folder):
+            rows.append(dict(figure=figure, run=run, step=r["step"], spectra=r["step"] * batch / 1e6, lr=r["lr"], error=r["kl_median_ensemble"]))
+
+    for rate, folder in (("1e-4", "out_lr1e-4"), ("3e-4", "out_lr3e-4"), ("1e-3", "out_lr1e-3_clip"), ("2e-3", "out_lr2e-3_clip"), ("3e-3", "out_lr3e-3_clip"), ("5e-3", "out_lr5e-3_clip")):
+        toy("toy_rate", rate, f"2026_12_08_stage0a_lr/{folder}", 128)
+    toy("toy_restarts", "one cosine", "2026_12_08_stage0a_lr/out_lr2e-3_clip", 128)
+    toy("toy_restarts", "2 restarts", "2026_12_08_stage0a_restarts/out_r2_g0.5", 128)
+    toy("toy_restarts", "4 restarts", "2026_12_08_stage0a_restarts/out_r4_g0.5", 128)
+    toy("toy_batch", "batch 128, 90k steps", "2026_12_08_stage0a_lr/out_lr2e-3_clip", 128)
+    toy("toy_batch", "batch 128, 270k steps", "2026_12_03_stage0a/out_diag_270k", 128)
+    toy("toy_batch", "batch 512, 90k steps", "2026_12_08_stage0a_steps12/out_o2_s0", 512)
+    toy("toy_batch", "batch 512, 1M steps (final)", "2026_12_09_stage0a_pool/out_l_s0", 512)
+
+    # realistic spectra: validation on 2048 random layouts, ensemble of 5
+    def real(figure, run, history, batch=512, offset=0):
+        for r in history:
+            rows.append(dict(figure=figure, run=run, step=r["step"] + offset, spectra=(r["step"] + offset) * batch / 1e6, lr=r["lr"], validation=r["nll_ensemble"],
+                             train=float(np.mean(r["train_nll_members"])), error=float(np.mean(r["rmse_rel_prior"]))))
+
+    base = "2026_12_12_model_improvements"
+    short = read(f"{base}/out_st_s0")
+    long = [r for r in read(f"{base}/out_long_st_s0") if r["step"] <= 200000] + read(f"{base}/out_dec200_st_s0")
+    # a continuation starts at the last point of its parent, with its own first learning rate
+    joined = lambda parent, rate, d: [{**parent, "step": 0, "lr": rate}] + read(d)
+    real("real_length", "100k steps", short)
+    real("real_length", "100k + 2 restarts", joined(short[-1], 1e-3, "2026_12_14_warm_restart/out_s0"), offset=100000)
+    real("real_length", "250k steps (final)", long)
+    real("real_length", "final + low constant rate", joined(long[-1], 1e-4, "2026_12_14_constant_lr/out_s0"), offset=250000)
+    real("real_batch", "batch 512, 100k steps", short)
+    real("real_batch", "batch 128, 100k steps", read("2026_12_14_batch_size/out_b128_s0"), 128)
+    real("real_batch", "batch 512, 25k steps", read("2026_12_14_batch_size/out_b512_25k_s0"))
+    for run, folder in (("Deep Sets (011)", "out_base_s0"), ("+ normalized input", "out_norm_s0"), ("wider Deep Sets", "out_ds2d_s0"), ("GRU", "out_gru_s0"), ("Set Transformer", "out_st_s0")):
+        real("real_encoder", run, read(f"{base}/{folder}"))
+    save("curves", rows)
+
+    # the first long runs of 011 that diverged, and the same runs after the fix: every network on its own
+    rows = []
+    for version, folder in (("first version", "out_diverged_g_s0"), ("after the fix", "out_g_s0")):
+        for r in read(f"2026_12_09_atmo_deepsets/{folder}"):
+            rows += [dict(version=version, step=r["step"], network=k + 1, validation=float(min(v, 1e30)) if np.isfinite(v) else 1e30) for k, v in enumerate(r["nll_members"])]
+    save("curves_diverged", rows)
+    print(pl.DataFrame(rows).group_by("version", "network").agg(pl.col("step").max(), pl.col("validation").last()).sort("version", "network"))
+
+
+# ---------- Ariel-only networks (with and without tokens) against the final model, and example spectra with predictions ----------
+def examples():
+    import jax.numpy as jnp
+    import slice_013_binning_eval as nb13
+
+    _, d = nb13.app.run()
+    os.chdir(REPO)
+    from source_jax.atmo.train import mixture_z
+    from source_jax.binning.layouts import log_edges
+
+    base = RUNS / "2026_12_12_model_improvements"
+    networks = {"plain network, Ariel only": ("out_flatnorm_s0", "out_flatnorm_s1"), "Set Transformer, Ariel only": ("out_dec200_stsp_s0",),
+                "Deep Sets, any binning (011)": (), "Set Transformer, any binning (final)": ("out_dec200_st_s0", "out_dec200_st_s1")}
+    rows = []
+    for name, runs in networks.items():
+        folders = [base / r for r in runs] or [RUNS / f"2026_12_09_atmo_deepsets/out_dec200_g_s{k}" for k in (0, 1)]
+        sets = [json.loads((f / "eval/summary.json").read_text())["sets"] for f in folders]
+        for s in sets[0]:
+            if s in ("ariel", "merged", "F", "C2"):
+                per = np.mean([np.asarray(x[s]["rmse_rel_prior"]) for x in sets], 0)  # mean over the training seeds
+                rows += [dict(model=name, set=s, parameter=p, error=float(v)) for p, v in zip(PARAMS + ["all"], [*per, per.mean()])]
+    save("ariel_only", rows)
+    print(pl.DataFrame(rows).filter(pl.col("parameter") == "all"))
+
+    # random test spectra, drawn once in slice 013 (EX_IDX), not picked
+    m0, s0 = G.prior_moments()
+    fine = log_edges(0.5, 7.8, 300)
+    stored = {n: np.load(base / r[0] / "eval/arrays.npz") for n, r in networks.items() if r}
+    final = "Set Transformer, any binning (final)"
+    bins, truth, answers = [], [], []
+    for s in ("ariel", "F", "A"):
+        for k, spec in enumerate(d["test_spectra"](s, d["EX_IDX"][s][:4])):
+            tag, i = dict(set=s, example=k + 1), spec["index"]
+            bins += [dict(**tag, lo=float(a), hi=float(b), depth=float(100 * y), sigma=float(100 * e)) for a, b, y, e in zip(spec["lo"], spec["hi"], spec["y"], spec["sigma"])]
+            curve = np.asarray(G.binned_depth(d["GEN"], jnp.asarray(spec["theta"][None], jnp.float32), spec["nuis"],
+                                              jnp.asarray(fine[None, :-1], jnp.float32), jnp.asarray(fine[None, 1:], jnp.float32)))[0]
+            truth += [dict(**tag, wavelength=float(np.sqrt(a * b)), depth=float(100 * y)) for a, b, y in zip(fine[:-1], fine[1:], curve)]
+            for n in stored if s == "ariel" else [final]:
+                z = stored[n]
+                assert np.allclose(z[f"{s}__theta"][i], spec["theta"], rtol=1e-4, atol=1e-3)  # every network saw this same spectrum
+                mean, cov = mixture_z(z[f"{s}__mu"][:, i:i + 1].astype(np.float64), z[f"{s}__L"][:, i:i + 1].astype(np.float64))
+                answers += [dict(**tag, model=n, parameter=PARAMS[j], true=float(spec["theta"][j]), mean=float(m0[j] + s0[j] * mean[0, j]),
+                                 sd=float(s0[j] * np.sqrt(cov[0, j, j]))) for j in range(6)]
+    save("examples_bins", bins, 6)
+    save("examples_truth", truth, 6)
+    save("examples_answers", answers)
+    print("prior range of T", d["PRIOR_RANGE"][0])
+    a = pl.DataFrame(answers).with_columns(pull=(pl.col("mean") - pl.col("true")) / pl.col("sd"))
+    print(a.group_by("set", "model").agg((pl.col("pull").abs() < 1).mean().alias("in1"), pl.col("pull").abs().max()))
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    steps = dict(error_bars=error_bars, away=away, binning=binning, look_inside=look_inside, simulators=simulators, training=training,
+    steps = dict(error_bars=error_bars, away=away, binning=binning, look_inside=look_inside, simulators=simulators, training=training, curves=curves, examples=examples,
                  along_temperature=along_temperature, final_extra=final_extra)
     for step in sys.argv[1:] or steps:  # names as arguments: only these
         steps[step]()

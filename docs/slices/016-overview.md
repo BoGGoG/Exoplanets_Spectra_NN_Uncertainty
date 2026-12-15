@@ -71,6 +71,15 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-15 (Marco: "Words used below" larger and technical): eight foldable boxes with equations (spectrum, probability, error bars, error measures, networks, training, special methods, simulators).
+- 2026-12-15 (Marco: binnings plot, more examples, Ariel-only models): 2.4 says that the 10 binnings are a sample of 1,000,000; new 8.1 plain network without tokens vs
+  Set Transformer Ariel-only vs final (012: `flatnorm`, `dec200_stsp`, `dec200_st`; the Ariel-only Deep Sets of 011 is no longer shown), 4 Ariel spectra with the three
+  answers; 10.1 eight spectra with random binnings (indices of slice 013, not picked). `extract_plots.py examples`. No training.
+- 2026-12-15 (Marco): short "elevator" summary at the top of the notebook (where we stand, what is open, next: more realistic simulator).
+- 2026-12-15 (training curves, Marco: "more training curves for the different learning rate schedules, batch sizes etc."): new 4.1 CNN (schedule, constant rates,
+  rates with decay, longer training; 005, 006), 4.2 toy (highest rate, restarts, batch size and length; 007, 009), 4.3 realistic spectra (length and restarts, batch
+  size, encoders, the diverged runs of 011; 012, 014). Stored histories, seed 0, raw weights; `extract_plots.py curves` -> `curves.csv`, `curves_diverged.csv`. No training.
+- 2026-12-15 (Marco): toy (2 parameters) placed before the realistic model, in section 2 (now 2.1) and in the results (toy = 7, realistic spectra = 8).
 - 2026-12-15 (extension, Marco: architecture figures, simulator equations, more detail and plots, "things that a supervisor would ask"; PPT postponed):
   new sections 2 simulators (equations of TauREx-type transfer, our generator, noise, toy + exact answer), 3 networks (CNN, general structure, four encoders, sizes),
   4 training (losses, ensemble, setup, curves); added to the results: accuracy per temperature range, training-set size (005), errors vs error bars with hot
