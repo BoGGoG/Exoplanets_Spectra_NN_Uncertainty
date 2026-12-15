@@ -1,0 +1,367 @@
+panel,who,k,r,a
+20 bins,network,0,1.1193,0.80513
+20 bins,network,1,1.1192,0.81158
+20 bins,network,2,1.1187,0.81868
+20 bins,network,3,1.1178,0.82634
+20 bins,network,4,1.1167,0.83447
+20 bins,network,5,1.1152,0.84299
+20 bins,network,6,1.1135,0.85181
+20 bins,network,7,1.1114,0.86082
+20 bins,network,8,1.1092,0.86993
+20 bins,network,9,1.1067,0.87904
+20 bins,network,10,1.104,0.88806
+20 bins,network,11,1.1011,0.89687
+20 bins,network,12,1.0981,0.90538
+20 bins,network,13,1.095,0.91351
+20 bins,network,14,1.0918,0.92116
+20 bins,network,15,1.0886,0.92825
+20 bins,network,16,1.0854,0.93469
+20 bins,network,17,1.0822,0.94043
+20 bins,network,18,1.0791,0.9454
+20 bins,network,19,1.0761,0.94953
+20 bins,network,20,1.0732,0.95279
+20 bins,network,21,1.0705,0.95515
+20 bins,network,22,1.068,0.95657
+20 bins,network,23,1.0657,0.95704
+20 bins,network,24,1.0637,0.95656
+20 bins,network,25,1.0619,0.95512
+20 bins,network,26,1.0605,0.95275
+20 bins,network,27,1.0593,0.94948
+20 bins,network,28,1.0585,0.94533
+20 bins,network,29,1.058,0.94035
+20 bins,network,30,1.0578,0.9346
+20 bins,network,31,1.058,0.92815
+20 bins,network,32,1.0585,0.92105
+20 bins,network,33,1.0593,0.91339
+20 bins,network,34,1.0605,0.90526
+20 bins,network,35,1.0619,0.89674
+20 bins,network,36,1.0637,0.88792
+20 bins,network,37,1.0657,0.87891
+20 bins,network,38,1.068,0.8698
+20 bins,network,39,1.0705,0.86068
+20 bins,network,40,1.0732,0.85167
+20 bins,network,41,1.0761,0.84286
+20 bins,network,42,1.0791,0.83434
+20 bins,network,43,1.0822,0.82622
+20 bins,network,44,1.0854,0.81857
+20 bins,network,45,1.0886,0.81148
+20 bins,network,46,1.0918,0.80503
+20 bins,network,47,1.095,0.7993
+20 bins,network,48,1.0981,0.79433
+20 bins,network,49,1.1011,0.7902
+20 bins,network,50,1.104,0.78693
+20 bins,network,51,1.1067,0.78458
+20 bins,network,52,1.1092,0.78316
+20 bins,network,53,1.1114,0.78269
+20 bins,network,54,1.1135,0.78317
+20 bins,network,55,1.1152,0.78461
+20 bins,network,56,1.1167,0.78698
+20 bins,network,57,1.1178,0.79025
+20 bins,network,58,1.1187,0.7944
+20 bins,network,59,1.1192,0.79938
+20 bins,network,60,1.1193,0.80513
+20 bins,exact answer,0,1.1206,0.80371
+20 bins,exact answer,1,1.1204,0.81028
+20 bins,exact answer,2,1.1199,0.81748
+20 bins,exact answer,3,1.1191,0.82523
+20 bins,exact answer,4,1.118,0.83344
+20 bins,exact answer,5,1.1165,0.84203
+20 bins,exact answer,6,1.1148,0.8509
+20 bins,exact answer,7,1.1128,0.85995
+20 bins,exact answer,8,1.1105,0.86908
+20 bins,exact answer,9,1.1081,0.8782
+20 bins,exact answer,10,1.1054,0.88719
+20 bins,exact answer,11,1.1026,0.89598
+20 bins,exact answer,12,1.0996,0.90445
+20 bins,exact answer,13,1.0965,0.91252
+20 bins,exact answer,14,1.0934,0.9201
+20 bins,exact answer,15,1.0902,0.9271
+20 bins,exact answer,16,1.087,0.93345
+20 bins,exact answer,17,1.0839,0.93907
+20 bins,exact answer,18,1.0808,0.94392
+20 bins,exact answer,19,1.0778,0.94792
+20 bins,exact answer,20,1.075,0.95105
+20 bins,exact answer,21,1.0723,0.95326
+20 bins,exact answer,22,1.0698,0.95453
+20 bins,exact answer,23,1.0676,0.95485
+20 bins,exact answer,24,1.0656,0.95422
+20 bins,exact answer,25,1.0638,0.95263
+20 bins,exact answer,26,1.0624,0.95011
+20 bins,exact answer,27,1.0613,0.94669
+20 bins,exact answer,28,1.0604,0.9424
+20 bins,exact answer,29,1.0599,0.93729
+20 bins,exact answer,30,1.0598,0.93142
+20 bins,exact answer,31,1.0599,0.92485
+20 bins,exact answer,32,1.0604,0.91765
+20 bins,exact answer,33,1.0613,0.9099
+20 bins,exact answer,34,1.0624,0.90168
+20 bins,exact answer,35,1.0638,0.8931
+20 bins,exact answer,36,1.0656,0.88423
+20 bins,exact answer,37,1.0676,0.87518
+20 bins,exact answer,38,1.0698,0.86605
+20 bins,exact answer,39,1.0723,0.85693
+20 bins,exact answer,40,1.075,0.84793
+20 bins,exact answer,41,1.0778,0.83915
+20 bins,exact answer,42,1.0808,0.83068
+20 bins,exact answer,43,1.0839,0.82261
+20 bins,exact answer,44,1.087,0.81503
+20 bins,exact answer,45,1.0902,0.80803
+20 bins,exact answer,46,1.0934,0.80168
+20 bins,exact answer,47,1.0965,0.79606
+20 bins,exact answer,48,1.0996,0.79121
+20 bins,exact answer,49,1.1026,0.78721
+20 bins,exact answer,50,1.1054,0.78408
+20 bins,exact answer,51,1.1081,0.78187
+20 bins,exact answer,52,1.1105,0.7806
+20 bins,exact answer,53,1.1128,0.78028
+20 bins,exact answer,54,1.1148,0.78091
+20 bins,exact answer,55,1.1165,0.7825
+20 bins,exact answer,56,1.118,0.78502
+20 bins,exact answer,57,1.1191,0.78844
+20 bins,exact answer,58,1.1199,0.79273
+20 bins,exact answer,59,1.1204,0.79784
+20 bins,exact answer,60,1.1206,0.80371
+4 bins,network,0,1.2026,0.48301
+4 bins,network,1,1.2021,0.49272
+4 bins,network,2,1.2008,0.50567
+4 bins,network,3,1.1985,0.52173
+4 bins,network,4,1.1954,0.5407
+4 bins,network,5,1.1915,0.56239
+4 bins,network,6,1.1868,0.58656
+4 bins,network,7,1.1813,0.61294
+4 bins,network,8,1.1752,0.64125
+4 bins,network,9,1.1685,0.67117
+4 bins,network,10,1.1612,0.70238
+4 bins,network,11,1.1535,0.73453
+4 bins,network,12,1.1455,0.76727
+4 bins,network,13,1.1371,0.80024
+4 bins,network,14,1.1286,0.83309
+4 bins,network,15,1.1199,0.86545
+4 bins,network,16,1.1113,0.89697
+4 bins,network,17,1.1027,0.92729
+4 bins,network,18,1.0944,0.9561
+4 bins,network,19,1.0863,0.98308
+4 bins,network,20,1.0786,1.0079
+4 bins,network,21,1.0713,1.0304
+4 bins,network,22,1.0646,1.0501
+4 bins,network,23,1.0585,1.0671
+4 bins,network,24,1.053,1.0809
+4 bins,network,25,1.0483,1.0916
+4 bins,network,26,1.0444,1.099
+4 bins,network,27,1.0413,1.1029
+4 bins,network,28,1.039,1.1034
+4 bins,network,29,1.0377,1.1005
+4 bins,network,30,1.0372,1.0941
+4 bins,network,31,1.0377,1.0844
+4 bins,network,32,1.039,1.0714
+4 bins,network,33,1.0413,1.0554
+4 bins,network,34,1.0444,1.0364
+4 bins,network,35,1.0483,1.0147
+4 bins,network,36,1.053,0.99055
+4 bins,network,37,1.0585,0.96416
+4 bins,network,38,1.0646,0.93586
+4 bins,network,39,1.0713,0.90594
+4 bins,network,40,1.0786,0.87473
+4 bins,network,41,1.0863,0.84258
+4 bins,network,42,1.0944,0.80984
+4 bins,network,43,1.1027,0.77686
+4 bins,network,44,1.1113,0.74402
+4 bins,network,45,1.1199,0.71166
+4 bins,network,46,1.1286,0.68014
+4 bins,network,47,1.1371,0.64981
+4 bins,network,48,1.1455,0.621
+4 bins,network,49,1.1535,0.59403
+4 bins,network,50,1.1612,0.56919
+4 bins,network,51,1.1685,0.54675
+4 bins,network,52,1.1752,0.52696
+4 bins,network,53,1.1813,0.51004
+4 bins,network,54,1.1868,0.49617
+4 bins,network,55,1.1915,0.4855
+4 bins,network,56,1.1954,0.47815
+4 bins,network,57,1.1985,0.4742
+4 bins,network,58,1.2008,0.4737
+4 bins,network,59,1.2021,0.47665
+4 bins,network,60,1.2026,0.48301
+4 bins,exact answer,0,1.2069,0.46306
+4 bins,exact answer,1,1.2064,0.47305
+4 bins,exact answer,2,1.205,0.48639
+4 bins,exact answer,3,1.2027,0.50293
+4 bins,exact answer,4,1.1995,0.5225
+4 bins,exact answer,5,1.1954,0.54488
+4 bins,exact answer,6,1.1905,0.56983
+4 bins,exact answer,7,1.1849,0.59707
+4 bins,exact answer,8,1.1786,0.6263
+4 bins,exact answer,9,1.1716,0.65721
+4 bins,exact answer,10,1.1641,0.68945
+4 bins,exact answer,11,1.1561,0.72267
+4 bins,exact answer,12,1.1478,0.75651
+4 bins,exact answer,13,1.1391,0.7906
+4 bins,exact answer,14,1.1303,0.82456
+4 bins,exact answer,15,1.1213,0.85802
+4 bins,exact answer,16,1.1124,0.89062
+4 bins,exact answer,17,1.1035,0.922
+4 bins,exact answer,18,1.0949,0.95181
+4 bins,exact answer,19,1.0865,0.97973
+4 bins,exact answer,20,1.0785,1.0054
+4 bins,exact answer,21,1.071,1.0287
+4 bins,exact answer,22,1.0641,1.0492
+4 bins,exact answer,23,1.0577,1.0667
+4 bins,exact answer,24,1.0521,1.0811
+4 bins,exact answer,25,1.0472,1.0922
+4 bins,exact answer,26,1.0432,1.0999
+4 bins,exact answer,27,1.04,1.104
+4 bins,exact answer,28,1.0376,1.1046
+4 bins,exact answer,29,1.0362,1.1016
+4 bins,exact answer,30,1.0358,1.0951
+4 bins,exact answer,31,1.0362,1.0851
+4 bins,exact answer,32,1.0376,1.0717
+4 bins,exact answer,33,1.04,1.0552
+4 bins,exact answer,34,1.0432,1.0356
+4 bins,exact answer,35,1.0472,1.0132
+4 bins,exact answer,36,1.0521,0.98829
+4 bins,exact answer,37,1.0577,0.96105
+4 bins,exact answer,38,1.0641,0.93182
+4 bins,exact answer,39,1.071,0.90091
+4 bins,exact answer,40,1.0785,0.86867
+4 bins,exact answer,41,1.0865,0.83545
+4 bins,exact answer,42,1.0949,0.80161
+4 bins,exact answer,43,1.1035,0.76752
+4 bins,exact answer,44,1.1124,0.73356
+4 bins,exact answer,45,1.1213,0.70009
+4 bins,exact answer,46,1.1303,0.6675
+4 bins,exact answer,47,1.1391,0.63612
+4 bins,exact answer,48,1.1478,0.60631
+4 bins,exact answer,49,1.1561,0.57839
+4 bins,exact answer,50,1.1641,0.55267
+4 bins,exact answer,51,1.1716,0.52944
+4 bins,exact answer,52,1.1786,0.50893
+4 bins,exact answer,53,1.1849,0.49139
+4 bins,exact answer,54,1.1905,0.477
+4 bins,exact answer,55,1.1954,0.46591
+4 bins,exact answer,56,1.1995,0.45826
+4 bins,exact answer,57,1.2027,0.45413
+4 bins,exact answer,58,1.205,0.45355
+4 bins,exact answer,59,1.2064,0.45654
+4 bins,exact answer,60,1.2069,0.46306
+1 bin,network,0,1.2294,0.40871
+1 bin,network,1,1.2285,0.42051
+1 bin,network,2,1.2258,0.43919
+1 bin,network,3,1.2213,0.46453
+1 bin,network,4,1.2151,0.49625
+1 bin,network,5,1.2073,0.53402
+1 bin,network,6,1.1978,0.57741
+1 bin,network,7,1.187,0.62595
+1 bin,network,8,1.1747,0.67911
+1 bin,network,9,1.1613,0.7363
+1 bin,network,10,1.1467,0.79691
+1 bin,network,11,1.1313,0.86026
+1 bin,network,12,1.1152,0.92566
+1 bin,network,13,1.0984,0.9924
+1 bin,network,14,1.0813,1.0597
+1 bin,network,15,1.0641,1.127
+1 bin,network,16,1.0468,1.1933
+1 bin,network,17,1.0297,1.258
+1 bin,network,18,1.013,1.3205
+1 bin,network,19,0.99679,1.3799
+1 bin,network,20,0.98137,1.4357
+1 bin,network,21,0.96685,1.4873
+1 bin,network,22,0.9534,1.534
+1 bin,network,23,0.94116,1.5754
+1 bin,network,24,0.93027,1.611
+1 bin,network,25,0.92084,1.6404
+1 bin,network,26,0.91298,1.6634
+1 bin,network,27,0.90678,1.6796
+1 bin,network,28,0.9023,1.6889
+1 bin,network,29,0.89959,1.6911
+1 bin,network,30,0.89868,1.6863
+1 bin,network,31,0.89959,1.6745
+1 bin,network,32,0.9023,1.6558
+1 bin,network,33,0.90678,1.6305
+1 bin,network,34,0.91298,1.5988
+1 bin,network,35,0.92084,1.561
+1 bin,network,36,0.93027,1.5176
+1 bin,network,37,0.94116,1.4691
+1 bin,network,38,0.9534,1.4159
+1 bin,network,39,0.96685,1.3587
+1 bin,network,40,0.98137,1.2981
+1 bin,network,41,0.99679,1.2347
+1 bin,network,42,1.013,1.1693
+1 bin,network,43,1.0297,1.1026
+1 bin,network,44,1.0468,1.0353
+1 bin,network,45,1.0641,0.96806
+1 bin,network,46,1.0813,0.90172
+1 bin,network,47,1.0984,0.83698
+1 bin,network,48,1.1152,0.77455
+1 bin,network,49,1.1313,0.71511
+1 bin,network,50,1.1467,0.65931
+1 bin,network,51,1.1613,0.60776
+1 bin,network,52,1.1747,0.56103
+1 bin,network,53,1.187,0.51963
+1 bin,network,54,1.1978,0.48401
+1 bin,network,55,1.2073,0.45457
+1 bin,network,56,1.2151,0.43162
+1 bin,network,57,1.2213,0.41542
+1 bin,network,58,1.2258,0.40615
+1 bin,network,59,1.2285,0.40391
+1 bin,network,60,1.2294,0.40871
+1 bin,exact answer,0,1.2351,0.38582
+1 bin,exact answer,1,1.2342,0.39779
+1 bin,exact answer,2,1.2314,0.41667
+1 bin,exact answer,3,1.2269,0.44226
+1 bin,exact answer,4,1.2207,0.47427
+1 bin,exact answer,5,1.2128,0.51237
+1 bin,exact answer,6,1.2033,0.55612
+1 bin,exact answer,7,1.1923,0.60505
+1 bin,exact answer,8,1.18,0.65863
+1 bin,exact answer,9,1.1664,0.71626
+1 bin,exact answer,10,1.1518,0.77732
+1 bin,exact answer,11,1.1363,0.84114
+1 bin,exact answer,12,1.12,0.90701
+1 bin,exact answer,13,1.1032,0.97423
+1 bin,exact answer,14,1.086,1.042
+1 bin,exact answer,15,1.0686,1.1097
+1 bin,exact answer,16,1.0512,1.1765
+1 bin,exact answer,17,1.034,1.2416
+1 bin,exact answer,18,1.0172,1.3045
+1 bin,exact answer,19,1.0009,1.3643
+1 bin,exact answer,20,0.98538,1.4204
+1 bin,exact answer,21,0.97076,1.4723
+1 bin,exact answer,22,0.95722,1.5193
+1 bin,exact answer,23,0.9449,1.5609
+1 bin,exact answer,24,0.93394,1.5967
+1 bin,exact answer,25,0.92445,1.6263
+1 bin,exact answer,26,0.91654,1.6493
+1 bin,exact answer,27,0.91029,1.6655
+1 bin,exact answer,28,0.90578,1.6748
+1 bin,exact answer,29,0.90306,1.677
+1 bin,exact answer,30,0.90215,1.6721
+1 bin,exact answer,31,0.90306,1.6601
+1 bin,exact answer,32,0.90578,1.6412
+1 bin,exact answer,33,0.91029,1.6156
+1 bin,exact answer,34,0.91654,1.5836
+1 bin,exact answer,35,0.92445,1.5455
+1 bin,exact answer,36,0.93394,1.5018
+1 bin,exact answer,37,0.9449,1.4528
+1 bin,exact answer,38,0.95722,1.3993
+1 bin,exact answer,39,0.97076,1.3416
+1 bin,exact answer,40,0.98538,1.2806
+1 bin,exact answer,41,1.0009,1.2167
+1 bin,exact answer,42,1.0172,1.1509
+1 bin,exact answer,43,1.034,1.0837
+1 bin,exact answer,44,1.0512,1.0158
+1 bin,exact answer,45,1.0686,0.94818
+1 bin,exact answer,46,1.086,0.8814
+1 bin,exact answer,47,1.1032,0.81624
+1 bin,exact answer,48,1.12,0.7534
+1 bin,exact answer,49,1.1363,0.69359
+1 bin,exact answer,50,1.1518,0.63744
+1 bin,exact answer,51,1.1664,0.58559
+1 bin,exact answer,52,1.18,0.5386
+1 bin,exact answer,53,1.1923,0.49697
+1 bin,exact answer,54,1.2033,0.46118
+1 bin,exact answer,55,1.2128,0.43161
+1 bin,exact answer,56,1.2207,0.40858
+1 bin,exact answer,57,1.2269,0.39234
+1 bin,exact answer,58,1.2314,0.38309
+1 bin,exact answer,59,1.2342,0.38091
+1 bin,exact answer,60,1.2351,0.38582

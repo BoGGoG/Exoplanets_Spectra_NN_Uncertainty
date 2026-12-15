@@ -1,0 +1,8 @@
+network,encoder,head,total,members
+"CNN, 51 bins only (002–008)",542824,3033612,3576436,10
+Deep Sets (011),44736,155419,200155,5
+wider Deep Sets (012),255168,356379,611547,5
+GRU (012),201088,270363,471451,5
+"Set Transformer (012, final)",333696,270363,604059,5
+bigger Set Transformer (012),2374912,401435,2776347,5
+"flat MLP, Ariel bins only (012)",178560,171547,350107,5

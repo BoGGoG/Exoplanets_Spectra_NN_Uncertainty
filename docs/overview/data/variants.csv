@@ -1,0 +1,21 @@
+variant,seed,set,change
+normalized input,0,ariel,-0.025053
+normalized input,1,ariel,-0.025465
+deeper Deep Sets,0,ariel,-0.018467
+deeper Deep Sets,1,ariel,-0.021144
+wider Deep Sets,0,ariel,-0.03019
+wider Deep Sets,1,ariel,-0.030576
+recurrent network (GRU),0,ariel,-0.044794
+recurrent network (GRU),1,ariel,-0.042921
+Set Transformer,0,ariel,-0.051836
+Set Transformer,1,ariel,-0.051215
+normalized input,0,A,-0.0019031
+normalized input,1,A,-0.0018041
+deeper Deep Sets,0,A,-0.0046672
+deeper Deep Sets,1,A,-0.0052299
+wider Deep Sets,0,A,-0.0037334
+wider Deep Sets,1,A,-0.0042035
+recurrent network (GRU),0,A,-0.0078619
+recurrent network (GRU),1,A,-0.0079614
+Set Transformer,0,A,-0.01386
+Set Transformer,1,A,-0.014357

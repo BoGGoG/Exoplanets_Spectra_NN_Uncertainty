@@ -1,0 +1,67 @@
+model,set,error
+Ariel-only network,A,105.86
+Ariel-only network,ariel,0.41529
+Ariel-only network,merged,4.6066
+Ariel-only network,C,594.33
+Ariel-only network,C2,1332.3
+Ariel-only network,S1,3.7878
+Ariel-only network,S2,3.2753
+Ariel-only network,S3,14.807
+Ariel-only network,S5,46.077
+Ariel-only network,S8,51.053
+Ariel-only network,S12,9.6777
+Ariel-only network,S20,11.329
+Ariel-only network,S30,128.23
+Ariel-only network,S50,148.48
+Ariel-only network,S80,21.327
+Ariel-only network,S120,99.361
+Ariel-only network,S200,270.71
+Ariel-only network,S300,289.79
+Ariel-only network,S500,625.33
+Ariel-only network,S800,1028.4
+Ariel-only network,S1200,1332.6
+Ariel-only network,F,179.73
+Deep Sets (011),A,0.70461
+Deep Sets (011),ariel,0.43665
+Deep Sets (011),merged,0.46614
+Deep Sets (011),C,1.234
+Deep Sets (011),C2,67.662
+Deep Sets (011),S1,0.96657
+Deep Sets (011),S2,0.94801
+Deep Sets (011),S3,0.86095
+Deep Sets (011),S5,0.67816
+Deep Sets (011),S8,0.61682
+Deep Sets (011),S12,0.5756
+Deep Sets (011),S20,0.45825
+Deep Sets (011),S30,0.42227
+Deep Sets (011),S50,0.41034
+Deep Sets (011),S80,0.40829
+Deep Sets (011),S120,0.41484
+Deep Sets (011),S200,0.41278
+Deep Sets (011),S300,0.40954
+Deep Sets (011),S500,0.41147
+Deep Sets (011),S800,0.45898
+Deep Sets (011),S1200,2.0669
+Deep Sets (011),F,0.41202
+Set Transformer (final),A,0.69529
+Set Transformer (final),ariel,0.41717
+Set Transformer (final),merged,0.44219
+Set Transformer (final),C,0.50475
+Set Transformer (final),C2,0.54632
+Set Transformer (final),S1,0.96682
+Set Transformer (final),S2,0.94759
+Set Transformer (final),S3,0.86041
+Set Transformer (final),S5,0.66234
+Set Transformer (final),S8,0.60098
+Set Transformer (final),S12,0.55409
+Set Transformer (final),S20,0.44997
+Set Transformer (final),S30,0.41896
+Set Transformer (final),S50,0.40341
+Set Transformer (final),S80,0.40318
+Set Transformer (final),S120,0.41113
+Set Transformer (final),S200,0.40809
+Set Transformer (final),S300,0.40457
+Set Transformer (final),S500,0.4019
+Set Transformer (final),S800,0.4203
+Set Transformer (final),S1200,0.41446
+Set Transformer (final),F,0.4074

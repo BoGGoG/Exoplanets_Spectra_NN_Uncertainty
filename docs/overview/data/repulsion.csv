@@ -1,0 +1,15 @@
+region,parameter,model,w
+hot,T,plain ensemble,1.715
+hot,T,repulsion at the new spectra,1.4192
+hot,H2O,plain ensemble,1.8478
+hot,H2O,repulsion at the new spectra,1.3615
+hot,CO2,plain ensemble,1.553
+hot,CO2,repulsion at the new spectra,0.9313
+hot,CH4,plain ensemble,1.9102
+hot,CH4,repulsion at the new spectra,1.1178
+hot,CO,plain ensemble,2.9188
+hot,CO,repulsion at the new spectra,1.8997
+hot,NH3,plain ensemble,1.9026
+hot,NH3,repulsion at the new spectra,0.91366
+band,T,plain ensemble,3.8206
+band,T,repulsion at the new spectra,0.5189

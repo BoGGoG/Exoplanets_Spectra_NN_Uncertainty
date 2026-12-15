@@ -1,0 +1,89 @@
+# 016: Overview of the project so far
+Status: in progress (Parts 1 and 2 written, waiting for Marco's feedback) | Created: 2026-12-15 | Depends on: 001–014 (results), 015 (noise; added when it is done) | Branch: `slice-016-overview` (worktree `../Exoplanets_Marco_016`)
+
+## Goal
+One place that shows what we have done and found, before the next phase (the actual simulator) starts: a marimo notebook, then maybe a PPT from the same
+figures. Quick to read: plots and short bullets, no blocks of text.
+
+## Scope
+- In: summary of slices 001–014; model / run / training-time counts; the best plots of the slice notebooks, redrawn in one style; a place for 015.
+- Out: **the 2025 work** (Marco, 2026-12-15); new training, new experiments, new analysis (only counting and re-plotting stored results); changes to the old notebooks; the paper.
+
+## Notebook `notebooks/slice_016_overview.py`
+**Part 1: what we did (chronological).** One timeline chart (slices on a date axis, colored by theme), one table (slice · question · answer in one line · networks ·
+hours), then 2–4 bullets per phase:
+
+| phase | when | slices | message |
+|---|---|---|---|
+| refactor, JAX | Nov 2026 | 001, 002 | same results, 10 networks trained at once in < 30 min |
+| honest error bars | Nov 2026 | 002, 005 | dropout was the problem; without it calibrated and more accurate |
+| away from the training data | Nov–Dec 2026 | 006, 008 | error bars too small there; repulsion at unlabeled spectra helps |
+| one network for any binning | Dec 2026 | 007, 009–014 | works on simulated spectra; matches an Ariel-only specialist |
+| noise | now | 015 | placeholder, filled when 015 closes |
+
+Parked (003 QRNN rerun, 004 paper) = one line.
+
+**Part 2: results (by topic, not chronological).** Each section: one headline sentence, 1–2 plots, ≤ 4 bullets.
+
+| # | section | plots (source notebook) |
+|---|---|---|
+| 1 | The task: spectrum in, 6 parameters with error bars out | one spectrum + predicted distributions (notes / deck figure `intro_spectrum`) |
+| 2 | Honest error bars: drop the dropout | pull widths and RMSE, with vs without dropout; pull histograms (005) |
+| 3 | Away from the training data | T error vs claimed error bar, hot and band (006); repulsion at the spectra we predict: before / after (008) |
+| 4 | One network for any binning | one planet in four binnings; headline error per test set; error vs number of bins (013) |
+| 5 | Is it correct? Toy with an exact answer | posterior ellipses for 20 / 4 / 1 bins; calibration curves (013, from 010) |
+| 6 | What made it better, and what did not | change per variant (012 / 013); one line each: more steps, bigger model, restarts, batch size (014) |
+| 7 | How good is the final model | predicted vs true; pulls or coverage per parameter (013) |
+| 8 | What the network looks at | integrated gradients on the Ariel bins; T shift vs σ × k (014) → why slice 015 |
+| 9 | WASP-39b, first look | prediction vs the assumed σ (014), marked "not a retrieval: error bars and bin edges assumed, simplified simulator" |
+| 10 | Noise independent of the planet | placeholder for 015 |
+| 11 | Limits and next phase | bullets: our own simplified simulators, no real noise yet, then the actual simulator |
+
+"Tried, did not help" (bullets only, no plots): repulsion on the training batch, bootstrap / random priors, constant learning rate, warm restarts, deeper / bigger models.
+
+**Style.** Altair, one color per model in the whole notebook, large fonts, every axis readable without the old notebooks; jargon (pull, R̄, ensemble) explained once in a
+fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (no noise); 007–010 = toy; 011–014 = our ballpark generator.
+
+## Numbers (step 1, `docs/overview/extract.py`, 2026-12-15)
+- 2026-11-11 to 2026-12-15: 197 completed runs, 1,661 networks; plus 26 crashed / diverged / probe / continued runs.
+- 197 h of run time added up; ≈ 115 h with parallel runs counted once (from the file dates of the histories). Per slice: table in the notebook.
+
+## How the data get into the notebook
+- The run outputs are gitignored and several GB. Script `docs/overview/extract.py` (reads the main checkout, CPU) writes small tables (target < 5 MB in total) to
+  `docs/overview/data/`, **tracked**. The notebook reads only those: it opens in seconds and works in any checkout.
+- The same charts are exported as PNG for the PPT (button, as in 013; gitignored).
+
+## Plan
+- [x] 0. Marco: start with the counts and Part 1 (2026-12-15).
+- [x] 1. Counts and times per slice: `extract.py`, part "runs"; crashed / probe / branch runs separated; cross-check with the 013 run table.
+- [x] 2. Part 1 of the notebook (timeline, table, cost, bullets); Marco: go on with Part 2 (2026-12-15).
+- [ ] 3. Part 2 (extended 2026-12-15, see log; the section table above has the old numbers): plot data (`extract_plots.py`), plots, bullets written 2026-12-15 → Marco's feedback.
+- [x] 4. `marimo check --fix`; HTML export (not committed); redo after changes.
+- [ ] 5. PPT, if wanted: ≈ 12–15 slides, one message and one plot per slide, from the notebook's figures; pptxgenjs recipe in RUNBOOK, own folder `docs/slides/overview/`.
+- [ ] 6. When 015 is closed: rebase onto `main`, fill section 13, the 015 row and the WASP-39b section; then close.
+
+## Definition of done
+- `notebooks/slice_016_overview.py` runs from the tracked data only, `marimo check` clean; every number traceable to RESULTS or a run folder.
+- 015 included. PPT built, or dropped by Marco.
+
+## Questions for Marco
+1. Answered: also for the supervisor.
+2. PPT: postponed by Marco (2026-12-15).
+
+## Log
+- 2026-12-15 (extension, Marco: architecture figures, simulator equations, more detail and plots, "things that a supervisor would ask"; PPT postponed):
+  new sections 2 simulators (equations of TauREx-type transfer, our generator, noise, toy + exact answer), 3 networks (CNN, general structure, four encoders, sizes),
+  4 training (losses, ensemble, setup, curves); added to the results: accuracy per temperature range, training-set size (005), errors vs error bars with hot
+  planets removed (006), repulsion equation, answers for four binnings, warning D, pulls of the final model, IG equation; 15 = questions and answers.
+  Old sections 2–11 are now 5–14. Figures `docs/overview/draw_networks.py` (redrawn from 002 / 013, GRU added; weights counted from the built models).
+  New evaluations of stored models, no training: errors per temperature range and along T, the four-binnings answers. Whole HTML page checked in a browser.
+  Noted in section 4: the 012 variants were compared on the test sets, so a final number needs a fresh test set.
+- 2026-12-15 (Part 2): `docs/overview/extract_plots.py` (runs the 013 notebook headless for sections 4–7, so the numbers are identical) and sections 1–9 with
+  11 figures, 10 = placeholder for 015, 11 = open points. Numbers cross-checked with RESULTS; page checked in a browser.
+  New plot of stored results: histogram of the single networks' pulls with / without dropout, all parameters pooled.
+- 2026-12-15 (later): Marco: start with counts and Part 1; 2025 is not of interest (removed everywhere). `docs/overview/extract.py` + `data/runs.csv`,
+  notebook Part 1 written; `marimo check` clean, run headless, charts checked as PNG.
+- 2026-12-15: created (Marco). Worktree from `main` (`83f9c65`). Read all slice outcomes, the notebook outlines and the exported 013 / deck figures; counted runs. Plan drafted.
+
+## Outcome
+(filled in when done)

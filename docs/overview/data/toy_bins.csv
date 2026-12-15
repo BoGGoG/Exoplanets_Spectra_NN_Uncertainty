@@ -1,0 +1,37 @@
+bins,who,error,flagged
+1,network,0.63671,0.06
+1,exact answer,0.63598,0.06
+2,network,0.47731,0.185
+2,exact answer,0.47287,0.185
+3,network,0.23183,0.065
+3,exact answer,0.23153,0.065
+5,network,0.15123,0.045
+5,exact answer,0.15011,0.045
+8,network,0.13338,0.025
+8,exact answer,0.13345,0.025
+12,network,0.11408,0.0125
+12,exact answer,0.11402,0.0125
+20,network,0.11288,0.0125
+20,exact answer,0.11274,0.0125
+30,network,0.11508,0.01
+30,exact answer,0.11455,0.01
+50,network,0.10674,0.005
+50,exact answer,0.10647,0.005
+80,network,0.11546,0.005
+80,exact answer,0.11551,0.005
+120,network,0.10709,0.0075
+120,exact answer,0.10661,0.0075
+200,network,0.10801,0.0275
+200,exact answer,0.10782,0.0275
+300,network,0.10248,0.1025
+300,exact answer,0.10196,0.1025
+500,network,0.11153,0.8875
+500,exact answer,0.10712,0.8875
+800,network,3.279,1.0
+800,exact answer,0.10343,1.0
+1200,network,15.022,0.9925
+1200,exact answer,0.11091,0.9925
+2000,network,29.66,0.9975
+2000,exact answer,0.10338,0.9975
+3000,network,48.158,0.97
+3000,exact answer,0.10187,0.97
