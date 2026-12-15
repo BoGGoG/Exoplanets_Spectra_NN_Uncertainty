@@ -399,7 +399,7 @@ def _(
 ):
     OUTPUTS = {"mean": 0, "log sd": 6}  # offset of the output block in the 12 IG outputs
     GREEN = "#2e9e5b"  # IG of the log sd in the density plots
-    SPEC = "|spectrum|"  # label of the mean |y_t| curve
+    SPEC = "mean |y_t| (spectrum)"  # label of the mean |y_t| curve
 
     def abs_yt(r):
         """|y_t| per bin, y_t = (y / c - 1) / s: the normalized spectrum the model sees (IG ∝ y_t - 0, the flat baseline); 0 in padding."""
@@ -454,17 +454,20 @@ def _(
             q1, q2 = np.quantile(th, [1 / 3, 2 / 3])
             d = pl.concat([pl.DataFrame(dict(group=g, lo=lo, hi=hi, λ=np.sqrt(lo * hi), value=val[sel].mean(0)))
                            for g, sel in (("upper third", th >= q2), ("lower third", th < q1))])
-            color = alt.Color("group:N", scale=alt.Scale(domain=["upper third", "lower third"], range=[BLUE, ORANGE]), title="true value")
+            groups, colors = ["upper third", "lower third"], [BLUE, ORANGE]
         else:
             d = pl.DataFrame(dict(group="all", lo=lo, hi=hi, λ=np.sqrt(lo * hi), value=val.mean(0)))
-            color = alt.value(BLUE)
+            groups, colors = ["all"], [BLUE]
+        # one colour scale for the bars and the spectrum line, so the line is in the legend too
+        color = alt.Color("group:N", scale=alt.Scale(domain=[*groups, SPEC], range=[*colors, INK]),
+                          legend=alt.Legend(title="IG, true value in the", orient="top"))
         bars = alt.Chart(d).mark_rect(opacity=0.55 if split else 0.7).encode(
             x=_x_bins(), x2="hi:Q", y=alt.Y("value:Q", title="mean |IG| per ln λ"), y2=alt.datum(0), color=color,
             tooltip=["group", alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("value:Q", format=".4f")])
         # mean |y_t| of all spectra (not split), on its own axis (right)
-        ds = pl.DataFrame(dict(λ=np.sqrt(lo * hi), spec=abs_yt(r)[:, :n].mean(0)))
-        spec = alt.Chart(ds).mark_line(color=INK, strokeWidth=1.2, point=alt.OverlayMarkDef(color=INK, size=8)).encode(
-            x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8])),
+        ds = pl.DataFrame(dict(group=SPEC, λ=np.sqrt(lo * hi), spec=abs_yt(r)[:, :n].mean(0)))
+        spec = alt.Chart(ds).mark_line(strokeWidth=1.2, point=alt.OverlayMarkDef(color=INK, size=8)).encode(
+            x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8])), color=color,
             y=alt.Y("spec:Q", title="mean |y_t|", scale=alt.Scale(zero=False), axis=alt.Axis(orient="right", titleColor=INK)),
             tooltip=[alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("spec:Q", format=".3f", title="mean |y_t|")])
         return _with_bands(alt.layer(bars, spec).resolve_scale(y="independent"), j).properties(
@@ -542,7 +545,11 @@ def _(mo):
         - generator bands are Gaussians in ln λ → equally strong bands give equal peaks at any λ
         - log λ axis → **area under the curve = summed IG** of that range
     - Bars = bins. Dashed = the generator's bands of that molecule (3 strongest labelled, µm).
-    - Colour: true value in the **upper** vs **lower** third of the prior range (T: by quantile). Lower third of a log X ≈ not detectable.
+    - **Colour = upper / lower third:** the 1000 spectra split by the **true value** of the panel's parameter, the bars averaged over each group separately (≈ 333 spectra each; the middle third not shown).
+        - Upper third = the 1/3 of the spectra with the highest true value (e.g. log X H2O panel: the most H2O; T panel: the hottest planets); lower third = the lowest.
+        - Cut at the terciles of the 1000 true values. log X priors are uniform → ≈ thirds of the prior range (H2O −9 … −3: lower third below ≈ −7, upper above ≈ −5). T (empirical prior): below ≈ 815 K / above ≈ 1320 K.
+        - Why: shows *where the model looks* when there is a lot of the molecule (upper: its bands are strong) vs little (lower: ≈ not detectable, so the IG shows where the model looks to conclude "absent / upper limit").
+        - Overlapping bars mix to brown: both groups use that bin.
     - **Black line (right axis): the mean |spectrum|**, mean of |y_t| over the same 1000 spectra (all, not split). y_t = (y / c − 1) / s = the normalized spectrum the model sees (c mean depth, s amplitude).
         - Why: IG_i = (y_t,i − 0) × averaged gradient, so IG is large where the spectrum deviates from flat. If the gradient were the same everywhere, every IG map would just copy |y_t| → mean and log sd would look alike for a trivial reason.
         - Table below the plots: correlation of the profiles over wavelength.
@@ -645,7 +652,11 @@ def _(mo):
 
     - Planned: IG w.r.t. $\ln\sigma_i$ (depths fixed), "whose noise makes the uncertainty". **Not usable**: every baseline that changes only σ is a spectrum the model never saw (table below).
     - Why: in the simulator $\sigma_i \propto \delta_H \cdot m$ (δ_H = depth of one **scale height**, exposure m only 0.5–2) with a **fixed shape** over λ. So σ is not independent noise: its level tells the scale height (∝ T / μ).
-    - Direct test (plots): scale **only σ** by k. Pure noise would leave the means in place. Instead **T rises with σ** (≈ −75 … +110 K for k = 0.5 … 2) and **CO falls** (via μ). The uncertainty also grows with σ, as it should.
+    - Direct test (plots below): scale **only σ** by a factor **k**.
+        - **k** = one number per run, the same for every bin and every spectrum: the model gets **σ_i × k** as its error bars instead of σ_i. k = 0.5, 0.71, 1, 1.41, 2 (steps of √2); **k = 1 = the real σ** (the reference, shift 0).
+        - The **depths stay exactly the same** (same noisy y): only the *stated* error bars change, not the actual scatter. k = 2 = "this spectrum is twice as noisy as it is".
+        - Same 1000 spectra (ariel, A) at every k; plotted: median change of each prediction vs k = 1.
+    - Pure noise would leave the means in place. Instead **T rises with σ** (≈ −75 … +110 K for k = 0.5 … 2) and **CO falls** (via μ). The uncertainty also grows with σ, as it should.
     - Consequence: on real error bars (WASP-39b) the model may read a wrong T. Fix ideas in IDEAS (noise level independent of the planet).
     """)
 
@@ -700,7 +711,7 @@ def _(
                                   flagged=int((_scan[f"{_set}__D"][_ik] > _scan["d_flag"]).sum())))
     _df = pl.DataFrame(_rows)
     _pcol = alt.Color("parameter:N", scale=alt.Scale(domain=PARAM_LABELS, range=[INK, BLUE, "#2e9e6a", "#9b59b6", ORANGE, GREY]))
-    _x = alt.X("k:Q", scale=alt.Scale(type="log", domain=[0.5, 2]), axis=alt.Axis(values=[0.5, 0.71, 1, 1.41, 2], title="σ scaled by k"))
+    _x = alt.X("k:Q", scale=alt.Scale(type="log", domain=[0.5, 2]), axis=alt.Axis(values=[0.5, 0.71, 1, 1.41, 2], title="k (model gets σ × k; depths unchanged)"))
 
     def _panel(_set, field, ytitle, title):
         _d = _df.filter(pl.col("set") == _set)
@@ -718,7 +729,7 @@ def _(
         alt.hconcat(_panel("ariel", "dlogsd", "median change of log sd", "ariel: log sd"),
                     _panel("A", "dlogsd", "median change of log sd", "A: log sd")),
     ).resolve_scale(color="shared").properties(
-        title=source_title("Only σ scaled by k (depths fixed): change of the prediction vs k = 1 (T: 1 z = 666 K)",
+        title=source_title("Error bars σ × k, depths unchanged: change of the prediction vs the real σ (k = 1) (T: 1 z = 666 K)",
                            "the first 1000 of the 012 test sets ariel and A"))
 
 
