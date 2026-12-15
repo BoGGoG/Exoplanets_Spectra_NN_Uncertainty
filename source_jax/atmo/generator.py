@@ -20,11 +20,22 @@ Noise per bin (ours; our data have no error bars): ABC chose for each planet the
 noise scales with the planet's signal. Here
     sigma_i = NOISE_C * delta_H * m * s(lambda_i) * sqrt(WIDTH_REF / dlambda_i),   delta_H = 2 h (R0 / R_star)^2 (the depth of one scale height)
 with s(lambda) = sqrt(N(LAM_REF) / N(lambda)) for the photon rate N ~ lambda B_lambda(T_STAR) of a black-body star (more noise to the red).
+This default (``noise = "scale_height"``) ties the noise level to the planet: sigma / c = 2 h m x (fixed shape), and a model trained on it reads
+T from the error bars (slice 014). Option ``noise = "independent"`` (slice 015): level and shape drawn independently of theta and the planet,
+    sigma_i = sigma_ref * S_j(lambda_i) * exp(J z_i) * sqrt(WIDTH_REF / dlambda_i),
+sigma_ref log-uniform in SIGMA_REF_RANGE (absolute depth units, 0.3-300 ppm: covers ABC's 0.4-63 ppm and noisier single targets; Marco 2026-12-15),
+capped at SIGMA_REF_MAX_C * c0 (c0 = noise-free mean depth, weighted as the model's c): log-uniform in [min(lo, k c0), min(hi, k c0)].
+Without the cap 0.1 % of spectra had mean depth c <= 0 (ln c of the model: NaN) and 1 % noise > c / 2 (useless observations).
+The cap depends on the planet only through c0, which the model sees (ln c is an input), so sigma carries no information on theta beyond c.
+S_j = the noise shape of a random ABC spectrum j (table ``noise_shapes_abc.npz``: sigma sqrt(width / WIDTH_REF), normalized to 1 at LAM_REF,
+interpolated in ln lambda, constant beyond the Ariel bin centres 0.55-7.28 um), z_i ~ N(0, 1) per bin with J = JITTER_DEX ln 10.
+ABC's noise level is tied to the planet (transits chosen per planet; slice 015), its shape is used here only as a shape, drawn independently.
+The default draws exactly as before (the extra keys are folded from the noise key only in the new branch).
 """
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -64,6 +75,12 @@ NOISE_C = 0.25
 WIDTH_REF = 0.1                       # um
 T_STAR = 5500.0                       # K
 LAM_REF = 1.5                         # um
+NOISE_MODES = ("scale_height", "independent")
+# noise = "independent" (slice 015; ranges provisional, set from the ABC noise in step 1)
+SIGMA_REF_RANGE = (3e-7, 3e-4)        # sigma at LAM_REF for a WIDTH_REF wide bin (depth units), log-uniform (0.3-300 ppm)
+SIGMA_REF_MAX_C = 0.03                # cap sigma_ref <= this * c0 (old generator's 99 %: 0.031; ABC's 99 %: 0.013)
+JITTER_DEX = 0.05                     # per-bin log-normal scatter of sigma (on top of the ABC shape, which has its own bin-to-bin structure)
+NOISE_SHAPE_FILE = Path(__file__).with_name("noise_shapes_abc.npz")
 
 
 class Gen(NamedTuple):
@@ -84,6 +101,8 @@ class Gen(NamedTuple):
     t_q: jax.Array        # T quantiles [Q]
     t_edges: jax.Array    # T decile edges [11]
     k_q: jax.Array        # quantiles of k = sqrt(mean depth) per T decile [10, Qk]
+    shape_lnl: jax.Array  # ln lambda of the ABC noise shapes [52] (noise = "independent")
+    shape_log: jax.Array  # ln of the ABC noise shapes, 1 at LAM_REF [J, 52]
 
 
 def fine_grid(dlnl: float = DLNL) -> np.ndarray:
@@ -117,7 +136,18 @@ def _host_arrays(dlnl: float):
     lnc, amp, wid, floor, scale, phase = BD.band_arrays()
     return dict(lam=lam, lnl=np.log(lam), lnc=lnc, amp=amp / M_U, wid=wid, floor=floor / M_U, scale=scale, phase=phase,
                 rayleigh=BD.rayleigh_h2(lam) / M_U, cia=BD.cia_coefficient(lam) * BD.P_CIA / (K_B * M_U), t_q=np.load(T_QUANTILE_FILE),
-                **dict(np.load(K_TABLE_FILE)))
+                **dict(np.load(K_TABLE_FILE)), **dict(np.load(NOISE_SHAPE_FILE)))
+
+
+def make_noise_shapes(abc_npz="data/abc/abc_level1.npz", n: int = 2000, seed: int = 0):
+    """Noise shapes of n random ABC spectra (written once to ``noise_shapes_abc.npz``, tracked; needs ``runs/2026_12_15_abc_noise/convert.py``):
+    shape_lnl [52], shape_log [n, 52] = ln(sigma sqrt(width / WIDTH_REF)) normalized to 0 at the bin nearest LAM_REF."""
+    a = np.load(abc_npz)
+    lam = a["lam"][0]
+    i_ref = int(np.argmin(np.abs(lam - LAM_REF)))
+    idx = np.sort(np.random.default_rng(seed).choice(a["noise"].shape[0], n, replace=False))
+    s = np.log(a["noise"][idx] * np.sqrt(a["width"][idx] / WIDTH_REF))
+    return dict(shape_lnl=np.log(lam), shape_log=s - s[:, [i_ref]])
 
 
 def make(dlnl: float = DLNL, dtype=jnp.float32) -> Gen:
@@ -266,9 +296,10 @@ def binned_depth(g: Gen, theta, nuis, lo, hi, log10_pc=None):
     return base[:, None] * (1.0 + bin_rows(g.lam, f, lo, hi))
 
 
-def photon_shape(lam_um):
-    """s(lambda) = sqrt(N(LAM_REF) / N(lambda)), N ~ lambda B_lambda(T_STAR) ~ lambda^-4 / (exp(hc / lambda k T) - 1)."""
-    c2 = 14387.77 / T_STAR  # hc / k in um K
+def photon_shape(lam_um, t_star=T_STAR):
+    """s(lambda) = sqrt(N(LAM_REF) / N(lambda)), N ~ lambda B_lambda(T_star) ~ lambda^-4 / (exp(hc / lambda k T) - 1). t_star: scalar or
+    broadcastable to lam_um (e.g. [b, 1])."""
+    c2 = 14387.77 / t_star  # hc / k in um K
     n = lambda l: l**-4 / jnp.expm1(c2 / l)  # noqa: E731
     return jnp.sqrt(n(LAM_REF) / n(lam_um))
 
@@ -281,17 +312,44 @@ def noise_sd(theta, nuis, lo, hi):
     return (NOISE_C * delta_h * nuis["exposure"])[:, None] * photon_shape(0.5 * (lo + hi)) * jnp.sqrt(WIDTH_REF / (hi - lo))
 
 
-@jax.jit
-def simulate(key, g: Gen, lo, hi, mask):
+def noise_shape(g: Gen, j, lam_um):
+    """S_j(lambda) [b, n]: ABC noise shape j [b] at lambda [b, n] (linear in ln S over ln lambda, constant beyond the table)."""
+    return jnp.exp(jax.vmap(lambda jj, l: jnp.interp(jnp.log(l), g.shape_lnl, g.shape_log[jj]))(j, lam_um))
+
+
+def noise_sd_independent(key, g: Gen, lo, hi, c0):
+    """sigma_i [b, n] for ``noise = "independent"`` (module docstring) and its draws (sigma_ref, shape index) [b]. c0 [b]: noise-free mean depth."""
+    b, dt = lo.shape[0], lo.dtype
+    k_s, k_j, k_z = jax.random.split(key, 3)
+    cap = SIGMA_REF_MAX_C * c0
+    a, z = jnp.log(jnp.minimum(SIGMA_REF_RANGE[0], cap)), jnp.log(jnp.minimum(SIGMA_REF_RANGE[1], cap))
+    sigma_ref = jnp.exp(a + (z - a) * jax.random.uniform(k_s, (b,), dt))
+    j = jax.random.randint(k_j, (b,), 0, g.shape_log.shape[0])
+    jitter = jnp.exp(JITTER_DEX * np.log(10.0) * jax.random.normal(k_z, lo.shape, dt))
+    sigma = sigma_ref[:, None] * noise_shape(g, j, 0.5 * (lo + hi)) * jitter * jnp.sqrt(WIDTH_REF / (hi - lo))
+    return sigma, dict(sigma_ref=sigma_ref, noise_shape_index=j)
+
+
+@partial(jax.jit, static_argnames="noise")
+def simulate(key, g: Gen, lo, hi, mask, noise: str = "scale_height"):
     """Fresh theta, nuisance and noise for padded layouts lo, hi, mask [b, n] (padded bins must lie inside the range).
-    Returns dict theta [b, 6], mu (noise-free), sigma, y [b, n] (0 / 1 / 0 in padded bins) and the nuisance."""
+    Returns dict theta [b, 6], mu (noise-free), sigma, y [b, n] (0 / 1 / 0 in padded bins) and the nuisance (+ the noise draws for
+    ``noise = "independent"``)."""
+    if noise not in NOISE_MODES:
+        raise ValueError(f"unknown noise mode {noise!r}")
     k_th, k_nu, k_eps = jax.random.split(key, 3)
     theta = sample_theta(k_th, g, lo.shape[0])
     nuis = sample_nuisance(k_nu, theta, g)
     mu = binned_depth(g, theta, nuis, lo, hi)
-    sigma = noise_sd(theta, nuis, lo, hi)
+    extra = {}
+    if noise == "scale_height":
+        sigma = noise_sd(theta, nuis, lo, hi)
+    else:
+        w = jnp.where(mask, jnp.log(hi / lo), 0.0)
+        c0 = jnp.sum(w * jnp.where(mask, mu, 0.0), axis=1) / jnp.maximum(jnp.sum(w, axis=1), 1e-30)
+        sigma, extra = noise_sd_independent(jax.random.fold_in(k_eps, 1), g, lo, hi, c0)
     y = mu + sigma * jax.random.normal(k_eps, lo.shape, lo.dtype)
-    return dict(theta=theta, mu=jnp.where(mask, mu, 0.0), sigma=jnp.where(mask, sigma, 1.0), y=jnp.where(mask, y, 0.0), **nuis)
+    return dict(theta=theta, mu=jnp.where(mask, mu, 0.0), sigma=jnp.where(mask, sigma, 1.0), y=jnp.where(mask, y, 0.0), **nuis, **extra)
 
 
 # ---------------------------------------------------------------------------------------------------------------- layouts

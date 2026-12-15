@@ -1407,3 +1407,21 @@ then σ × k, k = 0.25 … 4. Script `runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` 
   (real CO2 feature) + < 1 µm; CO from 4.5–4.8 µm (44–47 % of |IG|); H2O mostly < 1 µm (45 %) and 1–2 µm; CH4 1.6–1.7, 2.2, 3.2 µm; NH3 2.9–3.05 µm.
 - **The flat IG baseline is out of range for simulated spectra too** (`baseline_check.py`, first 300 spectra): D0 median 0.86, 100 % flagged
   (ariel); 0.45, 63 % (A); at the spectra themselves 14 % / 7 %. WASP-39b D0 0.61–0.77 (k = 0.5 … 2). Holds for every depth-IG map of slice 014.
+
+## 2026-12-15 — slice 015, step 1a: the ABC noise (ArielRad) vs the planet, and vs our generator
+`runs/2026_12_15_abc_noise/analyse.py` on all 105,887 ABC spectra (noise per Ariel bin from `observations.hdf5`, planets from `all_data.csv`)
+and 20,000 spectra of our generator (default noise, Ariel layout). σ_ref = σ at 1.5 µm scaled to a 0.1 µm bin; δ_H = 2 h (R_p / R_⋆)², h = H / R_p.
+| quantity (1 / 5 / 50 / 95 / 99 %) | ABC | our generator |
+|---|---|---|
+| σ_ref (ppm) | 0.4 / 1.2 / 7.5 / 38 / 63 | 0.6 / 1.2 / 12 / 151 / 323 |
+| σ_ref / c | 0.00024 / 0.00073 / 0.0035 / 0.0090 / 0.013 | 0.00039 / 0.0011 / 0.0063 / 0.022 / 0.031 |
+| σ_ref / δ_H | 0.10 / 0.11 / 0.19 / 0.31 / 0.44 | 0.13 / 0.14 / 0.26 / 0.48 / 0.51 |
+| corr(ln σ_ref, T / ln h / ln δ_H) | +0.37 / −0.04 / +0.96 | +0.51 / +0.40 / +0.96 |
+| R² of T on ln(median σ / c) | 0.000 | 0.100 |
+| shape σ √(Δλ / 0.1) / σ_ref at 0.55 / 2.0 / 4.0 / 7.3 µm (median) | 0.83 / 1.96 / 3.87 / 29.9 | 0.64 / 1.31 / 3.08 / 6.90 (fixed) |
+- **ABC's noise is tied to the planet as well:** ABC chose the number of transits (3 … 1.4 million, median 261) per planet, so σ_ref ∝ δ_H
+  (r = 0.96, σ_ref / δ_H within ≈ 2.8× for 90 % of planets). Our generator copied this (that was its design), but more strongly through h:
+  in ABC, σ / c carries no linear T information (R² 0.000, corr with ln h −0.04); in ours R² 0.10, corr +0.40.
+- **Shape:** ABC's varies between planets (5–95 % at 0.55 µm: 0.63–2.0; at 7.3 µm: 8.7–76) and rises much more steeply to the red than our
+  fixed one (30 vs 6.9 at 7.3 µm). The photon shape with each ABC star's own T explains part; the rest is up to +0.64 dex in the red (sd 0.12 dex).
+- For slice 015: noise that is realistic *for ABC* is not planet-independent (SNR targeting). Real single targets (WASP-39b) are not SNR-targeted.

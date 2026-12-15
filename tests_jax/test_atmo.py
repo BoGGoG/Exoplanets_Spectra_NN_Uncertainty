@@ -170,3 +170,72 @@ def test_radius_ratio_follows_the_table_of_its_t_decile():
     nu = G.sample_nuisance(jax.random.PRNGKey(1), th, g)
     rp = np.asarray(nu["r0"]) / G.R_JUP
     assert np.mean((rp >= G.RP_RANGE[0] * 0.999) & (rp <= G.RP_RANGE[1] * 1.001)) > 0.99
+
+
+# ------------------------------------------------------------------------------------------------- noise = "independent" (slice 015)
+
+def _layouts(b=4000, n=20):
+    edges = np.exp(np.linspace(np.log(0.6), np.log(7.0), n + 1))
+    lo = jnp.asarray(np.tile(edges[:-1], (b, 1)), jnp.float32)
+    hi = jnp.asarray(np.tile(edges[1:], (b, 1)), jnp.float32)
+    return lo, hi, jnp.ones((b, n), bool)
+
+
+def test_default_noise_is_unchanged_by_the_option():
+    g = G.make()
+    lo, hi, m = _layouts(64)
+    key = jax.random.PRNGKey(3)
+    a, b = G.simulate(key, g, lo, hi, m), G.simulate(key, g, lo, hi, m, noise="scale_height")
+    for k in ("theta", "y", "sigma", "mu"):
+        np.testing.assert_array_equal(np.asarray(a[k]), np.asarray(b[k]))
+    # the formula outside jit (float32 rounding differs at 1e-7)
+    np.testing.assert_allclose(np.asarray(a["sigma"]), np.asarray(G.noise_sd(a["theta"], a, lo, hi)), rtol=1e-5)
+    with pytest.raises(ValueError):
+        G.simulate(key, g, lo, hi, m, noise="nope")
+
+
+def test_independent_noise_is_independent_of_the_planet():
+    g = G.make()
+    lo, hi, m = _layouts()
+    d = G.simulate(jax.random.PRNGKey(5), g, lo, hi, m, noise="independent")
+    # theta and planet are the same draws as with the default noise (same key): only sigma and y change
+    d0 = G.simulate(jax.random.PRNGKey(5), g, lo, hi, m)
+    np.testing.assert_array_equal(np.asarray(d["theta"]), np.asarray(d0["theta"]))
+    np.testing.assert_array_equal(np.asarray(d["mu"]), np.asarray(d0["mu"]))
+    level = np.log(np.median(np.asarray(d["sigma"]), axis=1))
+    w = np.log(np.asarray(hi / lo))
+    c0 = (w * np.asarray(d["mu"])).sum(1) / w.sum(1)
+    sref = np.asarray(d["sigma_ref"])
+    assert sref.max() <= G.SIGMA_REF_RANGE[1] * 1.001 and np.all(sref <= G.SIGMA_REF_MAX_C * c0 * 1.001)
+    # the cap depends on the planet only through c0 (seen by the model): given c0, the level is independent of the planet.
+    # Test on the spectra the cap does not touch (c0 * MAX_C above the range): there the level must be independent of everything.
+    free = G.SIGMA_REF_MAX_C * c0 > G.SIGMA_REF_RANGE[1]
+    assert free.sum() > 500   # ≈ 20 % of the spectra (deep transits)
+    planet = {"T": np.asarray(d["theta"][:, 0]), "r0": np.log(np.asarray(d["r0"])), "rstar": np.log(np.asarray(d["rstar"])),
+              "g": np.log(np.asarray(d["g"])), "c0": np.log(c0)}
+    for name, v in planet.items():
+        assert abs(np.corrcoef(level[free], v[free])[0, 1]) < 4 / np.sqrt(free.sum()), name   # |r| < 4 sd of r under independence
+    # the default noise is tied to T (the slice 014 problem); the test above would catch it
+    assert abs(np.corrcoef(np.log(np.median(np.asarray(d0["sigma"]), axis=1)), planet["T"])[0, 1]) > 0.2
+
+
+def test_independent_noise_formula_and_bin_width_scaling():
+    g = G.make()
+    lo, hi, _ = _layouts(8)
+    c0 = jnp.full((8,), 1.0)   # deep enough: the cap never binds
+    sigma, ex = G.noise_sd_independent(jax.random.PRNGKey(2), g, lo, hi, c0)
+    lam = 0.5 * (lo + hi)
+    smooth = ex["sigma_ref"][:, None] * G.noise_shape(g, ex["noise_shape_index"], lam) * jnp.sqrt(G.WIDTH_REF / (hi - lo))
+    jit = np.log10(np.asarray(sigma / smooth))
+    assert 0.025 < jit.std() < 0.1   # the per-bin jitter, JITTER_DEX = 0.05
+    # same draws, every bin 4x wider: sigma halves (photon noise) up to the change of the shape at the new centre
+    sigma4, _ = G.noise_sd_independent(jax.random.PRNGKey(2), g, lo, lo + 4 * (hi - lo), c0)
+    lam4 = lo + 2 * (hi - lo)
+    ratio = sigma4 / sigma * 2.0 / (G.noise_shape(g, ex["noise_shape_index"], lam4) / G.noise_shape(g, ex["noise_shape_index"], lam))
+    np.testing.assert_allclose(np.asarray(ratio), 1.0, rtol=1e-4)
+    # the shapes: 1 at LAM_REF, the table's values at the ABC bin centres, constant beyond them
+    j = jnp.arange(3)
+    np.testing.assert_allclose(np.asarray(G.noise_shape(g, j, jnp.full((3, 1), G.LAM_REF))), 1.0, atol=0.06)  # nearest ABC bin 1.55 um
+    centres = jnp.exp(jnp.tile(g.shape_lnl, (3, 1)))
+    np.testing.assert_allclose(np.asarray(G.noise_shape(g, j, centres)), np.exp(np.asarray(g.shape_log[:3])), rtol=1e-4)
+    np.testing.assert_allclose(np.asarray(G.noise_shape(g, j, jnp.full((3, 1), 7.8))[:, 0]), np.exp(np.asarray(g.shape_log[:3, -1])), rtol=1e-5)

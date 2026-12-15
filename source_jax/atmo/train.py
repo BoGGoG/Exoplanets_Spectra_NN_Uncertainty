@@ -114,6 +114,7 @@ class AtmoTrainConfig:
     snapshot_every: int = 0      # > 0: save raw and EMA weights every N steps (OUT/snap_{raw,ema}_<step>.eqx)
     lr_schedule: str = "cosine"  # "cosine" (make_schedule: warmup, cosine, restarts) or "hold_decay" (atmo_schedule; slice 014, step 2)
     decay_steps: int = 0         # hold_decay: length of the final linear decay lr -> lr_final
+    noise: str = "scale_height"  # generator noise model (generator.NOISE_MODES; "independent": slice 015)
 
 
 def atmo_set_config(scfg: SetConfig) -> SetConfig:
@@ -151,19 +152,19 @@ class AtmoPool:
     def choose(self, rng: np.random.Generator) -> int:
         return int(rng.choice(len(self.groups), p=self.p))
 
-    def batch(self, gen: G.Gen, g: int, key, batch_size: int, m0, s0):
+    def batch(self, gen: G.Gen, g: int, key, batch_size: int, m0, s0, noise: str = "scale_height"):
         gr = self.groups[g]
-        return _sample(key, gen, gr["lo"], gr["hi"], gr["n"], m0, s0, batch_size=batch_size)
+        return _sample(key, gen, gr["lo"], gr["hi"], gr["n"], m0, s0, batch_size=batch_size, noise=noise)
 
 
-@partial(jax.jit, static_argnames="batch_size")
-def _sample(key, gen, lo, hi, n, m0, s0, batch_size: int):
+@partial(jax.jit, static_argnames=("batch_size", "noise"))
+def _sample(key, gen, lo, hi, n, m0, s0, batch_size: int, noise: str = "scale_height"):
     """(LO, HI, Y, S, M, Z) for batch_size random rows of one pool group, fresh theta / nuisance / noise."""
     k_idx, k_sim = jax.random.split(key)
     idx = jax.random.randint(k_idx, (batch_size,), 0, lo.shape[0])
     lo, hi, n = lo[idx], hi[idx], n[idx]
     mask = jnp.arange(lo.shape[1])[None, :] < n[:, None]
-    sim = G.simulate(k_sim, gen, lo, hi, mask)
+    sim = G.simulate(k_sim, gen, lo, hi, mask, noise=noise)
     return lo, hi, sim["y"], sim["sigma"], mask, (sim["theta"] - m0) / s0
 
 
@@ -175,14 +176,14 @@ def draw_layouts(rng: np.random.Generator, n: int, r_range, layout_set: str = "r
     return [random_layout(rng, r_range=r_range, lam_range=LAM_RANGE) for _ in range(n)]
 
 
-def simulate_layouts(gen: G.Gen, lays, key, chunk: int = 256):
+def simulate_layouts(gen: G.Gen, lays, key, chunk: int = 256, noise: str = "scale_height"):
     """Spectra for a list of layouts (host numpy, float64 copies of the float32 results). Returns dict LO, HI, M, theta, y, sigma, mu."""
     LO, HI, M = pad(lays)
     parts = []
     for i in range(0, LO.shape[0], chunk):
         sl = slice(i, i + chunk)
         sim = G.simulate(jax.random.fold_in(key, i), gen, jnp.asarray(LO[sl], jnp.float32), jnp.asarray(HI[sl], jnp.float32),
-                         jnp.asarray(M[sl]))
+                         jnp.asarray(M[sl]), noise=noise)
         parts.append({k: np.asarray(sim[k], np.float64) for k in ("theta", "y", "sigma", "mu")})
     out = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
     return dict(LO=LO.astype(np.float32).astype(np.float64), HI=HI.astype(np.float32).astype(np.float64), M=M, **out)
@@ -338,7 +339,7 @@ def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
         lays = [G.ariel_layout()] * tcfg.n_val
     else:
         lays = draw_layouts(rng, tcfg.n_val, (tcfg.r_min, tcfg.r_max))
-    return simulate_layouts(gen, lays, jax.random.PRNGKey(tcfg.seed + 2000))
+    return simulate_layouts(gen, lays, jax.random.PRNGKey(tcfg.seed + 2000), noise=tcfg.noise)
 
 
 def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: bool = False, stop_after: int | None = None,
@@ -428,7 +429,7 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
     def next_batch():
         nonlocal n_batch
         n_batch += 1
-        return pool.batch(gen, pool.choose(rng), jax.random.fold_in(pool_key, n_batch), tcfg.batch_size, m0_d, s0_d)
+        return pool.batch(gen, pool.choose(rng), jax.random.fold_in(pool_key, n_batch), tcfg.batch_size, m0_d, s0_d, noise=tcfg.noise)
 
     for s in range(start, end + 1):
         if accum > 1:

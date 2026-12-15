@@ -25,7 +25,7 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
       b. WASP-39b: published error bars and bin edges (Rustamkulov 2023 PRISM, Powell 2024 MIRI; or the JTEC combined spectrum behind our file).
          Gives the real σ level and shape over λ (σ / δ_H, k relative to our generator's formula).
       Output: the σ range and shapes the new generator must cover. If the downloads are not wanted: skip, choose wide ranges in 2.
-- [ ] 2. **Generator option `noise = "independent"`** (default stays `"scale_height"`: old runs and test sets reproduce exactly).
+- [x] 2. **Generator option `noise = "independent"`** (default stays `"scale_height"`: old runs and test sets reproduce exactly).
       - Level: σ_ref (ppm at λ_ref = 1.5 µm, Δλ = WIDTH_REF) **log-uniform, independent of θ and of the planet**; range from step 1
         (placeholder 20–2000 ppm, i.e. SNR from far above to far below today's).
       - Shape over λ: photon shape of a random star (T_⋆ 3000–7000 K, instead of the fixed 5500 K) × a smooth random tilt (λ^a, a ∈ [−1, 1])
@@ -56,6 +56,20 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-15 (session 1, later 2): Marco: level 0.3–300 ppm log-uniform, shapes from ABC (as proposed); look for the WASP-39b data during
+  training. Code: `noise_shapes_abc.npz` (2000 random ABC shapes, `make_noise_shapes`), `noise_sd_independent` draws a random shape, per-bin
+  jitter 0.05 dex. **Smoke test: NaN** (70–80 % of steps skipped): 0.1 % of spectra had mean depth c ≤ 0 (small planets, 300 ppm × red shape ×
+  narrow bins). **Fix: σ_ref ≤ 0.03 c0** (c0 = noise-free mean depth; old generator's 99 % of σ_ref / c = 0.031): depends on the planet only via
+  c, which the model sees, so no information on θ beyond c. Binds for ≈ 80 % of spectra (only deep transits reach 300 ppm).
+  Model-free check `runs/2026_12_15_noise_independent/check_independence.py` (20k spectra): R² of T from the σ features + ln c (gradient
+  boosting, 5-fold) **0.159 / 0.164** (ariel / random) = ln c alone 0.165 / 0.167; old noise 0.324 / 0.258. Typical rms feature / σ: median
+  2.8 (ariel; old 1.7), 5–95 % 0.15–101. Smoke test OK after the fix. Default noise bitwise unchanged vs `main`; atmo tests pass.
+- 2026-12-15 (session 1, later): Marco: commit and start. Step 1a done: ABC Level 1 `all_data.csv` + `observations.hdf5` fetched by HTTP range
+  requests (113 MB of the 3.8 GB zip) into `data/abc/`; `runs/2026_12_15_abc_noise/` (RESULTS). ABC noise ∝ δ_H too (SNR-targeted transits), but
+  σ / c has no linear T information there (R² 0.000 vs 0.10 ours); ABC's shape varies and is much redder (×30 at 7.3 µm vs ×6.9 ours).
+  Today's generator σ_ref: 1.2–151 ppm (5–95 %), ABC 1.2–38 ppm: the placeholder 20–2000 ppm was too high → SIGMA_REF_RANGE in code 1–1000 ppm (provisional).
+  Step 2 code: `noise = "independent"` in `generator.simulate` / `AtmoTrainConfig.noise` (default bitwise unchanged vs `main`, checked on 350
+  spectra; 3 new tests in `tests_jax/test_atmo.py`; atmo tests pass). Ranges still to fix with Marco.
 - 2026-12-15: slice created (Marco: next slice = noise, the MCMC floor becomes a to-do). Worktree `../Exoplanets_Marco_015` from `main` (`83f9c65`). Plan drafted.
 
 ## Outcome
