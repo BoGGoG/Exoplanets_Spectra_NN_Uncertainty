@@ -1370,3 +1370,21 @@ Code `source_jax/atmo/attribution.py` (`wrt = "log_sigma"`), `runs/2026_12_14_in
 - Reading: in the generator σ ∝ δ_H (the depth of one scale height) times m in [0.5, 2], and the network uses the noise level as information on
   the scale height (T up, CO down with larger σ, i.e. lower μ). The predicted uncertainty also scales with σ (log sd T ≈ 0.7 ln k on ariel).
   Consequence for real data: see IDEAS (binning section, "noise level carries planet information").
+
+## 2026-12-15 — slice 014, step 2b: smaller batches (first pair; step 2b stopped here)
+Runs `runs/2026_12_14_batch_size/out_b128_s0` (batch 128, lr 1e-3, 100k steps, 2410 s) and `out_b512_25k_s0` (batch 512 = 128 × 4,
+lr 2e-3, 25k steps, 2776 s); seed 0, both in parallel on the GPU (code `565605c`). Recipe otherwise = `out_st_s0` of 012 (Set Transformer,
+5 members, warmup 500, cosine to 1e-5 over each run's steps; lr = 2e-3 · √(B / 512)). Trainer's selection: raw weights in both (b512 25k: EMA
+not settled, validation NLL −0.49 vs raw −1.45). Reference: `runs/2026_12_12_model_improvements/out_st_s{0,1}` (b512, 100k).
+Test sets of 012 (CPU); R̄ = mean over the 6 parameters of RMSE / prior sd (NLL in brackets).
+| set | b512 100k (s0) | b128 100k | b512 25k | b128 vs b512 100k | b128 vs b512 25k | seed scatter b512 100k |
+|---|---|---|---|---|---|---|
+| ariel | 0.4174 (−5.29) | 0.4202 (−5.17) | 0.4208 (−5.16) | +0.67 % | −0.13 % | 0.07 % |
+| A | 0.6965 (−1.43) | 0.6999 (−1.35) | 0.7000 (−1.34) | +0.48 % | −0.01 % | 0.05 % |
+| F | 0.4081 (−5.55) | 0.4101 (−5.48) | 0.4101 (−5.49) | +0.49 % | −0.00 % | 0.09 % |
+| C | 0.5073 (−3.95) | 0.5144 (−3.79) | 0.5165 (−3.77) | +1.41 % | −0.40 % | 0.13 % |
+| C2 | 0.5519 (−3.15) | 0.5592 (−2.89) | 0.5724 (−2.70) | +1.32 % | −2.31 % | 0.79 % |
+- Reading rule (before the runs: better / worse = R̄ on A and F lower / higher by > 1 %): **equal** in both groups.
+  Same steps: b128 (1/4 of the spectra) is consistently a little worse (+0.5 % on A, F; > 5× the seed scatter; NLL worse by 0.07–0.12).
+  Same spectra seen (12.8M): b128 100k = b512 25k on A, F; only C2 favours b128 (−2.3 %, the noisiest set).
+- **Smaller batches give no gain.** Step 2b stopped here (Marco, 2026-12-15); b256, b64, b256 50k, b64 200k not run.

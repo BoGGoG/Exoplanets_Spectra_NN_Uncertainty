@@ -67,7 +67,7 @@ def _(mo):
 
     - Step 1 (warm restarts of the 100k model): **no gain**; plots and table in the 013 notebook, section 5.1.
     - Step 2 (long constant low lr after the 250k model): **no gain** (section 1).
-    - Step 2b (batch sizes): first two runs started 2026-12-15 (b128 100k, b512 25k; seed 0); results later.
+    - Step 2b (smaller batches, first pair): **no gain**; then stopped (section 1b).
     - Step 4: **integrated gradients**: which bins drive which prediction (section 2); w.r.t. the error bars: **the model reads the planet from the noise level** (section 3).
     """)
 
@@ -207,6 +207,98 @@ def _(BLUE, GREY, ORANGE, PARAMS, SIM_LABEL, STEP2_TEST, alt, mo, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
+    ## 1b. Step 2b: smaller batches (first pair; then stopped)
+
+    - Base: the **100k** Set Transformer of 012 (`out_st_s*`, batch 512 = 128 × 4, lr 2e-3, cosine to 1e-5). lr = 2e-3 · √(B / 512).
+    - **Same steps:** b128 100k vs b512 100k (b128 sees 1/4 of the spectra). **Same spectra seen** (12.8M): b128 100k vs b512 25k.
+    - Seed 0 only. Rule (fixed before): better / worse = R̄ on A and F lower / higher by **> 1 %**.
+    - Result: **equal in both** → no gain; at the same steps b128 is consistently a little worse (+0.5 %, NLL worse). 2b stopped here (b256, b64 not run).
+    """)
+
+
+@app.cell
+def _(PARENT_DIR, STEP2_DIR, json, np, pl):
+    _B = STEP2_DIR.parent / "2026_12_14_batch_size"
+    # name: (run dir, batch size); spectra seen = step · batch
+    BATCH_RUNS = {"b512, 100k steps (012)": (PARENT_DIR / "out_st_s0", 512), "b128, 100k steps": (_B / "out_b128_s0", 128),
+                  "b512, 25k steps": (_B / "out_b512_25k_s0", 512)}
+
+    def _hist(d):
+        return [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines() if l.strip()]
+
+    # validation curves of the raw weights (the EMA of the 25k run never settles; the trainer selected raw there and for b128)
+    BATCH_CURVES = pl.DataFrame([dict(run=_n, step=x["step"], spectra_M=x["step"] * _bs / 1e6, val_nll=x["nll_ensemble"],
+                                      val_rbar=float(np.mean(x["rmse_rel_prior"])))
+                                 for _n, (_d, _bs) in BATCH_RUNS.items() for x in _hist(_d)])
+
+    # test sets: R̄ and NLL; seed 1 of the reference for the seed scatter
+    _runs = {**{n: d for n, (d, _) in BATCH_RUNS.items()}, "b512, 100k steps (012), seed 1": PARENT_DIR / "out_st_s1"}
+    BATCH_TEST = pl.DataFrame([dict(run=_n, set=_st, rbar=float(np.mean(_S[_st]["rmse_rel_prior"])), nll=float(_S[_st]["nll"]))
+                               for _n, _d in _runs.items() for _S in [json.loads((_d / "eval/summary.json").read_text())["sets"]]
+                               for _st in ("ariel", "A", "F", "C", "C2")])
+    return BATCH_CURVES, BATCH_RUNS, BATCH_TEST
+
+
+@app.cell
+def _(
+    BATCH_CURVES,
+    BATCH_RUNS,
+    BATCH_TEST,
+    BLUE,
+    GREY,
+    INK,
+    ORANGE,
+    SIM_LABEL,
+    alt,
+    mo,
+    pl,
+):
+    _dom = list(BATCH_RUNS)
+    _col = alt.Color("run:N", scale=alt.Scale(domain=_dom, range=[INK, ORANGE, BLUE]), legend=alt.Legend(orient="top", title=None))
+    _late = BATCH_CURVES.filter(pl.col("spectra_M") >= 2)
+
+    def _panel(x, xtitle, y, ytitle, title):
+        return alt.Chart(_late).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=12)).encode(
+            x=alt.X(f"{x}:Q", title=xtitle, axis=alt.Axis(format="~s")),
+            y=alt.Y(f"{y}:Q", title=ytitle, scale=alt.Scale(zero=False)), color=_col,
+            tooltip=["run", "step", alt.Tooltip("spectra_M:Q", format=".1f"), alt.Tooltip(f"{y}:Q", format=".4f")]).properties(
+            width=300, height=200, title=title)
+
+    _sub = ["Set Transformer, 5 members, seed 0; validation set of 012; raw weights (the 25k run's EMA never settles)", SIM_LABEL]
+    fig_batch_curves = alt.vconcat(
+        alt.hconcat(_panel("spectra_M", "spectra seen (millions)", "val_rbar", "R̄", "validation R̄ vs spectra seen"),
+                    _panel("spectra_M", "spectra seen (millions)", "val_nll", "NLL", "validation NLL vs spectra seen")),
+        alt.hconcat(_panel("step", "step", "val_rbar", "R̄", "validation R̄ vs step"),
+                    _panel("step", "step", "val_nll", "NLL", "validation NLL vs step"))).properties(
+        title=alt.TitleParams("Step 2b: learning curves of the batch sizes", anchor="start", subtitle=_sub, subtitleColor=GREY))
+
+    _ref = BATCH_TEST.filter(pl.col("run") == _dom[0]).select("set", pl.col("rbar").alias("ref"))
+    _t = (BATCH_TEST.join(_ref, on="set").with_columns((100 * (pl.col("rbar") / pl.col("ref") - 1)).alias("change"))
+          .filter(pl.col("run") != _dom[0]))
+    _band = alt.Chart(alt.Data(values=[dict(lo=-1, hi=1)])).mark_rect(color=GREY, opacity=0.15).encode(y="lo:Q", y2="hi:Q")
+    _zero = alt.Chart(alt.Data(values=[dict(z=0)])).mark_rule(color=GREY).encode(y="z:Q")
+    _pts = alt.Chart(_t).mark_point(filled=True, size=70).encode(
+        x=alt.X("set:N", sort=["ariel", "A", "F", "C", "C2"], title="test set", axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("run:N"),
+        y=alt.Y("change:Q", title="R̄ change vs b512 100k (%)"),
+        color=alt.Color("run:N", scale=alt.Scale(domain=_dom[1:] + ["b512, 100k steps (012), seed 1"], range=[ORANGE, BLUE, GREY]),
+                        legend=alt.Legend(orient="top", title=None)),
+        tooltip=["run", "set", alt.Tooltip("change:Q", format="+.2f")])
+    fig_batch_test = (_band + _zero + _pts).properties(width=420, height=220, title=alt.TitleParams(
+        "Test sets of 012: R̄ change vs b512 100k (seed 0)", anchor="start", subtitleColor=GREY,
+        subtitle=["grey band: ±1 % (the rule, on A and F); grey points: seed 1 of the reference = seed scatter; lower is better", SIM_LABEL]))
+
+    _tab = (BATCH_TEST.with_columns(pl.format("{} ({})", pl.col("rbar").round(4), pl.col("nll").round(2)).alias("v"))
+            .pivot(on="run", index="set", values="v"))
+    mo.vstack([fig_batch_curves,
+               mo.md("- At the **same spectra seen**, b128 and b512 25k lie on top of each other; at the **same step**, b128 lags behind b512 100k."),
+               fig_batch_test,
+               mo.md("Test R̄ (NLL); 5000 spectra per set (C, C2 2000):"),
+               mo.ui.table(_tab, selection=None, show_download=False, pagination=False)])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     ## 2. Integrated gradients (IG) w.r.t. the depths
 
     - **Model** (all plots): Set Transformer, the final model of slice 012 (`out_dec200_st_s0`, 5 members, 250k steps); outputs = ensemble mean and log sd per parameter, in prior-standardized units z.
@@ -267,6 +359,7 @@ def _(
     pl,
 ):
     OUTPUTS = {"mean": 0, "log sd": 6}  # offset of the output block in the 12 IG outputs
+    GREEN = "#2e9e5b"  # IG of the log sd in the density plots
 
     def band_rules(mol):
         """Vertical rules at the generator's bands of molecule mol (the 3 strongest labelled); None for T."""
@@ -275,8 +368,9 @@ def _(
         rows = sorted(BD.BANDS[mol], key=lambda b: -b[1])
         data = [dict(λ=c, label=f"{c:g}" if i < 3 else "") for i, (c, a, w) in enumerate(rows)]
         base = alt.Chart(alt.Data(values=data))
-        rule = base.mark_rule(color=GREY, strokeDash=[3, 3]).encode(x="λ:Q")
-        text = base.mark_text(color=GREY, dy=-4, fontSize=9, baseline="bottom").encode(x="λ:Q", y=alt.value(0), text="label:N")
+        x = alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]))  # same log scale as the data layer (else the axis widens)
+        rule = base.mark_rule(color=GREY, strokeDash=[3, 3]).encode(x=x)
+        text = base.mark_text(color=GREY, dy=-4, fontSize=9, baseline="bottom").encode(x=x, y=alt.value(0), text="label:N")
         return rule + text
 
     def _with_bands(ch, j):
@@ -305,20 +399,25 @@ def _(
             tooltip=["group", alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("value:Q", format=".4f")])
         return _with_bands(bars, j).properties(width=width, height=110, title=title or f"{PARAM_LABELS[j]} ({output})")
 
-    def density_chart(r, output, j, width=520, title="", n_grid=80):
-        """Random layouts: each bin's |IG| spread over its range, per ln λ, averaged over spectra, normalized to area 1."""
+    def density_chart(r, j, width=760, n_grid=80):
+        """Random layouts: each bin's |IG| spread over its range, per ln λ, averaged over spectra, normalized to area 1;
+        posterior mean (blue) and log sd (green) of parameter j in one panel."""
         g = np.linspace(np.log(0.5), np.log(7.8), n_grid + 1)
         lo, hi, m = np.log(r["LO"]), np.log(r["HI"]), r["M"]
         ov = np.clip(np.minimum(hi[..., None], g[1:]) - np.maximum(lo[..., None], g[:-1]), 0, None)
         ov = np.where(m[..., None], ov / np.maximum(hi - lo, 1e-12)[..., None], 0.0)
-        dens = np.einsum("bn,bng->g", np.abs(r["ig"][:, OUTPUTS[output] + j]), ov) / np.diff(g)
-        dens = dens / (dens * np.diff(g)).sum()
-        d = pl.DataFrame(dict(λ=np.exp(0.5 * (g[1:] + g[:-1])), density=dens))
-        area = alt.Chart(d).mark_area(opacity=0.5, line=True).encode(
+        parts = []
+        for output in OUTPUTS:
+            dens = np.einsum("bn,bng->g", np.abs(r["ig"][:, OUTPUTS[output] + j]), ov) / np.diff(g)
+            dens = dens / (dens * np.diff(g)).sum()
+            parts.append(pl.DataFrame(dict(output=output, λ=np.exp(0.5 * (g[1:] + g[:-1])), density=dens)))
+        area = alt.Chart(pl.concat(parts)).mark_area(opacity=0.35, line=True).encode(
             x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)")),
-            y=alt.Y("density:Q", title="|IG| per ln λ (area 1)"),
-            tooltip=[alt.Tooltip("λ:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")])
-        return _with_bands(area, j).properties(width=width, height=110, title=title or f"{PARAM_LABELS[j]} ({output})")
+            y=alt.Y("density:Q", title="|IG| per ln λ (area 1)", stack=None),
+            color=alt.Color("output:N", scale=alt.Scale(domain=list(OUTPUTS), range=[BLUE, GREEN]),
+                            legend=alt.Legend(orient="top", title="IG of the")),
+            tooltip=["output", alt.Tooltip("λ:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")])
+        return _with_bands(area, j).properties(width=width, height=110, title=PARAM_LABELS[j])
 
     def source_title(text, spectra):
         """Plot title with the model, the simulator and the spectra as subtitle lines."""
@@ -340,6 +439,10 @@ def _(mo):
 
     - Left: the posterior **mean**; right: the **log sd** (the predicted uncertainty).
     - IG of each bin **divided by its width in ln λ**, so wide bins (the photometers) do not win by width alone.
+    - Why ln(λ_hi / λ_lo) ≈ Δλ / λ and not Δλ in µm:
+        - Ariel bins ≈ constant R = λ / Δλ → equally wide in ln λ; per µm, red bins would shrink ≈ 10× just by position
+        - generator bands are Gaussians in ln λ → equally strong bands give equal peaks at any λ
+        - log λ axis → **area under the curve = summed IG** of that range
     - Bars = bins. Dashed = the generator's bands of that molecule (3 strongest labelled, µm).
     - Colour: true value in the **upper** vs **lower** third of the prior range (T: by quantile). Lower third of a log X ≈ not detectable.
     """)
@@ -358,15 +461,15 @@ def _(mo):
     ### Random layouts (set A): IG density over wavelength
 
     - Each bin's |IG| spread over its wavelength range, per unit ln λ, then averaged over 1000 spectra (R 0.5–100, any coverage).
-    - Where the model looks, independent of the Ariel binning. Area 1 per panel. Left mean, right log sd.
+    - Where the model looks, independent of the Ariel binning. Blue = posterior **mean**, green = **log sd**; each curve area 1.
     """)
 
 
 @app.cell
 def _(density_chart, grid, ig_sets, mo):
     mo.stop(ig_sets["A"] is None, mo.md("Set A: no IG output yet."))
-    grid(lambda j, out: density_chart(ig_sets["A"], out, j), ["mean", "log sd"],
-         "IG w.r.t. the depths, density per ln λ, random layouts (left: posterior mean, right: log sd)",
+    grid(lambda j, _: density_chart(ig_sets["A"], j), ["mean and log sd"],
+         "IG w.r.t. the depths, density per ln λ, random layouts (blue: posterior mean, green: log sd)",
          "the first 1000 of the 012 test set A (random layouts, R 0.5–100)")
 
 

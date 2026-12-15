@@ -23,8 +23,8 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       (`runs/2026_12_14_constant_lr/`: config from the parent's meta.json, launch.sh both seeds ≈ 3 h, evaluate.sh incl. the 80k snapshot).
       Reading rule (before the runs): gain = R̄ on A and F better than the 250k parent by > 1 %.
       **Done 2026-12-15: no gain** (R̄ −0.0 … −0.1 % on ariel / A / F, −0.3 % on C2; NLL −0.01 … −0.04; RESULTS 2026-12-15).
-- [ ] 2b. **Smaller batches** (Marco, 2026-12-14: 256, 128, 64; lr √-scaled; both comparisons; max 2–3 h per group; start in a later
-      session). **2026-12-15: first pair run (b128 100k, b512 25k, seed 0); test evaluation pending.** Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
+- [x] 2b. **Smaller batches** (Marco, 2026-12-14: 256, 128, 64; lr √-scaled; both comparisons; max 2–3 h per group; start in a later
+      session). **Done 2026-12-15 (first pair only, then stopped with Marco's OK): no gain.** b128 100k vs b512 100k: +0.5 % on A, F (equal by the rule, but consistently worse; NLL worse); b128 100k vs b512 25k (same spectra): equal. RESULTS 2026-12-15. Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
       512 = 128 × 4, lr 2e-3, warmup 500, cosine to 1e-5); config checked equal to its meta. lr = 2e-3 · √(B / 512) (square-root rule for
       Adam): 256 1.41e-3, 128 1.0e-3, 64 7.1e-4. Each run: warmup 500, cosine over its own steps.
       - **Group "steps"** (same 100k steps): b256 (128 × 2), b128 (128 × 1), b64 (64 × 1); they see 1/2, 1/4, 1/8 of the spectra of
@@ -81,6 +81,7 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-15 (session 4, later): step 2b test evaluation done (CPU, ≈ 45 min). By the rule **equal** in both groups, so **no gain**: b128 100k +0.48 / +0.49 % on A / F vs b512 100k (> 5× seed scatter, NLL −1.35 vs −1.43 on A), b128 100k vs b512 25k −0.01 / −0.00 %. Marco: stop 2b here (b256, b64 and the rest of the spectra group not run). RESULTS entry; notebook section 1b. Run worktree removed. Notebook also: ln λ explanation in the IG section; set A density plot with mean (blue) and log sd (green) in one panel; band rules on the log x-scale (the layered linear scale had widened the axis below 0.5 µm).
 - 2026-12-15 (session 4): step 2b, first pair started with Marco's OK (1-h budget): b128 100k and b512 25k, seed 0, in parallel from a
   detached run worktree (`565605c`; `/tmp/s014/launch2.sh` = launch.sh limited to these two, absolute output paths). Done in 2410 s / 2776 s
   (≈ 6 min startup). Trainer selected raw weights (b512 25k: EMA not settled). Validation (seed 0): b128 NLL −1.435, R̄ 0.6937; b512 25k
