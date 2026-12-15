@@ -339,6 +339,10 @@ def _(mo):
     mo.md(r"""
     ## 2. Integrated gradients (IG) w.r.t. the depths
 
+    - **Depth** = transit depth = fraction of the starlight the planet blocks, $(R(\lambda)/R_\star)^2$, one value per bin = the spectrum.
+        - Where a molecule absorbs, the atmosphere is opaque higher up → the planet looks bigger → larger depth: these bumps are the bands.
+        - ≈ 1 % for a hot Jupiter; the molecular signal is a small ripple on top (≈ δ_H, the depth of one scale height).
+        - Notation: $y_i$ = depth in bin $i$ (the model's input, with $\sigma_i$); $c$ = mean depth of the spectrum; $y_t = (y/c - 1)/s$ = the normalized spectrum the model sees ($s$ = amplitude).
     - **Model** (all plots): Set Transformer, the final model of slice 012 (`out_dec200_st_s0`, 5 members, 250k steps); outputs = ensemble mean and log sd per parameter, in prior-standardized units z.
     - **Simulator** (all plots): the **more realistic toy** (slice 011 generator: isothermal transit formula, made-up molecular bands at the real positions, random planet and star). Not the toy of slices 007–010, not the real (ABC) data.
     - $\mathrm{IG}_i = (y_i - b_i)\int_0^1 \partial f/\partial y_i\,(b + \alpha(y-b))\,d\alpha$ for bin $i$; **sum over bins = $f(y) - f(b)$** (completeness).

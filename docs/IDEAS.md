@@ -186,6 +186,11 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   (`AuxillaryTable.csv`) how σ relates to the planet there; repeat the σ-scaling test (`runs/2026_12_14_integrated_gradients/sigma_scan.py`)
   on the retrained model. Until then IG w.r.t. σ is not meaningful (every σ-only baseline is out of range). RESULTS 2026-12-15.
 
+- **IG with a "same spectrum without H2O" baseline (to do later, Marco 2026-12-15).** In slice 014 the IG of log X H2O on the Ariel bins
+  also sits on the 0.55 / 0.69 µm photometers (continuum level), not only on the H2O bands. Test: baseline = the same spectrum (same planet,
+  θ, layout, σ) simulated with H2O removed (log X H2O at the prior minimum); IG then attributes only the H2O signal. Script base:
+  `source_jax/atmo/attribution.py`, `runs/2026_12_14_integrated_gradients/`.
+
 ## Paper
 - **The paper draft (`Writeup/LaTeX/`) is stale** (Marco, 2026-11-26): its ensembles use dropout. Do not refer to it in notes or slides. A new paper is written
   once there are enough good results. Until then `docs/notes/repulsive_ensembles.tex` is the running document, updated with new findings.
