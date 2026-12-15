@@ -177,7 +177,7 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   spectra per parameter; check against the known molecular bands of the generator (H2O, CO2 at 4.3 µm, CH4 3.3 µm, CO 4.6 µm, NH3).
   Works on any binning (attribution per bin, then mapped to λ). Own slice or part of an evaluation slice.
 
-- **The noise level carries planet information in our generator (slice 014, 2026-12-15).** In `source_jax/atmo/generator.py` the noise is
+- **To do, own slice (Marco 2026-12-15: "we should tackle this"; number and order vs 015 MCMC open).** **The noise level carries planet information in our generator (slice 014, 2026-12-15).** In `source_jax/atmo/generator.py` the noise is
   σ_i = NOISE_C · δ_H · m · (photon, bin-width shape), δ_H ∝ the scale height, m in [0.5, 2] only, the shape fixed (5500 K star). So σ / c
   tells h = H / R0 up to a factor 4, and the network uses it: scaling only σ by 0.5 … 2 moves the predicted T by −0.11 … +0.14–0.17 z
   (≈ −75 … +110 K) and log X CO by +0.10 … −0.14 z (via μ); σ / 2 or a flat σ are out of range for most spectra (member disagreement).
