@@ -18,10 +18,11 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       spectra, there are no epochs; the parent cycle was 100k steps).
       Compare on the 012 test sets (ariel, A, F, merged) with the 100k parent (`out_st_s*`, same spectra) and the final 250k
       (`out_dec200_st_s*`). Reading rule (fixed before the runs): a gain = test R̄ on A and F better by > 1 % than the parent (seed scatter ≤ 0.7 %).
-- [ ] 2. **Long constant low lr** (from the old 015 step 7; Marco 2026-12-14: do not skip): constant 1e-4 for 80k, then linear to 1e-5 over
+- [x] 2. **Long constant low lr** (from the old 015 step 7; Marco 2026-12-14: do not skip): constant 1e-4 for 80k, then linear to 1e-5 over
       20k, from the final 250k model (`out_dec200_st_s{0,1}/ensemble_last.eqx`; fresh Adam, warmup 500). **Code and run prepared, not started**
       (`runs/2026_12_14_constant_lr/`: config from the parent's meta.json, launch.sh both seeds ≈ 3 h, evaluate.sh incl. the 80k snapshot).
       Reading rule (before the runs): gain = R̄ on A and F better than the 250k parent by > 1 %.
+      **Done 2026-12-15: no gain** (R̄ −0.0 … −0.1 % on ariel / A / F, −0.3 % on C2; NLL −0.01 … −0.04; RESULTS 2026-12-15).
 - [ ] 2b. **Smaller batches** (Marco, 2026-12-14: 256, 128, 64; lr √-scaled; both comparisons; max 2–3 h per group; start in a later
       session). Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
       512 = 128 × 4, lr 2e-3, warmup 500, cosine to 1e-5); config checked equal to its meta. lr = 2e-3 · √(B / 512) (square-root rule for
@@ -50,7 +51,12 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       - **Done 2026-12-14** (CPU, `runs/2026_12_14_integrated_gradients/`, RESULTS). Changes to the draft: normalization (c, s) held at
         the spectrum's values along the path ("frozen"; with c, s recomputed, s collapses to its floor near the baseline and the path changes
         only the amplitude; per-bin maps of both modes correlate 0.98–0.996 on 8 spectra, "free" needs 256 steps instead of 64). IG shown
-        **per unit ln λ** (Marco: IG / bin width, else the wide photometer bins dominate). Not done: the IG w.r.t. σ (second pass).
+        **per unit ln λ** (Marco: IG / bin width, else the wide photometer bins dominate).
+      - **IG w.r.t. σ** (Marco 2026-12-14: wanted; 2026-12-15): `wrt = "log_sigma"`, baselines σ / k and flat σ. **Not usable**: every
+        σ-only baseline is out of the training range (member disagreement: σ / 2 flags 926 of 1000 ariel spectra, flat σ 856, real σ 157;
+        σ / 4: members predict T at +10 / +22 z). Cause: the generator's σ ∝ δ_H · m (m in [0.5, 2], fixed shape), so the noise level is
+        planet information. Direct test `sigma_scan.py`: scaling only σ by 0.5 … 2 shifts T by −0.11 … +0.14–0.17 z, CO by +0.10 … −0.14 z.
+        Documented as a finding (RESULTS, IDEAS); the σ attribution maps are not shown. Still open: IG on WASP-39b (Marco: wanted).
 - [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: batch-size results (curves, test R̄ per set and parameter), integrated gradients;
       the restarts are in the 013 notebook, section 5.1 (link or short summary).
       Step 1's curves and test table are already in the 013 notebook, section 5.1 (Marco, 2026-12-14: add the plots to the previous slice's notebook).
@@ -75,6 +81,12 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-15: step 2 evaluated: **no gain** (RESULTS). IG w.r.t. σ: first with σ / 4 (64 steps, GPU): completeness off by up to 2.7 z,
+  cause = members break down at the baseline (512 steps fix the quadrature, not the baseline). Code: D and D0 (member disagreement at the input
+  and the baseline) stored per spectrum. Rerun σ / 2 and flat σ (256 steps): completeness ≤ 7.5e-4 z, but 93 % / 86 % of ariel baselines flagged.
+  Direct σ-scaling test (Marco: yes): the model reads T (and CO via μ) from the noise level (RESULTS, IDEAS). Notebook: interactive widgets
+  removed (Marco: static, for the HTML export), mean and log sd side by side, every plot titled with model / simulator / spectra; step 2 table;
+  σ section = D table + scan plots.
 - 2026-12-15: step 2 runs done (started 2026-12-14 19:27 with Marco's OK, ≈ 2.9 h, both seeds in parallel on the shared GPU; from a detached
   run worktree = `a1252d9` + the step-2 code, committed now). Validation NLL (best of raw / EMA): s0 −1.534 → −1.548 (80k) → −1.549 (100k);
   s1 −1.442 → −1.450 → −1.452; validation RMSE / prior sd per parameter unchanged within ±0.002. Test evaluation started (`evaluate.sh`).

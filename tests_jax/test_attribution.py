@@ -68,3 +68,22 @@ def test_completeness_and_padding_on_the_model():
         scale = np.maximum(np.abs(r["f"] - r["f0"]), 0.1)
         assert np.all(np.abs(r["err"]) <= 0.02 * scale), (mode, np.abs(r["err"]).max())
         assert np.all(r["ig"][~np.broadcast_to(M[:, None, :], r["ig"].shape)] == 0.0)
+
+
+def test_sigma_attribution_completeness_and_baselines():
+    """wrt = "log_sigma": completeness for both baselines, padded bins 0, y-attribution unchanged by the new arguments."""
+    from source_jax.atmo.attribution import sigma_baseline_log
+
+    ls, m = jnp.log(jnp.array([1.0, 2.0, 4.0, 1.0])), jnp.array([True, True, True, False])
+    np.testing.assert_allclose(np.asarray(sigma_baseline_log(ls, m, "scaled", 4.0)), np.log([0.25, 0.5, 1.0, 1.0]), rtol=1e-6)
+    np.testing.assert_allclose(np.asarray(sigma_baseline_log(ls, m, "flat")), [np.log(2.0)] * 3 + [0.0], rtol=1e-6, atol=1e-7)
+    models = _ensemble()
+    LO, HI, Y, S, M = _batch()
+    for base in ("scaled", "flat"):
+        r = attribute(models, LO, HI, Y, S, M, n_steps=64, chunk=2, wrt="log_sigma", sigma_base=base)
+        scale = np.maximum(np.abs(r["f"] - r["f0"]), 0.1)
+        assert np.all(np.abs(r["err"]) <= 0.02 * scale), (base, np.abs(r["err"]).max())
+        assert np.all(r["ig"][~np.broadcast_to(M[:, None, :], r["ig"].shape)] == 0.0)
+    a = attribute(models, LO, HI, Y, S, M, n_steps=8, chunk=2)
+    b = attribute(models, LO, HI, Y, S, M, n_steps=8, chunk=2, wrt="y", sigma_base="flat")
+    np.testing.assert_array_equal(a["ig"], b["ig"])

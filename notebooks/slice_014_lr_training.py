@@ -6,6 +6,7 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
+    import json
     import os
     import sys
     from pathlib import Path
@@ -23,11 +24,19 @@ def _():
 
     _ = alt.data_transformers.disable_max_rows()
 
-    IG_DIR = REPO / "runs/2026_12_14_integrated_gradients/out"
+    # run outputs are gitignored; the 012 runs live in the main checkout, this slice's runs in its worktree (later moved to the main checkout)
+    MAIN = REPO if (REPO / "runs/2026_12_12_model_improvements/out_dec200_st_s0").exists() else REPO.parent / "Exoplanets_Marco"
+    IG_DIR = next(d for d in (REPO / "runs/2026_12_14_integrated_gradients/out", MAIN / "runs/2026_12_14_integrated_gradients/out")
+                  if d.exists())
+    STEP2_DIR = next(d for d in (REPO / "runs/2026_12_14_constant_lr", MAIN / "runs/2026_12_14_constant_lr") if (d / "out_s0").exists())
+    PARENT_DIR = MAIN / "runs/2026_12_12_model_improvements"
     INK, GREY, BLUE, ORANGE = "#1f2a44", "#9aa0a6", "#257de0", "#f47230"
     PARAMS = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
     PARAM_LABELS = ["T", "log X H2O", "log X CO2", "log X CH4", "log X CO", "log X NH3"]
     LAM_TICKS = [0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7]
+    # what every plot of this notebook shows (stated in each plot's subtitle)
+    MODEL_LABEL = "model: Set Transformer, final model of slice 012 (out_dec200_st_s0; 5 members; 250k steps)"
+    SIM_LABEL = "simulator: more realistic toy (slice 011 generator: transit formula, made-up bands at the real positions; not the ABC data)"
     return (
         BD,
         BLUE,
@@ -35,10 +44,16 @@ def _():
         IG_DIR,
         INK,
         LAM_TICKS,
+        MAIN,
+        MODEL_LABEL,
         ORANGE,
         PARAMS,
         PARAM_LABELS,
+        PARENT_DIR,
+        SIM_LABEL,
+        STEP2_DIR,
         alt,
+        json,
         mo,
         np,
         pl,
@@ -50,18 +65,57 @@ def _(mo):
     mo.md(r"""
     # Slice 014: learning rate and training
 
-    - Step 1 (warm restarts): **no gain**; plots and table in the 013 notebook, section 5.1.
-    - Step 2b (batch sizes): runs pending (GPU busy).
-    - Step 4 (this notebook): **integrated gradients**: which bins drive which prediction.
+    - Step 1 (warm restarts of the 100k model): **no gain**; plots and table in the 013 notebook, section 5.1.
+    - Step 2 (long constant low lr after the 250k model): **no gain** (section 1).
+    - Step 2b (batch sizes): prepared, not run yet.
+    - Step 4: **integrated gradients**: which bins drive which prediction (section 2); w.r.t. the error bars: **the model reads the planet from the noise level** (section 3).
     """)
 
 
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## Integrated gradients (IG)
+    ## 1. Step 2: long constant low lr after the final model
 
-    - Model: final Set Transformer of 012 (`out_dec200_st_s0`, 5 members); outputs = ensemble mean and log sd per parameter, in prior-standardized units z.
+    - Start: the final Set Transformer of 012 (250k steps, `out_dec200_st_s{0,1}`), its last weights, fresh Adam.
+    - Then: 1e-4 **constant** for 80k steps, linear to 1e-5 at 100k. Seeds 0 and 1; mean of the two below.
+    - Rule (fixed before): gain = R̄ on A and F better by **> 1 %**. Result: **at most −0.1 % → no gain**; NLL a little better.
+    """)
+
+
+@app.cell
+def _(PARENT_DIR, SIM_LABEL, STEP2_DIR, json, mo, np, pl):
+    def _rbar(path, st):
+        return float(np.mean(json.loads(path.read_text())["sets"][st]["rmse_rel_prior"]))
+
+    def _nll(path, st):
+        return float(json.loads(path.read_text())["sets"][st]["nll"])
+
+    _cols = {"250k (start)": [PARENT_DIR / f"out_dec200_st_s{s}/eval/summary.json" for s in (0, 1)],
+             "+ 80k constant 1e-4": [STEP2_DIR / f"out_s{s}_h80/eval/summary.json" for s in (0, 1)],
+             "+ 100k (with decay)": [STEP2_DIR / f"out_s{s}/eval/summary.json" for s in (0, 1)]}
+    _rows = []
+    for _st in ("ariel", "A", "F", "merged", "C", "C2"):
+        _base = np.mean([_rbar(f, _st) for f in _cols["250k (start)"]])
+        _row = {"test set": _st}
+        for _k, _fs in _cols.items():
+            _v = np.mean([_rbar(f, _st) for f in _fs])
+            _row[f"R̄ {_k}"] = f"{_v:.4f}" + ("" if _k.startswith("250k") else f" ({100 * (_v / _base - 1):+.1f} %)")
+        for _k, _fs in _cols.items():
+            _row[f"NLL {_k}"] = round(np.mean([_nll(f, _st) for f in _fs]), 3)
+        _rows.append(_row)
+    mo.vstack([mo.md(f"**Test sets of 012** (R̄ = mean over the 6 parameters of RMSE / prior sd; lower is better).  \n"
+                     f"*model: Set Transformer of 012 and its two continuations (step 2), 5 members each, mean of seeds 0 and 1 · {SIM_LABEL}*"),
+               pl.DataFrame(_rows)])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 2. Integrated gradients (IG) w.r.t. the depths
+
+    - **Model** (all plots): Set Transformer, the final model of slice 012 (`out_dec200_st_s0`, 5 members, 250k steps); outputs = ensemble mean and log sd per parameter, in prior-standardized units z.
+    - **Simulator** (all plots): the **more realistic toy** (slice 011 generator: isothermal transit formula, made-up molecular bands at the real positions, random planet and star). Not the toy of slices 007–010, not the real (ABC) data.
     - $\mathrm{IG}_i = (y_i - b_i)\int_0^1 \partial f/\partial y_i\,(b + \alpha(y-b))\,d\alpha$ for bin $i$; **sum over bins = $f(y) - f(b)$** (completeness).
     - Baseline $b$: the spectrum **flat at its mean depth** (same layout, same σ). So IG answers: *how much does the feature in bin $i$ move the prediction away from "featureless"?*
     - The model normalizes each spectrum (mean depth c, amplitude s). Held fixed at the spectrum's values along the path ("frozen"); else the amplitude collapses to its floor near the baseline. Per-bin maps almost the same as with c, s recomputed (correlation 0.98–0.996 on 8 spectra), 4× cheaper.
@@ -85,7 +139,7 @@ def _(IG_DIR, mo, np):
 
 
 @app.cell
-def _(PARAM_LABELS, ig_sets, mo, np, pl):
+def _(MODEL_LABEL, PARAM_LABELS, SIM_LABEL, ig_sets, mo, np, pl):
     def _check(name, r):
         err = np.abs(r["err"])
         rel = err / np.maximum(np.abs(r["f"] - r["f0"]), 0.1)
@@ -97,22 +151,30 @@ def _(PARAM_LABELS, ig_sets, mo, np, pl):
     _df0 = pl.DataFrame(dict(parameter=PARAM_LABELS,
                              **{"median |f(y) − f(b)|, mean": np.median(np.abs(_r["f"] - _r["f0"])[:, :6], 0).round(2),
                                 "median |f(y) − f(b)|, log sd": np.median(np.abs(_r["f"] - _r["f0"])[:, 6:], 0).round(2)}))
-    mo.vstack([mo.md("**Check: completeness** (sum of IG vs f(y) − f(b)) and the size of what IG distributes (ariel):"),
+    mo.vstack([mo.md("**Check: completeness** (sum of IG vs f(y) − f(b)) and the size of what IG distributes (ariel).  \n"
+                     f"*{MODEL_LABEL} · {SIM_LABEL} · spectra: the first 1000 of the 012 test sets ariel and A*"),
                pl.DataFrame(_rows), _df0])
 
 
 @app.cell
-def _(mo):
-    output_kind = mo.ui.radio(["mean", "log sd"], value="mean", label="output", inline=True)
-    statistic = mo.ui.radio(["mean |IG|", "mean IG (signed)"], value="mean |IG|", label="statistic", inline=True)
-    mo.hstack([output_kind, statistic], justify="start", gap=2)
-    return output_kind, statistic
+def _(
+    BD,
+    BLUE,
+    GREY,
+    LAM_TICKS,
+    MODEL_LABEL,
+    ORANGE,
+    PARAMS,
+    PARAM_LABELS,
+    SIM_LABEL,
+    alt,
+    np,
+    pl,
+):
+    OUTPUTS = {"mean": 0, "log sd": 6}  # offset of the output block in the 12 IG outputs
 
-
-@app.cell
-def _(BD, GREY, alt):
-    def band_rules(mol, y_max):
-        """Vertical rules at the generator's bands of molecule mol (the 3 strongest labelled)."""
+    def band_rules(mol):
+        """Vertical rules at the generator's bands of molecule mol (the 3 strongest labelled); None for T."""
         if mol not in BD.BANDS:
             return None
         rows = sorted(BD.BANDS[mol], key=lambda b: -b[1])
@@ -122,7 +184,58 @@ def _(BD, GREY, alt):
         text = base.mark_text(color=GREY, dy=-4, fontSize=9, baseline="bottom").encode(x="λ:Q", y=alt.value(0), text="label:N")
         return rule + text
 
-    return (band_rules,)
+    def _with_bands(ch, j):
+        rules = band_rules(PARAMS[j])
+        return ch if rules is None else ch + rules
+
+    def _x_bins():
+        return alt.X("lo:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)"))
+
+    def bins_chart(r, output, j, width=520, split=True, title=""):
+        """Ariel bins: mean |IG| per ln λ of parameter j, output "mean" / "log sd"; split = by the true value (upper / lower third)."""
+        n = int(r["M"][0].sum())
+        lo, hi = r["LO"][0, :n], r["HI"][0, :n]
+        val = np.abs(r["ig"][:, OUTPUTS[output] + j, :n] / np.log(hi / lo))
+        if split:
+            th = r["theta"][:, j]
+            q1, q2 = np.quantile(th, [1 / 3, 2 / 3])
+            d = pl.concat([pl.DataFrame(dict(group=g, lo=lo, hi=hi, λ=np.sqrt(lo * hi), value=val[sel].mean(0)))
+                           for g, sel in (("upper third", th >= q2), ("lower third", th < q1))])
+            color = alt.Color("group:N", scale=alt.Scale(domain=["upper third", "lower third"], range=[BLUE, ORANGE]), title="true value")
+        else:
+            d = pl.DataFrame(dict(group="all", lo=lo, hi=hi, λ=np.sqrt(lo * hi), value=val.mean(0)))
+            color = alt.value(BLUE)
+        bars = alt.Chart(d).mark_rect(opacity=0.55 if split else 0.7).encode(
+            x=_x_bins(), x2="hi:Q", y=alt.Y("value:Q", title="mean |IG| per ln λ"), y2=alt.datum(0), color=color,
+            tooltip=["group", alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("value:Q", format=".4f")])
+        return _with_bands(bars, j).properties(width=width, height=110, title=title or f"{PARAM_LABELS[j]} ({output})")
+
+    def density_chart(r, output, j, width=520, title="", n_grid=80):
+        """Random layouts: each bin's |IG| spread over its range, per ln λ, averaged over spectra, normalized to area 1."""
+        g = np.linspace(np.log(0.5), np.log(7.8), n_grid + 1)
+        lo, hi, m = np.log(r["LO"]), np.log(r["HI"]), r["M"]
+        ov = np.clip(np.minimum(hi[..., None], g[1:]) - np.maximum(lo[..., None], g[:-1]), 0, None)
+        ov = np.where(m[..., None], ov / np.maximum(hi - lo, 1e-12)[..., None], 0.0)
+        dens = np.einsum("bn,bng->g", np.abs(r["ig"][:, OUTPUTS[output] + j]), ov) / np.diff(g)
+        dens = dens / (dens * np.diff(g)).sum()
+        d = pl.DataFrame(dict(λ=np.exp(0.5 * (g[1:] + g[:-1])), density=dens))
+        area = alt.Chart(d).mark_area(opacity=0.5, line=True).encode(
+            x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)")),
+            y=alt.Y("density:Q", title="|IG| per ln λ (area 1)"),
+            tooltip=[alt.Tooltip("λ:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")])
+        return _with_bands(area, j).properties(width=width, height=110, title=title or f"{PARAM_LABELS[j]} ({output})")
+
+    def source_title(text, spectra):
+        """Plot title with the model, the simulator and the spectra as subtitle lines."""
+        return alt.TitleParams(text, subtitle=[MODEL_LABEL, SIM_LABEL, f"spectra: {spectra}"], anchor="start", fontSize=14,
+                               subtitleColor=GREY)
+
+    def grid(make, columns, title, spectra):
+        """Rows = the 6 parameters, columns = make(j, column) for each column; title + model / simulator / spectra."""
+        return alt.vconcat(*[alt.hconcat(*[make(j, c) for c in columns]) for j in range(6)]).resolve_scale(
+            y="independent", color="shared").properties(title=source_title(title, spectra))
+
+    return band_rules, bins_chart, density_chart, grid, source_title
 
 
 @app.cell
@@ -130,64 +243,18 @@ def _(mo):
     mo.md(r"""
     ### Ariel bins: IG per unit ln λ, averaged over 1000 spectra
 
+    - Left: the posterior **mean**; right: the **log sd** (the predicted uncertainty).
     - IG of each bin **divided by its width in ln λ**, so wide bins (the photometers) do not win by width alone.
-    - Bars = bins (width = bin). Dashed = the generator's bands of that molecule (3 strongest labelled, µm).
+    - Bars = bins. Dashed = the generator's bands of that molecule (3 strongest labelled, µm).
     - Colour: true value in the **upper** vs **lower** third of the prior range (T: by quantile). Lower third of a log X ≈ not detectable.
     """)
 
 
 @app.cell
-def _(PARAMS, PARAM_LABELS, ig_sets, np, output_kind, pl, statistic):
-    def _ariel_table(r, kind, stat):
-        n = int(r["M"][0].sum())
-        lo, hi = r["LO"][0, :n], r["HI"][0, :n]
-        off = 0 if kind == "mean" else 6
-        ig = r["ig"][:, off:off + 6, :n]
-        ig = ig / np.log(hi / lo)  # per unit ln lambda
-        val = np.abs(ig) if stat == "mean |IG|" else ig
-        th = r["theta"]
-        rows = []
-        for j, p in enumerate(PARAMS):
-            edges = np.quantile(th[:, j], [1 / 3, 2 / 3])
-            groups = {"lower third": th[:, j] < edges[0], "upper third": th[:, j] >= edges[1], "all": np.ones(th.shape[0], bool)}
-            for g, sel in groups.items():
-                v = val[sel, j].mean(0)
-                rows.append(pl.DataFrame(dict(param=PARAM_LABELS[j], group=g, lo=lo, hi=hi, λ=np.sqrt(lo * hi), value=v)))
-        return pl.concat(rows)
-
-    ariel_tab = _ariel_table(ig_sets["ariel"], output_kind.value, statistic.value)
-    return (ariel_tab,)
-
-
-@app.cell
-def _(
-    BLUE,
-    LAM_TICKS,
-    ORANGE,
-    PARAMS,
-    PARAM_LABELS,
-    alt,
-    ariel_tab,
-    band_rules,
-    output_kind,
-    pl,
-    statistic,
-):
-    def _panel(j):
-        d = ariel_tab.filter((pl.col("param") == PARAM_LABELS[j]) & (pl.col("group") != "all"))
-        bars = alt.Chart(d).mark_rect(opacity=0.55).encode(
-            x=alt.X("lo:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)")),
-            x2="hi:Q",
-            y=alt.Y("value:Q", title=f"{statistic.value} per ln λ (z)"),
-            y2=alt.datum(0),
-            color=alt.Color("group:N", scale=alt.Scale(domain=["upper third", "lower third"], range=[BLUE, ORANGE]), title="true value"),
-            tooltip=["group", alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("value:Q", format=".4f")],
-        )
-        rules = band_rules(PARAMS[j], None)
-        ch = bars if rules is None else bars + rules
-        return ch.properties(width=900, height=130, title=f"{PARAM_LABELS[j]} ({output_kind.value})")
-
-    alt.vconcat(*[_panel(j) for j in range(6)]).resolve_scale(y="independent")
+def _(bins_chart, grid, ig_sets):
+    grid(lambda j, out: bins_chart(ig_sets["ariel"], out, j), ["mean", "log sd"],
+         "IG w.r.t. the depths, per ln λ, Ariel bins (left: posterior mean, right: log sd)",
+         "the first 1000 of the 012 test set ariel (52 Ariel bins)")
 
 
 @app.cell
@@ -196,51 +263,16 @@ def _(mo):
     ### Random layouts (set A): IG density over wavelength
 
     - Each bin's |IG| spread over its wavelength range, per unit ln λ, then averaged over 1000 spectra (R 0.5–100, any coverage).
-    - Shows where the model looks independent of the Ariel binning. Normalized per output (area = 1), so the curves of the parameters compare.
+    - Where the model looks, independent of the Ariel binning. Area 1 per panel. Left mean, right log sd.
     """)
 
 
 @app.cell
-def _(PARAM_LABELS, ig_sets, mo, np, output_kind, pl):
-    def _density(r, kind, n_grid=80):
-        g = np.linspace(np.log(0.5), np.log(7.8), n_grid + 1)
-        lo, hi, m = np.log(r["LO"]), np.log(r["HI"]), r["M"]
-        ov = np.clip(np.minimum(hi[..., None], g[1:]) - np.maximum(lo[..., None], g[:-1]), 0, None)  # [N, n, grid]
-        ov = np.where(m[..., None], ov / np.maximum(hi - lo, 1e-12)[..., None], 0.0)
-        off = 0 if kind == "mean" else 6
-        dens = np.einsum("bkn,bng->kg", np.abs(r["ig"][:, off:off + 6]), ov) / (r["ig"].shape[0] * np.diff(g))
-        dens = dens / (dens * np.diff(g)).sum(1, keepdims=True)
-        lam = np.exp(0.5 * (g[1:] + g[:-1]))
-        return pl.concat([pl.DataFrame(dict(param=PARAM_LABELS[j], λ=lam, density=dens[j])) for j in range(6)])
-
+def _(density_chart, grid, ig_sets, mo):
     mo.stop(ig_sets["A"] is None, mo.md("Set A: no IG output yet."))
-    dens_tab = _density(ig_sets["A"], output_kind.value)
-    return (dens_tab,)
-
-
-@app.cell
-def _(
-    LAM_TICKS,
-    PARAMS,
-    PARAM_LABELS,
-    alt,
-    band_rules,
-    dens_tab,
-    output_kind,
-    pl,
-):
-    def _panel_a(j):
-        d = dens_tab.filter(pl.col("param") == PARAM_LABELS[j])
-        line = alt.Chart(d).mark_area(opacity=0.5, line=True).encode(
-            x=alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="wavelength λ (µm)")),
-            y=alt.Y("density:Q", title="|IG| per ln λ (area 1)"),
-            tooltip=[alt.Tooltip("λ:Q", format=".2f"), alt.Tooltip("density:Q", format=".3f")],
-        )
-        rules = band_rules(PARAMS[j], None)
-        ch = line if rules is None else line + rules
-        return ch.properties(width=900, height=110, title=f"{PARAM_LABELS[j]} ({output_kind.value}), set A")
-
-    alt.vconcat(*[_panel_a(j) for j in range(6)]).resolve_scale(y="independent")
+    grid(lambda j, out: density_chart(ig_sets["A"], out, j), ["mean", "log sd"],
+         "IG w.r.t. the depths, density per ln λ, random layouts (left: posterior mean, right: log sd)",
+         "the first 1000 of the 012 test set A (random layouts, R 0.5–100)")
 
 
 @app.cell
@@ -248,7 +280,7 @@ def _(mo):
     mo.md(r"""
     ### Single spectra (ariel, the first 15)
 
-    - Left: depth − c (ppm) with 1σ error bars. Right: IG per ln λ of each parameter (output above). Blue = pushes up, orange = down.
+    - Left: depth − c (ppm) with 1σ error bars. Right: IG per ln λ of the posterior **mean** of each parameter. Blue = pushes up, orange = down.
     - Title of each panel: truth → prediction (z units).
     """)
 
@@ -266,10 +298,10 @@ def _(
     ig_sets,
     mo,
     np,
-    output_kind,
     pl,
+    source_title,
 ):
-    def _example(r, i, off):
+    def _example(r, i):
         n = int(r["M"][i].sum())
         lo, hi = r["LO"][i, :n], r["HI"][i, :n]
         d = pl.DataFrame(dict(lo=lo, hi=hi, λ=np.sqrt(lo * hi), dev=1e6 * (r["y"][i, :n] - r["c"][i]), err=1e6 * r["sigma"][i, :n]))
@@ -277,24 +309,108 @@ def _(
         x_pt = alt.X("λ:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="λ (µm)"))
         spec = (alt.Chart(d).mark_rule(color=INK).encode(x=x_pt, y=alt.Y("lo_e:Q", title="depth − c (ppm)"), y2="hi_e:Q")
                 + alt.Chart(d).mark_point(color=INK, filled=True, size=15).encode(x=x_pt, y="dev:Q")
-                ).properties(width=420, height=330, title=f"ariel spectrum {i}")
+                ).properties(width=420, height=330)
         panels = []
         for j in range(6):
-            dj = d.with_columns(pl.Series("ig", r["ig"][i, off + j, :n] / np.log(hi / lo)))
+            dj = d.with_columns(pl.Series("ig", r["ig"][i, j, :n] / np.log(hi / lo)))
             bars = alt.Chart(dj).mark_rect().encode(
                 x=alt.X("lo:Q", scale=alt.Scale(type="log", domain=[0.5, 7.8]), axis=alt.Axis(values=LAM_TICKS, title="λ (µm)")),
                 x2="hi:Q", y=alt.Y("ig:Q", title="IG per ln λ"), y2=alt.datum(0),
                 color=alt.condition("datum.ig > 0", alt.value(BLUE), alt.value(ORANGE)),
                 tooltip=[alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("ig:Q", format=".4f")])
-            rules = band_rules(PARAMS[j], None)
+            rules = band_rules(PARAMS[j])
             z_true = (r["theta"][i, j] - r["prior_mean"][j]) / r["prior_sd"][j]
-            title = f"{PARAM_LABELS[j]}: {z_true:+.2f} → {r['f'][i, off + j]:+.2f}" if off == 0 else f"{PARAM_LABELS[j]}: log sd {r['f'][i, off + j]:+.2f}"
-            panels.append((bars if rules is None else bars + rules).properties(width=260, height=120, title=title))
-        grid = alt.vconcat(alt.hconcat(*panels[:3]), alt.hconcat(*panels[3:]))
-        return alt.hconcat(spec, grid).resolve_scale(y="independent")
+            panels.append((bars if rules is None else bars + rules).properties(
+                width=260, height=120, title=f"{PARAM_LABELS[j]}: {z_true:+.2f} → {r['f'][i, j]:+.2f}"))
+        return alt.hconcat(spec, alt.vconcat(alt.hconcat(*panels[:3]), alt.hconcat(*panels[3:]))).resolve_scale(y="independent").properties(
+            title=source_title(f"ariel test spectrum {i}: the spectrum and the IG of the posterior mean of each parameter",
+                               f"spectrum {i} of the 012 test set ariel"))
 
-    _off = 0 if output_kind.value == "mean" else 6
-    mo.vstack([_example(ig_sets["ariel"], _i, _off) for _i in range(15)])
+    mo.vstack([_example(ig_sets["ariel"], _i) for _i in range(15)])
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 3. The error bars σ: the model reads the planet from the noise level
+
+    - Planned: IG w.r.t. $\ln\sigma_i$ (depths fixed), "whose noise makes the uncertainty". **Not usable**: every baseline that changes only σ is a spectrum the model never saw (table below).
+    - Why: in the simulator $\sigma_i \propto \delta_H \cdot m$ (δ_H = depth of one **scale height**, exposure m only 0.5–2) with a **fixed shape** over λ. So σ is not independent noise: its level tells the scale height (∝ T / μ).
+    - Direct test (plots): scale **only σ** by k. Pure noise would leave the means in place. Instead **T rises with σ** (≈ −75 … +110 K for k = 0.5 … 2) and **CO falls** (via μ). The uncertainty also grows with σ, as it should.
+    - Consequence: on real error bars (WASP-39b) the model may read a wrong T. Fix ideas in IDEAS (noise level independent of the planet).
+    """)
+
+
+@app.cell
+def _(IG_DIR, MAIN, MODEL_LABEL, SIM_LABEL, json, mo, np, pl):
+    _d_flag = json.loads((MAIN / "runs/2026_12_12_model_improvements/out_dec200_st_s0/eval/summary.json").read_text())["D_flag"]
+    _runs = {"ariel_sigma_scaled": ("ariel", "σ / 2"), "A_sigma_scaled": ("A", "σ / 2"), "ariel_sigma_flat": ("ariel", "flat σ (mean ln σ)")}
+    _rows = []
+    for _k, (_set, _base) in _runs.items():
+        _f = IG_DIR / f"ig_{_k}.npz"
+        if not _f.exists():
+            continue
+        with np.load(_f) as _z:
+            _rows.append({"test set": _set, "baseline": _base, "spectra": int(_z["D"].size),
+                          "flagged at the real σ": int((_z["D"] > _d_flag).sum()), "flagged at the baseline": int((_z["D0"] > _d_flag).sum()),
+                          "median D real σ": round(float(np.median(_z["D"])), 2), "median D baseline": round(float(np.median(_z["D0"])), 2),
+                          "completeness max |err| (z)": float(f"{np.abs(_z['err']).max():.1e}")})
+    mo.vstack([mo.md(f"**Member disagreement D** at the real σ and at the IG baseline (flagged = D > {_d_flag:.3f}, the 95 % of set A). "
+                     "A first try with σ / 4 was worse (two members predicted T at +10 and +22 z).  \n"
+                     f"*{MODEL_LABEL} · {SIM_LABEL} · spectra: the first 1000 of the 012 test sets ariel and A*"),
+               pl.DataFrame(_rows)])
+
+
+@app.cell
+def _(
+    BLUE,
+    GREY,
+    IG_DIR,
+    INK,
+    ORANGE,
+    PARAM_LABELS,
+    alt,
+    mo,
+    np,
+    pl,
+    source_title,
+):
+    _f = IG_DIR / "sigma_scan.npz"
+    mo.stop(not _f.exists(), mo.md("No σ scan yet: `runs/2026_12_14_integrated_gradients/sigma_scan.py`."))
+    with np.load(_f) as _z:
+        _scan = {k: _z[k] for k in _z.files}
+    _ks = _scan["ks"]
+    _i1 = int(np.argmin(np.abs(_ks - 1.0)))
+    _rows = []
+    for _set in ("ariel", "A"):
+        for _j, _p in enumerate(PARAM_LABELS):
+            for _ik, _k in enumerate(_ks):
+                _rows.append(dict(set=_set, parameter=_p, k=float(_k),
+                                  shift=float(np.median(_scan[f"{_set}__mean"][_ik, :, _j] - _scan[f"{_set}__mean"][_i1, :, _j])),
+                                  dlogsd=float(np.median(_scan[f"{_set}__logsd"][_ik, :, _j] - _scan[f"{_set}__logsd"][_i1, :, _j])),
+                                  flagged=int((_scan[f"{_set}__D"][_ik] > _scan["d_flag"]).sum())))
+    _df = pl.DataFrame(_rows)
+    _pcol = alt.Color("parameter:N", scale=alt.Scale(domain=PARAM_LABELS, range=[INK, BLUE, "#2e9e6a", "#9b59b6", ORANGE, GREY]))
+    _x = alt.X("k:Q", scale=alt.Scale(type="log", domain=[0.5, 2]), axis=alt.Axis(values=[0.5, 0.71, 1, 1.41, 2], title="σ scaled by k"))
+
+    def _panel(_set, field, ytitle, title):
+        _d = _df.filter(pl.col("set") == _set)
+        return alt.Chart(_d).mark_line(point=True).encode(
+            x=_x, y=alt.Y(f"{field}:Q", title=ytitle), color=_pcol,
+            tooltip=["parameter", alt.Tooltip("k:Q", format=".2f"), alt.Tooltip(f"{field}:Q", format=".3f")]).properties(
+            width=330, height=220, title=title)
+
+    _flag = alt.Chart(_df.filter(pl.col("parameter") == PARAM_LABELS[0])).mark_line(point=True, color=INK).encode(
+        x=_x, y=alt.Y("flagged:Q", title="spectra flagged (of 1000)"), strokeDash=alt.StrokeDash("set:N", title="test set"),
+        tooltip=["set", alt.Tooltip("k:Q", format=".2f"), "flagged"]).properties(width=330, height=220, title="member disagreement: flagged spectra")
+    alt.vconcat(
+        alt.hconcat(_panel("ariel", "shift", "median shift of the mean (z)", "ariel: posterior mean"),
+                    _panel("A", "shift", "median shift of the mean (z)", "A: posterior mean"), _flag),
+        alt.hconcat(_panel("ariel", "dlogsd", "median change of log sd", "ariel: log sd"),
+                    _panel("A", "dlogsd", "median change of log sd", "A: log sd")),
+    ).resolve_scale(color="shared").properties(
+        title=source_title("Only σ scaled by k (depths fixed): change of the prediction vs k = 1 (T: 1 z = 666 K)",
+                           "the first 1000 of the 012 test sets ariel and A"))
 
 
 if __name__ == "__main__":

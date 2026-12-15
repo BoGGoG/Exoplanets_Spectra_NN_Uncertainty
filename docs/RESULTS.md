@@ -1330,3 +1330,43 @@ flat at its mean depth c; the model's normalization (c, amplitude s) held at the
 - Reading: the network uses each molecule's strongest generator bands (`bands.py`: made-up strengths at real positions); T draws on many bins.
   Check of the method choice (8 ariel spectra): per-bin maps with c, s recomputed along the path ("free", 256 steps) correlate 0.98–0.996
   (median per output) with "frozen".
+
+## 2026-12-15 — slice 014, step 2: long constant low lr after the final 250k Set Transformer
+Runs `runs/2026_12_14_constant_lr/out_s{0,1}` (seeds 0, 1; GPU, both in parallel, ≈ 2.9 h). Start: final weights of
+`runs/2026_12_12_model_improvements/out_dec200_st_s{0,1}` (250k), fresh Adam, warmup 500 to 1e-4, constant to 80k, linear to 1e-5 at 100k
+(`lr_schedule = "hold_decay"`); training data on new seeds, layout pool and validation set the parent's. "+80k" = raw or EMA snapshot at 80k
+(lower validation NLL), "+100k" = the trainer's selection. Test sets of 012 (CPU). R̄ = mean over the 6 parameters of RMSE / prior sd; mean of the seeds.
+| set | 250k | + 80k constant | + 100k (decay) |
+|---|---|---|---|
+| ariel | 0.4172 | 0.4169 (−0.1 %) | 0.4169 (−0.1 %) |
+| A | 0.6951 | 0.6949 (−0.0 %) | 0.6949 (−0.0 %) |
+| F | 0.4074 | 0.4074 (−0.0 %) | 0.4071 (−0.1 %) |
+| merged | 0.4421 | 0.4418 (−0.1 %) | 0.4417 (−0.1 %) |
+| C | 0.5048 | 0.5042 (−0.1 %) | 0.5041 (−0.1 %) |
+| C2 | 0.5450 | 0.5436 (−0.3 %) | 0.5434 (−0.3 %) |
+- Test NLL 250k / +80k / +100k: ariel −5.301 / −5.310 / −5.315; A −1.455 / −1.461 / −1.466; F −5.562 / −5.564 / −5.571; C2 −3.259 / −3.281 / −3.296.
+  Validation NLL (best of raw / EMA): s0 −1.534 / −1.548 / −1.549; s1 −1.442 / −1.450 / −1.452. Seed scatter of R̄ at 100k ≤ 0.06 % (C2 0.23 %).
+- Reading rule (before the runs: gain = R̄ on A and F better by > 1 %): **no gain**. With step 1: the 250k model is converged in accuracy;
+  more training only sharpens the NLL slightly.
+
+## 2026-12-15 — slice 014: IG w.r.t. the error bars, and the noise level as planet information
+Model `out_dec200_st_s0` (final Set Transformer of 012), simulator = slice 011 generator, first 1000 spectra of the 012 test sets ariel and A.
+Code `source_jax/atmo/attribution.py` (`wrt = "log_sigma"`), `runs/2026_12_14_integrated_gradients/run_sigma.sh`, `sigma_scan.py` (GPU).
+- IG w.r.t. ln σ (depths fixed). Baseline σ / 4: the members break down at the baseline (worst spectrum: two members predict T at +9.8 and
+  +22.3 z), 64 steps miss completeness by up to 2.7 z (512 steps: 0.002). Rerun with σ / 2 and "flat" σ (all bins at the mean ln σ),
+  256 steps: completeness ≤ 7.5e-4 z. Member disagreement D (threshold D_flag = 0.334, 95 % on set A) at the baseline / at the real σ:
+  ariel σ / 2 926 / 157 of 1000 flagged (median D 0.59 / 0.21); A σ / 2 533 / 58 (0.36 / 0.14); ariel flat 856 / 157 (0.45 / 0.21).
+  **Every σ-only baseline is out of range → the σ attribution maps are not used.**
+- Direct test (`sigma_scan.py`): scale only σ by k, median shift of the ensemble mean vs k = 1 (z units):
+  | k | 0.5 | 0.71 | 1.41 | 2 |
+  |---|---|---|---|---|
+  | T (ariel / A) | −0.111 / −0.107 | −0.044 / −0.047 | +0.042 / +0.052 | +0.144 / +0.168 |
+  | log X CO (ariel / A) | +0.100 / +0.102 | +0.025 / +0.032 | −0.027 / −0.027 | −0.142 / −0.098 |
+  | other log X (max abs, both sets) | 0.040 | 0.011 | 0.013 | 0.045 |
+  | log sd T (ariel / A) | −0.48 / −0.22 | −0.26 / −0.12 | +0.26 / +0.12 | +0.54 / +0.26 |
+  | flagged (ariel / A) | 926 / 533 | 501 / 227 | 49 / 14 | 169 / 61 |
+  (k = 1: 157 / 58 flagged.) T: 1 z = 666 K, so −74 … +112 K. Model-free: ln(median σ / c) alone explains R² = 0.075 (ariel) / 0.084 (A)
+  of the variance of T (Spearman +0.29 / +0.31).
+- Reading: in the generator σ ∝ δ_H (the depth of one scale height) times m in [0.5, 2], and the network uses the noise level as information on
+  the scale height (T up, CO down with larger σ, i.e. lower μ). The predicted uncertainty also scales with σ (log sd T ≈ 0.7 ln k on ariel).
+  Consequence for real data: see IDEAS (binning section, "noise level carries planet information").

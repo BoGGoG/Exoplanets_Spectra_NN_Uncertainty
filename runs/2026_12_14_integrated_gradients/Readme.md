@@ -10,3 +10,9 @@ checkout `runs/2026_12_12_model_improvements/`). Code `source_jax/atmo/attributi
 - Check before the run (8 ariel spectra): completeness |sum IG - (f(y) - f(b))| <= 1.5e-3 (64 steps); per-bin maps of "frozen" and "free"
   (normalization recomputed along the path, 256 steps) correlate at median 0.98-0.996 per output.
 - Run: `bash runs/2026_12_14_integrated_gradients/run.sh` (from the slice worktree). Outputs in `out/` (ignored).
+
+## Error bars (2026-12-15)
+- `run_sigma.sh` (GPU): IG w.r.t. ln σ (depths fixed), baseline σ / 2 (ariel, A) and flat σ (ariel), 256 steps → `out/ig_<set>_sigma_<baseline>.npz`
+  (with the member disagreement D at the input and D0 at the baseline). A first run with σ / 4 and 64 steps was replaced (baseline out of range).
+- `sigma_scan.py` (GPU): only σ scaled by k = 0.5 … 2 → `out/sigma_scan.npz`.
+- Result: every σ-only baseline is out of the training range; the model reads T (and CO via μ) from the noise level. RESULTS 2026-12-15.

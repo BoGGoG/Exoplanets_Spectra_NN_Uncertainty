@@ -31,6 +31,8 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   (a crash marker, `Traceback` in the log, or the PID gone without the output): on 2026-12-03 a loop waited a day for a run that had crashed at step 0.
 - `pkill -f <pattern>` also matches the invoking shell if the pattern is in its command line; anchor with `^`, or better kill by PID
   (`ps -eo pid,args | grep [t]rain0a`). 2026-12-08: `pkill -f run009.sh` killed the runner *and* the calling shell, leaving the training orphaned.
+- **`pkill -f <pattern>` kills its own shell** if the pattern appears in that shell's command line (2026-12-15: the command stopped halfway,
+  exit 144). Find the pids first (`ps -eo pid,args | grep "[p]attern"`) and `kill <pid>`.
 - **A watchdog on `train.log` needs unbuffered output** (`PYTHONUNBUFFERED=1` or `python -u`): redirected to a file, Python's `print` is
   block-buffered and the log changes only at exit, so the watchdog kills a healthy run (`source_jax.run` flushes; `binning.train0a` does not).
 - **zsh does not word-split** `$overrides` (a CPU smoke test silently trained full N with all overrides in one argument). `queue.sh` runs in bash; test
