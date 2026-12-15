@@ -173,14 +173,6 @@ def binning():
 # ---------- 8 what the network looks at, 9 WASP-39b ----------
 def look_inside():
     ig_dir = RUNS / "2026_12_14_integrated_gradients/out"
-    z = np.load(ig_dir / "ig_ariel_frozen.npz")
-    n = int(z["M"][0].sum())
-    lo, hi = z["LO"][0, :n], z["HI"][0, :n]
-    rows = []
-    for j in range(6):
-        value = np.abs(z["ig"][:, j, :n]).mean(0) / np.log(hi / lo)
-        rows += [dict(parameter=PARAMS[j], lo=float(a), hi=float(b), importance=float(v / value.max())) for a, b, v in zip(lo, hi, value)]
-    save("ig", rows)
     from source_jax.atmo.bands import BANDS
     save("bands", [dict(parameter=m, wavelength=c) for m, bands in BANDS.items() for c, a, w in bands])
 
@@ -503,9 +495,77 @@ def examples():
     print(a.group_by("set", "model").agg((pl.col("pull").abs() < 1).mean().alias("in1"), pl.col("pull").abs().max()))
 
 
+# ---------- 11, 12: integrated gradients (the plots of slice 014, sections 2 and 4) ----------
+def attribution():
+    ig_dir = RUNS / "2026_12_14_integrated_gradients/out"
+    arrays = {name: dict(np.load(ig_dir / f"ig_{name}_frozen.npz")) for name in ("ariel", "A")}
+    outputs = {"prediction": 0, "error bar": 6}  # the 12 outputs: posterior mean, log sd
+
+    def shape(r):  # |normalized spectrum| per bin, as the network sees it: (y / c - 1) / s
+        return np.where(r["M"], np.abs((r["y"] / r["c"][:, None] - 1) / r["s"][:, None]), 0.0)
+
+    # Ariel bins: mean |IG| per ln(wavelength), for the third of the spectra with the highest / lowest true value
+    r = arrays["ariel"]
+    n = int(r["M"][0].sum())
+    lo, hi = r["LO"][0, :n], r["HI"][0, :n]
+    size = shape(r)[:, :n].mean(0)
+    save("ig_spectrum", [dict(wavelength=float(np.sqrt(a * b)), size=float(v)) for a, b, v in zip(lo, hi, size)])
+    rows, corr = [], []
+    for j in range(6):
+        t1, t2 = np.quantile(r["theta"][:, j], [1 / 3, 2 / 3])
+        profile = {}
+        for output, k in outputs.items():
+            value = np.abs(r["ig"][:, k + j, :n]) / np.log(hi / lo)
+            profile[output] = value.mean(0)
+            for group, sel in (("highest third", r["theta"][:, j] >= t2), ("lowest third", r["theta"][:, j] < t1)):
+                rows += [dict(parameter=PARAMS[j], output=output, group=group, lo=float(a), hi=float(b), importance=float(v)) for a, b, v in zip(lo, hi, value[sel].mean(0))]
+        c = lambda a, b: float(np.corrcoef(a, b)[0, 1])
+        corr.append(dict(parameter=PARAMS[j], prediction_errorbar=c(profile["prediction"], profile["error bar"]), prediction_spectrum=c(profile["prediction"], size)))
+    save("ig_ariel", rows)
+    save("ig_correlation", corr, 2)
+    print(pl.DataFrame(corr))
+
+    # random binnings: |IG| of every bin spread over its range, density per ln(wavelength), area 1
+    r = arrays["A"]
+    grid = np.linspace(np.log(0.5), np.log(7.8), 81)
+    overlap = np.clip(np.minimum(np.log(r["HI"])[..., None], grid[1:]) - np.maximum(np.log(r["LO"])[..., None], grid[:-1]), 0, None)
+    overlap = np.where(r["M"][..., None], overlap, 0.0)
+    share = overlap / np.maximum(np.log(r["HI"] / r["LO"]), 1e-12)[..., None]
+    centers = np.exp((grid[1:] + grid[:-1]) / 2)
+    rows = []
+    for j in range(6):
+        for output, k in outputs.items():
+            density = np.einsum("bn,bng->g", np.abs(r["ig"][:, k + j]), share) / np.diff(grid)
+            density /= (density * np.diff(grid)).sum()
+            rows += [dict(parameter=PARAMS[j], output=output, wavelength=float(x), density=float(v)) for x, v in zip(centers, density)]
+    save("ig_random", rows)
+    size = np.einsum("bn,bng->g", shape(r), overlap) / np.maximum(overlap.sum((0, 1)), 1e-12)
+    save("ig_random_spectrum", [dict(wavelength=float(x), size=float(v)) for x, v in zip(centers, size)])
+
+    # single spectra with the sign of the contributions: the first Ariel test spectra, and WASP-39b
+    bins, values = [], []
+
+    def single(name, lo, hi, y, sigma, ig, start, end, true=None):
+        bins.extend(dict(spectrum=name, lo=float(a), hi=float(b), depth=float(100 * d), sigma=float(100 * e)) for a, b, d, e in zip(lo, hi, y, sigma))
+        for j in range(6):
+            values.extend(dict(spectrum=name, parameter=PARAMS[j], lo=float(a), hi=float(b), push=float(v / np.log(b / a)), start=float(start[j]), end=float(end[j]),
+                               true=None if true is None else float(true[j])) for a, b, v in zip(lo, hi, ig[j]))
+
+    r = arrays["ariel"]
+    unit = lambda z: r["prior_mean"] + r["prior_sd"] * z
+    for b in range(3):
+        single(f"Ariel {b + 1}", lo, hi, r["y"][b, :n], r["sigma"][b, :n], r["ig"][b, :6, :n], unit(r["f0"][b, :6]), unit(r["f"][b, :6]), r["theta"][b])
+    w = np.load(RUNS / "2026_12_15_wasp39b_ig/out/wasp39b_ig.npz")
+    k1 = int(np.argmin(np.abs(w["ks_ig"] - 1)))
+    m = len(w["native__lo"])
+    single("WASP-39b", w["native__lo"], w["native__hi"], w["native__y"], w["native__sigma"], w["native__ig_ig"][k1, :6, :m], unit(w["native__ig_f0"][k1, :6]), unit(w["native__ig_f"][k1, :6]))
+    save("ig_single_bins", bins, 6)
+    save("ig_single", values)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    steps = dict(error_bars=error_bars, away=away, binning=binning, look_inside=look_inside, simulators=simulators, training=training, curves=curves, examples=examples,
+    steps = dict(error_bars=error_bars, away=away, binning=binning, look_inside=look_inside, attribution=attribution, simulators=simulators, training=training, curves=curves, examples=examples,
                  along_temperature=along_temperature, final_extra=final_extra)
     for step in sys.argv[1:] or steps:  # names as arguments: only these
         steps[step]()

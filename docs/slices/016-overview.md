@@ -71,6 +71,9 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-15 (Marco: more integrated-gradients plots): section 11 rebuilt from 014: 11.1 Ariel bins (prediction and error bar, highest / lowest third, with the mean
+  spectrum; correlation table), 11.2 random binnings, 11.3 three single spectra with sign, 11.4 error bars (as before); WASP-39b map in section 12.
+  `extract_plots.py attribution` (stored IG arrays of 014, nothing recomputed); `ig.csv` replaced by `ig_*.csv`.
 - 2026-12-15 (Marco: "Words used below" larger and technical): eight foldable boxes with equations (spectrum, probability, error bars, error measures, networks, training, special methods, simulators).
 - 2026-12-15 (Marco: binnings plot, more examples, Ariel-only models): 2.4 says that the 10 binnings are a sample of 1,000,000; new 8.1 plain network without tokens vs
   Set Transformer Ariel-only vs final (012: `flatnorm`, `dec200_stsp`, `dec200_st`; the Ariel-only Deep Sets of 011 is no longer shown), 4 Ariel spectra with the three

@@ -1,0 +1,1249 @@
+parameter,output,group,lo,hi,importance
+T,prediction,highest third,0.5,0.6,1.1976
+T,prediction,highest third,0.6,0.8,1.8259
+T,prediction,highest third,0.8,1.1,1.726
+T,prediction,highest third,1.1013,1.2142,1.8192
+T,prediction,highest third,1.2142,1.3386,2.6315
+T,prediction,highest third,1.3386,1.4759,2.3338
+T,prediction,highest third,1.4759,1.6271,1.7853
+T,prediction,highest third,1.6271,1.7939,1.8293
+T,prediction,highest third,1.7939,1.95,1.9347
+T,prediction,highest third,1.9501,1.9893,3.4254
+T,prediction,highest third,1.9893,2.0293,3.0401
+T,prediction,highest third,2.0293,2.0701,1.9164
+T,prediction,highest third,2.0701,2.1117,2.7994
+T,prediction,highest third,2.1117,2.1541,2.9508
+T,prediction,highest third,2.1541,2.1974,2.3208
+T,prediction,highest third,2.1974,2.2416,2.0629
+T,prediction,highest third,2.2416,2.2866,4.1489
+T,prediction,highest third,2.2866,2.3326,6.2852
+T,prediction,highest third,2.3326,2.3795,5.245
+T,prediction,highest third,2.3795,2.4273,2.2139
+T,prediction,highest third,2.4273,2.4761,2.634
+T,prediction,highest third,2.4761,2.5259,1.962
+T,prediction,highest third,2.5259,2.5766,1.6632
+T,prediction,highest third,2.5766,2.6284,2.4035
+T,prediction,highest third,2.6284,2.6813,3.8374
+T,prediction,highest third,2.6813,2.7352,4.3675
+T,prediction,highest third,2.7352,2.7901,4.381
+T,prediction,highest third,2.7901,2.8462,4.5625
+T,prediction,highest third,2.8462,2.9034,3.7189
+T,prediction,highest third,2.9034,2.9618,4.3721
+T,prediction,highest third,2.9618,3.0213,4.3774
+T,prediction,highest third,3.0213,3.082,3.0213
+T,prediction,highest third,3.082,3.144,1.7282
+T,prediction,highest third,3.144,3.2072,2.8347
+T,prediction,highest third,3.2072,3.2717,4.348
+T,prediction,highest third,3.2717,3.3374,4.5823
+T,prediction,highest third,3.3374,3.4045,4.2846
+T,prediction,highest third,3.4045,3.4729,3.2088
+T,prediction,highest third,3.4729,3.5427,1.7602
+T,prediction,highest third,3.5427,3.6139,2.0875
+T,prediction,highest third,3.6139,3.6866,3.5997
+T,prediction,highest third,3.6866,3.7607,5.3578
+T,prediction,highest third,3.9021,4.1666,3.0013
+T,prediction,highest third,4.1666,4.449,6.2782
+T,prediction,highest third,4.449,4.7505,3.811
+T,prediction,highest third,4.7505,5.0725,4.4604
+T,prediction,highest third,5.0725,5.4163,0.9104
+T,prediction,highest third,5.4163,5.7834,0.50449
+T,prediction,highest third,5.7834,6.1754,1.4419
+T,prediction,highest third,6.1754,6.5939,0.99487
+T,prediction,highest third,6.5939,7.0409,0.40595
+T,prediction,highest third,7.0409,7.5181,0.33208
+T,prediction,lowest third,0.5,0.6,0.65196
+T,prediction,lowest third,0.6,0.8,0.68919
+T,prediction,lowest third,0.8,1.1,0.84537
+T,prediction,lowest third,1.1013,1.2142,0.75666
+T,prediction,lowest third,1.2142,1.3386,1.2924
+T,prediction,lowest third,1.3386,1.4759,1.1334
+T,prediction,lowest third,1.4759,1.6271,1.1744
+T,prediction,lowest third,1.6271,1.7939,0.7746
+T,prediction,lowest third,1.7939,1.95,1.1699
+T,prediction,lowest third,1.9501,1.9893,1.5159
+T,prediction,lowest third,1.9893,2.0293,1.5578
+T,prediction,lowest third,2.0293,2.0701,0.92157
+T,prediction,lowest third,2.0701,2.1117,1.3138
+T,prediction,lowest third,2.1117,2.1541,1.3321
+T,prediction,lowest third,2.1541,2.1974,1.1574
+T,prediction,lowest third,2.1974,2.2416,1.1013
+T,prediction,lowest third,2.2416,2.2866,2.8332
+T,prediction,lowest third,2.2866,2.3326,3.401
+T,prediction,lowest third,2.3326,2.3795,2.5145
+T,prediction,lowest third,2.3795,2.4273,1.3271
+T,prediction,lowest third,2.4273,2.4761,1.3839
+T,prediction,lowest third,2.4761,2.5259,1.3384
+T,prediction,lowest third,2.5259,2.5766,0.85411
+T,prediction,lowest third,2.5766,2.6284,1.3608
+T,prediction,lowest third,2.6284,2.6813,2.9135
+T,prediction,lowest third,2.6813,2.7352,3.1057
+T,prediction,lowest third,2.7352,2.7901,1.9523
+T,prediction,lowest third,2.7901,2.8462,1.7631
+T,prediction,lowest third,2.8462,2.9034,2.0209
+T,prediction,lowest third,2.9034,2.9618,2.4357
+T,prediction,lowest third,2.9618,3.0213,2.6801
+T,prediction,lowest third,3.0213,3.082,2.0027
+T,prediction,lowest third,3.082,3.144,0.84106
+T,prediction,lowest third,3.144,3.2072,1.819
+T,prediction,lowest third,3.2072,3.2717,2.7848
+T,prediction,lowest third,3.2717,3.3374,3.2632
+T,prediction,lowest third,3.3374,3.4045,2.7727
+T,prediction,lowest third,3.4045,3.4729,1.7663
+T,prediction,lowest third,3.4729,3.5427,0.91753
+T,prediction,lowest third,3.5427,3.6139,1.5471
+T,prediction,lowest third,3.6139,3.6866,1.9028
+T,prediction,lowest third,3.6866,3.7607,2.1899
+T,prediction,lowest third,3.9021,4.1666,2.1943
+T,prediction,lowest third,4.1666,4.449,4.5257
+T,prediction,lowest third,4.449,4.7505,1.7543
+T,prediction,lowest third,4.7505,5.0725,1.1569
+T,prediction,lowest third,5.0725,5.4163,0.26598
+T,prediction,lowest third,5.4163,5.7834,0.19313
+T,prediction,lowest third,5.7834,6.1754,0.69654
+T,prediction,lowest third,6.1754,6.5939,0.57815
+T,prediction,lowest third,6.5939,7.0409,0.21846
+T,prediction,lowest third,7.0409,7.5181,0.18679
+T,error bar,highest third,0.5,0.6,0.45503
+T,error bar,highest third,0.6,0.8,0.43183
+T,error bar,highest third,0.8,1.1,0.55211
+T,error bar,highest third,1.1013,1.2142,0.65086
+T,error bar,highest third,1.2142,1.3386,0.89086
+T,error bar,highest third,1.3386,1.4759,1.1467
+T,error bar,highest third,1.4759,1.6271,1.0292
+T,error bar,highest third,1.6271,1.7939,1.0821
+T,error bar,highest third,1.7939,1.95,0.81728
+T,error bar,highest third,1.9501,1.9893,1.1059
+T,error bar,highest third,1.9893,2.0293,0.931
+T,error bar,highest third,2.0293,2.0701,0.877
+T,error bar,highest third,2.0701,2.1117,1.1497
+T,error bar,highest third,2.1117,2.1541,1.1602
+T,error bar,highest third,2.1541,2.1974,0.94995
+T,error bar,highest third,2.1974,2.2416,1.1541
+T,error bar,highest third,2.2416,2.2866,1.8213
+T,error bar,highest third,2.2866,2.3326,2.7896
+T,error bar,highest third,2.3326,2.3795,2.4856
+T,error bar,highest third,2.3795,2.4273,1.0355
+T,error bar,highest third,2.4273,2.4761,0.67208
+T,error bar,highest third,2.4761,2.5259,0.94373
+T,error bar,highest third,2.5259,2.5766,1.0771
+T,error bar,highest third,2.5766,2.6284,1.4438
+T,error bar,highest third,2.6284,2.6813,1.6548
+T,error bar,highest third,2.6813,2.7352,1.7655
+T,error bar,highest third,2.7352,2.7901,1.6244
+T,error bar,highest third,2.7901,2.8462,1.3456
+T,error bar,highest third,2.8462,2.9034,1.3441
+T,error bar,highest third,2.9034,2.9618,1.4409
+T,error bar,highest third,2.9618,3.0213,1.4352
+T,error bar,highest third,3.0213,3.082,1.3988
+T,error bar,highest third,3.082,3.144,1.4324
+T,error bar,highest third,3.144,3.2072,1.4909
+T,error bar,highest third,3.2072,3.2717,1.8709
+T,error bar,highest third,3.2717,3.3374,2.0099
+T,error bar,highest third,3.3374,3.4045,2.1153
+T,error bar,highest third,3.4045,3.4729,1.979
+T,error bar,highest third,3.4729,3.5427,1.589
+T,error bar,highest third,3.5427,3.6139,1.1727
+T,error bar,highest third,3.6139,3.6866,1.2576
+T,error bar,highest third,3.6866,3.7607,1.7074
+T,error bar,highest third,3.9021,4.1666,1.1595
+T,error bar,highest third,4.1666,4.449,2.7067
+T,error bar,highest third,4.449,4.7505,2.0879
+T,error bar,highest third,4.7505,5.0725,1.3905
+T,error bar,highest third,5.0725,5.4163,0.37092
+T,error bar,highest third,5.4163,5.7834,0.24545
+T,error bar,highest third,5.7834,6.1754,0.49018
+T,error bar,highest third,6.1754,6.5939,0.35776
+T,error bar,highest third,6.5939,7.0409,0.16937
+T,error bar,highest third,7.0409,7.5181,0.18468
+T,error bar,lowest third,0.5,0.6,0.44494
+T,error bar,lowest third,0.6,0.8,0.47427
+T,error bar,lowest third,0.8,1.1,0.62836
+T,error bar,lowest third,1.1013,1.2142,0.70534
+T,error bar,lowest third,1.2142,1.3386,1.2441
+T,error bar,lowest third,1.3386,1.4759,1.5102
+T,error bar,lowest third,1.4759,1.6271,1.594
+T,error bar,lowest third,1.6271,1.7939,1.0979
+T,error bar,lowest third,1.7939,1.95,1.2078
+T,error bar,lowest third,1.9501,1.9893,1.3774
+T,error bar,lowest third,1.9893,2.0293,1.2245
+T,error bar,lowest third,2.0293,2.0701,0.82833
+T,error bar,lowest third,2.0701,2.1117,1.5722
+T,error bar,lowest third,2.1117,2.1541,1.5397
+T,error bar,lowest third,2.1541,2.1974,1.0619
+T,error bar,lowest third,2.1974,2.2416,1.351
+T,error bar,lowest third,2.2416,2.2866,2.9486
+T,error bar,lowest third,2.2866,2.3326,3.6341
+T,error bar,lowest third,2.3326,2.3795,2.882
+T,error bar,lowest third,2.3795,2.4273,0.94664
+T,error bar,lowest third,2.4273,2.4761,0.95724
+T,error bar,lowest third,2.4761,2.5259,1.1369
+T,error bar,lowest third,2.5259,2.5766,0.99314
+T,error bar,lowest third,2.5766,2.6284,1.4844
+T,error bar,lowest third,2.6284,2.6813,2.7962
+T,error bar,lowest third,2.6813,2.7352,2.9825
+T,error bar,lowest third,2.7352,2.7901,2.0244
+T,error bar,lowest third,2.7901,2.8462,1.5359
+T,error bar,lowest third,2.8462,2.9034,1.4473
+T,error bar,lowest third,2.9034,2.9618,1.9713
+T,error bar,lowest third,2.9618,3.0213,2.1218
+T,error bar,lowest third,3.0213,3.082,1.5806
+T,error bar,lowest third,3.082,3.144,1.1436
+T,error bar,lowest third,3.144,3.2072,2.1147
+T,error bar,lowest third,3.2072,3.2717,3.0376
+T,error bar,lowest third,3.2717,3.3374,3.4647
+T,error bar,lowest third,3.3374,3.4045,2.9968
+T,error bar,lowest third,3.4045,3.4729,2.0161
+T,error bar,lowest third,3.4729,3.5427,0.96433
+T,error bar,lowest third,3.5427,3.6139,0.90199
+T,error bar,lowest third,3.6139,3.6866,1.3906
+T,error bar,lowest third,3.6866,3.7607,2.0193
+T,error bar,lowest third,3.9021,4.1666,1.3374
+T,error bar,lowest third,4.1666,4.449,4.7187
+T,error bar,lowest third,4.449,4.7505,1.9678
+T,error bar,lowest third,4.7505,5.0725,1.1931
+T,error bar,lowest third,5.0725,5.4163,0.27746
+T,error bar,lowest third,5.4163,5.7834,0.2129
+T,error bar,lowest third,5.7834,6.1754,0.68512
+T,error bar,lowest third,6.1754,6.5939,0.56874
+T,error bar,lowest third,6.5939,7.0409,0.23628
+T,error bar,lowest third,7.0409,7.5181,0.20831
+H2O,prediction,highest third,0.5,0.6,3.6534
+H2O,prediction,highest third,0.6,0.8,1.7278
+H2O,prediction,highest third,0.8,1.1,0.66349
+H2O,prediction,highest third,1.1013,1.2142,0.69579
+H2O,prediction,highest third,1.2142,1.3386,0.75309
+H2O,prediction,highest third,1.3386,1.4759,2.937
+H2O,prediction,highest third,1.4759,1.6271,0.34687
+H2O,prediction,highest third,1.6271,1.7939,0.33604
+H2O,prediction,highest third,1.7939,1.95,1.4128
+H2O,prediction,highest third,1.9501,1.9893,0.51222
+H2O,prediction,highest third,1.9893,2.0293,0.25806
+H2O,prediction,highest third,2.0293,2.0701,0.25796
+H2O,prediction,highest third,2.0701,2.1117,0.44156
+H2O,prediction,highest third,2.1117,2.1541,0.5014
+H2O,prediction,highest third,2.1541,2.1974,0.65461
+H2O,prediction,highest third,2.1974,2.2416,0.69126
+H2O,prediction,highest third,2.2416,2.2866,0.66781
+H2O,prediction,highest third,2.2866,2.3326,0.58154
+H2O,prediction,highest third,2.3326,2.3795,0.43005
+H2O,prediction,highest third,2.3795,2.4273,0.32417
+H2O,prediction,highest third,2.4273,2.4761,0.41617
+H2O,prediction,highest third,2.4761,2.5259,0.79639
+H2O,prediction,highest third,2.5259,2.5766,1.2408
+H2O,prediction,highest third,2.5766,2.6284,1.7631
+H2O,prediction,highest third,2.6284,2.6813,1.7177
+H2O,prediction,highest third,2.6813,2.7352,1.6543
+H2O,prediction,highest third,2.7352,2.7901,1.3231
+H2O,prediction,highest third,2.7901,2.8462,0.84463
+H2O,prediction,highest third,2.8462,2.9034,0.49937
+H2O,prediction,highest third,2.9034,2.9618,0.65829
+H2O,prediction,highest third,2.9618,3.0213,1.0089
+H2O,prediction,highest third,3.0213,3.082,1.1733
+H2O,prediction,highest third,3.082,3.144,1.0667
+H2O,prediction,highest third,3.144,3.2072,0.8241
+H2O,prediction,highest third,3.2072,3.2717,0.59728
+H2O,prediction,highest third,3.2717,3.3374,0.52919
+H2O,prediction,highest third,3.3374,3.4045,0.46899
+H2O,prediction,highest third,3.4045,3.4729,0.49354
+H2O,prediction,highest third,3.4729,3.5427,0.51317
+H2O,prediction,highest third,3.5427,3.6139,0.51855
+H2O,prediction,highest third,3.6139,3.6866,0.51447
+H2O,prediction,highest third,3.6866,3.7607,0.52225
+H2O,prediction,highest third,3.9021,4.1666,0.50902
+H2O,prediction,highest third,4.1666,4.449,0.63149
+H2O,prediction,highest third,4.449,4.7505,0.68394
+H2O,prediction,highest third,4.7505,5.0725,0.21985
+H2O,prediction,highest third,5.0725,5.4163,0.043951
+H2O,prediction,highest third,5.4163,5.7834,0.09684
+H2O,prediction,highest third,5.7834,6.1754,0.16756
+H2O,prediction,highest third,6.1754,6.5939,0.18468
+H2O,prediction,highest third,6.5939,7.0409,0.083086
+H2O,prediction,highest third,7.0409,7.5181,0.053677
+H2O,prediction,lowest third,0.5,0.6,0.65717
+H2O,prediction,lowest third,0.6,0.8,1.0383
+H2O,prediction,lowest third,0.8,1.1,1.2286
+H2O,prediction,lowest third,1.1013,1.2142,1.1038
+H2O,prediction,lowest third,1.2142,1.3386,2.5135
+H2O,prediction,lowest third,1.3386,1.4759,3.8998
+H2O,prediction,lowest third,1.4759,1.6271,1.2447
+H2O,prediction,lowest third,1.6271,1.7939,0.75777
+H2O,prediction,lowest third,1.7939,1.95,3.3906
+H2O,prediction,lowest third,1.9501,1.9893,0.52622
+H2O,prediction,lowest third,1.9893,2.0293,0.67518
+H2O,prediction,lowest third,2.0293,2.0701,0.98142
+H2O,prediction,lowest third,2.0701,2.1117,1.0821
+H2O,prediction,lowest third,2.1117,2.1541,1.007
+H2O,prediction,lowest third,2.1541,2.1974,1.0803
+H2O,prediction,lowest third,2.1974,2.2416,1.2839
+H2O,prediction,lowest third,2.2416,2.2866,1.4414
+H2O,prediction,lowest third,2.2866,2.3326,1.1605
+H2O,prediction,lowest third,2.3326,2.3795,0.6416
+H2O,prediction,lowest third,2.3795,2.4273,0.41334
+H2O,prediction,lowest third,2.4273,2.4761,0.88951
+H2O,prediction,lowest third,2.4761,2.5259,1.674
+H2O,prediction,lowest third,2.5259,2.5766,2.247
+H2O,prediction,lowest third,2.5766,2.6284,2.5304
+H2O,prediction,lowest third,2.6284,2.6813,1.9762
+H2O,prediction,lowest third,2.6813,2.7352,1.3663
+H2O,prediction,lowest third,2.7352,2.7901,0.98913
+H2O,prediction,lowest third,2.7901,2.8462,0.73666
+H2O,prediction,lowest third,2.8462,2.9034,0.56955
+H2O,prediction,lowest third,2.9034,2.9618,1.0558
+H2O,prediction,lowest third,2.9618,3.0213,1.6577
+H2O,prediction,lowest third,3.0213,3.082,1.9045
+H2O,prediction,lowest third,3.082,3.144,1.8922
+H2O,prediction,lowest third,3.144,3.2072,1.604
+H2O,prediction,lowest third,3.2072,3.2717,1.3841
+H2O,prediction,lowest third,3.2717,3.3374,1.1399
+H2O,prediction,lowest third,3.3374,3.4045,1.1206
+H2O,prediction,lowest third,3.4045,3.4729,1.0892
+H2O,prediction,lowest third,3.4729,3.5427,1.0684
+H2O,prediction,lowest third,3.5427,3.6139,0.99224
+H2O,prediction,lowest third,3.6139,3.6866,0.87575
+H2O,prediction,lowest third,3.6866,3.7607,0.84607
+H2O,prediction,lowest third,3.9021,4.1666,1.3901
+H2O,prediction,lowest third,4.1666,4.449,1.404
+H2O,prediction,lowest third,4.449,4.7505,0.65385
+H2O,prediction,lowest third,4.7505,5.0725,0.19212
+H2O,prediction,lowest third,5.0725,5.4163,0.10179
+H2O,prediction,lowest third,5.4163,5.7834,0.21965
+H2O,prediction,lowest third,5.7834,6.1754,0.30289
+H2O,prediction,lowest third,6.1754,6.5939,0.22095
+H2O,prediction,lowest third,6.5939,7.0409,0.10417
+H2O,prediction,lowest third,7.0409,7.5181,0.071155
+H2O,error bar,highest third,0.5,0.6,3.3222
+H2O,error bar,highest third,0.6,0.8,1.1095
+H2O,error bar,highest third,0.8,1.1,1.676
+H2O,error bar,highest third,1.1013,1.2142,0.58147
+H2O,error bar,highest third,1.2142,1.3386,0.6928
+H2O,error bar,highest third,1.3386,1.4759,3.8388
+H2O,error bar,highest third,1.4759,1.6271,0.98682
+H2O,error bar,highest third,1.6271,1.7939,0.47997
+H2O,error bar,highest third,1.7939,1.95,1.4332
+H2O,error bar,highest third,1.9501,1.9893,0.37434
+H2O,error bar,highest third,1.9893,2.0293,0.48464
+H2O,error bar,highest third,2.0293,2.0701,0.74435
+H2O,error bar,highest third,2.0701,2.1117,1.057
+H2O,error bar,highest third,2.1117,2.1541,1.057
+H2O,error bar,highest third,2.1541,2.1974,1.0606
+H2O,error bar,highest third,2.1974,2.2416,0.93316
+H2O,error bar,highest third,2.2416,2.2866,0.82794
+H2O,error bar,highest third,2.2866,2.3326,0.73772
+H2O,error bar,highest third,2.3326,2.3795,0.71258
+H2O,error bar,highest third,2.3795,2.4273,0.81474
+H2O,error bar,highest third,2.4273,2.4761,1.1986
+H2O,error bar,highest third,2.4761,2.5259,1.7882
+H2O,error bar,highest third,2.5259,2.5766,2.2111
+H2O,error bar,highest third,2.5766,2.6284,2.6625
+H2O,error bar,highest third,2.6284,2.6813,2.2936
+H2O,error bar,highest third,2.6813,2.7352,2.1366
+H2O,error bar,highest third,2.7352,2.7901,1.9031
+H2O,error bar,highest third,2.7901,2.8462,1.5801
+H2O,error bar,highest third,2.8462,2.9034,1.0075
+H2O,error bar,highest third,2.9034,2.9618,0.89852
+H2O,error bar,highest third,2.9618,3.0213,1.179
+H2O,error bar,highest third,3.0213,3.082,1.3599
+H2O,error bar,highest third,3.082,3.144,1.1875
+H2O,error bar,highest third,3.144,3.2072,0.93683
+H2O,error bar,highest third,3.2072,3.2717,0.68175
+H2O,error bar,highest third,3.2717,3.3374,0.6893
+H2O,error bar,highest third,3.3374,3.4045,0.69949
+H2O,error bar,highest third,3.4045,3.4729,0.9056
+H2O,error bar,highest third,3.4729,3.5427,1.0679
+H2O,error bar,highest third,3.5427,3.6139,1.1393
+H2O,error bar,highest third,3.6139,3.6866,1.209
+H2O,error bar,highest third,3.6866,3.7607,1.326
+H2O,error bar,highest third,3.9021,4.1666,1.2975
+H2O,error bar,highest third,4.1666,4.449,1.0124
+H2O,error bar,highest third,4.449,4.7505,1.0993
+H2O,error bar,highest third,4.7505,5.0725,0.29711
+H2O,error bar,highest third,5.0725,5.4163,0.06606
+H2O,error bar,highest third,5.4163,5.7834,0.12989
+H2O,error bar,highest third,5.7834,6.1754,0.21545
+H2O,error bar,highest third,6.1754,6.5939,0.33918
+H2O,error bar,highest third,6.5939,7.0409,0.22115
+H2O,error bar,highest third,7.0409,7.5181,0.11275
+H2O,error bar,lowest third,0.5,0.6,0.93335
+H2O,error bar,lowest third,0.6,0.8,0.54771
+H2O,error bar,lowest third,0.8,1.1,0.46998
+H2O,error bar,lowest third,1.1013,1.2142,0.7571
+H2O,error bar,lowest third,1.2142,1.3386,1.0298
+H2O,error bar,lowest third,1.3386,1.4759,1.4961
+H2O,error bar,lowest third,1.4759,1.6271,0.63776
+H2O,error bar,lowest third,1.6271,1.7939,0.50764
+H2O,error bar,lowest third,1.7939,1.95,1.3149
+H2O,error bar,lowest third,1.9501,1.9893,0.38365
+H2O,error bar,lowest third,1.9893,2.0293,0.4123
+H2O,error bar,lowest third,2.0293,2.0701,0.43539
+H2O,error bar,lowest third,2.0701,2.1117,0.41506
+H2O,error bar,lowest third,2.1117,2.1541,0.39626
+H2O,error bar,lowest third,2.1541,2.1974,0.3485
+H2O,error bar,lowest third,2.1974,2.2416,0.37823
+H2O,error bar,lowest third,2.2416,2.2866,0.43162
+H2O,error bar,lowest third,2.2866,2.3326,0.39737
+H2O,error bar,lowest third,2.3326,2.3795,0.35104
+H2O,error bar,lowest third,2.3795,2.4273,0.31
+H2O,error bar,lowest third,2.4273,2.4761,0.38173
+H2O,error bar,lowest third,2.4761,2.5259,0.57825
+H2O,error bar,lowest third,2.5259,2.5766,0.78733
+H2O,error bar,lowest third,2.5766,2.6284,0.93349
+H2O,error bar,lowest third,2.6284,2.6813,0.80638
+H2O,error bar,lowest third,2.6813,2.7352,0.57517
+H2O,error bar,lowest third,2.7352,2.7901,0.40193
+H2O,error bar,lowest third,2.7901,2.8462,0.33102
+H2O,error bar,lowest third,2.8462,2.9034,0.29059
+H2O,error bar,lowest third,2.9034,2.9618,0.46457
+H2O,error bar,lowest third,2.9618,3.0213,0.63321
+H2O,error bar,lowest third,3.0213,3.082,0.68184
+H2O,error bar,lowest third,3.082,3.144,0.61616
+H2O,error bar,lowest third,3.144,3.2072,0.50814
+H2O,error bar,lowest third,3.2072,3.2717,0.41442
+H2O,error bar,lowest third,3.2717,3.3374,0.34591
+H2O,error bar,lowest third,3.3374,3.4045,0.33099
+H2O,error bar,lowest third,3.4045,3.4729,0.33761
+H2O,error bar,lowest third,3.4729,3.5427,0.33125
+H2O,error bar,lowest third,3.5427,3.6139,0.30577
+H2O,error bar,lowest third,3.6139,3.6866,0.2969
+H2O,error bar,lowest third,3.6866,3.7607,0.31965
+H2O,error bar,lowest third,3.9021,4.1666,0.54434
+H2O,error bar,lowest third,4.1666,4.449,0.65377
+H2O,error bar,lowest third,4.449,4.7505,0.43463
+H2O,error bar,lowest third,4.7505,5.0725,0.15514
+H2O,error bar,lowest third,5.0725,5.4163,0.063742
+H2O,error bar,lowest third,5.4163,5.7834,0.083329
+H2O,error bar,lowest third,5.7834,6.1754,0.11024
+H2O,error bar,lowest third,6.1754,6.5939,0.099861
+H2O,error bar,lowest third,6.5939,7.0409,0.067917
+H2O,error bar,lowest third,7.0409,7.5181,0.082594
+CO2,prediction,highest third,0.5,0.6,3.3385
+CO2,prediction,highest third,0.6,0.8,0.91104
+CO2,prediction,highest third,0.8,1.1,1.2717
+CO2,prediction,highest third,1.1013,1.2142,1.06
+CO2,prediction,highest third,1.2142,1.3386,0.58166
+CO2,prediction,highest third,1.3386,1.4759,0.75373
+CO2,prediction,highest third,1.4759,1.6271,0.52795
+CO2,prediction,highest third,1.6271,1.7939,0.61208
+CO2,prediction,highest third,1.7939,1.95,0.35718
+CO2,prediction,highest third,1.9501,1.9893,0.59073
+CO2,prediction,highest third,1.9893,2.0293,0.73929
+CO2,prediction,highest third,2.0293,2.0701,0.56668
+CO2,prediction,highest third,2.0701,2.1117,0.32365
+CO2,prediction,highest third,2.1117,2.1541,0.31236
+CO2,prediction,highest third,2.1541,2.1974,0.39125
+CO2,prediction,highest third,2.1974,2.2416,0.641
+CO2,prediction,highest third,2.2416,2.2866,0.81176
+CO2,prediction,highest third,2.2866,2.3326,1.1636
+CO2,prediction,highest third,2.3326,2.3795,1.4599
+CO2,prediction,highest third,2.3795,2.4273,1.2255
+CO2,prediction,highest third,2.4273,2.4761,1.035
+CO2,prediction,highest third,2.4761,2.5259,0.8623
+CO2,prediction,highest third,2.5259,2.5766,0.37691
+CO2,prediction,highest third,2.5766,2.6284,1.0905
+CO2,prediction,highest third,2.6284,2.6813,2.621
+CO2,prediction,highest third,2.6813,2.7352,3.1364
+CO2,prediction,highest third,2.7352,2.7901,1.6843
+CO2,prediction,highest third,2.7901,2.8462,0.47915
+CO2,prediction,highest third,2.8462,2.9034,0.75713
+CO2,prediction,highest third,2.9034,2.9618,1.0735
+CO2,prediction,highest third,2.9618,3.0213,1.1081
+CO2,prediction,highest third,3.0213,3.082,1.045
+CO2,prediction,highest third,3.082,3.144,0.93756
+CO2,prediction,highest third,3.144,3.2072,0.7143
+CO2,prediction,highest third,3.2072,3.2717,0.48172
+CO2,prediction,highest third,3.2717,3.3374,0.41445
+CO2,prediction,highest third,3.3374,3.4045,0.40321
+CO2,prediction,highest third,3.4045,3.4729,0.46071
+CO2,prediction,highest third,3.4729,3.5427,0.58177
+CO2,prediction,highest third,3.5427,3.6139,0.63114
+CO2,prediction,highest third,3.6139,3.6866,0.6993
+CO2,prediction,highest third,3.6866,3.7607,0.69449
+CO2,prediction,highest third,3.9021,4.1666,8.3826
+CO2,prediction,highest third,4.1666,4.449,15.015
+CO2,prediction,highest third,4.449,4.7505,2.7117
+CO2,prediction,highest third,4.7505,5.0725,0.49583
+CO2,prediction,highest third,5.0725,5.4163,0.12378
+CO2,prediction,highest third,5.4163,5.7834,0.21384
+CO2,prediction,highest third,5.7834,6.1754,0.29013
+CO2,prediction,highest third,6.1754,6.5939,0.3145
+CO2,prediction,highest third,6.5939,7.0409,0.27328
+CO2,prediction,highest third,7.0409,7.5181,0.24503
+CO2,prediction,lowest third,0.5,0.6,2.0182
+CO2,prediction,lowest third,0.6,0.8,0.88757
+CO2,prediction,lowest third,0.8,1.1,0.47695
+CO2,prediction,lowest third,1.1013,1.2142,0.45931
+CO2,prediction,lowest third,1.2142,1.3386,0.25959
+CO2,prediction,lowest third,1.3386,1.4759,0.53071
+CO2,prediction,lowest third,1.4759,1.6271,0.24034
+CO2,prediction,lowest third,1.6271,1.7939,0.36681
+CO2,prediction,lowest third,1.7939,1.95,0.20526
+CO2,prediction,lowest third,1.9501,1.9893,0.54463
+CO2,prediction,lowest third,1.9893,2.0293,0.64384
+CO2,prediction,lowest third,2.0293,2.0701,0.2872
+CO2,prediction,lowest third,2.0701,2.1117,0.1926
+CO2,prediction,lowest third,2.1117,2.1541,0.2824
+CO2,prediction,lowest third,2.1541,2.1974,0.39368
+CO2,prediction,lowest third,2.1974,2.2416,0.52373
+CO2,prediction,lowest third,2.2416,2.2866,0.77497
+CO2,prediction,lowest third,2.2866,2.3326,1.1244
+CO2,prediction,lowest third,2.3326,2.3795,1.4137
+CO2,prediction,lowest third,2.3795,2.4273,1.2734
+CO2,prediction,lowest third,2.4273,2.4761,0.90818
+CO2,prediction,lowest third,2.4761,2.5259,0.55921
+CO2,prediction,lowest third,2.5259,2.5766,0.28914
+CO2,prediction,lowest third,2.5766,2.6284,0.45147
+CO2,prediction,lowest third,2.6284,2.6813,0.84899
+CO2,prediction,lowest third,2.6813,2.7352,0.77218
+CO2,prediction,lowest third,2.7352,2.7901,0.42607
+CO2,prediction,lowest third,2.7901,2.8462,0.42801
+CO2,prediction,lowest third,2.8462,2.9034,0.69703
+CO2,prediction,lowest third,2.9034,2.9618,0.92754
+CO2,prediction,lowest third,2.9618,3.0213,0.96142
+CO2,prediction,lowest third,3.0213,3.082,0.91581
+CO2,prediction,lowest third,3.082,3.144,0.8132
+CO2,prediction,lowest third,3.144,3.2072,0.72049
+CO2,prediction,lowest third,3.2072,3.2717,0.56992
+CO2,prediction,lowest third,3.2717,3.3374,0.51733
+CO2,prediction,lowest third,3.3374,3.4045,0.41759
+CO2,prediction,lowest third,3.4045,3.4729,0.38353
+CO2,prediction,lowest third,3.4729,3.5427,0.43302
+CO2,prediction,lowest third,3.5427,3.6139,0.47833
+CO2,prediction,lowest third,3.6139,3.6866,0.52505
+CO2,prediction,lowest third,3.6866,3.7607,0.65207
+CO2,prediction,lowest third,3.9021,4.1666,5.1846
+CO2,prediction,lowest third,4.1666,4.449,5.6322
+CO2,prediction,lowest third,4.449,4.7505,1.1985
+CO2,prediction,lowest third,4.7505,5.0725,0.92002
+CO2,prediction,lowest third,5.0725,5.4163,0.12152
+CO2,prediction,lowest third,5.4163,5.7834,0.10772
+CO2,prediction,lowest third,5.7834,6.1754,0.14694
+CO2,prediction,lowest third,6.1754,6.5939,0.17983
+CO2,prediction,lowest third,6.5939,7.0409,0.1686
+CO2,prediction,lowest third,7.0409,7.5181,0.15634
+CO2,error bar,highest third,0.5,0.6,1.6858
+CO2,error bar,highest third,0.6,0.8,0.44597
+CO2,error bar,highest third,0.8,1.1,0.70574
+CO2,error bar,highest third,1.1013,1.2142,0.66628
+CO2,error bar,highest third,1.2142,1.3386,0.4843
+CO2,error bar,highest third,1.3386,1.4759,0.44018
+CO2,error bar,highest third,1.4759,1.6271,0.45902
+CO2,error bar,highest third,1.6271,1.7939,0.47802
+CO2,error bar,highest third,1.7939,1.95,0.34324
+CO2,error bar,highest third,1.9501,1.9893,0.30165
+CO2,error bar,highest third,1.9893,2.0293,0.31615
+CO2,error bar,highest third,2.0293,2.0701,0.30548
+CO2,error bar,highest third,2.0701,2.1117,0.35073
+CO2,error bar,highest third,2.1117,2.1541,0.35072
+CO2,error bar,highest third,2.1541,2.1974,0.34556
+CO2,error bar,highest third,2.1974,2.2416,0.32694
+CO2,error bar,highest third,2.2416,2.2866,0.38673
+CO2,error bar,highest third,2.2866,2.3326,0.56204
+CO2,error bar,highest third,2.3326,2.3795,0.65242
+CO2,error bar,highest third,2.3795,2.4273,0.4858
+CO2,error bar,highest third,2.4273,2.4761,0.37903
+CO2,error bar,highest third,2.4761,2.5259,0.39673
+CO2,error bar,highest third,2.5259,2.5766,0.26123
+CO2,error bar,highest third,2.5766,2.6284,0.56214
+CO2,error bar,highest third,2.6284,2.6813,1.1864
+CO2,error bar,highest third,2.6813,2.7352,1.3726
+CO2,error bar,highest third,2.7352,2.7901,0.88257
+CO2,error bar,highest third,2.7901,2.8462,0.39113
+CO2,error bar,highest third,2.8462,2.9034,0.36841
+CO2,error bar,highest third,2.9034,2.9618,0.46639
+CO2,error bar,highest third,2.9618,3.0213,0.49092
+CO2,error bar,highest third,3.0213,3.082,0.45888
+CO2,error bar,highest third,3.082,3.144,0.42049
+CO2,error bar,highest third,3.144,3.2072,0.38038
+CO2,error bar,highest third,3.2072,3.2717,0.37799
+CO2,error bar,highest third,3.2717,3.3374,0.39681
+CO2,error bar,highest third,3.3374,3.4045,0.40279
+CO2,error bar,highest third,3.4045,3.4729,0.42277
+CO2,error bar,highest third,3.4729,3.5427,0.41406
+CO2,error bar,highest third,3.5427,3.6139,0.39052
+CO2,error bar,highest third,3.6139,3.6866,0.40825
+CO2,error bar,highest third,3.6866,3.7607,0.3772
+CO2,error bar,highest third,3.9021,4.1666,3.7781
+CO2,error bar,highest third,4.1666,4.449,6.6621
+CO2,error bar,highest third,4.449,4.7505,1.7339
+CO2,error bar,highest third,4.7505,5.0725,0.28803
+CO2,error bar,highest third,5.0725,5.4163,0.057434
+CO2,error bar,highest third,5.4163,5.7834,0.088432
+CO2,error bar,highest third,5.7834,6.1754,0.1357
+CO2,error bar,highest third,6.1754,6.5939,0.13608
+CO2,error bar,highest third,6.5939,7.0409,0.10975
+CO2,error bar,highest third,7.0409,7.5181,0.093673
+CO2,error bar,lowest third,0.5,0.6,1.8674
+CO2,error bar,lowest third,0.6,0.8,0.58879
+CO2,error bar,lowest third,0.8,1.1,0.60786
+CO2,error bar,lowest third,1.1013,1.2142,0.55433
+CO2,error bar,lowest third,1.2142,1.3386,0.30592
+CO2,error bar,lowest third,1.3386,1.4759,0.45335
+CO2,error bar,lowest third,1.4759,1.6271,0.31104
+CO2,error bar,lowest third,1.6271,1.7939,0.48632
+CO2,error bar,lowest third,1.7939,1.95,0.21373
+CO2,error bar,lowest third,1.9501,1.9893,0.32593
+CO2,error bar,lowest third,1.9893,2.0293,0.4093
+CO2,error bar,lowest third,2.0293,2.0701,0.30041
+CO2,error bar,lowest third,2.0701,2.1117,0.20552
+CO2,error bar,lowest third,2.1117,2.1541,0.16595
+CO2,error bar,lowest third,2.1541,2.1974,0.16192
+CO2,error bar,lowest third,2.1974,2.2416,0.23929
+CO2,error bar,lowest third,2.2416,2.2866,0.36616
+CO2,error bar,lowest third,2.2866,2.3326,0.48758
+CO2,error bar,lowest third,2.3326,2.3795,0.53261
+CO2,error bar,lowest third,2.3795,2.4273,0.53271
+CO2,error bar,lowest third,2.4273,2.4761,0.4909
+CO2,error bar,lowest third,2.4761,2.5259,0.41895
+CO2,error bar,lowest third,2.5259,2.5766,0.36433
+CO2,error bar,lowest third,2.5766,2.6284,0.35986
+CO2,error bar,lowest third,2.6284,2.6813,0.39098
+CO2,error bar,lowest third,2.6813,2.7352,0.35486
+CO2,error bar,lowest third,2.7352,2.7901,0.33982
+CO2,error bar,lowest third,2.7901,2.8462,0.48015
+CO2,error bar,lowest third,2.8462,2.9034,0.59474
+CO2,error bar,lowest third,2.9034,2.9618,0.71288
+CO2,error bar,lowest third,2.9618,3.0213,0.73459
+CO2,error bar,lowest third,3.0213,3.082,0.70174
+CO2,error bar,lowest third,3.082,3.144,0.58943
+CO2,error bar,lowest third,3.144,3.2072,0.50798
+CO2,error bar,lowest third,3.2072,3.2717,0.41904
+CO2,error bar,lowest third,3.2717,3.3374,0.37203
+CO2,error bar,lowest third,3.3374,3.4045,0.3678
+CO2,error bar,lowest third,3.4045,3.4729,0.38162
+CO2,error bar,lowest third,3.4729,3.5427,0.43211
+CO2,error bar,lowest third,3.5427,3.6139,0.43271
+CO2,error bar,lowest third,3.6139,3.6866,0.46357
+CO2,error bar,lowest third,3.6866,3.7607,0.55953
+CO2,error bar,lowest third,3.9021,4.1666,2.8021
+CO2,error bar,lowest third,4.1666,4.449,2.697
+CO2,error bar,lowest third,4.449,4.7505,0.70786
+CO2,error bar,lowest third,4.7505,5.0725,0.47839
+CO2,error bar,lowest third,5.0725,5.4163,0.068066
+CO2,error bar,lowest third,5.4163,5.7834,0.096817
+CO2,error bar,lowest third,5.7834,6.1754,0.12652
+CO2,error bar,lowest third,6.1754,6.5939,0.1428
+CO2,error bar,lowest third,6.5939,7.0409,0.1152
+CO2,error bar,lowest third,7.0409,7.5181,0.091765
+CH4,prediction,highest third,0.5,0.6,2.9472
+CH4,prediction,highest third,0.6,0.8,1.1122
+CH4,prediction,highest third,0.8,1.1,0.60196
+CH4,prediction,highest third,1.1013,1.2142,0.63991
+CH4,prediction,highest third,1.2142,1.3386,0.46766
+CH4,prediction,highest third,1.3386,1.4759,0.32247
+CH4,prediction,highest third,1.4759,1.6271,0.32678
+CH4,prediction,highest third,1.6271,1.7939,2.0385
+CH4,prediction,highest third,1.7939,1.95,0.22338
+CH4,prediction,highest third,1.9501,1.9893,0.35883
+CH4,prediction,highest third,1.9893,2.0293,0.32928
+CH4,prediction,highest third,2.0293,2.0701,0.29867
+CH4,prediction,highest third,2.0701,2.1117,0.31507
+CH4,prediction,highest third,2.1117,2.1541,0.25357
+CH4,prediction,highest third,2.1541,2.1974,0.84185
+CH4,prediction,highest third,2.1974,2.2416,2.0363
+CH4,prediction,highest third,2.2416,2.2866,3.0961
+CH4,prediction,highest third,2.2866,2.3326,3.1061
+CH4,prediction,highest third,2.3326,2.3795,2.0936
+CH4,prediction,highest third,2.3795,2.4273,0.84043
+CH4,prediction,highest third,2.4273,2.4761,0.25469
+CH4,prediction,highest third,2.4761,2.5259,0.393
+CH4,prediction,highest third,2.5259,2.5766,0.5504
+CH4,prediction,highest third,2.5766,2.6284,0.62212
+CH4,prediction,highest third,2.6284,2.6813,0.53247
+CH4,prediction,highest third,2.6813,2.7352,0.47466
+CH4,prediction,highest third,2.7352,2.7901,0.46128
+CH4,prediction,highest third,2.7901,2.8462,0.51914
+CH4,prediction,highest third,2.8462,2.9034,0.54517
+CH4,prediction,highest third,2.9034,2.9618,0.55764
+CH4,prediction,highest third,2.9618,3.0213,0.7386
+CH4,prediction,highest third,3.0213,3.082,1.6877
+CH4,prediction,highest third,3.082,3.144,3.2071
+CH4,prediction,highest third,3.144,3.2072,4.738
+CH4,prediction,highest third,3.2072,3.2717,5.9858
+CH4,prediction,highest third,3.2717,3.3374,6.7549
+CH4,prediction,highest third,3.3374,3.4045,6.3173
+CH4,prediction,highest third,3.4045,3.4729,5.2731
+CH4,prediction,highest third,3.4729,3.5427,4.0658
+CH4,prediction,highest third,3.5427,3.6139,2.7849
+CH4,prediction,highest third,3.6139,3.6866,1.5152
+CH4,prediction,highest third,3.6866,3.7607,0.97811
+CH4,prediction,highest third,3.9021,4.1666,0.23701
+CH4,prediction,highest third,4.1666,4.449,0.43083
+CH4,prediction,highest third,4.449,4.7505,1.0598
+CH4,prediction,highest third,4.7505,5.0725,0.36154
+CH4,prediction,highest third,5.0725,5.4163,0.16795
+CH4,prediction,highest third,5.4163,5.7834,0.23212
+CH4,prediction,highest third,5.7834,6.1754,0.28593
+CH4,prediction,highest third,6.1754,6.5939,0.25415
+CH4,prediction,highest third,6.5939,7.0409,0.11115
+CH4,prediction,highest third,7.0409,7.5181,0.14547
+CH4,prediction,lowest third,0.5,0.6,0.95616
+CH4,prediction,lowest third,0.6,0.8,0.67497
+CH4,prediction,lowest third,0.8,1.1,0.56507
+CH4,prediction,lowest third,1.1013,1.2142,0.33148
+CH4,prediction,lowest third,1.2142,1.3386,0.61935
+CH4,prediction,lowest third,1.3386,1.4759,0.3001
+CH4,prediction,lowest third,1.4759,1.6271,0.66373
+CH4,prediction,lowest third,1.6271,1.7939,2.1207
+CH4,prediction,lowest third,1.7939,1.95,0.31694
+CH4,prediction,lowest third,1.9501,1.9893,0.47458
+CH4,prediction,lowest third,1.9893,2.0293,0.53436
+CH4,prediction,lowest third,2.0293,2.0701,0.56868
+CH4,prediction,lowest third,2.0701,2.1117,0.69942
+CH4,prediction,lowest third,2.1117,2.1541,0.52398
+CH4,prediction,lowest third,2.1541,2.1974,0.24783
+CH4,prediction,lowest third,2.1974,2.2416,0.55189
+CH4,prediction,lowest third,2.2416,2.2866,0.78827
+CH4,prediction,lowest third,2.2866,2.3326,0.72076
+CH4,prediction,lowest third,2.3326,2.3795,0.47729
+CH4,prediction,lowest third,2.3795,2.4273,0.22188
+CH4,prediction,lowest third,2.4273,2.4761,0.2044
+CH4,prediction,lowest third,2.4761,2.5259,0.25252
+CH4,prediction,lowest third,2.5259,2.5766,0.28967
+CH4,prediction,lowest third,2.5766,2.6284,0.30785
+CH4,prediction,lowest third,2.6284,2.6813,0.38269
+CH4,prediction,lowest third,2.6813,2.7352,0.43618
+CH4,prediction,lowest third,2.7352,2.7901,0.42907
+CH4,prediction,lowest third,2.7901,2.8462,0.4519
+CH4,prediction,lowest third,2.8462,2.9034,0.44042
+CH4,prediction,lowest third,2.9034,2.9618,0.40995
+CH4,prediction,lowest third,2.9618,3.0213,0.44129
+CH4,prediction,lowest third,3.0213,3.082,0.85522
+CH4,prediction,lowest third,3.082,3.144,1.6497
+CH4,prediction,lowest third,3.144,3.2072,2.4252
+CH4,prediction,lowest third,3.2072,3.2717,3.3801
+CH4,prediction,lowest third,3.2717,3.3374,4.9028
+CH4,prediction,lowest third,3.3374,3.4045,5.93
+CH4,prediction,lowest third,3.4045,3.4729,6.9045
+CH4,prediction,lowest third,3.4729,3.5427,6.4723
+CH4,prediction,lowest third,3.5427,3.6139,4.7159
+CH4,prediction,lowest third,3.6139,3.6866,3.0003
+CH4,prediction,lowest third,3.6866,3.7607,1.399
+CH4,prediction,lowest third,3.9021,4.1666,0.32647
+CH4,prediction,lowest third,4.1666,4.449,0.46047
+CH4,prediction,lowest third,4.449,4.7505,0.72692
+CH4,prediction,lowest third,4.7505,5.0725,0.35648
+CH4,prediction,lowest third,5.0725,5.4163,0.17362
+CH4,prediction,lowest third,5.4163,5.7834,0.20513
+CH4,prediction,lowest third,5.7834,6.1754,0.1946
+CH4,prediction,lowest third,6.1754,6.5939,0.18311
+CH4,prediction,lowest third,6.5939,7.0409,0.11953
+CH4,prediction,lowest third,7.0409,7.5181,0.041891
+CH4,error bar,highest third,0.5,0.6,2.2182
+CH4,error bar,highest third,0.6,0.8,0.59272
+CH4,error bar,highest third,0.8,1.1,1.0517
+CH4,error bar,highest third,1.1013,1.2142,0.66055
+CH4,error bar,highest third,1.2142,1.3386,0.82185
+CH4,error bar,highest third,1.3386,1.4759,0.36382
+CH4,error bar,highest third,1.4759,1.6271,0.60719
+CH4,error bar,highest third,1.6271,1.7939,0.96426
+CH4,error bar,highest third,1.7939,1.95,0.46252
+CH4,error bar,highest third,1.9501,1.9893,0.47077
+CH4,error bar,highest third,1.9893,2.0293,0.52763
+CH4,error bar,highest third,2.0293,2.0701,0.54369
+CH4,error bar,highest third,2.0701,2.1117,0.57316
+CH4,error bar,highest third,2.1117,2.1541,0.36928
+CH4,error bar,highest third,2.1541,2.1974,0.31008
+CH4,error bar,highest third,2.1974,2.2416,0.80248
+CH4,error bar,highest third,2.2416,2.2866,1.4711
+CH4,error bar,highest third,2.2866,2.3326,1.6421
+CH4,error bar,highest third,2.3326,2.3795,1.2553
+CH4,error bar,highest third,2.3795,2.4273,0.59427
+CH4,error bar,highest third,2.4273,2.4761,0.2938
+CH4,error bar,highest third,2.4761,2.5259,0.37039
+CH4,error bar,highest third,2.5259,2.5766,0.45356
+CH4,error bar,highest third,2.5766,2.6284,0.56919
+CH4,error bar,highest third,2.6284,2.6813,0.58577
+CH4,error bar,highest third,2.6813,2.7352,0.568
+CH4,error bar,highest third,2.7352,2.7901,0.4968
+CH4,error bar,highest third,2.7901,2.8462,0.43998
+CH4,error bar,highest third,2.8462,2.9034,0.44404
+CH4,error bar,highest third,2.9034,2.9618,0.62023
+CH4,error bar,highest third,2.9618,3.0213,0.66084
+CH4,error bar,highest third,3.0213,3.082,0.89719
+CH4,error bar,highest third,3.082,3.144,1.9362
+CH4,error bar,highest third,3.144,3.2072,3.2431
+CH4,error bar,highest third,3.2072,3.2717,4.5855
+CH4,error bar,highest third,3.2717,3.3374,5.3457
+CH4,error bar,highest third,3.3374,3.4045,5.0346
+CH4,error bar,highest third,3.4045,3.4729,4.0767
+CH4,error bar,highest third,3.4729,3.5427,2.9998
+CH4,error bar,highest third,3.5427,3.6139,1.8608
+CH4,error bar,highest third,3.6139,3.6866,0.84095
+CH4,error bar,highest third,3.6866,3.7607,0.48052
+CH4,error bar,highest third,3.9021,4.1666,0.4749
+CH4,error bar,highest third,4.1666,4.449,0.67836
+CH4,error bar,highest third,4.449,4.7505,1.236
+CH4,error bar,highest third,4.7505,5.0725,0.30916
+CH4,error bar,highest third,5.0725,5.4163,0.093423
+CH4,error bar,highest third,5.4163,5.7834,0.10721
+CH4,error bar,highest third,5.7834,6.1754,0.1612
+CH4,error bar,highest third,6.1754,6.5939,0.15033
+CH4,error bar,highest third,6.5939,7.0409,0.093017
+CH4,error bar,highest third,7.0409,7.5181,0.12207
+CH4,error bar,lowest third,0.5,0.6,1.3099
+CH4,error bar,lowest third,0.6,0.8,0.58843
+CH4,error bar,lowest third,0.8,1.1,0.27847
+CH4,error bar,lowest third,1.1013,1.2142,0.32486
+CH4,error bar,lowest third,1.2142,1.3386,0.30267
+CH4,error bar,lowest third,1.3386,1.4759,0.37399
+CH4,error bar,lowest third,1.4759,1.6271,0.33975
+CH4,error bar,lowest third,1.6271,1.7939,1.5478
+CH4,error bar,lowest third,1.7939,1.95,0.17085
+CH4,error bar,lowest third,1.9501,1.9893,0.21897
+CH4,error bar,lowest third,1.9893,2.0293,0.26085
+CH4,error bar,lowest third,2.0293,2.0701,0.23993
+CH4,error bar,lowest third,2.0701,2.1117,0.29973
+CH4,error bar,lowest third,2.1117,2.1541,0.26304
+CH4,error bar,lowest third,2.1541,2.1974,0.20867
+CH4,error bar,lowest third,2.1974,2.2416,0.31558
+CH4,error bar,lowest third,2.2416,2.2866,0.38011
+CH4,error bar,lowest third,2.2866,2.3326,0.32352
+CH4,error bar,lowest third,2.3326,2.3795,0.23751
+CH4,error bar,lowest third,2.3795,2.4273,0.19761
+CH4,error bar,lowest third,2.4273,2.4761,0.26572
+CH4,error bar,lowest third,2.4761,2.5259,0.33132
+CH4,error bar,lowest third,2.5259,2.5766,0.32157
+CH4,error bar,lowest third,2.5766,2.6284,0.24453
+CH4,error bar,lowest third,2.6284,2.6813,0.22194
+CH4,error bar,lowest third,2.6813,2.7352,0.23431
+CH4,error bar,lowest third,2.7352,2.7901,0.24533
+CH4,error bar,lowest third,2.7901,2.8462,0.32846
+CH4,error bar,lowest third,2.8462,2.9034,0.34907
+CH4,error bar,lowest third,2.9034,2.9618,0.30581
+CH4,error bar,lowest third,2.9618,3.0213,0.29966
+CH4,error bar,lowest third,3.0213,3.082,0.46054
+CH4,error bar,lowest third,3.082,3.144,0.80532
+CH4,error bar,lowest third,3.144,3.2072,1.2836
+CH4,error bar,lowest third,3.2072,3.2717,1.8955
+CH4,error bar,lowest third,3.2717,3.3374,2.8227
+CH4,error bar,lowest third,3.3374,3.4045,3.6215
+CH4,error bar,lowest third,3.4045,3.4729,4.2332
+CH4,error bar,lowest third,3.4729,3.5427,3.972
+CH4,error bar,lowest third,3.5427,3.6139,2.8727
+CH4,error bar,lowest third,3.6139,3.6866,1.917
+CH4,error bar,lowest third,3.6866,3.7607,1.0344
+CH4,error bar,lowest third,3.9021,4.1666,0.28657
+CH4,error bar,lowest third,4.1666,4.449,0.51523
+CH4,error bar,lowest third,4.449,4.7505,0.58504
+CH4,error bar,lowest third,4.7505,5.0725,0.25922
+CH4,error bar,lowest third,5.0725,5.4163,0.099813
+CH4,error bar,lowest third,5.4163,5.7834,0.13902
+CH4,error bar,lowest third,5.7834,6.1754,0.15298
+CH4,error bar,lowest third,6.1754,6.5939,0.15996
+CH4,error bar,lowest third,6.5939,7.0409,0.11768
+CH4,error bar,lowest third,7.0409,7.5181,0.040051
+CO,prediction,highest third,0.5,0.6,3.1188
+CO,prediction,highest third,0.6,0.8,1.2026
+CO,prediction,highest third,0.8,1.1,0.66597
+CO,prediction,highest third,1.1013,1.2142,0.78838
+CO,prediction,highest third,1.2142,1.3386,0.52951
+CO,prediction,highest third,1.3386,1.4759,0.40272
+CO,prediction,highest third,1.4759,1.6271,0.94936
+CO,prediction,highest third,1.6271,1.7939,0.618
+CO,prediction,highest third,1.7939,1.95,0.29518
+CO,prediction,highest third,1.9501,1.9893,0.19137
+CO,prediction,highest third,1.9893,2.0293,0.25314
+CO,prediction,highest third,2.0293,2.0701,0.24883
+CO,prediction,highest third,2.0701,2.1117,0.40925
+CO,prediction,highest third,2.1117,2.1541,0.48537
+CO,prediction,highest third,2.1541,2.1974,0.47439
+CO,prediction,highest third,2.1974,2.2416,0.34678
+CO,prediction,highest third,2.2416,2.2866,1.6532
+CO,prediction,highest third,2.2866,2.3326,6.2713
+CO,prediction,highest third,2.3326,2.3795,8.9008
+CO,prediction,highest third,2.3795,2.4273,4.2984
+CO,prediction,highest third,2.4273,2.4761,0.83844
+CO,prediction,highest third,2.4761,2.5259,0.59025
+CO,prediction,highest third,2.5259,2.5766,0.75788
+CO,prediction,highest third,2.5766,2.6284,0.87878
+CO,prediction,highest third,2.6284,2.6813,0.80649
+CO,prediction,highest third,2.6813,2.7352,0.79258
+CO,prediction,highest third,2.7352,2.7901,0.79443
+CO,prediction,highest third,2.7901,2.8462,1.001
+CO,prediction,highest third,2.8462,2.9034,1.0846
+CO,prediction,highest third,2.9034,2.9618,1.1363
+CO,prediction,highest third,2.9618,3.0213,1.2182
+CO,prediction,highest third,3.0213,3.082,1.1679
+CO,prediction,highest third,3.082,3.144,1.2013
+CO,prediction,highest third,3.144,3.2072,1.1314
+CO,prediction,highest third,3.2072,3.2717,0.95418
+CO,prediction,highest third,3.2717,3.3374,0.80175
+CO,prediction,highest third,3.3374,3.4045,0.67882
+CO,prediction,highest third,3.4045,3.4729,0.63301
+CO,prediction,highest third,3.4729,3.5427,0.64301
+CO,prediction,highest third,3.5427,3.6139,0.62932
+CO,prediction,highest third,3.6139,3.6866,0.62692
+CO,prediction,highest third,3.6866,3.7607,0.62956
+CO,prediction,highest third,3.9021,4.1666,2.4982
+CO,prediction,highest third,4.1666,4.449,2.4119
+CO,prediction,highest third,4.449,4.7505,18.999
+CO,prediction,highest third,4.7505,5.0725,4.3346
+CO,prediction,highest third,5.0725,5.4163,0.10293
+CO,prediction,highest third,5.4163,5.7834,0.18933
+CO,prediction,highest third,5.7834,6.1754,0.19657
+CO,prediction,highest third,6.1754,6.5939,0.20536
+CO,prediction,highest third,6.5939,7.0409,0.16182
+CO,prediction,highest third,7.0409,7.5181,0.13059
+CO,prediction,lowest third,0.5,0.6,2.3154
+CO,prediction,lowest third,0.6,0.8,0.89959
+CO,prediction,lowest third,0.8,1.1,0.36734
+CO,prediction,lowest third,1.1013,1.2142,0.45623
+CO,prediction,lowest third,1.2142,1.3386,0.37284
+CO,prediction,lowest third,1.3386,1.4759,0.27862
+CO,prediction,lowest third,1.4759,1.6271,0.67041
+CO,prediction,lowest third,1.6271,1.7939,0.39531
+CO,prediction,lowest third,1.7939,1.95,0.19638
+CO,prediction,lowest third,1.9501,1.9893,0.14809
+CO,prediction,lowest third,1.9893,2.0293,0.15084
+CO,prediction,lowest third,2.0293,2.0701,0.14057
+CO,prediction,lowest third,2.0701,2.1117,0.25901
+CO,prediction,lowest third,2.1117,2.1541,0.31569
+CO,prediction,lowest third,2.1541,2.1974,0.32128
+CO,prediction,lowest third,2.1974,2.2416,0.26038
+CO,prediction,lowest third,2.2416,2.2866,0.63105
+CO,prediction,lowest third,2.2866,2.3326,1.8801
+CO,prediction,lowest third,2.3326,2.3795,2.5563
+CO,prediction,lowest third,2.3795,2.4273,1.2848
+CO,prediction,lowest third,2.4273,2.4761,0.40341
+CO,prediction,lowest third,2.4761,2.5259,0.49049
+CO,prediction,lowest third,2.5259,2.5766,0.60922
+CO,prediction,lowest third,2.5766,2.6284,0.59815
+CO,prediction,lowest third,2.6284,2.6813,0.52826
+CO,prediction,lowest third,2.6813,2.7352,0.48395
+CO,prediction,lowest third,2.7352,2.7901,0.50671
+CO,prediction,lowest third,2.7901,2.8462,0.62317
+CO,prediction,lowest third,2.8462,2.9034,0.67602
+CO,prediction,lowest third,2.9034,2.9618,0.77249
+CO,prediction,lowest third,2.9618,3.0213,0.7747
+CO,prediction,lowest third,3.0213,3.082,0.7557
+CO,prediction,lowest third,3.082,3.144,0.73923
+CO,prediction,lowest third,3.144,3.2072,0.67969
+CO,prediction,lowest third,3.2072,3.2717,0.64147
+CO,prediction,lowest third,3.2717,3.3374,0.57243
+CO,prediction,lowest third,3.3374,3.4045,0.5159
+CO,prediction,lowest third,3.4045,3.4729,0.43365
+CO,prediction,lowest third,3.4729,3.5427,0.41179
+CO,prediction,lowest third,3.5427,3.6139,0.35476
+CO,prediction,lowest third,3.6139,3.6866,0.38002
+CO,prediction,lowest third,3.6866,3.7607,0.44803
+CO,prediction,lowest third,3.9021,4.1666,1.7304
+CO,prediction,lowest third,4.1666,4.449,1.5855
+CO,prediction,lowest third,4.449,4.7505,8.0028
+CO,prediction,lowest third,4.7505,5.0725,1.8464
+CO,prediction,lowest third,5.0725,5.4163,0.092057
+CO,prediction,lowest third,5.4163,5.7834,0.13378
+CO,prediction,lowest third,5.7834,6.1754,0.15851
+CO,prediction,lowest third,6.1754,6.5939,0.17465
+CO,prediction,lowest third,6.5939,7.0409,0.13646
+CO,prediction,lowest third,7.0409,7.5181,0.1196
+CO,error bar,highest third,0.5,0.6,1.2607
+CO,error bar,highest third,0.6,0.8,0.39685
+CO,error bar,highest third,0.8,1.1,0.46559
+CO,error bar,highest third,1.1013,1.2142,0.49052
+CO,error bar,highest third,1.2142,1.3386,0.39642
+CO,error bar,highest third,1.3386,1.4759,0.2765
+CO,error bar,highest third,1.4759,1.6271,0.35551
+CO,error bar,highest third,1.6271,1.7939,0.49567
+CO,error bar,highest third,1.7939,1.95,0.24886
+CO,error bar,highest third,1.9501,1.9893,0.19218
+CO,error bar,highest third,1.9893,2.0293,0.27542
+CO,error bar,highest third,2.0293,2.0701,0.29484
+CO,error bar,highest third,2.0701,2.1117,0.35848
+CO,error bar,highest third,2.1117,2.1541,0.38386
+CO,error bar,highest third,2.1541,2.1974,0.32529
+CO,error bar,highest third,2.1974,2.2416,0.24275
+CO,error bar,highest third,2.2416,2.2866,0.8367
+CO,error bar,highest third,2.2866,2.3326,2.6484
+CO,error bar,highest third,2.3326,2.3795,3.7477
+CO,error bar,highest third,2.3795,2.4273,2.0387
+CO,error bar,highest third,2.4273,2.4761,0.55836
+CO,error bar,highest third,2.4761,2.5259,0.2599
+CO,error bar,highest third,2.5259,2.5766,0.28467
+CO,error bar,highest third,2.5766,2.6284,0.51777
+CO,error bar,highest third,2.6284,2.6813,0.68292
+CO,error bar,highest third,2.6813,2.7352,0.71092
+CO,error bar,highest third,2.7352,2.7901,0.55565
+CO,error bar,highest third,2.7901,2.8462,0.50687
+CO,error bar,highest third,2.8462,2.9034,0.45427
+CO,error bar,highest third,2.9034,2.9618,0.54185
+CO,error bar,highest third,2.9618,3.0213,0.61146
+CO,error bar,highest third,3.0213,3.082,0.58094
+CO,error bar,highest third,3.082,3.144,0.55583
+CO,error bar,highest third,3.144,3.2072,0.5598
+CO,error bar,highest third,3.2072,3.2717,0.52809
+CO,error bar,highest third,3.2717,3.3374,0.52496
+CO,error bar,highest third,3.3374,3.4045,0.50159
+CO,error bar,highest third,3.4045,3.4729,0.5143
+CO,error bar,highest third,3.4729,3.5427,0.50158
+CO,error bar,highest third,3.5427,3.6139,0.50234
+CO,error bar,highest third,3.6139,3.6866,0.57526
+CO,error bar,highest third,3.6866,3.7607,0.65549
+CO,error bar,highest third,3.9021,4.1666,2.0711
+CO,error bar,highest third,4.1666,4.449,2.2207
+CO,error bar,highest third,4.449,4.7505,6.1379
+CO,error bar,highest third,4.7505,5.0725,2.0076
+CO,error bar,highest third,5.0725,5.4163,0.083953
+CO,error bar,highest third,5.4163,5.7834,0.078868
+CO,error bar,highest third,5.7834,6.1754,0.12014
+CO,error bar,highest third,6.1754,6.5939,0.13836
+CO,error bar,highest third,6.5939,7.0409,0.091569
+CO,error bar,highest third,7.0409,7.5181,0.060239
+CO,error bar,lowest third,0.5,0.6,2.1764
+CO,error bar,lowest third,0.6,0.8,0.72346
+CO,error bar,lowest third,0.8,1.1,0.49036
+CO,error bar,lowest third,1.1013,1.2142,0.55505
+CO,error bar,lowest third,1.2142,1.3386,0.38566
+CO,error bar,lowest third,1.3386,1.4759,0.33349
+CO,error bar,lowest third,1.4759,1.6271,0.56601
+CO,error bar,lowest third,1.6271,1.7939,0.51945
+CO,error bar,lowest third,1.7939,1.95,0.1997
+CO,error bar,lowest third,1.9501,1.9893,0.20304
+CO,error bar,lowest third,1.9893,2.0293,0.2277
+CO,error bar,lowest third,2.0293,2.0701,0.15438
+CO,error bar,lowest third,2.0701,2.1117,0.13691
+CO,error bar,lowest third,2.1117,2.1541,0.17233
+CO,error bar,lowest third,2.1541,2.1974,0.20865
+CO,error bar,lowest third,2.1974,2.2416,0.21455
+CO,error bar,lowest third,2.2416,2.2866,0.42851
+CO,error bar,lowest third,2.2866,2.3326,1.1504
+CO,error bar,lowest third,2.3326,2.3795,1.5071
+CO,error bar,lowest third,2.3795,2.4273,0.76398
+CO,error bar,lowest third,2.4273,2.4761,0.33521
+CO,error bar,lowest third,2.4761,2.5259,0.424
+CO,error bar,lowest third,2.5259,2.5766,0.45289
+CO,error bar,lowest third,2.5766,2.6284,0.4671
+CO,error bar,lowest third,2.6284,2.6813,0.48463
+CO,error bar,lowest third,2.6813,2.7352,0.47969
+CO,error bar,lowest third,2.7352,2.7901,0.4577
+CO,error bar,lowest third,2.7901,2.8462,0.58485
+CO,error bar,lowest third,2.8462,2.9034,0.67539
+CO,error bar,lowest third,2.9034,2.9618,0.77852
+CO,error bar,lowest third,2.9618,3.0213,0.79934
+CO,error bar,lowest third,3.0213,3.082,0.72471
+CO,error bar,lowest third,3.082,3.144,0.65571
+CO,error bar,lowest third,3.144,3.2072,0.57699
+CO,error bar,lowest third,3.2072,3.2717,0.51841
+CO,error bar,lowest third,3.2717,3.3374,0.4463
+CO,error bar,lowest third,3.3374,3.4045,0.44709
+CO,error bar,lowest third,3.4045,3.4729,0.41862
+CO,error bar,lowest third,3.4729,3.5427,0.42194
+CO,error bar,lowest third,3.5427,3.6139,0.37494
+CO,error bar,lowest third,3.6139,3.6866,0.4074
+CO,error bar,lowest third,3.6866,3.7607,0.42104
+CO,error bar,lowest third,3.9021,4.1666,0.88475
+CO,error bar,lowest third,4.1666,4.449,1.5359
+CO,error bar,lowest third,4.449,4.7505,3.9922
+CO,error bar,lowest third,4.7505,5.0725,0.98237
+CO,error bar,lowest third,5.0725,5.4163,0.091548
+CO,error bar,lowest third,5.4163,5.7834,0.13594
+CO,error bar,lowest third,5.7834,6.1754,0.16237
+CO,error bar,lowest third,6.1754,6.5939,0.19655
+CO,error bar,lowest third,6.5939,7.0409,0.14722
+CO,error bar,lowest third,7.0409,7.5181,0.11484
+NH3,prediction,highest third,0.5,0.6,2.341
+NH3,prediction,highest third,0.6,0.8,1.1316
+NH3,prediction,highest third,0.8,1.1,0.64422
+NH3,prediction,highest third,1.1013,1.2142,1.1073
+NH3,prediction,highest third,1.2142,1.3386,0.90004
+NH3,prediction,highest third,1.3386,1.4759,0.52198
+NH3,prediction,highest third,1.4759,1.6271,2.8823
+NH3,prediction,highest third,1.6271,1.7939,0.89512
+NH3,prediction,highest third,1.7939,1.95,0.75105
+NH3,prediction,highest third,1.9501,1.9893,1.4315
+NH3,prediction,highest third,1.9893,2.0293,1.7306
+NH3,prediction,highest third,2.0293,2.0701,1.3309
+NH3,prediction,highest third,2.0701,2.1117,0.61733
+NH3,prediction,highest third,2.1117,2.1541,0.47062
+NH3,prediction,highest third,2.1541,2.1974,0.84387
+NH3,prediction,highest third,2.1974,2.2416,1.0535
+NH3,prediction,highest third,2.2416,2.2866,0.75726
+NH3,prediction,highest third,2.2866,2.3326,0.58765
+NH3,prediction,highest third,2.3326,2.3795,1.3997
+NH3,prediction,highest third,2.3795,2.4273,1.838
+NH3,prediction,highest third,2.4273,2.4761,1.8795
+NH3,prediction,highest third,2.4761,2.5259,1.9556
+NH3,prediction,highest third,2.5259,2.5766,1.8016
+NH3,prediction,highest third,2.5766,2.6284,1.8059
+NH3,prediction,highest third,2.6284,2.6813,1.3247
+NH3,prediction,highest third,2.6813,2.7352,0.97415
+NH3,prediction,highest third,2.7352,2.7901,0.43386
+NH3,prediction,highest third,2.7901,2.8462,1.3369
+NH3,prediction,highest third,2.8462,2.9034,3.9874
+NH3,prediction,highest third,2.9034,2.9618,7.5729
+NH3,prediction,highest third,2.9618,3.0213,9.8289
+NH3,prediction,highest third,3.0213,3.082,8.7943
+NH3,prediction,highest third,3.082,3.144,5.9517
+NH3,prediction,highest third,3.144,3.2072,2.6273
+NH3,prediction,highest third,3.2072,3.2717,0.94388
+NH3,prediction,highest third,3.2717,3.3374,0.82561
+NH3,prediction,highest third,3.3374,3.4045,1.0127
+NH3,prediction,highest third,3.4045,3.4729,1.146
+NH3,prediction,highest third,3.4729,3.5427,1.2005
+NH3,prediction,highest third,3.5427,3.6139,1.0991
+NH3,prediction,highest third,3.6139,3.6866,0.93765
+NH3,prediction,highest third,3.6866,3.7607,0.81649
+NH3,prediction,highest third,3.9021,4.1666,0.44459
+NH3,prediction,highest third,4.1666,4.449,0.70131
+NH3,prediction,highest third,4.449,4.7505,0.71182
+NH3,prediction,highest third,4.7505,5.0725,0.42595
+NH3,prediction,highest third,5.0725,5.4163,0.15113
+NH3,prediction,highest third,5.4163,5.7834,0.76966
+NH3,prediction,highest third,5.7834,6.1754,1.5119
+NH3,prediction,highest third,6.1754,6.5939,1.0797
+NH3,prediction,highest third,6.5939,7.0409,0.14993
+NH3,prediction,highest third,7.0409,7.5181,0.22189
+NH3,prediction,lowest third,0.5,0.6,1.3989
+NH3,prediction,lowest third,0.6,0.8,0.59701
+NH3,prediction,lowest third,0.8,1.1,0.56169
+NH3,prediction,lowest third,1.1013,1.2142,1.0446
+NH3,prediction,lowest third,1.2142,1.3386,0.84341
+NH3,prediction,lowest third,1.3386,1.4759,0.68363
+NH3,prediction,lowest third,1.4759,1.6271,4.3213
+NH3,prediction,lowest third,1.6271,1.7939,1.0038
+NH3,prediction,lowest third,1.7939,1.95,0.80965
+NH3,prediction,lowest third,1.9501,1.9893,1.2078
+NH3,prediction,lowest third,1.9893,2.0293,1.4765
+NH3,prediction,lowest third,2.0293,2.0701,0.9905
+NH3,prediction,lowest third,2.0701,2.1117,0.40988
+NH3,prediction,lowest third,2.1117,2.1541,0.39384
+NH3,prediction,lowest third,2.1541,2.1974,0.73814
+NH3,prediction,lowest third,2.1974,2.2416,0.69521
+NH3,prediction,lowest third,2.2416,2.2866,0.48562
+NH3,prediction,lowest third,2.2866,2.3326,0.85803
+NH3,prediction,lowest third,2.3326,2.3795,1.6447
+NH3,prediction,lowest third,2.3795,2.4273,1.7162
+NH3,prediction,lowest third,2.4273,2.4761,1.4901
+NH3,prediction,lowest third,2.4761,2.5259,1.2655
+NH3,prediction,lowest third,2.5259,2.5766,1.2728
+NH3,prediction,lowest third,2.5766,2.6284,1.1817
+NH3,prediction,lowest third,2.6284,2.6813,1.0545
+NH3,prediction,lowest third,2.6813,2.7352,0.71793
+NH3,prediction,lowest third,2.7352,2.7901,0.35567
+NH3,prediction,lowest third,2.7901,2.8462,0.78744
+NH3,prediction,lowest third,2.8462,2.9034,2.1781
+NH3,prediction,lowest third,2.9034,2.9618,4.1637
+NH3,prediction,lowest third,2.9618,3.0213,4.9364
+NH3,prediction,lowest third,3.0213,3.082,4.7391
+NH3,prediction,lowest third,3.082,3.144,3.1462
+NH3,prediction,lowest third,3.144,3.2072,1.67
+NH3,prediction,lowest third,3.2072,3.2717,0.86537
+NH3,prediction,lowest third,3.2717,3.3374,0.8985
+NH3,prediction,lowest third,3.3374,3.4045,1.0213
+NH3,prediction,lowest third,3.4045,3.4729,1.1053
+NH3,prediction,lowest third,3.4729,3.5427,1.1049
+NH3,prediction,lowest third,3.5427,3.6139,1.0181
+NH3,prediction,lowest third,3.6139,3.6866,0.85708
+NH3,prediction,lowest third,3.6866,3.7607,0.70925
+NH3,prediction,lowest third,3.9021,4.1666,0.33431
+NH3,prediction,lowest third,4.1666,4.449,0.60849
+NH3,prediction,lowest third,4.449,4.7505,0.75492
+NH3,prediction,lowest third,4.7505,5.0725,0.36394
+NH3,prediction,lowest third,5.0725,5.4163,0.12392
+NH3,prediction,lowest third,5.4163,5.7834,0.58198
+NH3,prediction,lowest third,5.7834,6.1754,1.0054
+NH3,prediction,lowest third,6.1754,6.5939,0.63558
+NH3,prediction,lowest third,6.5939,7.0409,0.092645
+NH3,prediction,lowest third,7.0409,7.5181,0.18143
+NH3,error bar,highest third,0.5,0.6,1.4953
+NH3,error bar,highest third,0.6,0.8,0.69986
+NH3,error bar,highest third,0.8,1.1,0.98678
+NH3,error bar,highest third,1.1013,1.2142,2.0265
+NH3,error bar,highest third,1.2142,1.3386,0.86621
+NH3,error bar,highest third,1.3386,1.4759,0.39861
+NH3,error bar,highest third,1.4759,1.6271,1.7806
+NH3,error bar,highest third,1.6271,1.7939,1.2739
+NH3,error bar,highest third,1.7939,1.95,0.92861
+NH3,error bar,highest third,1.9501,1.9893,0.78332
+NH3,error bar,highest third,1.9893,2.0293,1.0194
+NH3,error bar,highest third,2.0293,2.0701,0.72733
+NH3,error bar,highest third,2.0701,2.1117,0.41853
+NH3,error bar,highest third,2.1117,2.1541,0.35953
+NH3,error bar,highest third,2.1541,2.1974,0.57373
+NH3,error bar,highest third,2.1974,2.2416,0.70556
+NH3,error bar,highest third,2.2416,2.2866,0.54986
+NH3,error bar,highest third,2.2866,2.3326,0.45281
+NH3,error bar,highest third,2.3326,2.3795,0.79187
+NH3,error bar,highest third,2.3795,2.4273,1.024
+NH3,error bar,highest third,2.4273,2.4761,1.052
+NH3,error bar,highest third,2.4761,2.5259,1.2343
+NH3,error bar,highest third,2.5259,2.5766,1.1774
+NH3,error bar,highest third,2.5766,2.6284,1.2338
+NH3,error bar,highest third,2.6284,2.6813,0.95762
+NH3,error bar,highest third,2.6813,2.7352,0.7548
+NH3,error bar,highest third,2.7352,2.7901,0.43815
+NH3,error bar,highest third,2.7901,2.8462,1.0967
+NH3,error bar,highest third,2.8462,2.9034,2.8104
+NH3,error bar,highest third,2.9034,2.9618,5.0206
+NH3,error bar,highest third,2.9618,3.0213,6.4156
+NH3,error bar,highest third,3.0213,3.082,5.613
+NH3,error bar,highest third,3.082,3.144,3.8883
+NH3,error bar,highest third,3.144,3.2072,1.8591
+NH3,error bar,highest third,3.2072,3.2717,0.82944
+NH3,error bar,highest third,3.2717,3.3374,0.59082
+NH3,error bar,highest third,3.3374,3.4045,0.69079
+NH3,error bar,highest third,3.4045,3.4729,0.76332
+NH3,error bar,highest third,3.4729,3.5427,0.8886
+NH3,error bar,highest third,3.5427,3.6139,0.93029
+NH3,error bar,highest third,3.6139,3.6866,0.84526
+NH3,error bar,highest third,3.6866,3.7607,0.75022
+NH3,error bar,highest third,3.9021,4.1666,0.3796
+NH3,error bar,highest third,4.1666,4.449,0.52602
+NH3,error bar,highest third,4.449,4.7505,0.8383
+NH3,error bar,highest third,4.7505,5.0725,0.28731
+NH3,error bar,highest third,5.0725,5.4163,0.13056
+NH3,error bar,highest third,5.4163,5.7834,0.58149
+NH3,error bar,highest third,5.7834,6.1754,1.1576
+NH3,error bar,highest third,6.1754,6.5939,0.87495
+NH3,error bar,highest third,6.5939,7.0409,0.18943
+NH3,error bar,highest third,7.0409,7.5181,0.10638
+NH3,error bar,lowest third,0.5,0.6,1.1903
+NH3,error bar,lowest third,0.6,0.8,0.46408
+NH3,error bar,lowest third,0.8,1.1,0.28871
+NH3,error bar,lowest third,1.1013,1.2142,0.4146
+NH3,error bar,lowest third,1.2142,1.3386,0.50055
+NH3,error bar,lowest third,1.3386,1.4759,0.56377
+NH3,error bar,lowest third,1.4759,1.6271,2.6796
+NH3,error bar,lowest third,1.6271,1.7939,0.42015
+NH3,error bar,lowest third,1.7939,1.95,0.34757
+NH3,error bar,lowest third,1.9501,1.9893,0.74544
+NH3,error bar,lowest third,1.9893,2.0293,0.88193
+NH3,error bar,lowest third,2.0293,2.0701,0.58156
+NH3,error bar,lowest third,2.0701,2.1117,0.25528
+NH3,error bar,lowest third,2.1117,2.1541,0.25537
+NH3,error bar,lowest third,2.1541,2.1974,0.42562
+NH3,error bar,lowest third,2.1974,2.2416,0.3983
+NH3,error bar,lowest third,2.2416,2.2866,0.30242
+NH3,error bar,lowest third,2.2866,2.3326,0.50225
+NH3,error bar,lowest third,2.3326,2.3795,0.89278
+NH3,error bar,lowest third,2.3795,2.4273,0.87264
+NH3,error bar,lowest third,2.4273,2.4761,0.76093
+NH3,error bar,lowest third,2.4761,2.5259,0.66014
+NH3,error bar,lowest third,2.5259,2.5766,0.67304
+NH3,error bar,lowest third,2.5766,2.6284,0.63806
+NH3,error bar,lowest third,2.6284,2.6813,0.55703
+NH3,error bar,lowest third,2.6813,2.7352,0.40631
+NH3,error bar,lowest third,2.7352,2.7901,0.27738
+NH3,error bar,lowest third,2.7901,2.8462,0.40237
+NH3,error bar,lowest third,2.8462,2.9034,1.0591
+NH3,error bar,lowest third,2.9034,2.9618,2.1209
+NH3,error bar,lowest third,2.9618,3.0213,2.5088
+NH3,error bar,lowest third,3.0213,3.082,2.4296
+NH3,error bar,lowest third,3.082,3.144,1.587
+NH3,error bar,lowest third,3.144,3.2072,0.81941
+NH3,error bar,lowest third,3.2072,3.2717,0.56149
+NH3,error bar,lowest third,3.2717,3.3374,0.59651
+NH3,error bar,lowest third,3.3374,3.4045,0.671
+NH3,error bar,lowest third,3.4045,3.4729,0.70078
+NH3,error bar,lowest third,3.4729,3.5427,0.66646
+NH3,error bar,lowest third,3.5427,3.6139,0.57852
+NH3,error bar,lowest third,3.6139,3.6866,0.47389
+NH3,error bar,lowest third,3.6866,3.7607,0.38486
+NH3,error bar,lowest third,3.9021,4.1666,0.22967
+NH3,error bar,lowest third,4.1666,4.449,0.41681
+NH3,error bar,lowest third,4.449,4.7505,0.61414
+NH3,error bar,lowest third,4.7505,5.0725,0.2194
+NH3,error bar,lowest third,5.0725,5.4163,0.074974
+NH3,error bar,lowest third,5.4163,5.7834,0.28151
+NH3,error bar,lowest third,5.7834,6.1754,0.50629
+NH3,error bar,lowest third,6.1754,6.5939,0.29449
+NH3,error bar,lowest third,6.5939,7.0409,0.0509
+NH3,error bar,lowest third,7.0409,7.5181,0.12593

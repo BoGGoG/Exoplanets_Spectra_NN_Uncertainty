@@ -1,0 +1,7 @@
+parameter,prediction_errorbar,prediction_spectrum
+T,0.93,0.56
+H2O,0.9,0.034
+CO2,0.99,0.5
+CH4,0.98,0.49
+CO,0.96,0.48
+NH3,0.99,0.19

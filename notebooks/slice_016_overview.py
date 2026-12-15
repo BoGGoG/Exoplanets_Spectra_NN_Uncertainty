@@ -1719,26 +1719,176 @@ def _(mo):
     - Molecules: flatter top than the bell curve. The true answer is often "anything below this limit", our output is always a Gaussian
 
     ## 11. What does the network look at?
+
+    **Integrated gradients:** how much does bin $i$ move the prediction $f$, on the way from a flat spectrum $b$ to the real one $y$?
+
+    $$\mathrm{IG}_i = (y_i-b)\int_0^1 \frac{\partial f}{\partial y_i}\big(b+\alpha(y-b)\big)\,d\alpha, \qquad \sum_i \mathrm{IG}_i = f(y)-f(b)$$
+
+    ### 11.1 Mean over 1000 spectra, Ariel bins
+
+    - Bars: mean $|\mathrm{IG}|$ per wavelength interval; blue / orange = the third of the spectra with the **most** / **least** of this parameter, brown = both
+    - **Black line: the mean spectrum**, as the size of its features (mean $|y/c-1|/s$, what the network sees) · dashed: bands of the molecule
     """)
 
 
 @app.cell
-def _(BLUE, NAMES, PARAMS, alt, pl, styled, table, wavelength_axis):
-    importance, molecule_bands = table("ig"), table("bands")
+def _(
+    BLUE,
+    INK,
+    NAMES,
+    ORANGE,
+    PARAMS,
+    alt,
+    colors,
+    pl,
+    styled,
+    table,
+    wavelength_axis,
+):
+    molecule_bands = table("bands").filter(pl.col("wavelength") < 7.8)
+    MEAN_SPECTRUM = "mean spectrum (size of the features)"
 
 
-    def importance_panel(p, first_column):
-        here = pl.col("parameter") == p
-        bars = alt.Chart(importance.filter(here)).mark_rect(color=BLUE, opacity=0.75).encode(
-            x=wavelength_axis("lo:Q"), x2="hi:Q", y=alt.Y("importance:Q", title="importance" if first_column else None, axis=alt.Axis(labels=False, ticks=False, grid=False)), y2=alt.datum(0))
-        lines = alt.Chart(molecule_bands.filter(here & (pl.col("wavelength") < 7.8))).mark_rule(color="#555555", strokeDash=[3, 3]).encode(x="wavelength:Q")
-        return (bars + lines if p != "T" else bars).properties(width=215, height=95, title=NAMES[p])
+    def band_lines(p):
+        return alt.Chart(molecule_bands.filter(pl.col("parameter") == p)).mark_rule(color="#555555", strokeDash=[3, 3]).encode(x="wavelength:Q")
 
 
-    fig_importance = styled(alt.vconcat(
-        alt.hconcat(*[importance_panel(p, i == 0) for i, p in enumerate(PARAMS[:3])]), alt.hconcat(*[importance_panel(p, i == 0) for i, p in enumerate(PARAMS[3:])])
-    ).properties(title="Which wavelengths drive each prediction (dashed: absorption bands of the molecule)"))
-    fig_importance
+    def ariel_importance(p, output):
+        scale, legend = colors({"highest third": BLUE, "lowest third": ORANGE, MEAN_SPECTRUM: INK}, labelLimit=320, symbolOpacity=1)
+        data = table("ig_ariel").filter((pl.col("parameter") == p) & (pl.col("output") == output))
+        bars = alt.Chart(data).mark_rect(opacity=0.55).encode(
+            x=wavelength_axis("lo:Q"), x2="hi:Q", y=alt.Y("importance:Q", title="importance", axis=alt.Axis(labels=False, ticks=False, grid=False)), y2=alt.datum(0),
+            color=alt.Color("group:N", scale=scale, legend=legend), tooltip=["group", alt.Tooltip("lo:Q", format=".2f"), alt.Tooltip("importance:Q", format=".3f")])
+        line = alt.Chart(table("ig_spectrum").with_columns(group=pl.lit(MEAN_SPECTRUM))).mark_line(strokeWidth=1.3, point=alt.OverlayMarkDef(size=10, color=INK)).encode(
+            x="wavelength:Q", y=alt.Y("size:Q", scale=alt.Scale(zero=False), axis=None), color=alt.Color("group:N", scale=scale, legend=legend))
+        marks = bars if p == "T" else bars + band_lines(p)
+        return alt.layer(marks, line).resolve_scale(y="independent").properties(width=410, height=105, title=f"{NAMES[p]}: {output}")
+
+
+    fig_ig_ariel = styled(alt.vconcat(*[alt.hconcat(ariel_importance(p, "prediction"), ariel_importance(p, "error bar"), spacing=25) for p in PARAMS], spacing=8)
+                          .properties(title="Which bins move the prediction (left) and its error bar (right)"))
+    fig_ig_ariel
+    return MEAN_SPECTRUM, band_lines
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Good:** a molecule is read from **its own bands**; H2O also from below 1 µm
+    - **Temperature** uses many bins: it stretches the whole spectrum
+    - **Little of a molecule** (orange): the network still looks at its bands, to see that nothing is there
+    - **Not just a copy of the spectrum:** bars and black line are only loosely related (table)
+    - The bins that move the prediction also set its error bar
+    """)
+
+
+@app.cell
+def _(NAMES, mo, table):
+    mo.md("**Correlation over the 52 bins**\n\n| | " + " | ".join(NAMES[r["parameter"]] for r in table("ig_correlation").iter_rows(named=True)) + " |\n|:--|" + "--:|" * 6
+          + "".join(f"\n| {label} | " + " | ".join(f"{r[c]:.2f}" for r in table("ig_correlation").iter_rows(named=True)) + " |"
+                    for label, c in (("prediction vs its error bar", "prediction_errorbar"), ("prediction vs mean spectrum", "prediction_spectrum"))))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### 11.2 Mean over 1000 spectra, random binnings
+
+    The same question without the Ariel bins: the importance of every bin is spread over its width, then averaged.
+    """)
+
+
+@app.cell
+def _(
+    BLUE,
+    INK,
+    MEAN_SPECTRUM,
+    NAMES,
+    PARAMS,
+    alt,
+    band_lines,
+    colors,
+    pl,
+    styled,
+    table,
+    wavelength_axis,
+):
+    def random_importance(p):
+        scale, legend = colors({"prediction": BLUE, "error bar": "#2a9d8f", MEAN_SPECTRUM: INK}, labelLimit=320, symbolType="stroke", symbolOpacity=1)
+        areas = alt.Chart(table("ig_random").filter(pl.col("parameter") == p)).mark_area(opacity=0.25, line={"strokeWidth": 2}).encode(
+            x=wavelength_axis(), y=alt.Y("density:Q", title="importance", stack=None, axis=alt.Axis(labels=False, ticks=False, grid=False)),
+            color=alt.Color("output:N", scale=scale, legend=legend))
+        line = alt.Chart(table("ig_random_spectrum").with_columns(output=pl.lit(MEAN_SPECTRUM))).mark_line(strokeWidth=1.3, strokeDash=[5, 3]).encode(
+            x="wavelength:Q", y=alt.Y("size:Q", scale=alt.Scale(zero=False), axis=None), color=alt.Color("output:N", scale=scale, legend=legend))
+        marks = areas if p == "T" else areas + band_lines(p)
+        return alt.layer(marks, line).resolve_scale(y="independent").properties(width=410, height=105, title=NAMES[p])
+
+
+    fig_ig_random = styled(alt.vconcat(*[alt.hconcat(random_importance(a), random_importance(b), spacing=25) for a, b in zip(PARAMS[::2], PARAMS[1::2])], spacing=8))
+    fig_ig_random
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Same bands as with the Ariel bins** → the network learned the molecules, not positions in a list
+    - NH3: the 1.5 µm band counts more than with the Ariel bins
+    - Smoother, because many of the binnings have only a few wide bins
+
+    ### 11.3 Single spectra
+
+    The first three Ariel test spectra, not picked. **Blue pushes the prediction up, orange down**; title: flat spectrum → prediction (truth)
+    """)
+
+
+@app.cell
+def _(
+    BLUE,
+    INK,
+    NAMES,
+    ORANGE,
+    PARAMS,
+    alt,
+    band_lines,
+    pl,
+    styled,
+    table,
+    wavelength_axis,
+):
+    def single_map(name, show_bands=True):
+        bins = table("ig_single_bins").filter(pl.col("spectrum") == name).with_columns(
+            center=(pl.col("lo") * pl.col("hi")).sqrt(), low=pl.col("depth") - pl.col("sigma"), high=pl.col("depth") + pl.col("sigma"))
+        y = alt.Y("depth:Q", title="depth (%)", scale=alt.Scale(zero=False))
+        spectrum = (alt.Chart(bins).mark_rule(color=INK, opacity=0.35).encode(x=wavelength_axis("center:Q"), y=alt.Y("low:Q", title="depth (%)", scale=alt.Scale(zero=False)), y2="high:Q")
+                    + alt.Chart(bins).mark_circle(color=INK, size=14, opacity=1).encode(x="center:Q", y=y)).properties(width=270, height=245, title=name)
+
+        def panel(p):
+            data = table("ig_single").filter((pl.col("spectrum") == name) & (pl.col("parameter") == p))
+            first = data.row(0, named=True)
+            number = lambda v: (f"{v:,.0f}" if p == "T" else f"{v:.1f}").replace("-", "−")
+            title = f"{NAMES[p] if p != 'T' else 'T'}: {number(first['start'])} → {number(first['end'])}" + ("" if first["true"] is None else f" ({number(first['true'])})")
+            bars = alt.Chart(data).mark_rect().encode(
+                x=wavelength_axis("lo:Q"), x2="hi:Q", y=alt.Y("push:Q", title=None, axis=alt.Axis(labels=False, ticks=False, grid=False)), y2=alt.datum(0),
+                color=alt.condition("datum.push > 0", alt.value(BLUE), alt.value(ORANGE)), tooltip=[alt.Tooltip("lo:Q", format=".2f"), alt.Tooltip("push:Q", format=".3f")])
+            return (bars if p == "T" else bars + band_lines(p)).properties(width=195, height=80, title=alt.TitleParams(title, fontSize=12))
+
+        maps = [panel(p) for p in PARAMS]
+        return alt.hconcat(spectrum, alt.vconcat(alt.hconcat(*maps[:3], spacing=10), alt.hconcat(*maps[3:], spacing=10), spacing=6), spacing=15)
+
+
+    fig_ig_single = styled(alt.vconcat(*[single_map(f"Ariel {k}") for k in (1, 2, 3)], spacing=14))
+    fig_ig_single
+    return (single_map,)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - A strong band pushes its molecule **up**; a missing band pushes it **down**
+    - **Caveat for all these maps:** the flat reference spectrum is itself unfamiliar to the network (warning $D$ on 100 % of the Ariel, 63 % of the random-binning spectra)
+
+    ### 11.4 The error bars give the planet away
+    """)
 
 
 @app.cell
@@ -1763,9 +1913,6 @@ def _(BLUE, GREY, INK, ORANGE, alt, pl, rule, styled, table):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **Importance** (top) = integrated gradients: how much of the prediction $f$ comes from bin $i$, on the way from a flat spectrum $b$ to the real one $y$:
-      $\mathrm{IG}_i = (y_i-b)\int_0^1 \frac{\partial f}{\partial y_i}\big(b+\alpha(y-b)\big)\,d\alpha$, shown as mean absolute value per wavelength interval
-    - **Good:** molecule predictions come mostly from that molecule's absorption bands (H2O: also from below 1 µm)
     - **Bad:** *T* and CO move when only the error bars change. They should not
     - (× 0.5 is outside the training range for most spectra; × 1.4 and × 2 are mostly inside)
     - Why: in our generator the noise grows with the size of the atmosphere → error bars give the planet away
@@ -1803,6 +1950,23 @@ def _(mo):
     - Our file has **no error bars** → assumed, then scaled by ¼ … 4
     - H₂O and CO₂ hardly move; **temperature: 1200–1800 K, depending on the assumption**
     - Simplified generator, guessed bin edges, mostly outside the training range → numbers not trustworthy yet
+
+    **Which wavelengths drive these predictions?** (assumed error bars × 1; blue pushes up, orange down; title: flat spectrum → prediction)
+    """)
+
+
+@app.cell
+def _(single_map, styled):
+    fig_ig_wasp = styled(single_map("WASP-39b"))
+    fig_ig_wasp
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **CO2:** from the 4.3 µm feature, which is real CO2 absorption in WASP-39b · temperature: mostly around 4.3 µm and below 1 µm
+    - CO: 4.5–4.8 µm · H2O: mostly below 1 µm and 1–2 µm
+    - The maps hardly change with the assumed error bars (correlation ≥ 0.93 for × ½ and × 2)
 
     ## 13. Noise independent of the planet (slice 015)
     *Running now; results come here.*
