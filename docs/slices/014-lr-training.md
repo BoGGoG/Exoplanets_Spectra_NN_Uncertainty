@@ -24,7 +24,7 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       Reading rule (before the runs): gain = R̄ on A and F better than the 250k parent by > 1 %.
       **Done 2026-12-15: no gain** (R̄ −0.0 … −0.1 % on ariel / A / F, −0.3 % on C2; NLL −0.01 … −0.04; RESULTS 2026-12-15).
 - [ ] 2b. **Smaller batches** (Marco, 2026-12-14: 256, 128, 64; lr √-scaled; both comparisons; max 2–3 h per group; start in a later
-      session). Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
+      session). **2026-12-15: first pair run (b128 100k, b512 25k, seed 0); test evaluation pending.** Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
       512 = 128 × 4, lr 2e-3, warmup 500, cosine to 1e-5); config checked equal to its meta. lr = 2e-3 · √(B / 512) (square-root rule for
       Adam): 256 1.41e-3, 128 1.0e-3, 64 7.1e-4. Each run: warmup 500, cosine over its own steps.
       - **Group "steps"** (same 100k steps): b256 (128 × 2), b128 (128 × 1), b64 (64 × 1); they see 1/2, 1/4, 1/8 of the spectra of
@@ -81,6 +81,11 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-15 (session 4): step 2b, first pair started with Marco's OK (1-h budget): b128 100k and b512 25k, seed 0, in parallel from a
+  detached run worktree (`565605c`; `/tmp/s014/launch2.sh` = launch.sh limited to these two, absolute output paths). Done in 2410 s / 2776 s
+  (≈ 6 min startup). Trainer selected raw weights (b512 25k: EMA not settled). Validation (seed 0): b128 NLL −1.435, R̄ 0.6937; b512 25k
+  −1.449, 0.6944; reference `out_st_s0` (b512 100k) −1.512, 0.6905. Test evaluation started 12:28 (`evaluate.sh`, new). Notebook
+  section 1: step-2 plots (learning curves 150k–350k; per-parameter test change vs the 250k model with the ±1 % band; NLL change).
 - 2026-12-15: step 2 evaluated: **no gain** (RESULTS). IG w.r.t. σ: first with σ / 4 (64 steps, GPU): completeness off by up to 2.7 z,
   cause = members break down at the baseline (512 steps fix the quadrature, not the baseline). Code: D and D0 (member disagreement at the input
   and the baseline) stored per spectrum. Rerun σ / 2 and flat σ (256 steps): completeness ≤ 7.5e-4 z, but 93 % / 86 % of ariel baselines flagged.

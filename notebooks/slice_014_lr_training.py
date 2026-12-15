@@ -67,7 +67,7 @@ def _(mo):
 
     - Step 1 (warm restarts of the 100k model): **no gain**; plots and table in the 013 notebook, section 5.1.
     - Step 2 (long constant low lr after the 250k model): **no gain** (section 1).
-    - Step 2b (batch sizes): prepared, not run yet.
+    - Step 2b (batch sizes): first two runs started 2026-12-15 (b128 100k, b512 25k; seed 0); results later.
     - Step 4: **integrated gradients**: which bins drive which prediction (section 2); w.r.t. the error bars: **the model reads the planet from the noise level** (section 3).
     """)
 
@@ -107,6 +107,101 @@ def _(PARENT_DIR, SIM_LABEL, STEP2_DIR, json, mo, np, pl):
     mo.vstack([mo.md(f"**Test sets of 012** (R̄ = mean over the 6 parameters of RMSE / prior sd; lower is better).  \n"
                      f"*model: Set Transformer of 012 and its two continuations (step 2), 5 members each, mean of seeds 0 and 1 · {SIM_LABEL}*"),
                pl.DataFrame(_rows)])
+
+
+@app.cell
+def _(PARAMS, PARENT_DIR, STEP2_DIR, json, np, pl):
+    def _hist(d):
+        return [json.loads(l) for l in (d / "history.jsonl").read_text().splitlines() if l.strip()]
+
+    # validation curves of the EMA weights (the ensembles are EMA weights); the continuation's steps are counted on from 250k
+    def _curve_row(run, seed, x, offset=0):
+        v = x.get("ema", x)
+        return dict(run=run, seed=f"seed {seed}", step=x["step"] + offset, lr=x["lr"], val_nll=v["nll_ensemble"],
+                    val_rbar=float(np.mean(v["rmse_rel_prior"])))
+
+    _rows = []
+    for _s in (0, 1):
+        _parent = [x for x in _hist(PARENT_DIR / f"out_long_st_s{_s}") if x["step"] <= 200000] + _hist(PARENT_DIR / f"out_dec200_st_s{_s}")
+        _rows += [_curve_row("250k (012, final model)", _s, x) for x in _parent]
+        _rows += [_curve_row("+ 100k: constant 1e-4, then decay", _s, x, 250000) for x in [_parent[-1] | {"step": 0}] + _hist(STEP2_DIR / f"out_s{_s}")]
+    STEP2_CURVES = pl.DataFrame(_rows)
+
+    # test sets: R̄ per parameter, relative change vs the 250k start, per seed
+    _models = {"+ 80k constant 1e-4": "out_s{}_h80", "+ 100k (with decay)": "out_s{}"}
+    _t = []
+    for _s in (0, 1):
+        _base = json.loads((PARENT_DIR / f"out_dec200_st_s{_s}/eval/summary.json").read_text())["sets"]
+        for _name, _pat in _models.items():
+            _new = json.loads((STEP2_DIR / _pat.format(_s) / "eval/summary.json").read_text())["sets"]
+            for _st in ("ariel", "A", "F"):
+                _b, _n = np.array(_base[_st]["rmse_rel_prior"]), np.array(_new[_st]["rmse_rel_prior"])
+                _t += [dict(model=_name, seed=f"seed {_s}", set=_st, parameter=p, change=100 * (_n[j] / _b[j] - 1))
+                       for j, p in enumerate(PARAMS)]
+                _t.append(dict(model=_name, seed=f"seed {_s}", set=_st, parameter="R̄", change=100 * (_n.mean() / _b.mean() - 1)))
+                _t.append(dict(model=_name, seed=f"seed {_s}", set=_st, parameter="NLL", change=_new[_st]["nll"] - _base[_st]["nll"]))
+    STEP2_TEST = pl.DataFrame(_t)
+    return STEP2_CURVES, STEP2_TEST
+
+
+@app.cell
+def _(GREY, INK, ORANGE, STEP2_CURVES, alt, mo, pl):
+    _col = alt.Color("run:N", scale=alt.Scale(domain=["250k (012, final model)", "+ 100k: constant 1e-4, then decay"], range=[INK, ORANGE]),
+                     legend=alt.Legend(orient="top", title=None))
+    _x = alt.X("step:Q", title="step (continuation counted on from 250k)", axis=alt.Axis(format="~s"), scale=alt.Scale(domain=[150000, 350000]))
+    _late = STEP2_CURVES.filter(pl.col("step") >= 150000)
+    _sel = alt.Chart(alt.Data(values=[dict(step=330000, label="end of the constant phase (80k)")])).mark_rule(
+        color=GREY, strokeDash=[2, 2]).encode(x="step:Q", tooltip=["label:N"])
+
+    def _panel(y, title, ytitle, log=False, fmt=None):
+        line = alt.Chart(_late).mark_line(strokeWidth=1.6, point=alt.OverlayMarkDef(size=12)).encode(
+            x=_x, y=alt.Y(f"{y}:Q", title=ytitle, scale=alt.Scale(type="log") if log else alt.Scale(zero=False),
+                          axis=alt.Axis(format=fmt) if fmt else alt.Axis()),
+            color=_col, detail="seed:N", tooltip=["run", "seed", "step", alt.Tooltip(f"{y}:Q", format=".4g")])
+        # seed labels at the left end (the two seeds sit at different levels)
+        label = alt.Chart(_late.filter(pl.col("step") == 150000)).mark_text(align="left", dx=4, dy=-8, fontSize=10, color=INK).encode(
+            x=_x, y=f"{y}:Q", text="seed:N")
+        return (line + _sel + (alt.layer() if y == "lr" else label)).properties(width=300, height=200, title=title)
+
+    fig_step2_curves = alt.hconcat(_panel("lr", "learning rate", "lr", log=True, fmt=".0e"),
+                                   _panel("val_nll", "validation NLL (ensemble, EMA)", "NLL"),
+                                   _panel("val_rbar", "validation R̄ (ensemble, EMA)", "R̄")).properties(
+        title=alt.TitleParams("Learning curves: the final model of 012 and its continuation (step 2)", anchor="start",
+                              subtitle="Set Transformer, 5 members; validation set of 012; dotted: end of the constant phase (80k); ensembles = EMA weights at the best validation NLL (seed 0: 90k, seed 1: 100k)",
+                              subtitleColor=GREY))
+    mo.vstack([fig_step2_curves,
+               mo.md("- Validation NLL falls slowly over the whole continuation: −0.013 (seed 0), −0.014 (seed 1). Validation R̄ flat (−0.03 %).")])
+
+
+@app.cell
+def _(BLUE, GREY, ORANGE, PARAMS, SIM_LABEL, STEP2_TEST, alt, mo, pl):
+    _order = ["R̄"] + PARAMS
+    _col = alt.Color("model:N", scale=alt.Scale(domain=["+ 80k constant 1e-4", "+ 100k (with decay)"], range=[BLUE, ORANGE]),
+                     legend=alt.Legend(orient="top", title=None))
+    _band = alt.Chart(alt.Data(values=[dict(lo=-1, hi=1)])).mark_rect(color=GREY, opacity=0.15).encode(y="lo:Q", y2="hi:Q")
+    _zero = alt.Chart(alt.Data(values=[dict(z=0)])).mark_rule(color=GREY).encode(y="z:Q")
+
+    def _set_panel(st):
+        d = STEP2_TEST.filter((pl.col("set") == st) & (pl.col("parameter") != "NLL"))
+        pts = alt.Chart(d).mark_point(filled=True, size=55, opacity=0.85).encode(
+            x=alt.X("parameter:N", sort=_order, title=None, axis=alt.Axis(labelAngle=0)),
+            xOffset=alt.XOffset("model:N"),
+            y=alt.Y("change:Q", title="change of RMSE / prior sd (%)", scale=alt.Scale(domain=[-1.5, 1.5], nice=False)),
+            color=_col, shape=alt.Shape("seed:N", legend=alt.Legend(orient="top", title=None)),
+            tooltip=["model", "seed", "parameter", alt.Tooltip("change:Q", format="+.2f")])
+        return (_band + _zero + pts).properties(width=280, height=200, title=f"test set {st}")
+
+    _nll = alt.Chart(STEP2_TEST.filter(pl.col("parameter") == "NLL")).mark_point(filled=True, size=55, opacity=0.85).encode(
+        x=alt.X("set:N", sort=["ariel", "A", "F"], title="test set", axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("model:N"),
+        y=alt.Y("change:Q", title="change of NLL"), color=_col, shape=alt.Shape("seed:N"),
+        tooltip=["model", "seed", "set", alt.Tooltip("change:Q", format="+.3f")])
+    fig_step2_test = alt.hconcat(*[_set_panel(s) for s in ("ariel", "A", "F")], (_zero + _nll).properties(width=150, height=200, title="NLL")).properties(
+        title=alt.TitleParams("Test sets of 012: change vs the 250k model, per parameter and seed", anchor="start",
+                              subtitle=["grey band: ±1 % (the rule; outside = better / worse); lower is better",
+                                        f"model: Set Transformer of 012 and its two continuations, 5 members each · {SIM_LABEL}"],
+                              subtitleColor=GREY))
+    mo.vstack([fig_step2_test,
+               mo.md("- All changes between **−0.23 % and +0.16 %**, far inside ±1 %. NLL after the decay lower by 0.006–0.017; after 80k constant mixed (seed 1 up to +0.009).")])
 
 
 @app.cell
