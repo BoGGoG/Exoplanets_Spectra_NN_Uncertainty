@@ -1425,3 +1425,15 @@ and 20,000 spectra of our generator (default noise, Ariel layout). σ_ref = σ a
 - **Shape:** ABC's varies between planets (5–95 % at 0.55 µm: 0.63–2.0; at 7.3 µm: 8.7–76) and rises much more steeply to the red than our
   fixed one (30 vs 6.9 at 7.3 µm). The photon shape with each ABC star's own T explains part; the rest is up to +0.64 dex in the red (sd 0.12 dex).
 - For slice 015: noise that is realistic *for ABC* is not planet-independent (SNR targeting). Real single targets (WASP-39b) are not SNR-targeted.
+
+## 2026-12-15 — slice 015, step 1b: the real error bars of our WASP-39b spectrum
+`runs/2026_12_15_wasp39b_errors/assemble.py`. Our `observation_wasp39b.npy` is the FIREFLy NIRSpec PRISM spectrum of Rustamkulov et al. 2023
+(207 points) + the Tiberius MIRI LRS spectrum of Powell et al. 2024 (26 bins), point by point (depths equal to 5e-8).
+- σ per point: PRISM median 99 ppm (40–210), MIRI 255 ppm (120–1170). Per 0.1 µm bin: PRISM 46 ppm, MIRI 404 ppm; σ_ref (1.5 µm) = 51 ppm,
+  σ_ref / c = 0.0024: inside the slice 015 training range (0.3–300 ppm, cap 0.03 c).
+- **Real σ ≈ 0.27 × the σ assumed in slice 014** (generator formula with WASP-39b's values; 0.42 / 0.50 / 0.22 / 0.22 / 0.26 / 0.32 in
+  0.5–1 / 1–2 / 2–3 / 3–4 / 4–5 / 5–7.8 µm). The 014 model at k = 0.25 was out of range (D 4.3): its WASP-39b numbers at k = 1–2 used a σ
+  ≈ 4–7× too large.
+- **The real noise shape is outside the ABC shapes** (σ √(Δλ / 0.1), 1 at 1.5 µm): within the ABC 5–95 % band in only 6 % of the bins.
+  Relative to 1.5 µm it is lower in the blue (0.40 at 0.6 µm) and much flatter in the red (1.15 at 4 µm, 5.3 at 6.9 µm; ABC median ≈ 3.9 and ≈ 20–30).
+  The model trained on ABC shapes (slice 015 step 3) will see WASP-39b's shape as new.

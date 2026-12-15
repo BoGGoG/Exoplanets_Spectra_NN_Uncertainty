@@ -16,6 +16,9 @@ Test sets (theta, nuisance and noise from the generator; seeds fixed here, the s
   C2       beyond: R log-uniform in [300, 1000], 2000
   F        5000 layouts of set A's distribution that cover the whole 0.5-7.8 um range without holes (no dropped bins, no gap) and have
            >= 35 bins (layouts.full_layout, rejection; slice 012). Compare with A: the same model on informative full-range layouts
+  A_n, ariel_n, F_n   (slice 015) the layouts, theta and planets of A, ariel, F (same seeds) with the generator's noise = "independent"
+           (sigma independent of the planet); only the noise differs from the set without "_n"
+  A_b, ariel_b, F_b   (slice 015) the same with noise = "broad" (ABC shapes with a random smooth tilt, per-spectrum jitter)
   S        bin-number scan: regular full-range layouts (log-spaced edges) with 1 ... 1200 bins; the same 500 theta and nuisance at every
            bin number (same jax key, so the same draws), fresh noise
 Metrics per set (ensemble = moment-matched Gaussian of the equal-weight member mixture; z = standardized by the prior moments):
@@ -29,7 +32,7 @@ Metrics per set (ensemble = moment-matched Gaussian of the equal-weight member m
   strata_pred      the same with the PREDICTED value (ensemble mean) in thirds: a function of the data, so an exact posterior has nominal
                    coverage and zero mean pull in every third. Lowest third of a log X = "the network says small": the upper-limit check.
   D                member disagreement (slice 010): rms Mahalanobis distance of the member means from the ensemble mean under the average
-                   member covariance; flag threshold = 95 % quantile on set A; frac_flagged; Spearman correlation of D with the error
+                   member covariance; flag threshold = 95 % quantile on set A (on A_n / A_b for a model trained with noise = "independent" / "broad"); frac_flagged; Spearman correlation of D with the error
                    (|z - mean|_2 in standardized units)
 """
 
@@ -160,6 +163,18 @@ def build_sets(gen: G.Gen, small: bool = False, only: tuple[str, ...] | None = N
         rng = np.random.default_rng(SEEDS["F"])
         sets["F"] = simulate_layouts(gen, [full_layout(rng, r_range=(0.5, 100.0), lam_range=LAM_RANGE) for _ in range(5000 // f)],
                                      jax.random.PRNGKey(SEEDS["F"]))
+    # slice 015: the same layouts and keys (so the same theta and planets) with planet-independent noise (_n: ABC shapes, _b: broad shapes)
+    for suf, mode in (("_n", "independent"), ("_b", "broad")):
+        if want("A" + suf):
+            rng = np.random.default_rng(SEEDS["A"])
+            sets["A" + suf] = simulate_layouts(gen, [random_layout(rng, r_range=(0.5, 100.0), lam_range=LAM_RANGE) for _ in range(5000 // f)],
+                                               jax.random.PRNGKey(SEEDS["A"]), noise=mode)
+        if want("ariel" + suf):
+            sets["ariel" + suf] = simulate_layouts(gen, [G.ariel_layout()] * (5000 // f), jax.random.PRNGKey(SEEDS["ariel"]), noise=mode)
+        if want("F" + suf):
+            rng = np.random.default_rng(SEEDS["F"])
+            sets["F" + suf] = simulate_layouts(gen, [full_layout(rng, r_range=(0.5, 100.0), lam_range=LAM_RANGE) for _ in range(5000 // f)],
+                                               jax.random.PRNGKey(SEEDS["F"]), noise=mode)
     if only is not None:
         sets = {k: v for k, v in sets.items() if k in only}
     return sets
@@ -181,9 +196,10 @@ def evaluate(out: Path, which: str = "ensemble.eqx", small: bool = False, log=pr
         sets = build_sets(gen, small, only)
     preds = {k: predict_set(models, d, m0, s0) for k, d in sets.items()}
     if only is None:
-        summ_A, arr_A = metrics(preds["A" if "A" in preds else "ariel"])
+        ref = {"independent": "A_n", "broad": "A_b"}.get(getattr(tcfg, "noise", "scale_height"), "A")
+        summ_A, arr_A = metrics(preds[ref if ref in preds else "ariel"])
         flag = float(np.quantile(arr_A["D"], 0.95))
-        summary, arrays = dict(which=which, backend=jax.default_backend(), small=small, D_flag=flag, sets={}), {}
+        summary, arrays = dict(which=which, backend=jax.default_backend(), small=small, D_flag=flag, D_flag_set=ref, sets={}), {}
     else:
         summary = json.loads(f_summ.read_text())
         flag = summary["D_flag"]

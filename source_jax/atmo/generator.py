@@ -31,6 +31,11 @@ S_j = the noise shape of a random ABC spectrum j (table ``noise_shapes_abc.npz``
 interpolated in ln lambda, constant beyond the Ariel bin centres 0.55-7.28 um), z_i ~ N(0, 1) per bin with J = JITTER_DEX ln 10.
 ABC's noise level is tied to the planet (transits chosen per planet; slice 015), its shape is used here only as a shape, drawn independently.
 The default draws exactly as before (the extra keys are folded from the noise key only in the new branch).
+Option ``noise = "broad"`` (slice 015, second run; real JWST shapes are flatter / bluer / more structured than ABC's): as "independent", with
+    ln S(lambda) = ln S_j(lambda) + D(u) - D(u_ref),   D(u) = sum_{k=1..BROAD_DEG} a_k P_k(u),   a_k ~ N(0, tau^2),   tau ~ U(0, BROAD_TAU_MAX),
+u = ln lambda mapped linearly from BROAD_LNL_RANGE to [-1, 1] (clipped), P_k Legendre polynomials (S stays 1 at LAM_REF; the tilt
+D(u) - D(u_ref) is clipped to +-BROAD_TILT_MAX), and a jitter level J
+drawn per spectrum log-uniform in BROAD_JITTER_DEX (dex). "independent" draws exactly as before.
 """
 
 from __future__ import annotations
@@ -75,12 +80,18 @@ NOISE_C = 0.25
 WIDTH_REF = 0.1                       # um
 T_STAR = 5500.0                       # K
 LAM_REF = 1.5                         # um
-NOISE_MODES = ("scale_height", "independent")
+NOISE_MODES = ("scale_height", "independent", "broad")
 # noise = "independent" (slice 015; ranges provisional, set from the ABC noise in step 1)
 SIGMA_REF_RANGE = (3e-7, 3e-4)        # sigma at LAM_REF for a WIDTH_REF wide bin (depth units), log-uniform (0.3-300 ppm)
 SIGMA_REF_MAX_C = 0.03                # cap sigma_ref <= this * c0 (old generator's 99 %: 0.031; ABC's 99 %: 0.013)
 JITTER_DEX = 0.05                     # per-bin log-normal scatter of sigma (on top of the ABC shape, which has its own bin-to-bin structure)
 NOISE_SHAPE_FILE = Path(__file__).with_name("noise_shapes_abc.npz")
+# noise = "broad" (slice 015, second run): ABC shape times a random smooth tilt, per-spectrum jitter level
+BROAD_LNL_RANGE = (np.log(0.5), np.log(12.0))  # ln lambda range on which the Legendre tilt is defined (constant beyond)
+BROAD_DEG = 4                                  # Legendre degrees 1..BROAD_DEG
+BROAD_TAU_MAX = 2.0                            # coefficient sd tau ~ U(0, BROAD_TAU_MAX) per spectrum (calibrated in runs/2026_12_15_noise_broad)
+BROAD_TILT_MAX = 3.0                           # |ln tilt| clipped (tilt between 1/20 and 20; keeps sigma within ~4 decades of sigma_ref)
+BROAD_JITTER_DEX = (0.02, 0.15)                # per-spectrum jitter level, log-uniform
 
 
 class Gen(NamedTuple):
@@ -330,6 +341,41 @@ def noise_sd_independent(key, g: Gen, lo, hi, c0):
     return sigma, dict(sigma_ref=sigma_ref, noise_shape_index=j)
 
 
+def legendre(u, deg):
+    """P_1..P_deg(u) stacked on a new last axis (Bonnet recursion)."""
+    p0, p1, out = jnp.ones_like(u), u, [u]
+    for n in range(1, deg):
+        p0, p1 = p1, ((2 * n + 1) * u * p1 - n * p0) / (n + 1)
+        out.append(p1)
+    return jnp.stack(out, axis=-1)
+
+
+def broad_tilt(a, lam_um):
+    """D(u(lambda)) - D(u(LAM_REF)) [b, n] for Legendre coefficients a [b, BROAD_DEG] (see module docstring)."""
+    lo, hi = BROAD_LNL_RANGE
+    u = lambda l: jnp.clip(2.0 * (jnp.log(l) - lo) / (hi - lo) - 1.0, -1.0, 1.0)  # noqa: E731
+    d = jnp.einsum("bnk,bk->bn", legendre(u(lam_um), a.shape[1]), a)
+    d_ref = legendre(u(jnp.full((1,), LAM_REF, lam_um.dtype)), a.shape[1])[0] @ a.T
+    return jnp.clip(d - d_ref[:, None], -BROAD_TILT_MAX, BROAD_TILT_MAX)
+
+
+def noise_sd_broad(key, g: Gen, lo, hi, c0):
+    """sigma_i [b, n] for ``noise = "broad"`` (module docstring) and its draws [b] (sigma_ref, shape index, tau, jitter_dex, tilt coefficients)."""
+    b, dt = lo.shape[0], lo.dtype
+    k_s, k_j, k_z, k_tau, k_a, k_jd = jax.random.split(key, 6)
+    cap = SIGMA_REF_MAX_C * c0
+    a0, z0 = jnp.log(jnp.minimum(SIGMA_REF_RANGE[0], cap)), jnp.log(jnp.minimum(SIGMA_REF_RANGE[1], cap))
+    sigma_ref = jnp.exp(a0 + (z0 - a0) * jax.random.uniform(k_s, (b,), dt))
+    j = jax.random.randint(k_j, (b,), 0, g.shape_log.shape[0])
+    tau = BROAD_TAU_MAX * jax.random.uniform(k_tau, (b,), dt)
+    coef = tau[:, None] * jax.random.normal(k_a, (b, BROAD_DEG), dt)
+    jd = _loguniform(k_jd, (b,), BROAD_JITTER_DEX, dt)
+    lam = 0.5 * (lo + hi)
+    jitter = jnp.exp((jd * np.log(10.0))[:, None] * jax.random.normal(k_z, lo.shape, dt))
+    sigma = sigma_ref[:, None] * noise_shape(g, j, lam) * jnp.exp(broad_tilt(coef, lam)) * jitter * jnp.sqrt(WIDTH_REF / (hi - lo))
+    return sigma, dict(sigma_ref=sigma_ref, noise_shape_index=j, noise_tau=tau, noise_jitter_dex=jd, noise_tilt=coef)
+
+
 @partial(jax.jit, static_argnames="noise")
 def simulate(key, g: Gen, lo, hi, mask, noise: str = "scale_height"):
     """Fresh theta, nuisance and noise for padded layouts lo, hi, mask [b, n] (padded bins must lie inside the range).
@@ -347,7 +393,8 @@ def simulate(key, g: Gen, lo, hi, mask, noise: str = "scale_height"):
     else:
         w = jnp.where(mask, jnp.log(hi / lo), 0.0)
         c0 = jnp.sum(w * jnp.where(mask, mu, 0.0), axis=1) / jnp.maximum(jnp.sum(w, axis=1), 1e-30)
-        sigma, extra = noise_sd_independent(jax.random.fold_in(k_eps, 1), g, lo, hi, c0)
+        sd = noise_sd_independent if noise == "independent" else noise_sd_broad
+        sigma, extra = sd(jax.random.fold_in(k_eps, 1), g, lo, hi, c0)
     y = mu + sigma * jax.random.normal(k_eps, lo.shape, lo.dtype)
     return dict(theta=theta, mu=jnp.where(mask, mu, 0.0), sigma=jnp.where(mask, sigma, 1.0), y=jnp.where(mask, y, 0.0), **nuis, **extra)
 

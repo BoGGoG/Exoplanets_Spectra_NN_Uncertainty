@@ -19,7 +19,7 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 - σ × k test (`runs/2026_12_14_integrated_gradients/sigma_scan.py`): T +0.14–0.17 z at k = 2, CO −0.10 … −0.14 z; σ / 2 out of range for most spectra.
 
 ## Plan (each step with Marco's OK; training runs: ask first)
-- [ ] 1. **Real noise, what does it look like?** (CPU, downloads only with OK)
+- [x] 1. **Real noise, what does it look like?** (CPU, downloads only with OK)
       a. ABC (`AuxillaryTable.csv`, Zenodo 6770103; Changeat & Yip 2023): per-spectrum noise vs planet (T, R_p, scale height, star). ABC chose the
          number of transits per planet to reach an SNR threshold, so its noise is probably *also* tied to the planet: how strongly (R² of T on ln σ / c)?
       b. WASP-39b: published error bars and bin edges (Rustamkulov 2023 PRISM, Powell 2024 MIRI; or the JTEC combined spectrum behind our file).
@@ -56,6 +56,15 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-15 (session 1, evening): Marco: prepare the second run with broader noise shapes. Generator `noise = "broad"`: ABC shape × random
+  smooth Legendre tilt in ln λ (deg 1–4, coefficient sd τ ~ U(0, 2.0), clipped ×/÷ 20) × per-spectrum jitter 0.02–0.15 dex. τ_max from
+  `runs/2026_12_15_noise_broad/calibrate.py`: WASP-39b PRISM bins inside the 5–95 % band 0.76 (ABC only: 0.06), 6 / 7 real JWST local
+  slopes inside. Model-free check: R² of T from σ features + ln c 0.164 / 0.161 = ln c alone. "scale_height" and "independent" bitwise
+  unchanged vs `7a08df3`; 2 new tests; atmo tests pass; CPU smoke test OK. Evaluate: sets A_b, ariel_b, F_b. Config + launch ready, **not started**.
+- 2026-12-15 (session 1, later 3): Marco: commit and start both runs. Commit `7a08df3`; detached worktree `../Exoplanets_Marco_run015`
+  (outputs → main checkout `runs/2026_12_15_noise_independent/out`), seeds 0, 1 started ≈ 15:55 (pids 568913, 568915), 100k steps each.
+  Step 1b during training: our WASP-39b file = FIREFLy PRISM (Rustamkulov 2023) + Tiberius MIRI (Powell 2024); real σ fetched
+  (`runs/2026_12_15_wasp39b_errors/`, RESULTS). Real σ ≈ 0.27 × the 014 assumption; real shape outside the ABC shapes (6 % of bins inside 5–95 %).
 - 2026-12-15 (session 1, later 2): Marco: level 0.3–300 ppm log-uniform, shapes from ABC (as proposed); look for the WASP-39b data during
   training. Code: `noise_shapes_abc.npz` (2000 random ABC shapes, `make_noise_shapes`), `noise_sd_independent` draws a random shape, per-bin
   jitter 0.05 dex. **Smoke test: NaN** (70–80 % of steps skipped): 0.1 % of spectra had mean depth c ≤ 0 (small planets, 300 ppm × red shape ×

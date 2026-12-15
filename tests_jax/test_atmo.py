@@ -239,3 +239,59 @@ def test_independent_noise_formula_and_bin_width_scaling():
     centres = jnp.exp(jnp.tile(g.shape_lnl, (3, 1)))
     np.testing.assert_allclose(np.asarray(G.noise_shape(g, j, centres)), np.exp(np.asarray(g.shape_log[:3])), rtol=1e-4)
     np.testing.assert_allclose(np.asarray(G.noise_shape(g, j, jnp.full((3, 1), 7.8))[:, 0]), np.exp(np.asarray(g.shape_log[:3, -1])), rtol=1e-5)
+
+
+# ------------------------------------------------------------------------------------------------- noise = "broad" (slice 015)
+
+def test_broad_noise_is_independent_of_the_planet_and_keeps_theta():
+    g = G.make()
+    lo, hi, m = _layouts()
+    d = G.simulate(jax.random.PRNGKey(5), g, lo, hi, m, noise="broad")
+    d0 = G.simulate(jax.random.PRNGKey(5), g, lo, hi, m)
+    np.testing.assert_array_equal(np.asarray(d["theta"]), np.asarray(d0["theta"]))
+    np.testing.assert_array_equal(np.asarray(d["mu"]), np.asarray(d0["mu"]))
+    w = np.log(np.asarray(hi / lo))
+    c0 = (w * np.asarray(d["mu"])).sum(1) / w.sum(1)
+    assert np.all(np.asarray(d["sigma_ref"]) <= G.SIGMA_REF_MAX_C * c0 * 1.001)
+    free = G.SIGMA_REF_MAX_C * c0 > G.SIGMA_REF_RANGE[1]
+    assert free.sum() > 500
+    lsig = np.log(np.asarray(d["sigma"]))
+    feats = {"level": np.median(lsig, axis=1), "tilt": lsig[:, -5:].mean(1) - lsig[:, :5].mean(1)}
+    planet = {"T": np.asarray(d["theta"][:, 0]), "r0": np.log(np.asarray(d["r0"])), "rstar": np.log(np.asarray(d["rstar"])),
+              "g": np.log(np.asarray(d["g"])), "c0": np.log(c0)}
+    for fn, f in feats.items():
+        for name, v in planet.items():
+            assert abs(np.corrcoef(f[free], v[free])[0, 1]) < 4 / np.sqrt(free.sum()), (fn, name)
+    # independent mode unchanged by the new option (same key, same draws)
+    d1 = G.simulate(jax.random.PRNGKey(5), g, lo, hi, m, noise="independent")
+    s1, _ = G.noise_sd_independent(jax.random.fold_in(jax.random.split(jax.random.PRNGKey(5), 3)[2], 1), g, lo, hi,
+                                   jnp.asarray(c0, jnp.float32))
+    np.testing.assert_allclose(np.asarray(d1["sigma"]), np.asarray(s1), rtol=1e-4)
+
+
+def test_broad_tilt_and_jitter():
+    from numpy.polynomial import legendre as L
+    u = jnp.linspace(-1, 1, 7)
+    np.testing.assert_allclose(np.asarray(G.legendre(u, 4)), np.stack([L.legval(np.asarray(u), np.eye(5)[k]) for k in range(1, 5)], -1),
+                               atol=1e-6)
+    lam = jnp.tile(jnp.asarray([0.3, 0.5, G.LAM_REF, 5.0, 12.0, 20.0]), (3, 1))
+    a = jnp.asarray([[0.0, 0, 0, 0], [0.5, -0.3, 0.2, 0.1], [10.0, 0, 0, 0]])
+    t = np.asarray(G.broad_tilt(a, lam))
+    np.testing.assert_allclose(t[0], 0.0, atol=1e-7)
+    np.testing.assert_allclose(t[:, 2], 0.0, atol=1e-6)            # 1 at LAM_REF
+    np.testing.assert_allclose(t[:, 0], t[:, 1], atol=1e-6)         # constant beyond the range
+    np.testing.assert_allclose(t[:, 4], t[:, 5], atol=1e-6)
+    assert np.abs(t).max() <= G.BROAD_TILT_MAX + 1e-6 and t[2, 4] == pytest.approx(G.BROAD_TILT_MAX)
+    # per-spectrum jitter level within BROAD_JITTER_DEX; sigma = smooth part * jitter
+    g = G.make()
+    lo, hi, _ = _layouts(2000, 40)
+    sigma, ex = G.noise_sd_broad(jax.random.PRNGKey(2), g, lo, hi, jnp.ones((2000,)))
+    jd = np.asarray(ex["noise_jitter_dex"])
+    assert G.BROAD_JITTER_DEX[0] <= jd.min() and jd.max() <= G.BROAD_JITTER_DEX[1]
+    lam = 0.5 * (lo + hi)
+    smooth = (ex["sigma_ref"][:, None] * G.noise_shape(g, ex["noise_shape_index"], lam) * jnp.exp(G.broad_tilt(ex["noise_tilt"], lam))
+              * jnp.sqrt(G.WIDTH_REF / (hi - lo)))
+    sd = np.log10(np.asarray(sigma / smooth)).std(axis=1)
+    assert np.corrcoef(sd, jd)[0, 1] > 0.9
+    tau = np.asarray(ex["noise_tau"])
+    assert 0 <= tau.min() and tau.max() <= G.BROAD_TAU_MAX
