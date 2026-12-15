@@ -1,0 +1,41 @@
+# Slice 014, step 2: long constant low lr after the final 250k Set Transformer (runs/2026_12_12_model_improvements/out_dec200_st_s{0,1}).
+# Start from its final weights (ensemble_last.eqx, step 250k), fresh Adam, warmup 500 to 1e-4, constant 1e-4 up to 80k, linear to 1e-5 at 100k
+# (lr_schedule = "hold_decay", decay_steps = 20000). Snapshots every 20k. Other settings = the parent's (its meta.json).
+# Per seed: --set train.seed=S --set 'train.init_from="..."' (launch.sh).
+[model]
+min_diag = 0.01
+precision_feats = true
+c_weighted = true
+amp_norm = true
+snr_sigma = true
+encoder = "settransformer"
+
+[train]
+seed = 0
+n_members = 5
+steps = 100000
+batch_size = 128
+grad_accum = 4
+pool_size = 1000000
+lr = 0.0001
+lr_final = 1e-05
+warmup = 500
+weight_decay = 0.0001
+r_min = 0.5
+r_max = 100.0
+eval_every = 5000
+n_val = 2048
+grad_clip = 100.0
+ema_decay = 0.9999
+checkpoint_every = 10000
+keep_best = true
+restarts = 0
+restart_decay = 1.0
+layout_set = "random"
+nll_q_cap = 50.0
+rescue_margin = 1.0
+max_rescues = 5
+init_from = "../Exoplanets_Marco/runs/2026_12_12_model_improvements/out_dec200_st_s0/ensemble_last.eqx"
+snapshot_every = 20000
+lr_schedule = "hold_decay"
+decay_steps = 20000

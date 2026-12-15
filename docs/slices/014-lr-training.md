@@ -18,8 +18,10 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
       spectra, there are no epochs; the parent cycle was 100k steps).
       Compare on the 012 test sets (ariel, A, F, merged) with the 100k parent (`out_st_s*`, same spectra) and the final 250k
       (`out_dec200_st_s*`). Reading rule (fixed before the runs): a gain = test R̄ on A and F better by > 1 % than the parent (seed scatter ≤ 0.7 %).
-- [ ] 2. (draft, from the old 015 step 7) R2: constant 1e-4 for 80k, then linear to 1e-5 over 20k, from the final 250k model. Needs a hold phase
-      in the schedule (code) and Marco's OK.
+- [ ] 2. **Long constant low lr** (from the old 015 step 7; Marco 2026-12-14: do not skip): constant 1e-4 for 80k, then linear to 1e-5 over
+      20k, from the final 250k model (`out_dec200_st_s{0,1}/ensemble_last.eqx`; fresh Adam, warmup 500). **Code and run prepared, not started**
+      (`runs/2026_12_14_constant_lr/`: config from the parent's meta.json, launch.sh both seeds ≈ 3 h, evaluate.sh incl. the 80k snapshot).
+      Reading rule (before the runs): gain = R̄ on A and F better than the 250k parent by > 1 %.
 - [ ] 2b. **Smaller batches** (Marco, 2026-12-14: 256, 128, 64; lr √-scaled; both comparisons; max 2–3 h per group; start in a later
       session). Run `runs/2026_12_14_batch_size/` (`bash launch.sh <seed> steps|spectra`). Base: the 100k recipe of `out_st_s*` (batch
       512 = 128 × 4, lr 2e-3, warmup 500, cosine to 1e-5); config checked equal to its meta. lr = 2e-3 · √(B / 512) (square-root rule for
@@ -63,6 +65,9 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
   flat baseline, modes "frozen" / "free"; spectra sorted by bin count and chunks trimmed to their own padding, ≈ 6× faster on set A);
   CLI `python -m source_jax.atmo.attribution --out <run> --set ariel|A --dest DIR`. Test `tests_jax/test_attribution.py` (linear and
   quadratic exact, completeness on a small model, padded bins 0, the hook unchanged).
+- `source_jax/atmo/train.py` (step 2): `lr_schedule = "hold_decay"` + `decay_steps` (`atmo_schedule`: warmup, constant lr, linear decay over
+  the last decay_steps); default "cosine" = `make_schedule` as before (decay branches also go through `atmo_schedule`). Test
+  `test_hold_decay_schedule` (values, default unchanged, bad settings refused, the logged lr of a short warm restart).
 - `source_jax/binning/model.py`: `spectrum_norm` (c, s factored out of `_tokens_v2`) and an optional `norm = (c, s)` argument of
   `__call__` / `summary` / `_tokens_v2` (default None: same ops as before; parameter pytree unchanged, checkpoints load).
 
@@ -70,6 +75,11 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
 ## Log
+- 2026-12-15: step 2 runs done (started 2026-12-14 19:27 with Marco's OK, ≈ 2.9 h, both seeds in parallel on the shared GPU; from a detached
+  run worktree = `a1252d9` + the step-2 code, committed now). Validation NLL (best of raw / EMA): s0 −1.534 → −1.548 (80k) → −1.549 (100k);
+  s1 −1.442 → −1.450 → −1.452; validation RMSE / prior sd per parameter unchanged within ±0.002. Test evaluation started (`evaluate.sh`).
+- 2026-12-14 night: Marco: step 2 not skipped; IG w.r.t. σ and on WASP-39b wanted (later); batch-size runs not yet. Step 2 code + run
+  prepared (not started). Check: config loads into the parent's model config; step-0 validation NLL = the parent's last record (CPU).
 - 2026-12-14 late: step 4 (integrated gradients) done on CPU while the GPU was busy (Marco: IG first). 1000 spectra each of ariel and A,
   ≈ 50 min (ariel) / ≈ 35 min (A, after the padding fix; the first A launch with the global padding ran ≈ 6× slower and was stopped).
   Completeness: |Σ IG − (f(y) − f(b))| ≤ 7e-3 z on every output. Notebook `notebooks/slice_014_lr_training.py` (IG section; per ln λ, split by

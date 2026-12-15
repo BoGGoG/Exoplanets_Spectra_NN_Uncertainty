@@ -38,6 +38,8 @@ count from 1 under this run's own schedule (e.g. lr 1e-3, restarts = 1, restart_
 The training data stream gets other seeds (numpy seed + 5000, jax key seed + 6000) so the batches are not those the parent saw; the layout pool
 and the validation set are the parent's (same seed). ``snapshot_every`` = N > 0: raw and EMA weights after every N steps go to
 OUT/snap_raw_<step>.eqx and snap_ema_<step>.eqx (e.g. the end of each cycle, for test evaluations of the intermediate models).
+``lr_schedule = "hold_decay"`` (slice 014, step 2; default "cosine" = as before): warmup, constant lr, linear decay to lr_final over the
+last ``decay_steps`` steps (``atmo_schedule``); e.g. with ``init_from``: a long low-lr phase after a finished run.
 
 Stop and resume: every ``checkpoint_every`` steps the full state (models, optimizer, EMA, numpy rng, best-so-far) goes to OUT/ckpt
 (``state_<step>.eqx`` + ``state.json``, which names it; the json is replaced last, so a crash during a save leaves the previous checkpoint).
@@ -110,6 +112,8 @@ class AtmoTrainConfig:
     branch_steps: int = 0        # decay branch: length of the linear decay
     init_from: str = ""          # warm restart: ensemble file to start from (module docstring)
     snapshot_every: int = 0      # > 0: save raw and EMA weights every N steps (OUT/snap_{raw,ema}_<step>.eqx)
+    lr_schedule: str = "cosine"  # "cosine" (make_schedule: warmup, cosine, restarts) or "hold_decay" (atmo_schedule; slice 014, step 2)
+    decay_steps: int = 0         # hold_decay: length of the final linear decay lr -> lr_final
 
 
 def atmo_set_config(scfg: SetConfig) -> SetConfig:
@@ -301,13 +305,31 @@ def branch_origin(out: Path, parent_out: Path) -> Path:
 
 def branch_schedule(parent_tcfg: AtmoTrainConfig, s0: int, n: int, lr_final: float):
     """The parent's schedule up to step s0, then linear from its lr at s0 to lr_final over n steps."""
-    psched = make_schedule(parent_tcfg)
+    psched = atmo_schedule(parent_tcfg)
     lr0 = float(psched(s0))
 
     def sched(c):
         return jnp.where(c <= s0, psched(c), lr0 + (lr_final - lr0) * jnp.clip((c - s0) / n, 0.0, 1.0))
 
     return sched
+
+
+def atmo_schedule(tcfg: AtmoTrainConfig):
+    """lr per optimizer step. "cosine": ``make_schedule`` (as before). "hold_decay" (slice 014, step 2): linear warmup 0 -> lr over
+    ``warmup`` steps, lr held constant up to step steps - decay_steps, then linear to lr_final at step ``steps``."""
+    if tcfg.lr_schedule == "cosine":
+        return make_schedule(tcfg)
+    if tcfg.lr_schedule != "hold_decay":
+        raise ValueError(f"unknown lr_schedule {tcfg.lr_schedule!r}")
+    if tcfg.restarts:
+        raise ValueError("hold_decay has no restarts")
+    hold_end = tcfg.steps - tcfg.decay_steps
+    if tcfg.decay_steps < 1 or hold_end < tcfg.warmup:
+        raise ValueError("hold_decay needs 1 <= decay_steps <= steps - warmup")
+    return optax.join_schedules(
+        [optax.linear_schedule(0.0, tcfg.lr, tcfg.warmup), optax.constant_schedule(tcfg.lr),
+         optax.linear_schedule(tcfg.lr, tcfg.lr_final, tcfg.decay_steps)],
+        [tcfg.warmup, hold_end])
 
 
 def validation_set(gen: G.Gen, tcfg: AtmoTrainConfig):
@@ -348,7 +370,7 @@ def train(scfg: SetConfig, tcfg: AtmoTrainConfig, out: Path, log=print, resume: 
         end = ost["step"] + tcfg.branch_steps
         sched = branch_schedule(ptcfg, ost["step"], tcfg.branch_steps, tcfg.lr_final)
     else:
-        sched = make_schedule(tcfg)
+        sched = atmo_schedule(tcfg)
     optimizer = optax.adamw(sched, weight_decay=tcfg.weight_decay)
     opt_state = optimizer.init(eqx.filter(models, eqx.is_inexact_array))
     accum = tcfg.grad_accum

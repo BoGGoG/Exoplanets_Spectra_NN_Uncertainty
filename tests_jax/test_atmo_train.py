@@ -344,3 +344,31 @@ def test_warm_restart_from_ensemble(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="exclude"):
         train(SetConfig(**SMALL), AtmoTrainConfig(**{**rcfg.__dict__, "branch_from": str(parent), "branch_steps": 2}), tmp_path / "x", **quiet)
+
+
+def test_hold_decay_schedule(tmp_path):
+    """lr_schedule = "hold_decay" (slice 014, step 2): warmup, constant lr, linear decay to lr_final over the last decay_steps; the default
+    stays make_schedule; bad settings are refused; a short warm restart with it logs the scheduled lr."""
+    import pytest
+
+    from source_jax.atmo.train import atmo_schedule, make_schedule
+
+    cfg = AtmoTrainConfig(steps=100, warmup=10, lr=1e-4, lr_final=1e-5, lr_schedule="hold_decay", decay_steps=20)
+    sched = atmo_schedule(cfg)
+    np.testing.assert_allclose([float(sched(s)) for s in (0, 5, 10, 50, 80, 90, 100)],
+                               [0.0, 5e-5, 1e-4, 1e-4, 1e-4, 5.5e-5, 1e-5], rtol=1e-5, atol=1e-12)
+    base = AtmoTrainConfig(steps=100, warmup=10)
+    assert all(float(atmo_schedule(base)(s)) == float(make_schedule(base)(s)) for s in (0, 7, 10, 55, 100))
+    for bad in (dict(decay_steps=0), dict(decay_steps=95), dict(restarts=1), dict(lr_schedule="linear")):
+        with pytest.raises(ValueError):
+            atmo_schedule(AtmoTrainConfig(**{**cfg.__dict__, **bad}))
+
+    quiet = dict(log=lambda *_: None)
+    pcfg = AtmoTrainConfig(**{**_resume_cfg().__dict__, "steps": 2})
+    train(SetConfig(**SMALL), pcfg, tmp_path / "parent", **quiet)
+    rcfg = AtmoTrainConfig(**{**pcfg.__dict__, "steps": 6, "warmup": 1, "lr": 1e-4, "lr_final": 1e-5, "lr_schedule": "hold_decay",
+                              "decay_steps": 2, "eval_every": 1, "init_from": str(tmp_path / "parent" / "ensemble_last.eqx")})
+    train(SetConfig(**SMALL), rcfg, tmp_path / "r", **quiet)
+    hist = [json.loads(l) for l in (tmp_path / "r" / "history.jsonl").read_text().splitlines()]
+    lrs = {h["step"]: h["lr"] for h in hist if "lr" in h}
+    np.testing.assert_allclose([lrs[s] for s in (1, 4, 5, 6)], [1e-4, 1e-4, 5.5e-5, 1e-5], rtol=1e-5)
