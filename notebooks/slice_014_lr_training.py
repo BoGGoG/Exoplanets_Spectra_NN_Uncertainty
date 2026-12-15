@@ -69,6 +69,7 @@ def _(mo):
     - Step 2 (long constant low lr after the 250k model): **no gain** (section 1).
     - Step 2b (smaller batches, first pair): **no gain**; then stopped (section 1b).
     - Step 4: **integrated gradients**: which bins drive which prediction (section 2); w.r.t. the error bars: **the model reads the planet from the noise level** (section 3).
+    - **WASP-39b** (first look, assumed σ and bin edges): abundances stable, T 1200–1800 K depending on the assumed σ; T and CO2 read from the 4.3 µm CO2 feature (section 4).
     """)
 
 
@@ -350,6 +351,7 @@ def _(mo):
     - The model normalizes each spectrum (mean depth c, amplitude s). Held fixed at the spectrum's values along the path ("frozen"); else the amplitude collapses to its floor near the baseline. Per-bin maps almost the same as with c, s recomputed (correlation 0.98–0.996 on 8 spectra), 4× cheaper.
     - σ fixed (no attribution to the error bars). Bands marked below are the generator's **made-up** bands (`bands.py`): positions real, strengths made up.
     - Spectra: the first 1000 of the 012 test sets ariel and A (64 steps each).
+    - Caveat (found in section 4): the flat baseline is **outside the training range** (member disagreement flagged for 100 % of ariel, 63 % of A). Completeness holds, but the reference "featureless" is a spectrum the model never saw.
     """)
 
 
@@ -735,6 +737,190 @@ def _(
     ).resolve_scale(color="shared").properties(
         title=source_title("Error bars σ × k, depths unchanged: change of the prediction vs the real σ (k = 1) (T: 1 z = 666 K)",
                            "the first 1000 of the 012 test sets ariel and A"))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 4. WASP-39b: prediction and IG on the real spectrum
+
+    - **First look only.** Out of the generator's domain: real molecules (incl. SO2, not in the model), real noise, made-up bands in training. The numbers are **not** a retrieval.
+    - Input `data/observation_wasp39b.npy`: 233 points (λ, depth), **no error bars, no bin edges** → three assumptions:
+        - **Range:** the 217 points inside 0.5–7.8 µm (MIRI point at 5.125 µm dropped, it overlaps a NIRSpec point).
+        - **Bin edges:** geometric midpoints between neighbouring points. Two layouts: **native** (R median 135, up to 260: finer than training, R ≤ 100) and **pairs** (neighbours merged in pairs → 109 bins, R median 66: inside training).
+        - **σ:** the generator's own formula with WASP-39b's values (M_p 0.28 M_J, R_⋆ 0.895 R_☉, T_eq 1116 K; Faedi et al. 2011; exposure m = 1) → median ≈ 330 ppm (native). Since the model reads T from σ (section 3), **this σ already hints at ≈ 1100 K**. Hence every prediction is repeated with **σ × k, k = 0.25 … 4**.
+    - IG as in section 2 (flat baseline, frozen normalization, 64 steps), at k = 0.5, 1, 2. Completeness error ≤ 1.1e-3 z.
+    - Script `runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` (CPU, ≈ 3 min).
+    """)
+
+
+@app.cell
+def _(mo, np):
+    _f = mo.notebook_dir().parent / "runs/2026_12_15_wasp39b_ig/out/wasp39b_ig.npz"
+    mo.stop(not _f.exists(), mo.md("No WASP-39b output: run `runs/2026_12_15_wasp39b_ig/wasp39b_ig.py`."))
+    with np.load(_f) as _z:
+        wasp = {k: _z[k] for k in _z.files}
+    _fb = mo.notebook_dir().parent / "runs/2026_12_15_wasp39b_ig/out/baseline_check.npz"
+    if _fb.exists():
+        with np.load(_fb) as _z:
+            wasp_base = {k: _z[k] for k in _z.files}
+    else:
+        wasp_base = None
+    return wasp, wasp_base
+
+
+@app.cell
+def _(MODEL_LABEL, PARAM_LABELS, mo, np, pl, wasp):
+    _i1 = int(np.argmin(np.abs(wasp["ks"] - 1.0)))
+    _rows = []
+    for _lay in ("native", "pairs"):
+        _D = float(wasp[f"{_lay}__D"][_i1])
+        _row = {"layout": _lay, "bins": int(wasp[f"{_lay}__lo"].size),
+                "D (flag > %.3f)" % wasp["d_flag"]: f"{_D:.3f}" + (" flagged" if _D > wasp["d_flag"] else "")}
+        for _j, _p in enumerate(PARAM_LABELS):
+            _fmt = "{:.0f} ± {:.0f}" if _j == 0 else "{:.2f} ± {:.2f}"
+            _row[_p] = _fmt.format(wasp[f"{_lay}__mean"][_i1, _j], wasp[f"{_lay}__sd"][_i1, _j])
+        _rows.append(_row)
+    mo.vstack([mo.md("**WASP-39b at the generator's σ (k = 1):** ensemble mean ± sd (T in K, log X in dex; prior log X: −9 … −3, CO2 / NH3 −9 … −4, CO −6 … −3).  \n"
+                     f"*{MODEL_LABEL} · input: real WASP-39b spectrum, σ from the generator's formula (assumed)*"),
+               pl.DataFrame(_rows)])
+
+
+@app.cell
+def _(BLUE, GREY, ORANGE, PARAM_LABELS, alt, pl, source_title, wasp):
+    _rows = []
+    for _lay in ("native", "pairs"):
+        for _ik, _k in enumerate(wasp["ks"]):
+            for _j, _p in enumerate(PARAM_LABELS):
+                _m, _s = wasp[f"{_lay}__mean"][_ik, _j], wasp[f"{_lay}__sd"][_ik, _j]
+                _rows.append(dict(layout=_lay, k=float(_k), parameter=_p, mean=_m, lo=_m - _s, hi=_m + _s,
+                                  D=float(wasp[f"{_lay}__D"][_ik])))
+    _df = pl.DataFrame(_rows)
+    _x = alt.X("k:Q", scale=alt.Scale(type="log", domain=[0.25, 4]), axis=alt.Axis(values=[0.25, 0.5, 1, 2, 4], title="k (model gets σ × k)"))
+    _col = alt.Color("layout:N", scale=alt.Scale(domain=["native", "pairs"], range=[BLUE, ORANGE]), legend=alt.Legend(orient="top"))
+
+    def _panel(p):
+        _d = _df.filter(pl.col("parameter") == p)
+        _band = alt.Chart(_d).mark_area(opacity=0.15).encode(x=_x, y=alt.Y("lo:Q", title=p, scale=alt.Scale(zero=False)), y2="hi:Q", color=_col)
+        _line = alt.Chart(_d).mark_line(point=True).encode(
+            x=_x, y="mean:Q", color=_col,
+            tooltip=["layout", alt.Tooltip("k:Q", format=".2f"), alt.Tooltip("mean:Q", format=".2f"), alt.Tooltip("lo:Q", format=".2f"),
+                     alt.Tooltip("hi:Q", format=".2f")])
+        return (_band + _line).properties(width=250, height=150, title=f"{p} (mean ± sd)")
+
+    _flag = float(wasp["d_flag"])
+    _dd = _df.filter(pl.col("parameter") == PARAM_LABELS[0])
+    _dpanel = (alt.Chart(_dd).mark_line(point=True).encode(x=_x, y=alt.Y("D:Q", title="member disagreement D", scale=alt.Scale(type="log")),
+                                                           color=_col, tooltip=["layout", alt.Tooltip("k:Q", format=".2f"), alt.Tooltip("D:Q", format=".3f")])
+               + alt.Chart(pl.DataFrame(dict(D=[_flag]))).mark_rule(color=GREY, strokeDash=[4, 3]).encode(y="D:Q")
+               ).properties(width=250, height=150, title=f"D (dashed: flag {_flag:.3f})")
+    alt.vconcat(alt.hconcat(*[_panel(p) for p in PARAM_LABELS[:3]]), alt.hconcat(*[_panel(p) for p in PARAM_LABELS[3:]]),
+                _dpanel).resolve_scale(color="shared").properties(
+        title=source_title("WASP-39b: prediction vs the assumed error bars σ × k (k = 1: generator's formula)",
+                           "the real WASP-39b spectrum (0.5–7.8 µm), two layouts"))
+
+
+@app.cell
+def _(mo):
+    wasp_layout = mo.ui.radio(options=["native", "pairs"], value="native", label="layout")
+    wasp_k = mo.ui.radio(options=["0.5", "1.0", "2.0"], value="1.0", label="σ × k")
+    mo.hstack([wasp_layout, wasp_k], justify="start", gap=2)
+    return wasp_k, wasp_layout
+
+
+@app.cell
+def _(
+    BLUE,
+    INK,
+    LAM_TICKS,
+    ORANGE,
+    PARAMS,
+    PARAM_LABELS,
+    alt,
+    band_rules,
+    np,
+    pl,
+    source_title,
+    wasp,
+    wasp_k,
+    wasp_layout,
+):
+    _lay = wasp_layout.value
+    _ik = int(np.argmin(np.abs(wasp["ks_ig"] - float(wasp_k.value))))
+    _k = float(wasp["ks_ig"][_ik])
+    _lo, _hi, _y = wasp[f"{_lay}__lo"], wasp[f"{_lay}__hi"], wasp[f"{_lay}__y"]
+    _n = _lo.size
+    _c = wasp[f"{_lay}__ig_c"][_ik]
+    _d = pl.DataFrame(dict(lo=_lo, hi=_hi, λ=np.sqrt(_lo * _hi), dev=1e6 * (_y - _c), err=1e6 * _k * wasp[f"{_lay}__sigma"]))
+    _d = _d.with_columns((pl.col("dev") - pl.col("err")).alias("lo_e"), (pl.col("dev") + pl.col("err")).alias("hi_e"))
+    _xs = alt.Scale(type="log", domain=[0.5, 7.8])
+    _x_pt = alt.X("λ:Q", scale=_xs, axis=alt.Axis(values=LAM_TICKS, title="λ (µm)"))
+    _spec = (alt.Chart(_d).mark_rule(color=INK, opacity=0.4).encode(x=_x_pt, y=alt.Y("lo_e:Q", title="depth − c (ppm)"), y2="hi_e:Q")
+             + alt.Chart(_d).mark_point(color=INK, filled=True, size=12).encode(
+                 x=_x_pt, y="dev:Q", tooltip=[alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("dev:Q", format=".0f"), alt.Tooltip("err:Q", format=".0f")])
+             ).properties(width=420, height=330, title=f"spectrum (c = {1e6 * _c:.0f} ppm), error bars = assumed σ × {_k:g}")
+    _f, _f0 = wasp[f"{_lay}__ig_f"][_ik], wasp[f"{_lay}__ig_f0"][_ik]
+    _panels = []
+    for _j in range(6):
+        _dj = _d.with_columns(pl.Series("ig", wasp[f"{_lay}__ig_ig"][_ik, _j, :_n] / np.log(_hi / _lo)))
+        _bars = alt.Chart(_dj).mark_rect().encode(
+            x=alt.X("lo:Q", scale=_xs, axis=alt.Axis(values=LAM_TICKS, title="λ (µm)")), x2="hi:Q",
+            y=alt.Y("ig:Q", title="IG per ln λ"), y2=alt.datum(0),
+            color=alt.condition("datum.ig > 0", alt.value(BLUE), alt.value(ORANGE)),
+            tooltip=[alt.Tooltip("λ:Q", format=".3f"), alt.Tooltip("ig:Q", format=".4f")])
+        _rules = band_rules(PARAMS[_j])
+        _panels.append((_bars if _rules is None else _bars + _rules).properties(
+            width=260, height=120, title=f"{PARAM_LABELS[_j]}: baseline {_f0[_j]:+.2f} → {_f[_j]:+.2f} z"))
+    alt.hconcat(_spec, alt.vconcat(alt.hconcat(*_panels[:3]), alt.hconcat(*_panels[3:]))).resolve_scale(y="independent").properties(
+        title=source_title(f"WASP-39b ({_lay} layout, σ × {_k:g}): the spectrum and the IG of the posterior mean of each parameter (blue: pushes up, orange: down)",
+                           "the real WASP-39b spectrum (0.5–7.8 µm)"))
+
+
+@app.cell
+def _(PARAM_LABELS, mo, np, pl, wasp, wasp_base):
+    _regions = [(0.5, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 7.8)]
+    _rows = []
+    for _lay in ("native", "pairs"):
+        _lo, _hi = wasp[f"{_lay}__lo"], wasp[f"{_lay}__hi"]
+        _lam, _n = np.sqrt(_lo * _hi), _lo.size
+        _ik = int(np.argmin(np.abs(wasp["ks_ig"] - 1.0)))
+        for _j, _p in enumerate(PARAM_LABELS):
+            _w = np.abs(wasp[f"{_lay}__ig_ig"][_ik, _j, :_n])
+            _maps = [wasp[f"{_lay}__ig_ig"][_i, _j, :_n] for _i in range(len(wasp["ks_ig"]))]
+            _rows.append({"layout": _lay, "parameter": _p,
+                          **{f"{a:g}–{b:g} µm": f"{_w[(_lam >= a) & (_lam < b)].sum() / _w.sum():.0%}" for a, b in _regions},
+                          "corr. of the map, k 0.5 / 2 vs 1": f"{np.corrcoef(_maps[0], _maps[1])[0, 1]:.2f} / {np.corrcoef(_maps[2], _maps[1])[0, 1]:.2f}"})
+    _out = [mo.md("**Share of |IG| (posterior mean) per wavelength range** at k = 1, and how much the IG map changes with σ:"), pl.DataFrame(_rows)]
+    _flag = float(wasp["d_flag"])
+    _b = [{"spectra": "WASP-39b " + _lay, "D at the spectrum (k = 1)": f"{wasp[f'{_lay}__ig_D'][1]:.3f}",
+           "D0 at the flat baseline (k = 1)": f"{wasp[f'{_lay}__ig_D0'][1]:.3f}"} for _lay in ("native", "pairs")]
+    if wasp_base is not None:
+        for _s in ("ariel", "A"):
+            _b.append({"spectra": f"012 test set {_s}, first 300 (median; flagged)",
+                       "D at the spectrum (k = 1)": f"{np.median(wasp_base[f'{_s}__D']):.3f}; {(wasp_base[f'{_s}__D'] > _flag).mean():.0%}",
+                       "D0 at the flat baseline (k = 1)": f"{np.median(wasp_base[f'{_s}__D0']):.3f}; {(wasp_base[f'{_s}__D0'] > _flag).mean():.0%}"})
+    _out += [mo.md(f"**Is the IG baseline in range?** Member disagreement D (flag > {_flag:.3f}); reference: simulated spectra "
+                   "(`runs/2026_12_15_wasp39b_ig/baseline_check.py`):"), pl.DataFrame(_b)]
+    mo.vstack(_out)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### Reading (WASP-39b)
+
+    - **Abundances barely depend on the assumed σ:** log X H2O ≈ −5.4, CO2 ≈ −6.7 … −7.0, CH4 ≈ −6.5 … −6.9, CO ≈ −5.3 (−4.9 at k ≤ 0.35) at every k and in both layouts; mainly the sd changes with σ.
+    - **T does depend on σ:** 1200–1800 K over k = 0.25 … 4, ≈ 1400 ± 350 K at k = 1; broad and above T_eq ≈ 1100 K. Expected from section 3: without real error bars T is not pinned down.
+    - **In range only near k ≈ 1–2:** D below the flag at k = 1.4–2 (native; k = 1 just at the flag) and 1–2 (pairs); k ≤ 0.71 is flagged (k = 0.25: D ≈ 4.4, members disagree strongly). The **pairs** layout (inside training R) is a little less flagged; the predictions are almost the same.
+        - The generator's σ grows to the red (≈ 1000 ppm per bin at 4–5 µm, native). Real JWST error bars there are probably much smaller (to check with the data products) → **k well below 1, where the model is out of range**.
+    - **Where the model looks** (stable over k, map correlation ≥ 0.93):
+        - **T and CO2: the 4.3 µm bins** (the strong real CO2 feature of WASP-39b) + the optical (< 1 µm).
+        - **CO: 4.5–4.8 µm** (generator CO band 4.6 µm; in the real spectrum this range also carries CO2 / SO2 wings).
+        - **H2O: mostly < 1 µm** (photometer-like continuum region, as on ariel: section 2) and 1–2 µm; hardly the 2.7 µm band.
+        - CH4: 1.6–1.7, 2.2, 3.2 µm; NH3: 2.9–3.05 µm.
+    - **Caveat: the flat baseline is out of range everywhere,** also for simulated spectra (ariel: 100 % flagged). IG still adds up exactly (completeness), but "featureless spectrum" is a reference the model never saw: true for every IG map of this notebook.
+    - **Next:** before trusting any WASP-39b number: the noise slice (σ independent of the planet), real error bars and bin edges of the observation (Rustamkulov 2023 / Powell 2024 data products).
+    """)
 
 
 if __name__ == "__main__":

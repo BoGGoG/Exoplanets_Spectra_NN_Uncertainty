@@ -38,8 +38,8 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 011 | [A simple spectrum generator in the right ballpark, for the binning-independent model](011-realistic-generator.md) | done (2026-12-11) |
 | 012 | [Improve the binning-independent model (normalization and architecture)](012-model-improvements.md) | done (2026-12-14) |
 | 013 | [Evaluation of the binning-independent models (overview for the supervisor)](013-binning-eval.md) | done (2026-12-14) |
-| 014 | [Learning rate and training (warm restarts of the Set Transformer)](014-lr-training.md) | in progress |
-| 015 | [How good can a prediction be? The information floor by MCMC](015-mcmc-floor.md) | planned (was 013, then 014, until 2026-12-14) |
+| 014 | [Learning rate and training (warm restarts of the Set Transformer)](014-lr-training.md) | done (2026-12-15) |
+| 015 | Noise independent of the planet (file not created yet; IDEAS, binning section) | next (Marco, 2026-12-15) |
 
 ## Template
 ```markdown

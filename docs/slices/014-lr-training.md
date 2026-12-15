@@ -1,5 +1,5 @@
 # 014: Learning rate and training (warm restarts of the Set Transformer)
-Status: in progress | Created: 2026-12-14 | Depends on: 012 (Set Transformer runs), 013 (section 5.1) | Branch: `slice-014-lr-training` (worktree `../Exoplanets_Marco_014`)
+Status: done (2026-12-15, Marco's OK) | Created: 2026-12-14 | Depends on: 012 (Set Transformer runs), 013 (section 5.1) | Branch: `slice-014-lr-training` (worktree `../Exoplanets_Marco_014`)
 
 ## Goal
 Does the Set Transformer of 012 still gain from more training if the learning rate goes up again (warm restarts) or stays low for longer?
@@ -57,7 +57,10 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
         σ / 4: members predict T at +10 / +22 z). Cause: the generator's σ ∝ δ_H · m (m in [0.5, 2], fixed shape), so the noise level is
         planet information. Direct test `sigma_scan.py`: scaling only σ by 0.5 … 2 shifts T by −0.11 … +0.14–0.17 z, CO by +0.10 … −0.14 z.
         Documented as a finding (RESULTS, IDEAS); the σ attribution maps are not shown. Still open: IG on WASP-39b (Marco: wanted).
-- [ ] 3. Notebook `notebooks/slice_014_lr_training.py`: batch-size results (curves, test R̄ per set and parameter), integrated gradients;
+      - **WASP-39b** (Marco 2026-12-15: run it, results in this notebook): done 2026-12-15, CPU, `runs/2026_12_15_wasp39b_ig/`, notebook
+        section 4, RESULTS. Assumed σ (generator formula, WASP-39b values) × k = 0.25 … 4 and assumed bin edges (the file has neither).
+        Abundances stable, T 1200–1800 K with k; IG: T, CO2 from the 4.3 µm CO2 feature. Flat baseline out of range for every spectrum (also simulated).
+- [x] 3. Notebook `notebooks/slice_014_lr_training.py`: batch-size results (curves, test R̄ per set and parameter), integrated gradients;
       the restarts are in the 013 notebook, section 5.1 (link or short summary).
       Step 1's curves and test table are already in the 013 notebook, section 5.1 (Marco, 2026-12-14: add the plots to the previous slice's notebook).
 
@@ -80,7 +83,25 @@ when the lr reaches 1e-5 (Marco, 2026-12-14). Further training questions follow 
 ## Definition of done
 - Restart runs evaluated against the parent and the 250k model on the same test spectra; RESULTS entry; notebook (`marimo check` clean); Outcome.
 
+## Outcome (2026-12-15)
+- **More or different training does not help the Set Transformer of 012:** warm restarts (step 1), a long constant low lr (step 2) and
+  smaller batches (step 2b, first pair) all within ±0.5 % R̄ on A and F (rule: > 1 %). It is converged in accuracy; extra steps only sharpen the NLL.
+- **Integrated gradients (step 4):** bins drive the predictions at the generator's band positions; IG of the mean and of the log sd look
+  alike (0.90–0.99), not because of the spectrum shape. The flat baseline is out of the training range (caveat for every map).
+- **Finding: the model reads T (and CO via μ) from the noise level** (generator σ ∝ δ_H · m): σ × 0.5 … 2 shifts T by −75 … +110 K.
+- **WASP-39b first look** (assumed σ and bin edges): abundances stable, T 1200–1800 K depending on the assumed σ; T and CO2 read from the 4.3 µm feature.
+- Next (Marco, 2026-12-15): **slice 015 = noise independent of the planet**; the MCMC floor is a to-do, not a fixed slice (`docs/plans/mcmc_floor_draft.md`, IDEAS).
+- Notebook `notebooks/slice_014_lr_training.py`; RESULTS 2026-12-14 / 2026-12-15 (slice 014 entries).
+
 ## Log
+- 2026-12-15 (session 6, end): slice closed (Marco's OK); MCMC floor draft moved to `docs/plans/mcmc_floor_draft.md` (to-do, not a slice);
+  next slice 015 = noise (Marco).
+- 2026-12-15 (session 6): WASP-39b (Marco: run the IG, results in this notebook). `runs/2026_12_15_wasp39b_ig/wasp39b_ig.py`: 217 points in
+  0.5–7.8 µm, edges at geometric midpoints, layouts native / pairs; σ from the generator's formula (Faedi 2011 values), predictions at σ × k
+  (k = 0.25 … 4), IG at k = 0.5, 1, 2. Abundances stable (H2O −5.4, CO2 −6.7, CO −5.3), T ≈ 1400 ± 350 K at k = 1, 1200–1800 K over k;
+  D < flag only for k ≈ 1–2. IG: T and CO2 at 4.3 µm. `baseline_check.py`: the flat IG baseline is flagged for 100 % of ariel and 63 % of A
+  spectra (caveat added to section 2). Notebook section 4 (table, prediction vs k, spectrum + IG with layout / k selector, |IG| shares,
+  baseline table, reading). marimo check clean; run headless, charts checked as PNG.
 - 2026-12-15 (session 5): notebook (Marco): test-set table at the top; 1b explains the three runs (black / blue both b512, 100k vs 25k).
   IG: mean |y_t| (the normalized spectrum, own right axis) added to the ariel and set A plots + profile correlations. IG mean vs IG log sd
   0.90–0.99 for every parameter, each vs |y_t| only ≈ 0.3–0.65 (T, CO2, CH4, CO) and ≈ 0 (H2O, NH3): the similarity is not the spectrum shape.

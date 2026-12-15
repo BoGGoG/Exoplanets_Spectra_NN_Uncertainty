@@ -1,5 +1,7 @@
-# 015: How good can a prediction be? The information floor by MCMC on the generator
-Status: planned (draft 2026-12-12, from slice 012; renumbered 013 → 014 → 015 on 2026-12-14, Marco: 013 = evaluation, 014 = lr and training) | Created: 2026-12-12 | Depends on: 012 (Set Transformer runs, test sets, generator of 011) | Branch: not created yet (`slice-015-mcmc-floor`, from `main`)
+# To-do (not a slice): How good can a prediction be? The information floor by MCMC on the generator
+_Marco, 2026-12-15: a to-do, not a fixed slice; slice 015 is the noise slice. Moved here from `docs/slices/015-mcmc-floor.md`; gets a slice number when it is started (then rename `slice-015-*` and `notebooks/slice_015_*` below)._
+
+Status: to-do (draft 2026-12-12, from slice 012; renumbered 013 → 014 → 015 on 2026-12-14, Marco: 013 = evaluation, 014 = lr and training) | Created: 2026-12-12 | Depends on: 012 (Set Transformer runs, test sets, generator of 011) | Branch: not created yet (`slice-015-mcmc-floor`, from `main`)
 
 ## Goal
 Measure, per parameter and test set, the **lowest RMSE any model can reach** on our generator (the RMSE of the exact posterior mean,

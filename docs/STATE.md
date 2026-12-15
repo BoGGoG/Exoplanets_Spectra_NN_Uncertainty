@@ -97,6 +97,10 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
   whether more time at low lr or a warm restart helps → slice 014 step 7. Next: slice 014 (MCMC floor, σ information, lr schedule).
 - **2026-12-14 (slice 014 started, Marco):** 014 = learning rate and training (first: warm restarts of the 100k Set Transformer); the MCMC
   floor plan is renumbered 015 (incl. σ information; its lr step 7 moved to 014).
+- **2026-12-15 (slice 014 closed, Marco's OK):** the Set Transformer is converged (warm restarts, long constant low lr, smaller batches: no
+  gain). Integrated gradients: the model reads T (and CO via μ) from the noise level, because the generator's σ ∝ δ_H · m. WASP-39b first
+  look (assumed σ and edges): abundances stable, T 1200–1800 K with the assumed σ. **Next: slice 015 = noise independent of the planet**;
+  the MCMC floor becomes a to-do, not a slice (`docs/plans/mcmc_floor_draft.md`; mentions of "slice 015" before 2026-12-15 mean it).
 
 ## Active / next slices
 | Slice | Status |
@@ -114,9 +118,9 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [011 realistic generator](slices/011-realistic-generator.md) | **done** 2026-12-11 (Marco's OK): ballpark JAX generator (bands-v1); Deep Sets model L on it (250k steps): binning independent (merged Ariel bins fine), but miscalibrated (flat-topped log X posteriors), G − SP 0.68 nats on the Ariel bins; next: improve the model (slice 012) |
 | [012 model improvements](slices/012-model-improvements.md) | **done** 2026-12-14 (Marco's OK; A bar lowered post hoc, model accepted): final model Set Transformer on normalized inputs, 200k + 50k (R̄ ariel −4.4 %, A −1.3 %, F −1.1 %, merged −5.1 % vs 011); attention, not parameters; near a floor (steps, members, 4.6× capacity ≤ 1 %); flat MLP on normalized Ariel bins ≈ Set Transformer (gain = normalization); σ question → 013 |
 | [013 binning-independent evaluation](slices/013-binning-eval.md) | **done** 2026-12-14 (Marco's OK): evaluation only (no training); one notebook with the overview for Marco's supervisor (Part A toy check, Part B realistic: data, models, normalization, training, results, calibration; all-runs table; no WASP-39b); figures also as PNG / PDF |
-| [014 lr and training](slices/014-lr-training.md) | **in progress** 2026-12-14: warm restarts of the 100k Set Transformer (1e-3, then 5e-4), more training questions |
-| [015 MCMC floor](slices/015-mcmc-floor.md) (was 013, 014) | **planned** 2026-12-12: reference posteriors by MCMC on the generator → RMSE floor per parameter and the Set Transformer's gap to it; σ information |
-| noise (new slice, not created yet) | planned after 006: fixed noise level → scan of levels → per-bin noise (e.g. WASP-39b error bars), with and without dropout |
+| [014 lr and training](slices/014-lr-training.md) | **done** 2026-12-15 (Marco's OK): no training change helps (restarts, constant low lr, smaller batches); IG; the model reads T from the noise level; WASP-39b first look |
+| 015 noise (not created yet) | **next** (Marco, 2026-12-15): generator noise independent of the planet, retrain, repeat the σ × k test and WASP-39b (IDEAS, binning section); replaces the older noise-slice idea of 006 |
+| MCMC floor | **to-do, not a fixed slice** (Marco, 2026-12-15): draft `docs/plans/mcmc_floor_draft.md` (was slice 015) |
 
 ## Known issues / caveats
 - **The train / val / test split is by spectrum, not by planet** (found 2026-11-25): 99.5 % of the test spectra have their T value in train. Tested 2026-11-26 (3 seeds):

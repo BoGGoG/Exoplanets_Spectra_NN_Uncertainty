@@ -1388,3 +1388,22 @@ Test sets of 012 (CPU); R̄ = mean over the 6 parameters of RMSE / prior sd (NLL
   Same steps: b128 (1/4 of the spectra) is consistently a little worse (+0.5 % on A, F; > 5× the seed scatter; NLL worse by 0.07–0.12).
   Same spectra seen (12.8M): b128 100k = b512 25k on A, F; only C2 favours b128 (−2.3 %, the noisiest set).
 - **Smaller batches give no gain.** Step 2b stopped here (Marco, 2026-12-15); b256, b64, b256 50k, b64 200k not run.
+
+## 2026-12-15 — slice 014: WASP-39b, first look (prediction and integrated gradients of the final Set Transformer)
+Model `runs/2026_12_12_model_improvements/out_dec200_st_s0` (5 members). Input: `data/observation_wasp39b.npy` cut to 0.5–7.8 µm (217 points),
+edges = geometric midpoints (assumed), layouts native (R median 135) and pairs (109 bins, R median 66). **No error bars in the file:** σ from
+the generator's formula with WASP-39b's values (T_eq 1116 K, M_p 0.28 M_J, R_⋆ 0.895 R_☉; median 330 ppm native, ≈ 1000 ppm per bin at 4–5 µm),
+then σ × k, k = 0.25 … 4. Script `runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` (CPU). Out of the generator's domain: not a retrieval.
+| k | D native / pairs (flag 0.334) | T (K), native | log X H2O | CO2 | CH4 | CO | NH3 |
+|---|---|---|---|---|---|---|---|
+| 0.25 | 4.33 / 4.50 | 1215 ± 417 | −5.28 | −6.68 | −6.56 | −4.92 | −6.24 |
+| 0.5 | 0.75 / 0.69 | 1483 ± 270 | −5.40 | −6.75 | −6.64 | −5.17 | −6.37 |
+| 1 | 0.334 / 0.289 | 1403 ± 343 | −5.39 ± 0.08 | −6.70 ± 0.22 | −6.65 ± 0.24 | −5.29 ± 0.35 | −6.76 ± 0.69 |
+| 2 | 0.22 / 0.17 | 1395 ± 414 | −5.39 | −6.73 | −6.78 | −5.31 | −7.06 |
+| 4 | 0.49 / 0.45 | 1797 ± 668 | −5.49 | −6.97 | −6.89 | −5.43 | −7.34 |
+- Pairs layout within 0.1 dex (NH3: 0.3 dex) and 50 K of native (T 1449 ± 361 K at k = 1). In range (D < flag) only for k ≈ 1–2; k ≤ 0.71 flagged.
+- Abundances nearly independent of the assumed σ; T 1200–1800 K depending on it (section 3 finding: the model reads T from σ).
+- IG (posterior mean, k = 1; IG completeness ≤ 1.1e-3 z; maps at k = 0.5 / 2 correlate ≥ 0.93 with k = 1): T and CO2 from the 4.3 µm bins
+  (real CO2 feature) + < 1 µm; CO from 4.5–4.8 µm (44–47 % of |IG|); H2O mostly < 1 µm (45 %) and 1–2 µm; CH4 1.6–1.7, 2.2, 3.2 µm; NH3 2.9–3.05 µm.
+- **The flat IG baseline is out of range for simulated spectra too** (`baseline_check.py`, first 300 spectra): D0 median 0.86, 100 % flagged
+  (ariel); 0.45, 63 % (A); at the spectra themselves 14 % / 7 %. WASP-39b D0 0.61–0.77 (k = 0.5 … 2). Holds for every depth-IG map of slice 014.
