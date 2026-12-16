@@ -71,6 +71,10 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-16 (Marco: the σ × k test of 015 has run): its plot in section 13 (`noise_scan.csv`, from `sigma_scan_{old,new}_st_s0.npz` in the 015 worktree, found there or in
+  the main checkout). New network passes on the new noise (T ≤ 0.016 z), fails on the old noise with the Ariel bins (T −0.10 z at k = 0.5). Added here: the rule uses the
+  *median* shift, which hides shifts of single spectra in both directions; median |shift| of T at k = 0.5 / 2: new network, new noise 0.039 / 0.050 (ariel_n),
+  0.022 / 0.030 (A_n); old network, old noise 0.127 / 0.197 (ariel), 0.160 / 0.206 (A). "Test still open" removed from summary, slice table and story.
 - 2026-12-16 (Marco: "In short" was too simple): box rewritten (uncertainties and how, binning-independent and what it means, simplified simulator; key words in italics;
   networks *predict*, not "read"); two figures below it, `docs/overview/draw_summary.py`: one planet in three binnings with the stored predictions of section 8, and a sketch of the error bars.
 - 2026-12-16 (Marco: training curves etc. look good; put the first results of 015 in): section 13 = **preliminary** results of 015 (noise shapes vs WASP-39b, old / new

@@ -597,6 +597,23 @@ def noise():
                     rows.append(dict(model=model, seed=seed, bins=bins, noise=kind, error_T=e["rmse_rel_prior"][0], error_mean=float(np.mean(e["rmse_rel_prior"])),
                                      inside=float(np.mean(e["cov68"])), warned=e["D_frac_flagged"]))
     save("noise_models", rows)
+
+    # error bars x k, depths fixed (015: sigma_scan.py, seed 0, 1000 spectra per set): shift of the mean, in prior widths
+    scans = Path("runs/2026_12_15_noise_independent/out")
+    scans = next(d / scans for d in (MAIN, REPO.parent / "Exoplanets_Marco_015") if (d / scans / "sigma_scan_new_st_s0.npz").exists())
+    shifts = []
+    for model in ("old", "new"):
+        z = np.load(scans / f"sigma_scan_{model}_st_s0.npz")
+        one = int(np.argmin(np.abs(z["ks"] - 1)))
+        for name, (bins, kind) in {"ariel": ("Ariel bins", "old"), "ariel_n": ("Ariel bins", "new"), "A": ("random binnings", "old"), "A_n": ("random binnings", "new")}.items():
+            moved = z[f"{name}__mean"] - z[f"{name}__mean"][one]
+            shift, typical = np.median(moved, axis=1), np.median(np.abs(moved), axis=1)  # systematic; size for a single spectrum
+            warned = (z[f"{name}__D"] > z["d_flag"]).mean(1)
+            shifts += [dict(model=model, bins=bins, noise=kind, parameter=PARAMS[j], k=float(k), shift=float(shift[i, j]), typical=float(typical[i, j]), warned=float(warned[i]))
+                       for i, k in enumerate(z["ks"]) for j in range(6)]
+    save("noise_scan", shifts, 4)
+    print(pl.DataFrame(shifts).with_columns(pl.col("shift").abs()).group_by("model", "noise", "bins", "parameter", maintain_order=True).agg(pl.col("shift").max())
+          .pivot("parameter", index=["model", "noise", "bins"]))
     print(pl.DataFrame(rows).group_by("bins", "noise", "model", maintain_order=True).mean().drop("seed"))
 
 

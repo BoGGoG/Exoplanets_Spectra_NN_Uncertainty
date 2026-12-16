@@ -51,7 +51,7 @@ def _(date, pl):
             ("014", "training, WASP-39b look", "any binning", date(2026, 12, 14), date(2026, 12, 15),
              "Does other training help?", "No, converged. Found: network reads *T* from the **noise level**"),
             ("015", "noise", "any binning", date(2026, 12, 15), date(2026, 12, 16),
-             "Noise independent of the planet?", "*First results:* retrained network copes with old and new noise; key test still open"),
+             "Noise independent of the planet?", "*First results:* retrained network copes with old and new noise; on the new noise the error bars no longer give *T* away"),
         ],
         schema=["slice", "name", "theme", "start", "end", "question", "answer"],
         orient="row",
@@ -112,7 +112,7 @@ def _(mo):
     trained only for Ariel
 
     **Not solved yet:** for planets *unlike the training data* the error bars can be *too small* · results on *real planets* cannot be trusted yet · the *noise* in the training is
-    being made more realistic (first results good, decisive test still open)
+    being made more realistic (first results good)
 
     **Next:** install the *real simulator*, then go back to the real planet *WASP-39b*
     ///
@@ -265,7 +265,7 @@ def _(mo):
     **Noise** · 015, *first results*
 
     - Our generator ties the noise to the planet, so the network reads *T* from the error bars → make the noise independent
-    - Retrained: as accurate as before, on the old *and* the new noise. Still to test: does it really ignore the error bars now?
+    - Retrained: as accurate as before, on the old *and* the new noise. On the new noise, changing only the error bars no longer shifts *T* systematically
     """)
 
 
@@ -2004,7 +2004,7 @@ def _(mo):
     ## 13. Noise independent of the planet (slice 015): first results
 
     /// admonition | Preliminary
-    Slice 015 is still running. The decisive test (the plot of 11.4 with the new network) is not done yet.
+    Slice 015 is not finished: WASP-39b and a training with broader noise are missing.
     ///
 
     - **New noise for the training:** level drawn at random (0.3–300 ppm, at most 3 % of the depth), variation with wavelength taken from a random Ariel Big Challenge spectrum
@@ -2093,9 +2093,44 @@ def _(mo):
     - Noise shapes it never saw (closer to JWST): mean error only 0.43 → 0.44 (Ariel bins)
     - (Error in prior widths, mean of 2 ensembles of 5 each, Set Transformer trained for 100k steps. Old and new noise also differ in strength: compare the two networks, not the two noises)
 
+    **The decisive test: change only the error bars, as in 11.4**
+    """)
+
+
+@app.cell
+def _(BLUE, ORANGE, alt, pl, rule, styled, table):
+    scan_names = {("old", "old"): "old network, old noise", ("new", "new"): "new network, new noise", ("new", "old"): "new network, old noise"}
+    noise_scan = table("noise_scan").with_columns(
+        series=pl.concat_str(pl.col("model") + " network, " + pl.col("noise") + " noise")).filter(pl.col("series").is_in(list(scan_names.values())))
+
+
+    def scan_panel(parameter, bins, title, first):
+        order = list(scan_names.values())
+        lines = alt.Chart(noise_scan.filter((pl.col("parameter") == parameter) & (pl.col("bins") == bins))).mark_line(strokeWidth=2.5, point=alt.OverlayMarkDef(size=40)).encode(
+            x=alt.X("k:Q", title="error bars × …", scale=alt.Scale(type="log", domain=[0.5, 2], nice=False), axis=alt.Axis(values=[0.5, 1, 2], format="~g")),
+            y=alt.Y("shift:Q", title="shift of the prediction (prior widths)" if first else None, scale=alt.Scale(domain=[-0.15, 0.2], nice=False)),
+            color=alt.Color("series:N", sort=order, scale=alt.Scale(domain=order, range=[BLUE, ORANGE, ORANGE]), legend=alt.Legend(orient="top", title=None, symbolType="stroke", symbolSize=300)),
+            strokeDash=alt.StrokeDash("series:N", sort=order, scale=alt.Scale(domain=order, range=[[1, 0], [1, 0], [5, 4]]), legend=alt.Legend(orient="top", title=None)),
+            tooltip=["series", alt.Tooltip("k:Q", format=".2f"), alt.Tooltip("shift:Q", format="+.3f"), alt.Tooltip("typical:Q", title="single spectrum, typical", format=".3f"), alt.Tooltip("warned:Q", title="warnings", format=".0%")])
+        return (rule(0) + lines).properties(width=175, height=210, title=title)
+
+
+    fig_noise_scan = styled(alt.hconcat(
+        scan_panel("T", "Ariel bins", "Temperature, Ariel bins", True), scan_panel("CO", "Ariel bins", "CO, Ariel bins", False),
+        scan_panel("T", "random binnings", "Temperature, random", False), scan_panel("CO", "random binnings", "CO, random", False), spacing=12))
+    fig_noise_scan
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Passed on the new noise:** no systematic shift any more, *T* at most 0.016 prior widths ≈ 10 K (old network: up to 0.17 ≈ 110 K). Limit fixed before the test: 0.03
+    - **Single spectra** still move a little, up or down: typically 0.02–0.05 for *T* (old network: 0.13–0.21). Some of this is right: noisier bins should count less
+    - **Not passed on the old noise with the Ariel bins** (dashed): *T* shifts almost as before, reason unknown. With random binnings it does not
+    - (Median over 1000 spectra, 1 ensemble of 5 per network)
+
     **Still open in 015**
 
-    - Change only the error bars, as in 11.4: do *T* and CO stay put now?
     - The new network warns on 24 % of normal Ariel spectra, reason unknown → its warning $D$ is not usable yet
     - WASP-39b with its published error bars = another first look
 
