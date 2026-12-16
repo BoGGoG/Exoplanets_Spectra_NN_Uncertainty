@@ -45,7 +45,7 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
         the old-noise sets (it lost the σ shortcut) — that cost is the size of the shortcut, reported, not a failure.
       - R̄ vs SNR (binned by σ_ref): where does the model stop being useful?
       - Done 2026-12-16: cross table (+ `_b` sets) and σ × k (seed 0): **new model passes on its own noise**, old model fails. Open: R̄ vs SNR.
-- [ ] 5. **WASP-39b again** (`runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` on the new model): σ × k scan; with the real error bars if step 1b has them.
+- [x] 5. **WASP-39b again** (`runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` on the new model): σ × k scan; with the real error bars if step 1b has them.
       Expected: T no longer follows k; D in range over a wider k.
 - [ ] 6. Optional: IG w.r.t. σ (now with in-range baselines?), D at σ / 2.
 - [ ] 7. Notebook `notebooks/slice_015_noise.py`: real vs generator noise, σ × k before / after, cross table, R̄ vs SNR, WASP-39b; `marimo check`.
@@ -60,6 +60,14 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (slice 016's remark): the σ × k rule uses the median *signed* shift; median |shift| added to RESULTS: new model on ariel_n
+  T 0.039 / 0.050 at k = 0.5 / 2 (CO 0.044 / 0.070), above 0.03, but 6–8× below the old model (0.30–0.36). `sigma_scan_*.npz` moved to the
+  main checkout (`runs/2026_12_15_noise_independent/out/`).
+- 2026-12-16 (session 1, later): step 5, WASP-39b with the real σ (Marco: on the GPU), `runs/2026_12_16_wasp39b_real_sigma/`: **both models
+  flag WASP-39b** (new D 1.22 / 1.72 vs flag ≈ 1.0; old 1.63 vs 0.36). New model: abundances stable over σ × 0.25 … 4 (H2O −5.4, CO2 −6.9,
+  CH4 −6.6, CO −5.4), T 1480 K at k = 1 but still moving with k (out of range). Shape check: same depths and σ level, ABC shapes → new model
+  in range (1–4 % flagged), T 1250–1360 K; real shape → flagged, T 1480 K; flat → 2300 K. **The flag comes from the noise shape** → argues
+  for the broad run. RESULTS entry.
 - 2026-12-16 (session 1, morning): σ × k on the GPU (Marco), seed 0, old (`out_st_s0`) and new (`st_s0`) model, sets ariel, A, ariel_n, A_n
   (`runs/2026_12_15_noise_independent/out/sigma_scan_{old,new}_st_s0.npz`, 015 worktree; old CPU scan kept as `_cpu`, same to 3 decimals).
   **New model on its own noise passes the rule** (T shift ≤ 0.016 z, CO ≤ 0.001 z; flags 422 / 272 / 166 at k = 0.5 / 1 / 2 on ariel_n).

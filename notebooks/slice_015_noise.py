@@ -32,7 +32,7 @@ def _():
     DATA = MAIN / "data"
     NEW_DIR = MAIN / "runs/2026_12_15_noise_independent/out"
     OLD_DIR = MAIN / "runs/2026_12_12_model_improvements"
-    # sigma x k scans: written to the slice worktree's run dir (moved to the main checkout when the slice closes)
+    # sigma x k scans: written to the slice worktree's run dir, moved to the main checkout
     SCAN_DIR = next(d for d in (REPO / "runs/2026_12_15_noise_independent/out", NEW_DIR) if (d / "sigma_scan_new_st_s0.npz").exists())
     INK, GREY, BLUE, ORANGE, GREEN = "#1f2a44", "#9aa0a6", "#257de0", "#f47230", "#2e9e5b"
     PARAMS = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
@@ -376,7 +376,8 @@ def _(BLUE, ORANGE, alt, pl, scan):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **New model on its own noise (ariel_n, A_n): passes.** T moves ≤ 0.016 z, CO ≤ 0.001 z; only the predicted sd follows σ (as it should).
+    - **New model on its own noise (ariel_n, A_n): passes the rule** (median shift: T ≤ 0.016 z, CO ≤ 0.001 z); only the predicted sd follows σ.
+    - But the rule uses the *signed* median: single spectra still move in both directions, median **|shift|** of T 0.039 / 0.050 at k = 0.5 / 2 on ariel_n (CO 0.044 / 0.070), above 0.03; old model 0.30–0.36 (RESULTS).
     - **Old model: fails everywhere**: T up to +0.17 z at k = 2, CO the opposite way; 52–97 % flagged on the new noise.
     - New model on the **old** noise, Ariel layout: T still moves at k = 0.5 (−0.10 z). The old noise shape is bluer than the ABC shapes (section 1); not looked into yet.
     - Flags of the new model fall with k (fewer at more noise).

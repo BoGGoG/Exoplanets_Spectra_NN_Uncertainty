@@ -1478,3 +1478,46 @@ the ensemble mean (z) vs k = 1; flags = D > the model's D_flag. Outputs `runs/20
 - The old model moves T by up to 0.17 z (and CO the other way), on both noises.
 - New model on the *old* noise, Ariel layout: T still moves at k = 0.5 (−0.10 z; 49 flagged). The old noise has a bluer shape than the ABC
   shapes it was trained on (notebook, section 1) and at k = 0.5 its lowest levels; not yet looked into. On A (random layouts) no shift.
+- **Median |shift|** (added 2026-12-16, from slice 016: the rule's median *signed* shift hides shifts of single spectra in both directions).
+  Same scans, median over spectra of |mean(k) − mean(1)| (z), T and CO at k = 0.5 / 0.71 / 1.41 / 2:
+  | model, set | T | CO |
+  |---|---|---|
+  | old, ariel | 0.127 / 0.061 / 0.073 / 0.197 | 0.175 / 0.080 / 0.089 / 0.212 |
+  | old, A | 0.160 / 0.075 / 0.084 / 0.206 | 0.169 / 0.079 / 0.070 / 0.157 |
+  | old, ariel_n | 0.313 / 0.158 / 0.153 / 0.331 | 0.337 / 0.167 / 0.161 / 0.304 |
+  | old, A_n | 0.304 / 0.156 / 0.178 / 0.355 | 0.284 / 0.140 / 0.136 / 0.261 |
+  | new, ariel | 0.132 / 0.074 / 0.076 / 0.151 | 0.080 / 0.050 / 0.074 / 0.178 |
+  | new, A | 0.065 / 0.035 / 0.039 / 0.078 | 0.061 / 0.034 / 0.040 / 0.093 |
+  | **new, ariel_n** | **0.039** / 0.020 / 0.023 / **0.050** | 0.044 / 0.026 / 0.034 / 0.070 |
+  | **new, A_n** | 0.022 / 0.011 / 0.014 / 0.030 | 0.026 / 0.014 / 0.016 / 0.033 |
+  With |shift| the new model on its own noise is **above 0.03 z** at k = 0.5 and 2 on ariel_n (T 0.039 / 0.050, CO 0.044 / 0.070) and at
+  the limit on A_n (k = 2): single spectra still move by a few hundredths of the prior sd, in both directions, while the median stays put.
+  That is 6–8× less than the old model on the same sets (0.30–0.36), and against the old model on its own old noise ≈ 3–4× less. The rule's
+  "passes" holds only for the signed median.
+
+## 2026-12-16 — slice 015, step 5: WASP-39b with its real error bars; the noise shape decides
+`runs/2026_12_16_wasp39b_real_sigma/` (GPU). WASP-39b PRISM (FIREFLy) + MIRI LRS (Tiberius) with the published σ, 0.53–7.75 µm, "native"
+216 bins (R median 136) and "pairs" 108 bins (R median 67); median σ / c 0.0049 / 0.0035. Models: old = 012 `out_st_s{0,1}`, new = 015
+`st_s{0,1}` (same 100k recipe). D flag = each model's own (old 0.36–0.37, new 0.99–1.01).
+| at k = 1 (real σ), native | D (flag) | T (K) | log H2O | log CO2 | log CH4 | log CO | log NH3 |
+|---|---|---|---|---|---|---|---|
+| old s0 / s1 | 1.63 / 1.64 (0.36) | 1076 / 995 ± 200–260 | −5.25 / −5.24 | −6.52 / −6.46 | −6.46 / −6.49 | −4.73 / −4.74 | −6.12 / −6.16 |
+| new s0 / s1 | 1.22 / 1.72 (0.99–1.01) | 1488 / 1480 ± 430–440 | −5.38 / −5.36 | −6.93 / −6.87 | −6.66 / −6.60 | −5.39 / −5.43 | −6.52 / −6.41 |
+- **Both models flag WASP-39b at its real σ** (old 4.5× its threshold, new 1.2–1.7×). Pairs: same picture (new D 1.06 / 1.67).
+- σ × k (0.25 … 4): the new model's **abundances barely move** (H2O −5.32…−5.39, CO2 −6.47…−7.00, CH4 −6.6, CO −5.3…−5.4 over 16× in k;
+  the old model's CO −3.6…−5.2, H2O −4.5…−5.4). **T still moves** with k for the new model (≈ 1970 → 1170 K for s0; 1700 → 1300 K for
+  k 0.5 → 2), with its sd *growing* to small k (out of range: on simulated `_n` spectra T does not move, step 4). D stays ≈ flat for k ≤ 1
+  and falls below the flag only at k ≥ 2 (s0) / 2.83 (s1).
+- IG baseline (flat spectrum at the mean depth) now in range for the new model (D 0.16–0.44; old 0.5–0.9, 014: out of range).
+- **Shape check** (`shape_check.py`, native, same depths, real σ level at 1.5 µm): D / flagged / T (K)
+  | σ shape | old s0 | old s1 | new s0 | new s1 |
+  |---|---|---|---|---|
+  | real | 1.63 / yes / 1076 | 1.64 / yes / 995 | 1.22 / yes / 1488 | 1.72 / yes / 1480 |
+  | flat (S = 1) | 1.82 / yes / 1138 | 1.79 / yes / 1057 | 0.90 / no / 2348 | 1.13 / yes / 2278 |
+  | ABC median | 0.32 / no / 1390 | 0.38 / yes / 1390 | 0.63 / no / 1341 | 0.51 / no / 1250 |
+  | 200 ABC shapes: flagged, T 5–95 % | 36 %, 1264–1498 | 61 %, 1279–1462 | **1 %**, 1267–1497 | **4 %**, 1180–1387 |
+  With ABC-shaped σ of the same level the new model is **in range** and T ≈ 1250–1360 K; with the real (bluer / flatter) shape it is
+  flagged and T ≈ 1480 K; flat: ≈ 2300 K. **The flag on WASP-39b comes from the noise shape, and T depends on it by several 100 K.**
+  The spectrum itself (depths) is not what puts the new model out of range.
+- Consequence: training shapes must cover real JWST shapes before WASP-39b's T can be read → the broad run (`noise = "broad"`, covers 76 %
+  of the PRISM bins). The new model's abundances are already stable against the σ level; their dependence on the shape is not yet checked.
