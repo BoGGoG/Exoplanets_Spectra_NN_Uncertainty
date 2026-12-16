@@ -1,0 +1,13 @@
+model,seed,shape,T,warned
+old,0,real,1076.0,true
+old,0,flat shape,1138.0,true
+old,0,ABC median shape,1390.0,false
+old,1,real,995.0,true
+old,1,flat shape,1057.0,true
+old,1,ABC median shape,1390.0,true
+new,0,real,1488.0,true
+new,0,flat shape,2348.0,false
+new,0,ABC median shape,1341.0,false
+new,1,real,1480.0,true
+new,1,flat shape,2278.0,true
+new,1,ABC median shape,1250.0,false

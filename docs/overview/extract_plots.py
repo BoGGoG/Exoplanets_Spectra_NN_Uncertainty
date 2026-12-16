@@ -8,6 +8,7 @@ the numbers are the same as there.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -615,6 +616,25 @@ def noise():
     print(pl.DataFrame(shifts).with_columns(pl.col("shift").abs()).group_by("model", "noise", "bins", "parameter", maintain_order=True).agg(pl.col("shift").max())
           .pivot("parameter", index=["model", "noise", "bins"]))
     print(pl.DataFrame(rows).group_by("bins", "noise", "model", maintain_order=True).mean().drop("seed"))
+
+    # WASP-39b with its published error bars (015, step 5; all 216 bins)
+    real = Path("runs/2026_12_16_wasp39b_real_sigma/out")
+    real = next(d / real for d in (MAIN, REPO.parent / "Exoplanets_Marco_015") if (d / real / "wasp39b_real.npz").exists())
+    z, rows = np.load(real / "wasp39b_real.npz"), []
+    for model in ("old", "new"):
+        for seed in (0, 1):
+            key = f"native__{model}_s{seed}__"
+            rows += [dict(model=model, seed=seed, parameter=PARAMS[j], k=float(k), mean=float(z[key + "mean"][i, j]), sd=float(z[key + "sd"][i, j]), warned=bool(z[key + "D"][i] > z[key + "d_flag"]))
+                     for i, k in enumerate(z["ks"]) for j in range(6)]
+    save("wasp_real_scan", rows)
+    rows, model = [], None
+    for text in (real / "shape_check.log").read_text().splitlines():  # the shape check has only a log
+        if head := re.match(r"--- (old|new)_s(\d)", text):
+            model, seed = head.group(1), int(head.group(2))
+        elif hit := re.match(r"\s+(real|flat shape|ABC median shape)\s+D\s+([\d.]+)\s+flagged ([\d.]+)\s+T\s+(\d+) K", text):
+            rows.append(dict(model=model, seed=seed, shape=hit.group(1), T=float(hit.group(4)), warned=float(hit.group(3)) > 0.5))
+    assert len(rows) == 12, rows
+    save("wasp_real_shape", rows)
 
 
 if __name__ == "__main__":

@@ -1980,7 +1980,7 @@ def _(mo):
     mo.md(r"""
     - Our file has no error bars → **assumed** here, then scaled by ¼ … 4
     - **New (slice 015): the published error bars are found**, ≈ 0.27× the assumed ones, so near the left end (¼). There this network is far outside its training range
-      → not a better answer, has to be repeated with the new network
+      → not a better answer; repeated with the new network in section 13
     - H₂O and CO₂ hardly move; **temperature: 1200–1800 K, depending on the assumption**
     - Simplified generator, guessed bin edges, mostly outside the training range → numbers not trustworthy yet
 
@@ -2004,7 +2004,7 @@ def _(mo):
     ## 13. Noise independent of the planet (slice 015): first results
 
     /// admonition | Preliminary
-    Slice 015 is not finished: WASP-39b and a training with broader noise are missing.
+    Slice 015 is not finished: a training with broader noise is missing.
     ///
 
     - **New noise for the training:** level drawn at random (0.3–300 ppm, at most 3 % of the depth), variation with wavelength taken from a random Ariel Big Challenge spectrum
@@ -2129,10 +2129,81 @@ def _(mo):
     - **Not passed on the old noise with the Ariel bins** (dashed): *T* shifts almost as before, reason unknown. With random binnings it does not
     - (Median over 1000 spectra, 1 ensemble of 5 per network)
 
+    **WASP-39b with its published error bars: another first look, *not* a result**
+    """)
+
+
+@app.cell
+def _(BLUE, NAMES, ORANGE, alt, colors, pl, styled, table):
+    real_names = {"old": "old network", "new": "new network"}
+    real_scale, real_legend = colors({"old network": BLUE, "new network": ORANGE})
+    real_scan = table("wasp_real_scan").with_columns(
+        network=pl.col("model").replace_strict(real_names), low=pl.col("mean") - pl.col("sd"), high=pl.col("mean") + pl.col("sd"),
+        state=pl.when(pl.col("warned")).then(pl.lit("warning")).otherwise(pl.lit("no warning")))
+    state_fill = alt.condition("datum.warned", alt.value("white"), alt.Fill("network:N", scale=real_scale, legend=None))  # white = warning
+
+
+    def real_panel(p):
+        limits = [300, 2900] if p == "T" else {"H2O": [-6.5, -4], "CO2": [-8, -5.5], "CO": [-6.5, -3]}[p]
+        x = alt.X("k:Q", title="published error bars × …", scale=alt.Scale(type="log", domain=[0.25, 4], nice=False), axis=alt.Axis(values=[0.25, 1, 4], format="~g"))
+        y = alt.Y("mean:Q", title=None, scale=alt.Scale(domain=limits, nice=False), axis=alt.Axis(tickCount=5))
+        data = real_scan.filter(pl.col("parameter") == p)
+        band = alt.Chart(data.filter((pl.col("model") == "new") & (pl.col("seed") == 0))).mark_area(color=ORANGE, opacity=0.15, clip=True).encode(
+            x=x, y=alt.Y("low:Q", title=None, scale=alt.Scale(domain=limits, nice=False)), y2="high:Q")
+        base = alt.Chart(data).encode(x=x, y=y, color=alt.Color("network:N", scale=real_scale, legend=real_legend), detail="seed:N")
+        dots = base.mark_point(size=45, opacity=1, clip=True).encode(
+            fill=state_fill,
+            tooltip=["network", "seed", "state", alt.Tooltip("k:Q", format=".2f"), alt.Tooltip("mean:Q", format=".2f"), alt.Tooltip("sd:Q", format=".2f")])
+        return (band + base.mark_line(strokeWidth=1.8, clip=True) + dots).properties(width=180, height=190, title=NAMES[p] + (" (K)" if p == "T" else " (log X)"))
+
+
+    fig_wasp_real = styled(alt.hconcat(*[real_panel(p) for p in ("T", "H2O", "CO2", "CO")], spacing=12))
+    fig_wasp_real
+    return real_legend, real_names, real_scale, state_fill
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - Two lines per network = two separately trained ensembles · open circle = the network **warns** · band: 1σ of one new ensemble
+    - **Both networks warn at the published error bars (× 1)** → numbers not trustworthy
+    - **Abundances of the new network are stable** against the size of the error bars; stable does not mean right
+    - **Temperature is not:** ≈ 1480 ± 440 K at × 1, but 1100 to 2300 K over the whole range
+
+    **Why the warning? It comes from the *shape* of the noise** (same depths, same noise at 1.5 µm, only the change with wavelength replaced)
+    """)
+
+
+@app.cell
+def _(alt, pl, real_legend, real_names, real_scale, state_fill, styled, table):
+    shape_names = {"real": "published (JWST)", "ABC median shape": "like the new training noise", "flat shape": "same at all wavelengths"}
+    shape_check = table("wasp_real_shape").with_columns(
+        network=pl.col("model").replace_strict(real_names), noise=pl.col("shape").replace_strict(shape_names),
+        state=pl.when(pl.col("warned")).then(pl.lit("warning")).otherwise(pl.lit("no warning")))
+    fig_wasp_shape = styled(
+        alt.Chart(shape_check).mark_point(size=130, opacity=1, strokeWidth=2).encode(
+            x=alt.X("T:Q", title="predicted temperature of WASP-39b (K)", scale=alt.Scale(domain=[900, 2500], nice=False)),
+            y=alt.Y("noise:N", sort=list(shape_names.values()), title=None, axis=alt.Axis(labelLimit=220, grid=True)),
+            yOffset=alt.YOffset("network:N", sort=list(real_names.values())),
+            color=alt.Color("network:N", scale=real_scale, legend=real_legend), fill=state_fill,
+            tooltip=["network", "seed", "noise", "state", "T"],
+        ).properties(width=480, height=150, title="Change of the noise with wavelength (open circle = warning)")
+    )
+    fig_wasp_shape
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - With noise shaped like in the training the new network **does not warn**: the problem is the noise, not the spectrum itself
+    - The noise shape alone moves *T* by up to ≈ 1000 K → **the training must contain JWST-like noise** before *T* of WASP-39b means anything
+    - **No warning is no guarantee:** with equal noise at all wavelengths one new ensemble predicts 2350 K and does not warn
+    - Not checked yet: how much the noise shape moves the abundances
+
     **Still open in 015**
 
+    - Training with the broader noise (covers 76 % of the PRISM bins instead of 6 %), then WASP-39b again
     - The new network warns on 24 % of normal Ariel spectra, reason unknown → its warning $D$ is not usable yet
-    - WASP-39b with its published error bars = another first look
 
     ## 14. Where we stand
 
@@ -2149,7 +2220,7 @@ def _(mo):
 
     **Next, in this order**
 
-    1. Finish slice 015, incl. another first look at WASP-39b with its published error bars
+    1. Finish slice 015: training with JWST-like noise, then another first look at WASP-39b
     2. **Install the new, more realistic simulator** in place of our simplified generator
     3. Then WASP-39b properly
 

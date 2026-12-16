@@ -71,6 +71,9 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-16 (015 ran WASP-39b with the published σ): added to section 13 (`wasp_real_scan.csv`, `wasp_real_shape.csv`; from `runs/2026_12_16_wasp39b_real_sigma/out` in the
+  015 worktree, the shape check parsed from its log): both networks warn at k = 1; abundances of the new one stable, T not; the warning comes from the noise shape.
+  The σ × k files of 015 are in the main checkout now. Sections 12, 14 adapted.
 - 2026-12-16 (Marco: the σ × k test of 015 has run): its plot in section 13 (`noise_scan.csv`, from `sigma_scan_{old,new}_st_s0.npz` in the 015 worktree, found there or in
   the main checkout). New network passes on the new noise (T ≤ 0.016 z), fails on the old noise with the Ariel bins (T −0.10 z at k = 0.5). Added here: the rule uses the
   *median* shift, which hides shifts of single spectra in both directions; median |shift| of T at k = 0.5 / 2: new network, new noise 0.039 / 0.050 (ariel_n),
