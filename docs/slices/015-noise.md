@@ -56,6 +56,10 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (session 1, night, later): fix committed (`c931cd5`); broken broad outputs moved to `runs/2026_12_15_noise_broad/out_broken`,
+  run worktree removed; **broad run not restarted** (Marco: not yet). Notebook `notebooks/slice_015_noise.py` started: noise shapes and
+  levels (generator / ABC / WASP-39b), independence table, training curves, old vs new model cross table, D distribution; `marimo check` OK,
+  HTML export 5 charts.
 - 2026-12-16 (session 1, night): Eval of `noise_independent/out/st_s{0,1}` on the GPU (12 min; the default prediction chunk ran out of memory
   with ≈ 10 GB of the GPU taken by another process → env `ATMO_PRED_CHUNK_SCALE` in `train.pred_chunk`, default unchanged; run with 0.25).
   New model on new noise ≈ old model on old noise (T RMSE/prior A_n 0.62, ariel_n 0.36; old model on A_n 1.35–1.46); on old noise almost
