@@ -563,9 +563,46 @@ def attribution():
     save("ig_single", values)
 
 
+# ---------- 13 noise independent of the planet (slice 015, stored evaluations) ----------
+def noise():
+    at_ref = lambda lam, s: np.exp(np.interp(np.log(1.5), np.log(lam), np.log(s)))  # sigma of a 0.1 um bin at 1.5 um
+    z = np.load(MAIN / "data/abc/abc_level1.npz")
+    lam = np.median(z["lam"], 0)
+    order = np.argsort(lam)
+    lam, s = lam[order], (z["noise"] * np.sqrt(z["width"] / 0.1))[:, order]
+    i = int(np.searchsorted(lam, 1.5))
+    t = (np.log(1.5) - np.log(lam[i - 1])) / (np.log(lam[i]) - np.log(lam[i - 1]))
+    s = s / np.exp((1 - t) * np.log(s[:, i - 1]) + t * np.log(s[:, i]))[:, None]
+    low, mid, high = np.percentile(s, [5, 50, 95], axis=0)
+    save("noise_shape_abc", [dict(wavelength=float(a), low=float(b), mid=float(c), high=float(d)) for a, b, c, d in zip(lam, low, mid, high)])
+    grid = np.exp(np.linspace(np.log(0.5), np.log(7.8), 80)).astype(np.float32)
+    old = np.asarray(G.photon_shape(grid), dtype=np.float64)
+    save("noise_shape_old", [dict(wavelength=float(a), size=float(b)) for a, b in zip(grid, old / at_ref(grid, old))])
+    w = np.load(MAIN / "data/wasp39b_jwst/wasp39b_with_errors.npz")
+    real, prism = w["sigma"] * np.sqrt((w["hi"] - w["lo"]) / 0.1), w["instrument"] == 0
+    real = real / at_ref(w["lam"][prism], real[prism])
+    save("noise_shape_wasp", [dict(wavelength=float(a), size=float(b), instrument="NIRSpec PRISM" if p else "MIRI") for a, b, p in zip(w["lam"], real, prism) if a <= 7.8])
+    inside = (real > np.interp(w["lam"], lam, low)) & (real < np.interp(w["lam"], lam, high))
+    print("  PRISM bins inside the 5-95 % band of the new training noise:", round(float(inside[prism].mean()), 3))
+
+    rows = []
+    models = {"old": RUNS / "2026_12_12_model_improvements/out_st_s{}", "new": RUNS / "2026_12_15_noise_independent/out/st_s{}"}
+    for model, path in models.items():
+        for seed in (0, 1):
+            sets = json.loads((Path(str(path).format(seed)) / "eval/summary.json").read_text())["sets"]
+            for name, (bins, kind) in {"ariel": ("Ariel bins", "old"), "ariel_n": ("Ariel bins", "new"), "ariel_b": ("Ariel bins", "broad"),
+                                       "A": ("random binnings", "old"), "A_n": ("random binnings", "new"), "A_b": ("random binnings", "broad")}.items():
+                if name in sets:
+                    e = sets[name]
+                    rows.append(dict(model=model, seed=seed, bins=bins, noise=kind, error_T=e["rmse_rel_prior"][0], error_mean=float(np.mean(e["rmse_rel_prior"])),
+                                     inside=float(np.mean(e["cov68"])), warned=e["D_frac_flagged"]))
+    save("noise_models", rows)
+    print(pl.DataFrame(rows).group_by("bins", "noise", "model", maintain_order=True).mean().drop("seed"))
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     steps = dict(error_bars=error_bars, away=away, binning=binning, look_inside=look_inside, attribution=attribution, simulators=simulators, training=training, curves=curves, examples=examples,
-                 along_temperature=along_temperature, final_extra=final_extra)
+                 along_temperature=along_temperature, final_extra=final_extra, noise=noise)
     for step in sys.argv[1:] or steps:  # names as arguments: only these
         steps[step]()

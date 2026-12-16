@@ -71,6 +71,10 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-16 (Marco: training curves etc. look good; put the first results of 015 in): section 13 = **preliminary** results of 015 (noise shapes vs WASP-39b, old / new
+  network on old / new noise, open points); 12: published WASP-39b error bars found, ≈ 0.27× the assumed ones (plots still use the assumed ones); summary, slice table,
+  story, 2.4, 10.1, 11.4, 14 adapted. Order (Marco): finish 015 → install the new simulator; WASP-39b in 015 = "another first look". `extract_plots.py noise`
+  (stored evaluations of 015; `noise_*.csv`), `extract.py` counts the 015 runs (+2 runs, 10 networks; broken broad runs = stopped). No training, no new predictions.
 - 2026-12-15 (Marco: more integrated-gradients plots): section 11 rebuilt from 014: 11.1 Ariel bins (prediction and error bar, highest / lowest third, with the mean
   spectrum; correlation table), 11.2 random binnings, 11.3 three single spectra with sign, 11.4 error bars (as before); WASP-39b map in section 12.
   `extract_plots.py attribution` (stored IG arrays of 014, nothing recomputed); `ig.csv` replaced by `ig_*.csv`.

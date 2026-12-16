@@ -1,0 +1,21 @@
+model,seed,bins,noise,error_T,error_mean,inside,warned
+old,0,Ariel bins,old,0.39353,0.41743,0.6788,0.155
+old,0,Ariel bins,new,1.3576,1.1576,0.597,0.7802
+old,0,random binnings,old,0.64094,0.69654,0.64373,0.05
+old,0,random binnings,new,1.3455,1.3316,0.6074,0.5552
+old,1,Ariel bins,old,0.39418,0.4177,0.67753,0.1482
+old,1,Ariel bins,new,1.1469,0.77289,0.56823,0.8068
+old,1,random binnings,old,0.63985,0.69619,0.64373,0.05
+old,1,random binnings,new,1.4645,0.98443,0.5682,0.569
+new,0,Ariel bins,old,0.41052,0.42224,0.686,0.0
+new,0,Ariel bins,new,0.35502,0.43004,0.69977,0.252
+new,0,Ariel bins,broad,0.36809,0.43872,0.70317,0.3266
+new,0,random binnings,old,0.66998,0.70723,0.64857,0.0
+new,0,random binnings,new,0.62048,0.70448,0.66043,0.05
+new,0,random binnings,broad,0.62599,0.71167,0.66057,0.09
+new,1,Ariel bins,old,0.41078,0.42247,0.68527,0.0
+new,1,Ariel bins,new,0.35479,0.4307,0.7042,0.231
+new,1,Ariel bins,broad,0.3747,0.44125,0.70233,0.3102
+new,1,random binnings,old,0.67049,0.70726,0.65027,0.0
+new,1,random binnings,new,0.62094,0.70459,0.6623,0.05
+new,1,random binnings,broad,0.63051,0.71276,0.6619,0.0872

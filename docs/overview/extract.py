@@ -26,12 +26,13 @@ FOLDERS = {
     "2026_12_08_stage0a_steps12": "009", "2026_12_09_stage0a_pool": "009",
     "2026_12_09_atmo_deepsets": "011", "2026_12_12_model_improvements": "012",
     "2026_12_14_warm_restart": "014", "2026_12_14_constant_lr": "014", "2026_12_14_batch_size": "014",
+    "2026_12_15_noise_independent": "015", "2026_12_15_noise_broad": "015",
 }
 
 
 def run_kind(folder: str, path: str, config: dict) -> str:
     """complete | stopped (crashed, diverged, first tries) | probe (speed test) | continuation (starts from a trained parent)."""
-    if any(word in path for word in ("_crashed", "died", "diverged", "v0_first", "v1_first")):
+    if any(word in path for word in ("_crashed", "died", "diverged", "v0_first", "v1_first", "broken")):
         return "stopped"
     if "probe" in path:
         return "probe"

@@ -50,8 +50,8 @@ def _(date, pl):
              "Where do we stand?", "Overview notebook for the binning part"),
             ("014", "training, WASP-39b look", "any binning", date(2026, 12, 14), date(2026, 12, 15),
              "Does other training help?", "No, converged. Found: network reads *T* from the **noise level**"),
-            ("015", "noise", "any binning", date(2026, 12, 15), date(2026, 12, 15),
-             "Noise independent of the planet", "*running now*"),
+            ("015", "noise", "any binning", date(2026, 12, 15), date(2026, 12, 16),
+             "Noise independent of the planet?", "*First results:* retrained network copes with old and new noise; key test still open"),
         ],
         schema=["slice", "name", "theme", "start", "end", "question", "answer"],
         orient="row",
@@ -104,7 +104,7 @@ def _(mo):
     reads spectra in very different binnings. For the Ariel telescope it is as accurate as a network trained only for Ariel.
 
     **Not solved yet:** for planets unlike the training data the error bars can be too small, and we cannot trust results on real planets yet.
-    Right now we are making the noise in the training more realistic.
+    Right now we are making the noise in the training more realistic; the first results are good, the decisive test is still open.
 
     **Next:** replace our simplified simulator with a more realistic one, then go back to the real planet WASP-39b.
     ///
@@ -117,7 +117,7 @@ def _(mo):
 def _(busy_hours, cost, mo, slices):
     mo.hstack(
         [
-            mo.stat(str(slices.height), label="slices", caption="5 weeks, Nov 11 – Dec 15"),
+            mo.stat(str(slices.height), label="slices", caption="5 weeks, Nov 11 – Dec 16"),
             mo.stat(f"≈ {round(cost['networks'].sum(), -1):,}", label="networks trained", caption=f"in {cost['runs'].sum()} completed runs"),
             mo.stat(f"≈ {busy_hours:.0f} h", label="GPU in use", caption=f"{cost['hours'].sum():.0f} h if parallel runs are added up"),
         ],
@@ -159,9 +159,7 @@ def _(cost, mo, slices):
 
     def table_row(s):
         c = cost_by_slice.get(s["slice"])
-        if s["slice"] == "015":
-            numbers = "… | …"
-        elif c is None:
+        if c is None:
             numbers = "– | –"
         else:
             numbers = f"{c['networks']} | {c['hours']:.0f}"
@@ -232,9 +230,10 @@ def _(mo):
     - Then realistic spectra → **Set Transformer**, on the Ariel bins within 1 % of a network trained only for them
     - More steps, bigger model, other learning rates: ≤ 1 % → close to a floor
 
-    **Noise** · 015, *running*
+    **Noise** · 015, *first results*
 
     - Our generator ties the noise to the planet, so the network reads *T* from the error bars → make the noise independent
+    - Retrained: as accurate as before, on the old *and* the new noise. Still to test: does it really ignore the error bars now?
     """)
 
 
@@ -637,7 +636,7 @@ def _(mo):
 
     - $\delta_H = 2\,(R_0/R_\star)^2\,H/R_0$: depth of one scale height · $s(\lambda)$: fewer photons in the red (5500 K star) · $m$: exposure, 0.5–2, random per spectrum
     - Wide bins collect more light → smaller noise
-    - **Weak point:** $\delta_H$ contains $T$ → the error bars give the planet away (section 11, slice 015)
+    - **Weak point:** $\delta_H$ contains $T$ → the error bars give the planet away (sections 11.4 and 13)
     - **Every training spectrum gets a random binning:** resolution, range, gaps, merged and missing bins
     - **1 million different binnings** in training, each used ≈ 130 times, every time with a new planet and new noise
     """)
@@ -1654,7 +1653,7 @@ def _(mo):
     mo.md(r"""
     - Many bins over the full range → sharp answers where a molecule has visible bands
     - Few bins or a short range → **wide answers instead of wrong ones**
-    - Temperature looks known even from one bin: partly read from the **size of the error bars** → being fixed (section 11, slice 015)
+    - Temperature looks known even from one bin: partly read from the **size of the error bars** → being fixed (sections 11.4 and 13)
 
     ### 10.2 All test spectra
     """)
@@ -1916,7 +1915,7 @@ def _(mo):
     - **Bad:** *T* and CO move when only the error bars change. They should not
     - (× 0.5 is outside the training range for most spectra; × 1.4 and × 2 are mostly inside)
     - Why: in our generator the noise grows with the size of the atmosphere → error bars give the planet away
-    - Real error bars come from star and instrument → **must be fixed before WASP-39b** (slice 015)
+    - Real error bars come from star and instrument → **must be fixed before WASP-39b** (section 13)
 
     ## 12. WASP-39b: a first look, *not* a result
     """)
@@ -1947,7 +1946,9 @@ def _(BLUE, INK, NAMES, alt, pl, styled, table, wavelength_axis):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - Our file has **no error bars** → assumed, then scaled by ¼ … 4
+    - Our file has no error bars → **assumed** here, then scaled by ¼ … 4
+    - **New (slice 015): the published error bars are found**, ≈ 0.27× the assumed ones, so near the left end (¼). There this network is far outside its training range
+      → not a better answer, has to be repeated with the new network
     - H₂O and CO₂ hardly move; **temperature: 1200–1800 K, depending on the assumption**
     - Simplified generator, guessed bin edges, mostly outside the training range → numbers not trustworthy yet
 
@@ -1968,8 +1969,103 @@ def _(mo):
     - CO: 4.5–4.8 µm · H2O: mostly below 1 µm and 1–2 µm
     - The maps hardly change with the assumed error bars (correlation ≥ 0.93 for × ½ and × 2)
 
-    ## 13. Noise independent of the planet (slice 015)
-    *Running now; results come here.*
+    ## 13. Noise independent of the planet (slice 015): first results
+
+    /// admonition | Preliminary
+    Slice 015 is still running. The decisive test (the plot of 11.4 with the new network) is not done yet.
+    ///
+
+    - **New noise for the training:** level drawn at random (0.3–300 ppm, at most 3 % of the depth), variation with wavelength taken from a random Ariel Big Challenge spectrum
+    - **The error bars no longer tell *T*:** share of the variation of *T* that they explain together with the mean depth: old noise 32 %, new noise 16 %, **mean depth alone 16 %**
+      (Ariel bins; measured on the spectra, without our networks)
+    """)
+
+
+@app.cell
+def _(
+    BLUE,
+    GREY,
+    INK,
+    ORANGE,
+    alt,
+    colors,
+    pl,
+    styled,
+    table,
+    wavelength_axis,
+):
+    noise_old, noise_new = "old training noise", "new training noise (median, 5–95 %)"
+    noise_scale, noise_legend = colors({noise_old: BLUE, noise_new: ORANGE, "WASP-39b, NIRSpec PRISM": INK, "WASP-39b, MIRI": GREY}, columns=2, symbolOpacity=1)
+    noise_color = alt.Color("series:N", scale=noise_scale, legend=noise_legend)
+    noise_y = alt.Scale(type="log", domain=[0.2, 100], nice=False)
+    noise_abc = alt.Chart(table("noise_shape_abc").with_columns(series=pl.lit(noise_new)))
+    noise_real = table("noise_shape_wasp").with_columns(series="WASP-39b, " + pl.col("instrument"))
+    fig_noise_shape = styled(
+        (
+            noise_abc.mark_area(opacity=0.2).encode(x=wavelength_axis(), y=alt.Y("low:Q", title="noise relative to 1.5 µm", scale=noise_y, axis=alt.Axis(values=[0.3, 1, 3, 10, 30, 100], format="~g")), y2="high:Q", color=noise_color)
+            + noise_abc.mark_line(strokeWidth=2.5).encode(x=wavelength_axis(), y="mid:Q", color=noise_color)
+            + alt.Chart(table("noise_shape_old").with_columns(series=pl.lit(noise_old))).mark_line(strokeWidth=2.5).encode(x=wavelength_axis(), y="size:Q", color=noise_color)
+            + alt.Chart(noise_real).mark_circle(size=16, opacity=0.8).encode(
+                x=wavelength_axis(), y="size:Q", color=noise_color, tooltip=["series", alt.Tooltip("wavelength:Q", format=".2f"), alt.Tooltip("size:Q", format=".2f")])
+        ).properties(width=620, height=270, title="How the noise changes with wavelength (equally wide bins)")
+    )
+    fig_noise_shape
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Real JWST noise looks different:** only 6 % of the PRISM bins lie inside the orange band → WASP-39b would still be unfamiliar
+    - A third, broader noise with more shapes is prepared; its training run was stopped by a bug (fixed) and not restarted yet
+
+    **Old and new network on old and new noise** (same planets and bins, only the noise differs)
+    """)
+
+
+@app.cell
+def _(BLUE, INK, ORANGE, alt, colors, pl, rule, styled, table):
+    noise_models = (
+        table("noise_models")
+        .group_by("bins", "noise", "model", maintain_order=True)
+        .agg(pl.col("error_T", "error_mean", "inside", "warned").mean())
+        .filter(pl.col("noise") != "broad")
+        .with_columns(network=pl.col("model").replace_strict({"old": "trained on old noise", "new": "trained on new noise"}), noise=pl.col("noise") + " noise")
+    )
+    networks_scale, networks_legend = colors({"trained on old noise": BLUE, "trained on new noise": ORANGE})
+
+
+    def noise_panel(bins, field, title, first):
+        networks = ["trained on old noise", "trained on new noise"]
+        base = alt.Chart(noise_models.filter(pl.col("bins") == bins)).encode(
+            x=alt.X("noise:N", sort=["old noise", "new noise"], title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("network:N", sort=networks),
+            y=alt.Y(f"{field}:Q", title="error (1 = knows nothing)" if first else None, scale=alt.Scale(domain=[0, 1.55], nice=False)))
+        bars = base.mark_bar().encode(
+            color=alt.Color("network:N", scale=networks_scale, legend=networks_legend),
+            tooltip=["bins", "noise", "network", alt.Tooltip(f"{field}:Q", format=".3f"), alt.Tooltip("inside:Q", title="inside 1σ", format=".0%"), alt.Tooltip("warned:Q", title="warnings", format=".0%")])
+        numbers = base.mark_text(dy=-7, fontSize=12, color=INK).encode(text=alt.Text(f"{field}:Q", format=".2f"))
+        return (rule(1) + bars + numbers).properties(width=175, height=210, title=title)
+
+
+    fig_noise_models = styled(alt.hconcat(
+        noise_panel("Ariel bins", "error_T", "Temperature, Ariel bins", True), noise_panel("Ariel bins", "error_mean", "All 6, Ariel bins", False),
+        noise_panel("random binnings", "error_T", "Temperature, random", False), noise_panel("random binnings", "error_mean", "All 6, random", False), spacing=12))
+    fig_noise_models
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **The new network handles both**, and loses almost nothing on the old noise (mean error +1 to +2 %, *T* +4 to +5 %)
+    - **The old network fails on the new noise:** worse than knowing nothing for *T*. Probably two reasons, not separated: the give-away of 11.4, and noise it has never seen (it warns on 79 % of the Ariel spectra itself)
+    - Error bars of the new network still about right: 65–70 % inside 1σ
+    - Noise shapes it never saw (closer to JWST): mean error only 0.43 → 0.44 (Ariel bins)
+    - (Error in prior widths, mean of 2 ensembles of 5 each, Set Transformer trained for 100k steps. Old and new noise also differ in strength: compare the two networks, not the two noises)
+
+    **Still open in 015**
+
+    - Change only the error bars, as in 11.4: do *T* and CO stay put now?
+    - The new network warns on 24 % of normal Ariel spectra, reason unknown → its warning $D$ is not usable yet
+    - WASP-39b with its published error bars = another first look
 
     ## 14. Where we stand
 
@@ -1980,10 +2076,15 @@ def _(mo):
 
     **Open**
 
-    - Real noise (slice 015) → then WASP-39b again, with its real error bars
+    - Realistic noise (slice 015): first results good, section 13 lists what is missing
     - Error bars far from the training data: repulsion setting still to be confirmed on an untouched range
     - Are we at the limit of what the spectra allow? Needs a classical retrieval to compare with
-    - **Next phase: the actual simulator** instead of our simplified generator
+
+    **Next, in this order**
+
+    1. Finish slice 015, incl. another first look at WASP-39b with its published error bars
+    2. **Install the new, more realistic simulator** in place of our simplified generator
+    3. Then WASP-39b properly
 
     ## 15. Questions one might ask
 
