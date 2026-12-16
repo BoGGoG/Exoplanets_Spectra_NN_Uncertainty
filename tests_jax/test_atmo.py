@@ -295,3 +295,14 @@ def test_broad_tilt_and_jitter():
     assert np.corrcoef(sd, jd)[0, 1] > 0.9
     tau = np.asarray(ex["noise_tau"])
     assert 0 <= tau.min() and tau.max() <= G.BROAD_TAU_MAX
+
+
+def test_broad_noise_cap_per_bin():
+    g = G.make()
+    lo, hi, _ = _layouts(2000, 40)
+    c0 = jnp.full((2000,), 2e-4)   # shallow transit: the per-bin cap binds often
+    sigma, ex = G.noise_sd_broad(jax.random.PRNGKey(4), g, lo, hi, c0)
+    jitter_max = np.exp(G.BROAD_JITTER_DEX[1] * np.log(10.0) * 6)   # 6 sd of the largest jitter
+    smooth_max = np.asarray(sigma / jnp.sqrt(G.WIDTH_REF / (hi - lo))).max()
+    assert smooth_max <= G.BROAD_BIN_MAX_C * 2e-4 * jitter_max
+    assert np.asarray(ex["sigma_ref"]).max() <= G.SIGMA_REF_MAX_C * 2e-4 * 1.001

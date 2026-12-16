@@ -198,10 +198,12 @@ def _predict(models, LO, HI, Y, S, M):
 
 def pred_chunk(models, n_pad: int, default: int = 512) -> int:
     """Prediction chunk size: ``default`` for Deep Sets (as before); for the slice 012 encoders (attention: memory ~ n^2) about
-    64 spectra at 288 bins, scaled by (288 / n_pad)^2, between 4 and 512."""
+    64 spectra at 288 bins, scaled by (288 / n_pad)^2, between 4 and 512. Env ATMO_PRED_CHUNK_SCALE (default 1) scales the attention
+    chunk (e.g. 0.25 on a shared GPU; slice 015: the default ran out of memory with 10 GB of the 24 GB taken). Results do not depend on it."""
     if getattr(models, "cfg", None) is None or models.cfg.encoder == "deepsets":
         return default
-    return int(np.clip(64 * (288 / n_pad) ** 2, 4, 512))
+    scale = float(os.environ.get("ATMO_PRED_CHUNK_SCALE", "1"))
+    return int(np.clip(64 * scale * (288 / n_pad) ** 2, 4 if scale >= 1 else 1, 512))
 
 
 def predict_z(models, LO, HI, Y, S, M, chunk: int = 512):

@@ -35,7 +35,9 @@ Option ``noise = "broad"`` (slice 015, second run; real JWST shapes are flatter 
     ln S(lambda) = ln S_j(lambda) + D(u) - D(u_ref),   D(u) = sum_{k=1..BROAD_DEG} a_k P_k(u),   a_k ~ N(0, tau^2),   tau ~ U(0, BROAD_TAU_MAX),
 u = ln lambda mapped linearly from BROAD_LNL_RANGE to [-1, 1] (clipped), P_k Legendre polynomials (S stays 1 at LAM_REF; the tilt
 D(u) - D(u_ref) is clipped to +-BROAD_TILT_MAX), and a jitter level J
-drawn per spectrum log-uniform in BROAD_JITTER_DEX (dex). "independent" draws exactly as before.
+drawn per spectrum log-uniform in BROAD_JITTER_DEX (dex). The smooth part sigma_ref S(lambda) (WIDTH_REF bin) is capped at BROAD_BIN_MAX_C c0
+in every bin (without it the tilt pushed red bins to many times the depth: c <= 0 in 0.02-0.08 % of spectra, NaN in training; the cap again
+depends on the planet only through c0). "independent" draws exactly as before.
 """
 
 from __future__ import annotations
@@ -92,6 +94,7 @@ BROAD_DEG = 4                                  # Legendre degrees 1..BROAD_DEG
 BROAD_TAU_MAX = 2.0                            # coefficient sd tau ~ U(0, BROAD_TAU_MAX) per spectrum (calibrated in runs/2026_12_15_noise_broad)
 BROAD_TILT_MAX = 3.0                           # |ln tilt| clipped (tilt between 1/20 and 20; keeps sigma within ~4 decades of sigma_ref)
 BROAD_JITTER_DEX = (0.02, 0.15)                # per-spectrum jitter level, log-uniform
+BROAD_BIN_MAX_C = 1.0                          # smooth sigma (WIDTH_REF bin) <= this * c0 in every bin ("independent" reaches 0.03 * ~30 = 0.9)
 
 
 class Gen(NamedTuple):
@@ -372,7 +375,8 @@ def noise_sd_broad(key, g: Gen, lo, hi, c0):
     jd = _loguniform(k_jd, (b,), BROAD_JITTER_DEX, dt)
     lam = 0.5 * (lo + hi)
     jitter = jnp.exp((jd * np.log(10.0))[:, None] * jax.random.normal(k_z, lo.shape, dt))
-    sigma = sigma_ref[:, None] * noise_shape(g, j, lam) * jnp.exp(broad_tilt(coef, lam)) * jitter * jnp.sqrt(WIDTH_REF / (hi - lo))
+    smooth = jnp.minimum(sigma_ref[:, None] * noise_shape(g, j, lam) * jnp.exp(broad_tilt(coef, lam)), BROAD_BIN_MAX_C * c0[:, None])
+    sigma = smooth * jitter * jnp.sqrt(WIDTH_REF / (hi - lo))
     return sigma, dict(sigma_ref=sigma_ref, noise_shape_index=j, noise_tau=tau, noise_jitter_dex=jd, noise_tilt=coef)
 
 

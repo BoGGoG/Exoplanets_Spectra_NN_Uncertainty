@@ -56,6 +56,18 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (session 1, night): Eval of `noise_independent/out/st_s{0,1}` on the GPU (12 min; the default prediction chunk ran out of memory
+  with ≈ 10 GB of the GPU taken by another process → env `ATMO_PRED_CHUNK_SCALE` in `train.pred_chunk`, default unchanged; run with 0.25).
+  New model on new noise ≈ old model on old noise (T RMSE/prior A_n 0.62, ariel_n 0.36; old model on A_n 1.35–1.46); on old noise almost
+  unchanged (A 0.64 → 0.67). D_flag 0.99 (on A_n; old 0.36), D–error ρ −0.73…−0.79. Broad run started 03:00 and **stopped at step 5093**:
+  11–12 % NaN steps, seed 1 all members rescued. Cause: the tilt pushed red bins to many × the depth, c ≤ 0 in 0.02–0.08 % of spectra.
+  Fix: smooth σ capped at BROAD_BIN_MAX_C = 1.0 × c0 per bin (independent mode reaches 0.9); 0 of 50k training-like spectra with c ≤ 0;
+  binds in 0.9 % of bins (4.9 % of spectra). Test added. Independent model on the fixed _b sets: RMSE +0.01–0.04 vs _n, flagged ariel_b
+  0.31–0.33 (ariel_n 0.23–0.25), F_b 0.18 (F_n 0.03).
+- 2026-12-15 (session 1, 19:10): training `runs/2026_12_15_noise_independent/out/st_s{0,1}` done (100k; val NLL ens −2.72 / −2.82).
+  CPU evaluation started 18:55, **stopped by Marco at 19:10** (he needs the PC); no eval output written. **Next: evaluate on the GPU**
+  (`$JPY -m source_jax.atmo.evaluate --out <main>/runs/2026_12_15_noise_independent/out/st_s<seed>`, minutes on the GPU; on the CPU
+  ≈ 30–40 min per seed, C2 / C / S1200 dominate). Broad run prepared (`4229fda`), **not started** (ask first).
 - 2026-12-15 (session 1, evening): Marco: prepare the second run with broader noise shapes. Generator `noise = "broad"`: ABC shape × random
   smooth Legendre tilt in ln λ (deg 1–4, coefficient sd τ ~ U(0, 2.0), clipped ×/÷ 20) × per-spectrum jitter 0.02–0.15 dex. τ_max from
   `runs/2026_12_15_noise_broad/calibrate.py`: WASP-39b PRISM bins inside the 5–95 % band 0.76 (ABC only: 0.06), 6 / 7 real JWST local
