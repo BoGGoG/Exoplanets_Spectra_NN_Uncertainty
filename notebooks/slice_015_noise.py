@@ -32,6 +32,8 @@ def _():
     DATA = MAIN / "data"
     NEW_DIR = MAIN / "runs/2026_12_15_noise_independent/out"
     OLD_DIR = MAIN / "runs/2026_12_12_model_improvements"
+    # sigma x k scans: written to the slice worktree's run dir (moved to the main checkout when the slice closes)
+    SCAN_DIR = next(d for d in (REPO / "runs/2026_12_15_noise_independent/out", NEW_DIR) if (d / "sigma_scan_new_st_s0.npz").exists())
     INK, GREY, BLUE, ORANGE, GREEN = "#1f2a44", "#9aa0a6", "#257de0", "#f47230", "#2e9e5b"
     PARAMS = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
     LAM_TICKS = [0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7, 10]
@@ -46,6 +48,7 @@ def _():
         OLD_DIR,
         ORANGE,
         PARAMS,
+        SCAN_DIR,
         alt,
         jax,
         json,
@@ -65,7 +68,8 @@ def _(mo):
     - Retrained the 100k Set Transformer on it (2 seeds, section 3).
     - **New model on new noise ≈ old model on old noise**; the old model fails on the new noise (T worse than the prior); on the old noise the new model loses almost nothing (section 4).
     - Real JWST error bars are flatter / bluer than ABC's → option `noise = "broad"` (random tilt); the independent model copes (RMSE +0.01–0.04) but flags more (section 1, 4). Broad run: prepared, not yet trained.
-    - Open: σ × k test on the new model, WASP-39b with its real error bars, the broad run.
+    - **σ × k test passed** on the new noise: predictions no longer move with the error bars (section 5).
+    - Open: WASP-39b with its real error bars, the broad run.
     """)
 
 
@@ -291,7 +295,7 @@ def _(cross_mean, mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **Old model on new noise: fails** (T RMSE/prior 1.15–1.46 > 1, NLL positive): it relied on σ.
+    - **Old model on new noise: fails** (T RMSE/prior 1.15–1.46 > 1, NLL positive). Two reasons, not separable here: it read T from σ (slice 014), and the new noise is **out of range** for it (D flags 78–81 % of ariel_n, 56–57 % of A_n).
     - **New model on new noise**: T 0.62 (A_n), 0.36 (ariel_n), ≈ the old model on the old noise (0.64, 0.39).
     - **New model on the old noise**: almost unchanged (A 0.64 → 0.67).
     - Calibrated: cov68 0.66–0.72.
@@ -323,9 +327,67 @@ def _(NEW_DIR, alt, d_rows, json, np, pl):
 @app.cell
 def _(mo):
     mo.md(r"""
+    ## 5. σ × k test: do the predictions move when only the error bars change?
+
+    - First 1000 spectra of each set; **only σ scaled by k** (depths fixed); seed 0 of each model (`sigma_scan.py`, GPU).
+    - Rule (fixed before the runs): median shift of the mean of T and CO < **0.03 z** at every k, and D flags ≤ 2 × the k = 1 count.
+    """)
+
+
+@app.cell
+def _(G, SCAN_DIR, np, pl):
+    _rows = []
+    for _m in ("old", "new"):
+        _z = np.load(SCAN_DIR / f"sigma_scan_{_m}_st_s0.npz")
+        _ks = _z["ks"]
+        _i1 = int(np.where(_ks == 1.0)[0][0])
+        for _set in ("ariel", "A", "ariel_n", "A_n"):
+            _mean = _z[f"{_set}__mean"]
+            _shift = np.median(_mean - _mean[_i1], axis=1)
+            _flag = (_z[f"{_set}__D"] > float(_z["d_flag"])).mean(1)
+            for _i, _k in enumerate(_ks):
+                for _j, _pn in enumerate(G.PARAM_NAMES):
+                    _rows.append(dict(model=_m, set=_set, k=float(_k), param=_pn, shift=float(_shift[_i, _j]), flagged=float(_flag[_i])))
+    scan = pl.DataFrame(_rows)
+    return (scan,)
+
+
+@app.cell
+def _(BLUE, ORANGE, alt, pl, scan):
+    _sets = ["ariel", "A", "ariel_n", "A_n"]
+    _x = alt.X("k:Q", scale=alt.Scale(type="log", domain=[0.5, 2]), axis=alt.Axis(values=[0.5, 0.71, 1, 1.41, 2]), title="σ × k")
+    _col = alt.Color("model:N", scale=alt.Scale(domain=["old", "new"], range=[BLUE, ORANGE]), title="model")
+    _band = alt.Chart(pl.DataFrame({"lo": [-0.03], "hi": [0.03]})).mark_rect(opacity=0.12, color="#2e9e5b").encode(
+        y="lo:Q", y2="hi:Q")
+    _lines = alt.Chart().mark_line(point=True).encode(
+        _x, alt.Y("shift:Q", title="median shift of the mean (z)"), _col, alt.StrokeDash("param:N", title="parameter"),
+        tooltip=["model", "set", "param", "k", alt.Tooltip("shift:Q", format="+.3f")])
+    _shift = alt.layer(_band, _lines, data=scan.filter(pl.col("param").is_in(["T", "log_CO"]))).properties(width=210, height=200).facet(
+        column=alt.Column("set:N", sort=_sets, title=None))
+    _flags = alt.Chart(scan.filter(pl.col("param") == "T")).mark_line(point=True).encode(
+        _x, alt.Y("flagged:Q", title="fraction flagged"), _col, tooltip=["model", "set", "k", alt.Tooltip("flagged:Q", format=".2f")]
+    ).properties(width=210, height=150).facet(column=alt.Column("set:N", sort=_sets, title=None))
+    alt.vconcat(_shift, _flags).properties(title=alt.Title(
+        "σ × k: T and CO predictions (top) and D flags (bottom) when only σ is scaled",
+        subtitle=["seed 0 of each model, 1000 spectra per set; green band: the rule's ±0.03 z; flags: D > the model's own D_flag",
+                  "ariel, A: old noise (slice 011); ariel_n, A_n: noise = independent (same θ and planets)"]))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **New model on its own noise (ariel_n, A_n): passes.** T moves ≤ 0.016 z, CO ≤ 0.001 z; only the predicted sd follows σ (as it should).
+    - **Old model: fails everywhere**: T up to +0.17 z at k = 2, CO the opposite way; 52–97 % flagged on the new noise.
+    - New model on the **old** noise, Ariel layout: T still moves at k = 0.5 (−0.10 z). The old noise shape is bluer than the ABC shapes (section 1); not looked into yet.
+    - Flags of the new model fall with k (fewer at more noise).
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     ## Next
 
-    - σ × k scan on the new model (reading rule: median T and CO move < 0.03 z for k = 0.5…2; flags ≤ 2× the k = 1 count).
     - WASP-39b with its **real** error bars (PRISM + MIRI), old vs new model.
     - Broad run (`runs/2026_12_15_noise_broad`, fixed per-bin cap): after Marco's OK.
     - What drives the long D tail on the new noise (SNR?).

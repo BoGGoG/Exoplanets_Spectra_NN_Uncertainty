@@ -1,5 +1,5 @@
 # 015: Noise independent of the planet
-Status: planned (draft 2026-12-15, waiting for Marco's review) | Created: 2026-12-15 | Depends on: 014 (σ × k finding, IG, WASP-39b first look), 012 (final model recipe), 011 (generator) | Branch: `slice-015-noise` (worktree `../Exoplanets_Marco_015`)
+Status: active (since 2026-12-15) | Created: 2026-12-15 | Depends on: 014 (σ × k finding, IG, WASP-39b first look), 012 (final model recipe), 011 (generator) | Branch: `slice-015-noise` (worktree `../Exoplanets_Marco_015`)
 
 ## Goal
 In the slice 011 generator the error bars carry planet information: σ_i = NOISE_C · δ_H · m · s(λ_i) · √(WIDTH_REF / Δλ_i), δ_H ∝ scale height, m only
@@ -33,14 +33,18 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
       - Model-free check (no training): R² of T (and h) on ln(median σ / c) ≈ 0 (today 0.075 ariel / 0.084 A by `sigma_scan.py`: small linearly, yet the model uses it), SNR distribution vs today's.
       - Tests: default unchanged (bitwise on a fixed key), independence (correlation of σ_ref with θ ≈ 0), shapes and bin-width scaling.
       - Alternative to discuss (Marco): keep σ ∝ δ_H but widen m to 0.1–10 (weaker, not removed: h spans ≈ 27× between its 5 % and 95 % quantiles).
-- [ ] 3. **Retrain** the final recipe on the new noise (**ask first**): Set Transformer as `out_st_s{0,1}` (100k steps, b512; ≈ 2.8 h for both
+- [x] 3. **Retrain** the final recipe on the new noise (**ask first**): Set Transformer as `out_st_s{0,1}` (100k steps, b512; ≈ 2.8 h for both
       seeds in parallel), the 100k recipe because 013 showed it within 0.1–0.9 % of 250k. If it is good: the 200k + 50k recipe for the final model
       (≈ 7 h, two seeds). Test sets: the 012 sets (old noise) + the same layouts and θ with the new noise (`ariel_n`, `A_n`, `F_n`; new seeds).
+      Done 2026-12-15 (100k, `runs/2026_12_15_noise_independent`); the 250k recipe not yet decided.
+- [ ] 3b. **Broad run** (Marco 2026-12-15: broader noise shapes): `noise = "broad"`, `runs/2026_12_15_noise_broad`; first try failed (NaN, fixed
+      in `c931cd5`); restart only with Marco's OK.
 - [ ] 4. **Evaluate** (CPU). Reading rules fixed before the runs:
       - **Fixed:** σ × k (k = 0.5 … 2) moves the median T and CO by < 0.03 z (today 0.10–0.17), and D flags ≤ 2× the k = 1 count at every k.
       - Accuracy: cross table old / new model × old / new noise (R̄ per set and parameter, NLL, calibration). Expected: the new model is worse on
         the old-noise sets (it lost the σ shortcut) — that cost is the size of the shortcut, reported, not a failure.
       - R̄ vs SNR (binned by σ_ref): where does the model stop being useful?
+      - Done 2026-12-16: cross table (+ `_b` sets) and σ × k (seed 0): **new model passes on its own noise**, old model fails. Open: R̄ vs SNR.
 - [ ] 5. **WASP-39b again** (`runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` on the new model): σ × k scan; with the real error bars if step 1b has them.
       Expected: T no longer follows k; D in range over a wider k.
 - [ ] 6. Optional: IG w.r.t. σ (now with in-range baselines?), D at σ / 2.
@@ -56,6 +60,11 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (session 1, morning): σ × k on the GPU (Marco), seed 0, old (`out_st_s0`) and new (`st_s0`) model, sets ariel, A, ariel_n, A_n
+  (`runs/2026_12_15_noise_independent/out/sigma_scan_{old,new}_st_s0.npz`, 015 worktree; old CPU scan kept as `_cpu`, same to 3 decimals).
+  **New model on its own noise passes the rule** (T shift ≤ 0.016 z, CO ≤ 0.001 z; flags 422 / 272 / 166 at k = 0.5 / 1 / 2 on ariel_n).
+  Old model fails on every set (T up to +0.17 z). New model on the old noise, ariel: T −0.10 z at k = 0.5 (49 flagged; not yet understood;
+  old shape bluer than ABC's). RESULTS entries (steps 3–4, σ × k); notebook section 5; section 4 softened (old model also out of range on the new noise).
 - 2026-12-16 (session 1, night, later): fix committed (`c931cd5`); broken broad outputs moved to `runs/2026_12_15_noise_broad/out_broken`,
   run worktree removed; **broad run not restarted** (Marco: not yet). Notebook `notebooks/slice_015_noise.py` started: noise shapes and
   levels (generator / ABC / WASP-39b), independence table, training curves, old vs new model cross table, D distribution; `marimo check` OK,

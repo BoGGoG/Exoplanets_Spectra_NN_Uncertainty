@@ -1437,3 +1437,44 @@ and 20,000 spectra of our generator (default noise, Ariel layout). σ_ref = σ a
 - **The real noise shape is outside the ABC shapes** (σ √(Δλ / 0.1), 1 at 1.5 µm): within the ABC 5–95 % band in only 6 % of the bins.
   Relative to 1.5 µm it is lower in the blue (0.40 at 0.6 µm) and much flatter in the red (1.15 at 4 µm, 5.3 at 6.9 µm; ABC median ≈ 3.9 and ≈ 20–30).
   The model trained on ABC shapes (slice 015 step 3) will see WASP-39b's shape as new.
+
+## 2026-12-16 — slice 015, steps 3–4: the Set Transformer retrained on planet-independent noise; old vs new model on old vs new noise
+Runs `runs/2026_12_15_noise_independent/out/st_s{0,1}` (main checkout): recipe of slice 012 `out_st_s{0,1}` (Set Transformer, 5 members,
+100k steps, batch 512, lr 2e-3 cosine, EMA, keep_best), only change `noise = "independent"` (commit `7a08df3`; ≈ 3 h for both in parallel).
+Rare NaN steps (≤ 0.06 % per 5k window, skipped). Final val NLL (ensemble, new noise) −2.72 / −2.82. Test evaluation `source_jax.atmo.evaluate`
+(GPU, `ATMO_PRED_CHUNK_SCALE=0.25`; 5000 spectra per set, C / C2 2000; `_n` / `_b` = same layouts, θ and planets, noise independent / broad,
+`_b` with the per-bin cap of `c931cd5`). RMSE / prior sd, mean of 2 seeds:
+| set | old model T / CO | new model T / CO | old flagged | new flagged |
+|---|---|---|---|---|
+| A | 0.64 / 0.80 | 0.67 / 0.81 | 0.05 | 0.00 |
+| ariel | 0.39 / 0.52 | 0.41 / 0.52 | 0.15 | 0.00 |
+| A_n | **1.35–1.46** / 1.03–1.67 | **0.62** / 0.80 | 0.56–0.57 | 0.05 |
+| ariel_n | **1.15–1.36** / 0.96–1.47 | **0.36** / 0.53 | 0.78–0.81 | 0.23–0.25 |
+| F_n | 1.24–1.31 / 0.89–1.48 | 0.35 / 0.51 | 0.78 | 0.03 |
+| A_b / ariel_b / F_b | – | 0.63 / 0.37 / 0.38 (T) | – | 0.09 / 0.31–0.33 / 0.18 |
+- Old model on the new noise: worse than the prior on T, NLL +0.9…+5.2, and **out of range** (D flags 56–81 %); it had read T from σ (slice 014)
+  and the new σ distribution is also new to it.
+- New model on the new noise ≈ old model on the old noise; on the old noise almost unchanged (A T 0.64 → 0.67). cov68 0.66–0.72.
+  D–error Spearman −0.73…−0.79 on `_n` (old model on A −0.55). D_flag (95 % on A_n) 0.99 / 1.01 (old, on A: 0.36): long D tail on the new noise.
+- Broad shapes (not trained on): RMSE +0.01–0.04 vs `_n`, more flagged (F_b 18 % vs 3 %).
+
+## 2026-12-16 — slice 015, step 4: σ × k test, old vs new model (seed 0)
+`runs/2026_12_15_noise_independent/sigma_scan.py` (GPU), first 1000 spectra of each set, only σ scaled by k (depths fixed); median shift of
+the ensemble mean (z) vs k = 1; flags = D > the model's D_flag. Outputs `runs/2026_12_15_noise_independent/out/sigma_scan_{old,new}_st_s0.npz`
+(015 worktree; the old-model scan reproduces the CPU run of 2026-12-15 to 3 decimals). Rule (fixed before the runs): |shift| of T and CO
+< 0.03 z at every k and flags ≤ 2 × the k = 1 count.
+| model, set | T shift at k = 0.5 / 0.71 / 1.41 / 2 | CO shift at k = 0.5 / 2 | flags at k = 0.5 / 1 / 2 | rule |
+|---|---|---|---|---|
+| old, ariel | −0.102 / −0.045 / +0.048 / +0.154 | +0.104 / −0.127 | 907 / 139 / 174 | fails |
+| old, A | −0.105 / −0.050 / +0.055 / +0.170 | +0.109 / −0.103 | 537 / 53 / 89 | fails |
+| old, ariel_n | +0.009 / −0.008 / +0.035 / +0.079 | +0.069 / −0.102 | 967 / 775 / 737 | fails |
+| old, A_n | −0.051 / −0.038 / +0.072 / +0.154 | +0.014 / −0.058 | 717 / 536 / 517 | fails |
+| **new, ariel_n** | −0.016 / −0.007 / +0.006 / +0.011 | −0.001 / +0.001 | 422 / 272 / 166 | **passes** |
+| **new, A_n** | −0.000 / −0.000 / −0.000 / −0.001 | −0.001 / +0.000 | 84 / 53 / 34 | **passes** |
+| new, ariel (old noise) | −0.104 / −0.051 / +0.044 / +0.066 | −0.009 / +0.040 | 49 / 0 / 0 | fails |
+| new, A (old noise) | −0.003 / −0.001 / +0.000 / −0.001 | −0.001 / +0.000 | 4 / 0 / 0 | fails (flags only) |
+- **On its own noise the new model's means no longer move with σ** (T ≤ 0.016 z, CO ≤ 0.001 z); only the predicted sd follows σ
+  (ariel_n T log sd −0.29 / +0.37 at k = 0.5 / 2), as it should. Flags fall with k (probably: less noise → narrower member sds → the same disagreement counts more).
+- The old model moves T by up to 0.17 z (and CO the other way), on both noises.
+- New model on the *old* noise, Ariel layout: T still moves at k = 0.5 (−0.10 z; 49 flagged). The old noise has a bluer shape than the ABC
+  shapes it was trained on (notebook, section 1) and at k = 0.5 its lowest levels; not yet looked into. On A (random layouts) no shift.
