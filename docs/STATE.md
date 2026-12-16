@@ -101,6 +101,10 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
   gain). Integrated gradients: the model reads T (and CO via μ) from the noise level, because the generator's σ ∝ δ_H · m. WASP-39b first
   look (assumed σ and edges): abundances stable, T 1200–1800 K with the assumed σ. **Next: slice 015 = noise independent of the planet**;
   the MCMC floor becomes a to-do, not a slice (`docs/plans/mcmc_floor_draft.md`; mentions of "slice 015" before 2026-12-15 mean it).
+- **2026-12-16 (slice 015 closed, Marco's OK):** generator noise independent of the planet (`noise = "independent"` / `"broad"`); the
+  retrained Set Transformer no longer reads θ from σ (σ × k passes) and is as accurate on the new noise as the old model on the old one.
+  WASP-39b with its published σ is out of range for every model: its PRISM σ is flat / falling from 1.5 to 5 µm, unlike the ABC-based
+  training shapes. Robust: H2O −5.3…−5.4; T, CH4, CO depend on the σ shape. Next slice: open (Marco).
 
 ## Active / next slices
 | Slice | Status |
@@ -119,7 +123,7 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [012 model improvements](slices/012-model-improvements.md) | **done** 2026-12-14 (Marco's OK; A bar lowered post hoc, model accepted): final model Set Transformer on normalized inputs, 200k + 50k (R̄ ariel −4.4 %, A −1.3 %, F −1.1 %, merged −5.1 % vs 011); attention, not parameters; near a floor (steps, members, 4.6× capacity ≤ 1 %); flat MLP on normalized Ariel bins ≈ Set Transformer (gain = normalization); σ question → 013 |
 | [013 binning-independent evaluation](slices/013-binning-eval.md) | **done** 2026-12-14 (Marco's OK): evaluation only (no training); one notebook with the overview for Marco's supervisor (Part A toy check, Part B realistic: data, models, normalization, training, results, calibration; all-runs table; no WASP-39b); figures also as PNG / PDF |
 | [014 lr and training](slices/014-lr-training.md) | **done** 2026-12-15 (Marco's OK): no training change helps (restarts, constant low lr, smaller batches); IG; the model reads T from the noise level; WASP-39b first look |
-| [015 noise](slices/015-noise.md) | **planned** 2026-12-15 (plan drafted, worktree `../Exoplanets_Marco_015`): generator noise independent of the planet, retrain, repeat the σ × k test and WASP-39b (IDEAS, binning section); replaces the older noise-slice idea of 006 |
+| [015 noise](slices/015-noise.md) | **done** 2026-12-16 (Marco's OK): noise independent of the planet (`independent`, `broad`); retrained model passes σ × k; WASP-39b out of range because of its σ shape (flat red PRISM σ); H2O robust, T / CH4 / CO not |
 | MCMC floor | **to-do, not a fixed slice** (Marco, 2026-12-15): draft `docs/plans/mcmc_floor_draft.md` (was slice 015) |
 
 ## Known issues / caveats

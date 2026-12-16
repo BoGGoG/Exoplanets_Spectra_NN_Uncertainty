@@ -6,5 +6,6 @@
 - `shape_check.py`: same depths, σ with the real level at 1.5 µm but another shape (flat, ABC median, 200 random ABC shapes): is the flag
   caused by the noise shape?
 - `shape_diag.py`: which feature of the real σ? PRISM only, smoothed σ, MIRI step removed, combinations (k = 1, all models).
-- Outputs (gitignored): `out/wasp39b_real.npz`, `out/wasp39b_real.log`, `out/shape_check.log`, `out/shape_diag.{log,npz}`. Results: RESULTS 2026-12-16 (slice 015, step 5).
+- `window_swap.py`: real ↔ ABC median σ shape swapped window by window (0.5 … 7.8 µm, 7 windows), k = 1, all models.
+- Outputs (gitignored): `out/wasp39b_real.npz`, `out/wasp39b_real.log`, `out/shape_check.log`, `out/shape_diag.{log,npz}`, `out/window_swap.{log,npz}`. Results: RESULTS 2026-12-16 (slice 015, step 5).
   The first run (old + new only) is kept as `out/*_v1.*`.

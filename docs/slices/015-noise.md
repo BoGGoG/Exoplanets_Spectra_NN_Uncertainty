@@ -1,5 +1,5 @@
 # 015: Noise independent of the planet
-Status: active (since 2026-12-15) | Created: 2026-12-15 | Depends on: 014 (σ × k finding, IG, WASP-39b first look), 012 (final model recipe), 011 (generator) | Branch: `slice-015-noise` (worktree `../Exoplanets_Marco_015`)
+Status: **done** 2026-12-16 (Marco's OK) | Created: 2026-12-15 | Depends on: 014 (σ × k finding, IG, WASP-39b first look), 012 (final model recipe), 011 (generator) | Branch: `slice-015-noise` (worktree `../Exoplanets_Marco_015`)
 
 ## Goal
 In the slice 011 generator the error bars carry planet information: σ_i = NOISE_C · δ_H · m · s(λ_i) · √(WIDTH_REF / Δλ_i), δ_H ∝ scale height, m only
@@ -39,16 +39,16 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
       Done 2026-12-15 (100k, `runs/2026_12_15_noise_independent`); the 250k recipe not yet decided.
 - [x] 3b. **Broad run** (Marco 2026-12-15: broader noise shapes): `noise = "broad"`, `runs/2026_12_15_noise_broad`; first try failed (NaN, fixed
       in `c931cd5`); rerun 2026-12-16 done, evaluated (RESULTS step 3b). WASP-39b still flagged.
-- [ ] 4. **Evaluate** (CPU). Reading rules fixed before the runs:
+- [x] 4. **Evaluate** (GPU in the end). Reading rules fixed before the runs:
       - **Fixed:** σ × k (k = 0.5 … 2) moves the median T and CO by < 0.03 z (today 0.10–0.17), and D flags ≤ 2× the k = 1 count at every k.
       - Accuracy: cross table old / new model × old / new noise (R̄ per set and parameter, NLL, calibration). Expected: the new model is worse on
         the old-noise sets (it lost the σ shortcut) — that cost is the size of the shortcut, reported, not a failure.
       - R̄ vs SNR (binned by σ_ref): where does the model stop being useful?
-      - Done 2026-12-16: cross table (+ `_b` sets) and σ × k (seed 0): **new model passes on its own noise**, old model fails. Open: R̄ vs SNR.
+      - Done 2026-12-16: cross table (+ `_b` sets) and σ × k (seed 0): **new model passes on its own noise**, old model fails. R̄ vs SNR not done (→ IDEAS).
 - [x] 5. **WASP-39b again** (`runs/2026_12_15_wasp39b_ig/wasp39b_ig.py` on the new model): σ × k scan; with the real error bars if step 1b has them.
       Expected: T no longer follows k; D in range over a wider k.
-- [ ] 6. Optional: IG w.r.t. σ (now with in-range baselines?), D at σ / 2.
-- [ ] 7. Notebook `notebooks/slice_015_noise.py`: real vs generator noise, σ × k before / after, cross table, R̄ vs SNR, WASP-39b; `marimo check`.
+- [ ] 6. Optional: IG w.r.t. σ (now with in-range baselines?), D at σ / 2. Not done (→ IDEAS).
+- [x] 7. Notebook `notebooks/slice_015_noise.py`: real vs generator noise, σ × k before / after, cross table, WASP-39b (R̄ vs SNR not in it); `marimo check`.
 
 ## Definition of done
 - Generator option + tests; model-free independence check; retrained model (≥ 2 seeds) evaluated with the rules of step 4; RESULTS entries.
@@ -60,6 +60,13 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (session 1, end): **slice closed** (Marco: "close the slice now"; no third run). Outcome written; STATE, IDEAS, HANDOFF, handoff;
+  worktree outputs (`runs/2026_12_16_wasp39b_real_sigma/out`, `runs/2026_12_15_noise_independent/logs`) moved to the main checkout.
+  Merge into `main` and push: waiting for Marco's OK.
+- 2026-12-16 (session 1, evening): commit `85cacba` (Marco's OK). Window-wise swap real ↔ ABC median σ shape (`window_swap.py`, GPU):
+  **no single window; the 2–5.4 µm range together** (real σ 4–5× below ABC's relative to 1.5 µm) puts WASP-39b out of range. Missing
+  training feature: σ flat / falling from 1.5 to 5 µm. CH4 and CO also shift with the σ shape (ABC shape: CH4 −7.2 vs −6.6); H2O stable.
+  RESULTS entry (step 5c).
 - 2026-12-16 (session 1, late afternoon): commit `62d490f` (Marco's OK). Shape diagnostics (Marco: on the GPU), `shape_diag.py`: PRISM only,
   smoothed σ, MIRI step removed, combinations → **all still flagged** (D / D_flag 0.98–1.82 for new + broad). Cause: the large-scale shape of
   the PRISM σ, not roughness or the MIRI step. T follows the MIRI σ level (no step: +300 K). RESULTS entry (step 5b).
@@ -123,5 +130,15 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
   spectra; 3 new tests in `tests_jax/test_atmo.py`; atmo tests pass). Ranges still to fix with Marco.
 - 2026-12-15: slice created (Marco: next slice = noise, the MCMC floor becomes a to-do). Worktree `../Exoplanets_Marco_015` from `main` (`83f9c65`). Plan drafted.
 
-## Outcome
-(filled in when done)
+## Outcome (2026-12-16)
+- **Generator options** `noise = "independent"` (level 0.3–300 ppm log-uniform, cap σ_ref ≤ 0.03 c0, random ABC shape, jitter) and `"broad"`
+  (+ smooth Legendre tilt, per-spectrum jitter, per-bin cap σ ≤ c0); default `"scale_height"` bitwise unchanged; tests. Model-free check:
+  the σ features tell T no more than ln c alone (R² 0.16 vs old 0.26–0.32).
+- **Retrained Set Transformer** (100k recipe, 2 seeds each): on its own noise as accurate as the old model on the old noise (T RMSE/prior
+  ariel_n 0.36, A_n 0.62); the old model fails on the new noise (1.15–1.46, out of range). Broad = independent on old and `_n` noise, better
+  on broad shapes. **σ × k: the predictions no longer follow σ** (signed median ≤ 0.016 z; median |shift| 0.02–0.05 z vs old 0.30–0.36).
+- **WASP-39b with its published σ (PRISM + MIRI): out of range for every model.** Cause: the large-scale PRISM σ shape, flat / falling from
+  1.5 to 5 µm (4–5× below the ABC shapes there), not the roughness or the MIRI step. **H2O −5.3…−5.4 in every variant**; T (1250–2300 K),
+  CH4 (−6.6 … −7.3) and CO depend on the assumed σ shape → not reported as results.
+- Not done (→ IDEAS): training shapes with JWST-like red σ, R̄ vs SNR, the long D tail, the T shift on the old noise, IG w.r.t. σ, 250k recipe.
+- Notebook `notebooks/slice_015_noise.py`; RESULTS 2026-12-15 / 2026-12-16 (slice 015, steps 1a–5c).

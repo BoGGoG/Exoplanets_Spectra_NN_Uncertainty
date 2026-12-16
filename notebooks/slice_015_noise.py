@@ -76,7 +76,7 @@ def _(mo):
     - **New model on new noise ≈ old model on old noise**; the old model fails on the new noise (T worse than the prior); on the old noise the new model loses almost nothing (section 4).
     - Real JWST error bars are flatter / bluer than ABC's → option `noise = "broad"` (random tilt) and a second run on it: **as good as the independent model**, better on broad shapes (sections 1, 3, 4).
     - **σ × k test passed** on the new noise (signed median): predictions no longer move with the error bars (section 5).
-    - **WASP-39b with its real σ: still flagged** by all models; abundances stable, but **T depends on the σ shape** by several 100 K (section 6).
+    - **WASP-39b with its real σ: still flagged** by all models (its red PRISM σ is flat, the training shapes rise); **only H2O is robust**, T, CH4, CO depend on the σ shape (section 6).
     """)
 
 
@@ -487,23 +487,25 @@ def _(BLUE, GREEN, ORANGE, alt, pl, shape_check):
 def _(mo):
     mo.md(r"""
     - **Every model flags WASP-39b at its real σ** (broad D / D_flag 1.2–1.5; new 1.2–1.7; old 4.5).
-    - New and broad models: **abundances stable** over σ × 0.25 … 2 and agree within 0.1 dex: H2O −5.3…−5.4, CO2 −6.8…−6.9, CH4 −6.6, CO −5.4.
+    - New and broad models: **abundances stable over σ × 0.25 … 2** and agree within 0.1 dex: H2O −5.3…−5.4, CO2 −6.8…−6.9, CH4 −6.6, CO −5.4 (but see the shape bullets below).
     - **T still moves with k** (broad s0: 2040 K at k = 0.25 → 1240 K at k = 2) and is in range only from k ≈ 2.
     - Shape check: ABC shapes → in range, T ≈ 1300 K; real shape → flagged, T 1440–1560 K; flat → 2000–2300 K (broad: flat now in range).
     - → **T on WASP-39b hangs on the σ shape by several 100 K**; the broad shapes did not cover the real one (per-bin coverage ≠ joint shape).
     - Real σ vs training: roughness 0.11 dex about a smooth fit (jitter 0.02–0.15), step ≈ +0.3 dex PRISM → MIRI.
-    - **Diagnostics** (`shape_diag.py`): PRISM only, smoothed σ, no MIRI step → **still flagged** (D / D_flag 0.98–1.82): the cause is the large-scale PRISM σ shape. T follows the MIRI σ level (no step: +300 K); abundances move ≤ 0.1 dex.
+    - **Diagnostics** (`shape_diag.py`): PRISM only, smoothed σ, no MIRI step → **still flagged** (D / D_flag 0.98–1.82): the cause is the large-scale PRISM σ shape. T follows the MIRI σ level (no step: +300 K).
+    - **Window swap** (`window_swap.py`): no single window; the **2–5.4 µm range together**, where the real σ is 4–5× below ABC's (relative to 1.5 µm). Training lacks σ flat / falling to the red.
+    - Abundances: stable under σ × k, but **CH4 and CO move with the σ shape** (ABC shape: CH4 −7.2 vs −6.6); **H2O −5.3…−5.4 everywhere**.
     """)
 
 
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## Next
+    ## Outcome
 
-    - Which region of the PRISM σ shape puts WASP-39b out of range (window-wise swap with the ABC median shape).
-    - Read WASP-39b's T only once a model is in range on its real σ; abundances look robust already.
-    - Long D tail on the new noise (SNR?); the T shift on the old noise (ariel, k = 0.5).
+    - Noise independent of the planet: the retrained model **no longer reads θ from σ** and is as accurate as before on its own noise.
+    - WASP-39b with its real σ: **out of range** for every model (flat / falling red PRISM σ, unlike the training shapes). **H2O −5.3…−5.4** robust; T, CH4, CO not.
+    - Open (IDEAS): training shapes with JWST-like red σ (before reading WASP-39b's T, CH4, CO); R̄ vs SNR; long D tail on the new noise; T shift on the old noise (ariel, k = 0.5).
     """)
 
 

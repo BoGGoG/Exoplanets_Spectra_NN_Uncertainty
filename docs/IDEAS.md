@@ -205,3 +205,13 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   flags 17 % of the Ariel spectra and 23 % of the merged ones although their errors are small, while it flags 29 % at 800 bins and 77 % on C2.
   A threshold per layout type (or D relative to its value on in-range spectra of the same layout) might separate "unfamiliar binning" from
   "fixed layout the members treat a bit differently". Numbers: RESULTS 2026-12-14 (slice 013).
+
+- **Noise follow-ups (slice 015, 2026-12-16):**
+  - Training σ shapes with a flat / falling red σ (JWST PRISM-like): WASP-39b's σ is 4–5× below the ABC shapes from 2 to 5.4 µm (relative
+    to 1.5 µm), and this puts every model out of range (`runs/2026_12_16_wasp39b_real_sigma/window_swap.py`). Options: shapes from real
+    JWST σ curves (PRISM, NIRSpec G395H, NIRISS SOSS, MIRI LRS), or ABC shapes × a stronger negative tilt. Needed before WASP-39b's T,
+    CH4 or CO can be read.
+  - R̄ vs SNR (binned by σ_ref): where does the model stop being useful? (015 plan step 4, not done.)
+  - Long D tail on the new noise (D_flag ≈ 1.0 vs 0.36 on the old noise; 21–25 % of ariel_n flagged): SNR, shape, or layout?
+  - The new models' T shift on the old noise (ariel, k = 0.5: −0.10 z) while A is unaffected.
+  - IG w.r.t. σ; the 250k recipe on the new noise.

@@ -1580,3 +1580,26 @@ roughness 0.11 dex (PRISM) / 0.02 (MIRI). D / D_flag, T (K):
   **large-scale shape of the PRISM σ** itself.
 - **T follows the MIRI σ level**: removing the step (MIRI σ ÷ 2.1) raises T by ≈ 300 K (1440–1560 → 1740–1830 K); dropping MIRI lowers it
   by 80–130 K. Abundances move ≤ 0.1 dex (NH3 up to 0.4) in every variant.
+
+## 2026-12-16 — slice 015, step 5c: window-wise swap of WASP-39b's σ shape
+`runs/2026_12_16_wasp39b_real_sigma/window_swap.py` (GPU; `out/window_swap.{log,npz}`, 015 worktree). Native layout, same depths, k = 1.
+Two σ curves at the same level (0.1 µm bin at 1.5 µm): the real one and the ABC median shape (the 200 shapes of `shape_check.py`).
+Per window: "ABC in w" (real elsewhere) and "real in w" (ABC median elsewhere). Real / ABC median σ, mean log10 per window: 0.5–0.8 µm
+−0.30, 0.8–1.2 −0.01, 1.2–2 −0.21, **2–3 −0.64, 3–4 −0.74, 4–5.4 −0.59**, 5.4–7.8 (MIRI) −0.65: relative to 1.5 µm the real σ is 4–5×
+lower than ABC's from 2 µm on (ABC shapes rise to the red, PRISM's does not). D / D_flag:
+| σ | new s0 | new s1 | broad s0 | broad s1 |
+|---|---|---|---|---|
+| all real | 1.23 | 1.72 | 1.50 | 1.19 |
+| all ABC median | 0.64 | 0.50 | 0.43 | 0.36 |
+| ABC in 0.5–0.8 / 0.8–1.2 / 1.2–2 | 1.14 / 1.23 / 1.18 | 1.61 / 1.72 / 1.44 | 1.43 / 1.53 / 1.39 | 1.31 / 1.19 / 1.10 |
+| ABC in 2–3 / 3–4 / 4–5.4 / 5.4–7.8 | 1.11 / 1.13 / 1.12 / 1.22 | 1.34 / 1.41 / 1.35 / 1.78 | **0.81** / 1.06 / 1.42 / 1.55 | **0.94** / 1.28 / 1.18 / 1.24 |
+| real in 0.5–0.8 / 0.8–1.2 / 1.2–2 | 0.55 / 0.68 / 0.74 | 0.56 / 0.54 / 0.58 | 0.64 / 0.45 / 0.45 | 0.63 / 0.38 / 0.41 |
+| real in 2–3 / 3–4 / 4–5.4 / 5.4–7.8 | 0.93 / 0.75 / 0.94 / 0.62 | **1.26** / 0.88 / **1.23** / 0.55 | 0.93 / 0.70 / 0.98 / 0.45 | 0.94 / 0.49 / 0.91 / 0.47 |
+- **No single window is the cause; it is the 2–5.4 µm range together**, where the real σ is 4–5× below the ABC shape: the real σ in any
+  one window alone stays (mostly) in range, with 2–3 and 4–5.4 µm closest to the flag (0.9–1.3); swapping one window back to ABC fixes
+  only the broad models, and only at 2–3 µm. The old model: out of range in every variant (4–5× its flag with the real σ anywhere red of 2 µm).
+- So the missing training feature is a **flat or falling σ from ≈ 1.5 to 5 µm** (ABC: rising). The broad tilt can make it, but rarely
+  (needs a large negative slope over the whole PRISM range).
+- **Abundances depend on the σ shape too** (correction to step 5: they were stable under σ × k and the step-5b variants, not under a shape
+  change): with the ABC median shape CH4 −7.2…−7.3 (real −6.6), CO2 −6.7 (real −6.8…−6.9), CO −5.2…−5.3 (−5.4); with ABC σ in 3–4 µm only
+  CH4 −8.2 (the 3.3 µm band gets 5× larger σ → weaker CH4 constraint). H2O −5.3…−5.4 in all variants.
