@@ -98,17 +98,49 @@ def _(mo):
 
     /// admonition | In short
 
-    We train neural networks that read a planet's temperature and gases from its spectrum, and that also say how sure they are.
+    We train neural networks that take a planet's *spectrum* and *predict* its *temperature* and the abundances of *5 molecules*, each with an *uncertainty*.
 
-    **It is going well, on simulated spectra:** the error bars are now right for planets like those in the training data, and one single network
-    reads spectra in very different binnings. For the Ariel telescope it is as accurate as a network trained only for Ariel.
+    - **Uncertainties:** a network does not give one number per parameter but a *probability distribution* (Gaussian: best value + *error bar*). It learns the error bar
+      from the simulated spectra, because the training punishes errors that are larger than claimed *and* error bars that are wider than needed.
+      We train *several networks* (5 or 10) and combine them: where they *disagree*, the error bar grows
+    - **Binning-independent:** every telescope and every data reduction cuts the spectrum into *different wavelength bins*. A usual network works only for the *one* binning it was
+      trained on. Ours gets each bin with its *position, width, depth and noise*, and is trained on *1 million random binnings* → *one network* for many instruments, no retraining
+    - **Not the real simulator yet:** the binning-independent networks learn from our own *simplified simulator*: one formula, one temperature per planet, *no clouds*. Fast enough
+      for the > 100 million training spectra, good enough to develop the *method*, not for statements about real planets
 
-    **Not solved yet:** for planets unlike the training data the error bars can be too small, and we cannot trust results on real planets yet.
-    Right now we are making the noise in the training more realistic; the first results are good, the decisive test is still open.
+    **Works, on simulated spectra:** the error bars are *right* for planets like those in the training data · on the Ariel bins, the one network is *as accurate* as networks
+    trained only for Ariel
 
-    **Next:** replace our simplified simulator with a more realistic one, then go back to the real planet WASP-39b.
+    **Not solved yet:** for planets *unlike the training data* the error bars can be *too small* · results on *real planets* cannot be trusted yet · the *noise* in the training is
+    being made more realistic (first results good, decisive test still open)
+
+    **Next:** install the *real simulator*, then go back to the real planet *WASP-39b*
     ///
 
+    **Binning-independent:** one network, any bins (real predictions for one simulated planet, more in section 8)
+    """)
+
+
+@app.cell
+def _(DATA, mo):
+    mo.Html((DATA / "net_summary_binning.svg").read_text())
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **Uncertainties:** where the error bars come from
+    """)
+
+
+@app.cell
+def _(DATA, mo):
+    mo.Html((DATA / "net_summary_errorbars.svg").read_text())
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     # Part 1: what we did
     """)
 

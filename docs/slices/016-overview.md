@@ -71,6 +71,8 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-16 (Marco: "In short" was too simple): box rewritten (uncertainties and how, binning-independent and what it means, simplified simulator; key words in italics;
+  networks *predict*, not "read"); two figures below it, `docs/overview/draw_summary.py`: one planet in three binnings with the stored predictions of section 8, and a sketch of the error bars.
 - 2026-12-16 (Marco: training curves etc. look good; put the first results of 015 in): section 13 = **preliminary** results of 015 (noise shapes vs WASP-39b, old / new
   network on old / new noise, open points); 12: published WASP-39b error bars found, ≈ 0.27× the assumed ones (plots still use the assumed ones); summary, slice table,
   story, 2.4, 10.1, 11.4, 14 adapted. Order (Marco): finish 015 → install the new simulator; WASP-39b in 015 = "another first look". `extract_plots.py noise`
