@@ -51,7 +51,7 @@ def _(date, pl):
             ("014", "training, WASP-39b look", "any binning", date(2026, 12, 14), date(2026, 12, 15),
              "Does other training help?", "No, converged. Found: network reads *T* from the **noise level**"),
             ("015", "noise", "any binning", date(2026, 12, 15), date(2026, 12, 16),
-             "Noise independent of the planet?", "*First results:* retrained network copes with old and new noise; on the new noise the error bars no longer give *T* away"),
+             "Noise independent of the planet?", "**Yes**: retrained network is as accurate, and its error bars no longer give *T* away. WASP-39b still out of range: JWST noise looks different"),
         ],
         schema=["slice", "name", "theme", "start", "end", "question", "answer"],
         orient="row",
@@ -109,10 +109,10 @@ def _(mo):
       for the > 100 million training spectra, good enough to develop the *method*, not for statements about real planets
 
     **Works, on simulated spectra:** the error bars are *right* for planets like those in the training data · on the Ariel bins, the one network is *as accurate* as networks
-    trained only for Ariel
+    trained only for Ariel · the *noise* in the training no longer gives the planet away
 
-    **Not solved yet:** for planets *unlike the training data* the error bars can be *too small* · results on *real planets* cannot be trusted yet · the *noise* in the training is
-    being made more realistic (first results good)
+    **Not solved yet:** for planets *unlike the training data* the error bars can be *too small* · results on *real planets* cannot be trusted yet: the noise
+    of *JWST* varies with wavelength in a way that our training does not contain
 
     **Next:** install the *real simulator*, then go back to the real planet *WASP-39b*
     ///
@@ -262,17 +262,18 @@ def _(mo):
     - Then realistic spectra → **Set Transformer**, on the Ariel bins within 1 % of a network trained only for them
     - More steps, bigger model, other learning rates: ≤ 1 % → close to a floor
 
-    **Noise** · 015, *first results*
+    **Noise** · 015
 
     - Our generator ties the noise to the planet, so the network reads *T* from the error bars → make the noise independent
     - Retrained: as accurate as before, on the old *and* the new noise. On the new noise, changing only the error bars no longer shifts *T* systematically
+    - WASP-39b with its published error bars: the networks still warn, because JWST's noise has another shape than the training noise. Only H₂O is robust
     """)
 
 
 @app.cell
 def _(DATA, INK, alt, pl):
     # Part 2: one look for all charts
-    BLUE, ORANGE, GREY = "#257de0", "#f47230", "#9aa0a6"
+    BLUE, ORANGE, GREY, TEAL = "#257de0", "#f47230", "#9aa0a6", "#12806a"
     PARAMS = ["T", "H2O", "CO2", "CH4", "CO", "NH3"]
     NAMES = {"T": "Temperature", "H2O": "H2O", "CO2": "CO2", "CH4": "CH4", "CO": "CO", "NH3": "NH3"}
     UNITS = {p: "T (K)" if p == "T" else f"log X({n})" for p, n in NAMES.items()}
@@ -311,6 +312,7 @@ def _(DATA, INK, alt, pl):
         NAMES,
         ORANGE,
         PARAMS,
+        TEAL,
         UNITS,
         colors,
         rule,
@@ -1979,8 +1981,8 @@ def _(BLUE, INK, NAMES, alt, pl, styled, table, wavelength_axis):
 def _(mo):
     mo.md(r"""
     - Our file has no error bars → **assumed** here, then scaled by ¼ … 4
-    - **New (slice 015): the published error bars are found**, ≈ 0.27× the assumed ones, so near the left end (¼). There this network is far outside its training range
-      → not a better answer; repeated with the new network in section 13
+    - **Found later (slice 015): the published error bars**, ≈ 0.27× the assumed ones, so near the left end (¼). There this network is far outside its training range
+      → not a better answer; repeated with the new networks in section 13
     - H₂O and CO₂ hardly move; **temperature: 1200–1800 K, depending on the assumption**
     - Simplified generator, guessed bin edges, mostly outside the training range → numbers not trustworthy yet
 
@@ -2001,13 +2003,10 @@ def _(mo):
     - CO: 4.5–4.8 µm · H2O: mostly below 1 µm and 1–2 µm
     - The maps hardly change with the assumed error bars (correlation ≥ 0.93 for × ½ and × 2)
 
-    ## 13. Noise independent of the planet (slice 015): first results
-
-    /// admonition | Preliminary
-    Slice 015 is not finished: a training with broader noise is missing.
-    ///
+    ## 13. Noise independent of the planet (slice 015)
 
     - **New noise for the training:** level drawn at random (0.3–300 ppm, at most 3 % of the depth), variation with wavelength taken from a random Ariel Big Challenge spectrum
+    - **Broader noise:** the same, plus a random smooth tilt and more scatter from bin to bin → one more network
     - **The error bars no longer tell *T*:** share of the variation of *T* that they explain together with the mean depth: old noise 32 %, new noise 16 %, **mean depth alone 16 %**
       (Ariel bins; measured on the spectra, without our networks)
     """)
@@ -2047,35 +2046,35 @@ def _(
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **Real JWST noise looks different:** only 6 % of the PRISM bins lie inside the orange band → WASP-39b would still be unfamiliar
-    - A third, broader noise with more shapes is prepared; its training run was stopped by a bug (fixed) and not restarted yet
+    - **Real JWST noise looks different:** from 1.5 µm on the training noise rises, the PRISM noise first *falls* and then rises late (2–5 µm: 4–5× below the orange line). Only 6 % of its bins lie inside the orange band
+    - The broader noise covers 76 % of the PRISM bins, but bin by bin: a curve that stays so low over the whole 2–5 µm is still rare
 
-    **Old and new network on old and new noise** (same planets and bins, only the noise differs)
+    **Old and new networks on old and new noise** (same planets and bins, only the noise differs)
     """)
 
 
 @app.cell
-def _(BLUE, INK, ORANGE, alt, colors, pl, rule, styled, table):
+def _(BLUE, INK, ORANGE, TEAL, alt, colors, pl, rule, styled, table):
     noise_models = (
         table("noise_models")
         .group_by("bins", "noise", "model", maintain_order=True)
         .agg(pl.col("error_T", "error_mean", "inside", "warned").mean())
         .filter(pl.col("noise") != "broad")
-        .with_columns(network=pl.col("model").replace_strict({"old": "trained on old noise", "new": "trained on new noise"}), noise=pl.col("noise") + " noise")
+        .with_columns(network=pl.col("model").replace_strict({"old": "trained on old noise", "new": "trained on new noise", "broad": "trained on broader noise"}), noise=pl.col("noise") + " noise")
     )
-    networks_scale, networks_legend = colors({"trained on old noise": BLUE, "trained on new noise": ORANGE})
+    networks_scale, networks_legend = colors({"trained on old noise": BLUE, "trained on new noise": ORANGE, "trained on broader noise": TEAL})
 
 
     def noise_panel(bins, field, title, first):
-        networks = ["trained on old noise", "trained on new noise"]
+        networks = ["trained on old noise", "trained on new noise", "trained on broader noise"]
         base = alt.Chart(noise_models.filter(pl.col("bins") == bins)).encode(
             x=alt.X("noise:N", sort=["old noise", "new noise"], title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("network:N", sort=networks),
             y=alt.Y(f"{field}:Q", title="error (1 = knows nothing)" if first else None, scale=alt.Scale(domain=[0, 1.55], nice=False)))
         bars = base.mark_bar().encode(
             color=alt.Color("network:N", scale=networks_scale, legend=networks_legend),
             tooltip=["bins", "noise", "network", alt.Tooltip(f"{field}:Q", format=".3f"), alt.Tooltip("inside:Q", title="inside 1σ", format=".0%"), alt.Tooltip("warned:Q", title="warnings", format=".0%")])
-        numbers = base.mark_text(dy=-7, fontSize=12, color=INK).encode(text=alt.Text(f"{field}:Q", format=".2f"))
-        return (rule(1) + bars + numbers).properties(width=175, height=210, title=title)
+        numbers = base.mark_text(dy=-7, fontSize=11, color=INK).encode(text=alt.Text(f"{field}:Q", format=".2f"))
+        return (rule(1) + bars + numbers).properties(width=190, height=210, title=title)
 
 
     fig_noise_models = styled(alt.hconcat(
@@ -2087,11 +2086,11 @@ def _(BLUE, INK, ORANGE, alt, colors, pl, rule, styled, table):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **The new network handles both**, and loses almost nothing on the old noise (mean error +1 to +2 %, *T* +4 to +5 %)
+    - **The new networks handle both**, and lose almost nothing on the old noise (mean error +1 to +2 %, *T* +4 to +5 %)
     - **The old network fails on the new noise:** worse than knowing nothing for *T*. Probably two reasons, not separated: the give-away of 11.4, and noise it has never seen (it warns on 79 % of the Ariel spectra itself)
-    - Error bars of the new network still about right: 65–70 % inside 1σ
-    - Noise shapes it never saw (closer to JWST): mean error only 0.43 → 0.44 (Ariel bins)
-    - (Error in prior widths, mean of 2 ensembles of 5 each, Set Transformer trained for 100k steps. Old and new noise also differ in strength: compare the two networks, not the two noises)
+    - Error bars of the new networks still about right: 65–70 % inside 1σ
+    - **Training on broader noise costs nothing** here, and helps a little on broader noise (Ariel bins, mean error 0.43 instead of 0.44)
+    - (Error in prior widths, mean of 2 ensembles of 5 each, Set Transformer trained for 100k steps. Old and new noise also differ in strength: compare the networks, not the noises)
 
     **The decisive test: change only the error bars, as in 11.4**
     """)
@@ -2127,6 +2126,7 @@ def _(mo):
     - **Passed on the new noise:** no systematic shift any more, *T* at most 0.016 prior widths ≈ 10 K (old network: up to 0.17 ≈ 110 K). Limit fixed before the test: 0.03
     - **Single spectra** still move a little, up or down: typically 0.02–0.05 for *T* (old network: 0.13–0.21). Some of this is right: noisier bins should count less
     - **Not passed on the old noise with the Ariel bins** (dashed): *T* shifts almost as before, reason unknown. With random binnings it does not
+    - The network trained on broader noise (not shown) behaves in the same way
     - (Median over 1000 spectra, 1 ensemble of 5 per network)
 
     **WASP-39b with its published error bars: another first look, *not* a result**
@@ -2134,9 +2134,9 @@ def _(mo):
 
 
 @app.cell
-def _(BLUE, NAMES, ORANGE, alt, colors, pl, styled, table):
-    real_names = {"old": "old network", "new": "new network"}
-    real_scale, real_legend = colors({"old network": BLUE, "new network": ORANGE})
+def _(BLUE, NAMES, ORANGE, TEAL, alt, colors, pl, styled, table):
+    real_names = {"old": "old network", "new": "new network", "broad": "new network, broader noise"}
+    real_scale, real_legend = colors({"old network": BLUE, "new network": ORANGE, "new network, broader noise": TEAL})
     real_scan = table("wasp_real_scan").with_columns(
         network=pl.col("model").replace_strict(real_names), low=pl.col("mean") - pl.col("sd"), high=pl.col("mean") + pl.col("sd"),
         state=pl.when(pl.col("warned")).then(pl.lit("warning")).otherwise(pl.lit("no warning")))
@@ -2166,9 +2166,9 @@ def _(BLUE, NAMES, ORANGE, alt, colors, pl, styled, table):
 def _(mo):
     mo.md(r"""
     - Two lines per network = two separately trained ensembles · open circle = the network **warns** · band: 1σ of one new ensemble
-    - **Both networks warn at the published error bars (× 1)** → numbers not trustworthy
-    - **Abundances of the new network are stable** against the size of the error bars; stable does not mean right
-    - **Temperature is not:** ≈ 1480 ± 440 K at × 1, but 1100 to 2300 K over the whole range
+    - **All networks warn at the published error bars (× 1)** → numbers not trustworthy. The broader noise did not change that
+    - **Temperature** depends on the size of the error bars: 1440–1560 K (± 430–510 K) at × 1, but 1100 to 2300 K over the whole range
+    - Abundances of the new networks hardly do. But their *shape* matters, see below
 
     **Why the warning? It comes from the *shape* of the noise** (same depths, same noise at 1.5 µm, only the change with wavelength replaced)
     """)
@@ -2195,15 +2195,55 @@ def _(alt, pl, real_legend, real_names, real_scale, state_fill, styled, table):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - With noise shaped like in the training the new network **does not warn**: the problem is the noise, not the spectrum itself
-    - The noise shape alone moves *T* by up to ≈ 1000 K → **the training must contain JWST-like noise** before *T* of WASP-39b means anything
-    - **No warning is no guarantee:** with equal noise at all wavelengths one new ensemble predicts 2350 K and does not warn
-    - Not checked yet: how much the noise shape moves the abundances
+    - With noise shaped like in the training the new networks **do not warn**: the problem is the noise, not the spectrum itself
+    - **Cause: the low noise from 2 to 5.4 µm** as a whole. One window of it alone is mostly no problem; neither the jump to MIRI nor the scatter between bins explains the warning
+    - The noise shape alone moves *T* by up to ≈ 1000 K
+    - **No warning is no guarantee:** with equal noise at all wavelengths three of the four new ensembles do not warn, and predict 2030–2350 K
 
-    **Still open in 015**
+    **Which predictions survive another noise shape?** (same depths, 16 noise shapes: published, training-like, and mixtures of the two)
+    """)
 
-    - Training with the broader noise (covers 76 % of the PRISM bins instead of 6 %), then WASP-39b again
-    - The new network warns on 24 % of normal Ariel spectra, reason unknown → its warning $D$ is not usable yet
+
+@app.cell
+def _(INK, NAMES, alt, pl, real_names, real_scale, styled, table):
+    swap = table("wasp_swap").filter(pl.col("model") != "old").with_columns(
+        network=pl.col("model").replace_strict(real_names), row=pl.col("model").replace_strict({"new": "new", "broad": "broader"}) + pl.lit(", ") + (pl.col("seed") + 1).cast(pl.String))
+    swap_published = (
+        swap.filter(pl.col("shape") == "all real")
+        .join(table("wasp_real_scan").filter(pl.col("k") == 1).select("model", "seed", "parameter", "sd"), on=["model", "seed", "parameter"])
+        .with_columns(low=pl.col("mean") - pl.col("sd"), high=pl.col("mean") + pl.col("sd"))
+    )
+
+
+    def swap_panel(p, first):
+        # the four abundances share one width in dex, so their spreads can be compared by eye
+        limits = {"T": [900, 2100], "H2O": [-6.4, -4.2], "CO2": [-7.8, -5.6], "CH4": [-8.4, -6.2], "CO": [-6.5, -4.3]}[p]
+        x = alt.X("mean:Q", title="K" if p == "T" else "log X", scale=alt.Scale(domain=limits, nice=False), axis=alt.Axis(tickCount=4))
+        y = alt.Y("row:N", sort=["new, 1", "new, 2", "broader, 1", "broader, 2"], title=None, axis=alt.Axis(labels=first, ticks=False, grid=True))
+        dots = alt.Chart(swap.filter((pl.col("parameter") == p) & (pl.col("shape") != "all real"))).mark_circle(size=55, opacity=0.5).encode(
+            x=x, y=y, color=alt.Color("network:N", scale=real_scale, legend=None), tooltip=["row", "shape", alt.Tooltip("mean:Q", format=".2f"), "warned"])
+        published = alt.Chart(swap_published.filter(pl.col("parameter") == p))
+        bar = published.mark_rule(color=INK, strokeWidth=1.5, clip=True).encode(x=alt.X("low:Q", scale=alt.Scale(domain=limits, nice=False)), x2="high:Q", y=y)
+        mark = published.mark_tick(color=INK, thickness=3, size=18).encode(x=x, y=y, tooltip=["row", alt.Tooltip("mean:Q", format=".2f"), alt.Tooltip("sd:Q", format=".2f")])
+        return (dots + bar + mark).properties(width=145, height=130, title=NAMES[p])
+
+
+    fig_wasp_swap = styled(alt.hconcat(*[swap_panel(p, p == "T") for p in ("T", "H2O", "CO2", "CH4", "CO")], spacing=12))
+    fig_wasp_swap
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - Black = published noise, with the predicted 1σ error bar · dots = the 15 other noise shapes · one row per ensemble (orange: new noise, green: broader noise)
+    - **Only H₂O is robust:** log X between −5.15 and −5.45 for every shape. Robust does not mean right: the networks still warn at the published noise
+    - **CH₄ is not:** −6.4 to −8.3, far more than its error bar. CO, CO₂ (0.7–0.8 dex) and *T* (1000–2000 K) depend on the shape, too
+    - → **The training needs JWST-like noise** before *T*, CH₄, CO₂ and CO of WASP-39b mean anything
+
+    **Still open**
+
+    - The new networks warn on 21–24 % of normal Ariel spectra with the new noise, reason unknown → their warning $D$ is not reliable yet
+    - The shift of *T* on the old noise with the Ariel bins
 
     ## 14. Where we stand
 
@@ -2211,17 +2251,18 @@ def _(mo):
 
     - Calibrated, accurate networks on spectra like the training spectra
     - One network for any binning, on simulated spectra
+    - Training noise that does not give the planet away
 
     **Open**
 
-    - Realistic noise (slice 015): first results good, section 13 lists what is missing
+    - Noise shaped like JWST's is missing in the training → WASP-39b is out of range (section 13)
     - Error bars far from the training data: repulsion setting still to be confirmed on an untouched range
     - Are we at the limit of what the spectra allow? Needs a classical retrieval to compare with
 
     **Next, in this order**
 
-    1. Finish slice 015: training with JWST-like noise, then another first look at WASP-39b
-    2. **Install the new, more realistic simulator** in place of our simplified generator
+    1. **The new, more realistic simulator** (PLATON) in place of our simplified generator: test, speed, first small data set (slice 017, started)
+    2. JWST-like noise shapes in the training
     3. Then WASP-39b properly
 
     ## 15. Questions one might ask

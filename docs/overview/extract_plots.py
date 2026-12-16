@@ -587,7 +587,8 @@ def noise():
     print("  PRISM bins inside the 5-95 % band of the new training noise:", round(float(inside[prism].mean()), 3))
 
     rows = []
-    models = {"old": RUNS / "2026_12_12_model_improvements/out_st_s{}", "new": RUNS / "2026_12_15_noise_independent/out/st_s{}"}
+    models = {"old": RUNS / "2026_12_12_model_improvements/out_st_s{}", "new": RUNS / "2026_12_15_noise_independent/out/st_s{}",
+              "broad": RUNS / "2026_12_15_noise_broad/out/st_s{}"}
     for model, path in models.items():
         for seed in (0, 1):
             sets = json.loads((Path(str(path).format(seed)) / "eval/summary.json").read_text())["sets"]
@@ -603,10 +604,13 @@ def noise():
     scans = Path("runs/2026_12_15_noise_independent/out")
     scans = next(d / scans for d in (MAIN, REPO.parent / "Exoplanets_Marco_015") if (d / scans / "sigma_scan_new_st_s0.npz").exists())
     shifts = []
-    for model in ("old", "new"):
+    for model in ("old", "new", "broad"):
         z = np.load(scans / f"sigma_scan_{model}_st_s0.npz")
         one = int(np.argmin(np.abs(z["ks"] - 1)))
-        for name, (bins, kind) in {"ariel": ("Ariel bins", "old"), "ariel_n": ("Ariel bins", "new"), "A": ("random binnings", "old"), "A_n": ("random binnings", "new")}.items():
+        for name, (bins, kind) in {"ariel": ("Ariel bins", "old"), "ariel_n": ("Ariel bins", "new"), "A": ("random binnings", "old"), "A_n": ("random binnings", "new"),
+                                   "ariel_b": ("Ariel bins", "broad"), "A_b": ("random binnings", "broad")}.items():
+            if f"{name}__mean" not in z:
+                continue
             moved = z[f"{name}__mean"] - z[f"{name}__mean"][one]
             shift, typical = np.median(moved, axis=1), np.median(np.abs(moved), axis=1)  # systematic; size for a single spectrum
             warned = (z[f"{name}__D"] > z["d_flag"]).mean(1)
@@ -621,7 +625,7 @@ def noise():
     real = Path("runs/2026_12_16_wasp39b_real_sigma/out")
     real = next(d / real for d in (MAIN, REPO.parent / "Exoplanets_Marco_015") if (d / real / "wasp39b_real.npz").exists())
     z, rows = np.load(real / "wasp39b_real.npz"), []
-    for model in ("old", "new"):
+    for model in ("old", "new", "broad"):
         for seed in (0, 1):
             key = f"native__{model}_s{seed}__"
             rows += [dict(model=model, seed=seed, parameter=PARAMS[j], k=float(k), mean=float(z[key + "mean"][i, j]), sd=float(z[key + "sd"][i, j]), warned=bool(z[key + "D"][i] > z[key + "d_flag"]))
@@ -629,12 +633,19 @@ def noise():
     save("wasp_real_scan", rows)
     rows, model = [], None
     for text in (real / "shape_check.log").read_text().splitlines():  # the shape check has only a log
-        if head := re.match(r"--- (old|new)_s(\d)", text):
+        if head := re.match(r"--- (old|new|broad)_s(\d)", text):
             model, seed = head.group(1), int(head.group(2))
         elif hit := re.match(r"\s+(real|flat shape|ABC median shape)\s+D\s+([\d.]+)\s+flagged ([\d.]+)\s+T\s+(\d+) K", text):
             rows.append(dict(model=model, seed=seed, shape=hit.group(1), T=float(hit.group(4)), warned=float(hit.group(3)) > 0.5))
-    assert len(rows) == 12, rows
+    assert len(rows) == 18, rows
     save("wasp_real_shape", rows)
+
+    # 16 noise shapes: published, training-like (ABC median), and mixtures that swap one of 7 wavelength windows (015, step 5c)
+    z = np.load(real / "window_swap.npz")
+    rows = [dict(model=model, seed=seed, shape=str(shape), parameter=PARAMS[j], mean=float(z[f"{model}_s{seed}__mean"][i, j]), warned=bool(z[f"{model}_s{seed}__D_rel"][i] > 1))
+            for model in ("old", "new", "broad") for seed in (0, 1) for i, shape in enumerate(z["names"]) for j in range(6)]
+    save("wasp_swap", rows)
+    print(pl.DataFrame(rows).filter(pl.col("model") != "old").group_by("parameter", maintain_order=True).agg(low=pl.col("mean").min(), high=pl.col("mean").max()))
 
 
 if __name__ == "__main__":

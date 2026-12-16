@@ -224,5 +224,7 @@ slice,folder,run,kind,networks,hours,hours_meta,hours_logged,end
 014,2026_12_14_batch_size,out_b512_25k_s0,complete,5,0.772,0.772,0.771,2026-12-15T11:56
 015,2026_12_15_noise_independent,out/st_s0,complete,5,2.978,2.978,2.977,2026-12-15T18:53
 015,2026_12_15_noise_independent,out/st_s1,complete,5,2.978,2.978,2.977,2026-12-15T18:53
+015,2026_12_15_noise_broad,out/st_s0,complete,5,2.974,2.974,2.974,2026-12-16T14:21
+015,2026_12_15_noise_broad,out/st_s1,complete,5,2.973,2.973,2.972,2026-12-16T14:21
 015,2026_12_15_noise_broad,out_broken/st_s0,stopped,5,0.239,,0.239,2026-12-16T03:15
 015,2026_12_15_noise_broad,out_broken/st_s1,stopped,5,0.241,,0.241,2026-12-16T03:16

@@ -11,3 +11,9 @@ new,0,ABC median shape,1341.0,false
 new,1,real,1480.0,true
 new,1,flat shape,2278.0,true
 new,1,ABC median shape,1250.0,false
+broad,0,real,1443.0,true
+broad,0,flat shape,2032.0,false
+broad,0,ABC median shape,1315.0,false
+broad,1,real,1556.0,true
+broad,1,flat shape,2325.0,false
+broad,1,ABC median shape,1316.0,false

@@ -71,6 +71,10 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-16 (Marco: "update the 016 notebook with the final 015 results"; 015 is closed and in `main`): section 13 no longer preliminary: network trained on broader noise added
+  to the accuracy and WASP-39b charts (`extract_plots.py noise`), cause of the warning (low PRISM noise, 2–5.4 µm), new chart of the predictions for 16 noise shapes (`wasp_swap.csv`,
+  from 015's `window_swap.npz`). Summary, slice table, story, 12, 14 adapted; `extract.py` rerun (+2 runs, 10 networks: 201 runs, ≈ 121 h GPU). Nothing trained or predicted.
+  H2O spans −5.15 … −5.45 over all shapes (015 writes −5.3 … −5.4; the upper end comes from the training-like noise at 0.5–0.8 µm).
 - 2026-12-16 (015 ran WASP-39b with the published σ): added to section 13 (`wasp_real_scan.csv`, `wasp_real_shape.csv`; from `runs/2026_12_16_wasp39b_real_sigma/out` in the
   015 worktree, the shape check parsed from its log): both networks warn at k = 1; abundances of the new one stable, T not; the warning comes from the noise shape.
   The σ × k files of 015 are in the main checkout now. Sections 12, 14 adapted.

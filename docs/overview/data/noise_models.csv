@@ -19,3 +19,15 @@ new,1,Ariel bins,broad,0.3747,0.44125,0.70233,0.3102
 new,1,random binnings,old,0.67049,0.70726,0.65027,0.0
 new,1,random binnings,new,0.62094,0.70459,0.6623,0.05
 new,1,random binnings,broad,0.63051,0.71276,0.6619,0.0872
+broad,0,Ariel bins,old,0.41404,0.42318,0.68543,0.0
+broad,0,Ariel bins,new,0.3551,0.42976,0.7069,0.2146
+broad,0,Ariel bins,broad,0.35218,0.42973,0.71433,0.2402
+broad,0,random binnings,old,0.66963,0.70751,0.64787,0.0
+broad,0,random binnings,new,0.62032,0.70439,0.658,0.0398
+broad,0,random binnings,broad,0.62317,0.70878,0.6605,0.05
+broad,1,Ariel bins,old,0.41034,0.42225,0.68013,0.0
+broad,1,Ariel bins,new,0.35402,0.42954,0.7003,0.2048
+broad,1,Ariel bins,broad,0.35192,0.42975,0.70523,0.2302
+broad,1,random binnings,old,0.67026,0.70749,0.64823,0.0
+broad,1,random binnings,new,0.62062,0.70426,0.65913,0.042
+broad,1,random binnings,broad,0.62279,0.70849,0.6601,0.05
