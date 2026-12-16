@@ -1,5 +1,5 @@
 # 016: Overview of the project so far
-Status: in progress (Parts 1 and 2 written, waiting for Marco's feedback) | Created: 2026-12-15 | Depends on: 001–014 (results), 015 (noise; added when it is done) | Branch: `slice-016-overview` (worktree `../Exoplanets_Marco_016`)
+Status: **done** 2026-12-16 (Marco's OK) | Created: 2026-12-15 | Depends on: 001–015 (results) | Branch: `slice-016-overview` (worktree `../Exoplanets_Marco_016`)
 
 ## Goal
 One place that shows what we have done and found, before the next phase (the actual simulator) starts: a marimo notebook, then maybe a PPT from the same
@@ -57,10 +57,10 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 - [x] 0. Marco: start with the counts and Part 1 (2026-12-15).
 - [x] 1. Counts and times per slice: `extract.py`, part "runs"; crashed / probe / branch runs separated; cross-check with the 013 run table.
 - [x] 2. Part 1 of the notebook (timeline, table, cost, bullets); Marco: go on with Part 2 (2026-12-15).
-- [ ] 3. Part 2 (extended 2026-12-15, see log; the section table above has the old numbers): plot data (`extract_plots.py`), plots, bullets written 2026-12-15 → Marco's feedback.
+- [x] 3. Part 2 (extended 2026-12-15, see log; the section table above has the old numbers): plot data (`extract_plots.py`), plots, bullets written 2026-12-15 → Marco: "I like it" (2026-12-16).
 - [x] 4. `marimo check --fix`; HTML export (not committed); redo after changes.
-- [ ] 5. PPT, if wanted: ≈ 12–15 slides, one message and one plot per slide, from the notebook's figures; pptxgenjs recipe in RUNBOOK, own folder `docs/slides/overview/`.
-- [ ] 6. When 015 is closed: rebase onto `main`, fill section 13, the 015 row and the WASP-39b section; then close.
+- [ ] 5. PPT: not done, postponed by Marco (2026-12-15). If wanted: ≈ 12–15 slides, one message and one plot per slide, from the notebook's figures; pptxgenjs recipe in RUNBOOK, own folder `docs/slides/overview/`.
+- [x] 6. When 015 is closed: rebase onto `main`, fill section 13, the 015 row and the WASP-39b section; then close.
 
 ## Definition of done
 - `notebooks/slice_016_overview.py` runs from the tracked data only, `marimo check` clean; every number traceable to RESULTS or a run folder.
@@ -71,6 +71,9 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
 2. PPT: postponed by Marco (2026-12-15).
 
 ## Log
+- 2026-12-16 (session 3, end): **slice closed** (Marco: "close 016"). Rebased onto `main` (`feb38aa`; only neighbouring table rows in conflict; backup tag
+  `backup/slice-016-pre-rebase`). Marco on the general-knowledge numbers: "let's be cautious" → "hours per planet" and "thousands to millions of spectra" removed;
+  "overshoots" (section 6) now "no longer too small, but now 2× too wide".
 - 2026-12-16 (Marco: "update the 016 notebook with the final 015 results"; 015 is closed and in `main`): section 13 no longer preliminary: network trained on broader noise added
   to the accuracy and WASP-39b charts (`extract_plots.py noise`), cause of the warning (low PRISM noise, 2–5.4 µm), new chart of the predictions for 16 noise shapes (`wasp_swap.csv`,
   from 015's `window_swap.npz`). Summary, slice table, story, 12, 14 adapted; `extract.py` rerun (+2 runs, 10 networks: 201 runs, ≈ 121 h GPU). Nothing trained or predicted.
@@ -114,5 +117,15 @@ fold-out. Each claim names its data: 005–008 = our 105,887 simulated spectra (
   notebook Part 1 written; `marimo check` clean, run headless, charts checked as PNG.
 - 2026-12-15: created (Marco). Worktree from `main` (`83f9c65`). Read all slice outcomes, the notebook outlines and the exported 013 / deck figures; counted runs. Plan drafted.
 
-## Outcome
-(filled in when done)
+## Outcome (2026-12-16)
+- **`notebooks/slice_016_overview.py`**: the project so far (slices 001–015) for Marco and the supervisor. Summary with two figures; Part 1 timeline, slice table, cost;
+  Part 2 glossary and 15 sections (task, simulators, networks, training, error bars, toy, realistic spectra, attribution, WASP-39b, noise, next steps).
+- It reads only small tracked tables (`docs/overview/data/`, 1.4 MB), so it opens without the run folders. They are rebuilt by `docs/overview/extract.py`, `extract_plots.py`,
+  `draw_networks.py`, `draw_summary.py`; standalone HTML: `export_html.py` (not committed).
+- Counted: 201 completed runs, ≈ 1,680 networks, ≈ 121 h of GPU use (parallel runs counted once).
+- Where we stand, in one line each: error bars right for planets like the training data, can be too small elsewhere · one network for any binning, on the Ariel bins as accurate
+  as Ariel-only networks · training noise no longer gives the planet away · WASP-39b still out of range (JWST noise shape), only H2O robust.
+- No training; few new evaluations of stored models (errors per temperature range and along T, answers for four binnings).
+- Found on the way: the 012 variants were compared on the test sets → a final number needs a fresh test set. H2O of WASP-39b spans −5.15 … −5.45 over 015's noise shapes
+  (015 writes −5.3 … −5.4).
+- Not done: PPT (postponed by Marco). Next: PLATON (slice 017) → JWST-like noise in the training → WASP-39b properly.

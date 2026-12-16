@@ -345,7 +345,7 @@ def _(mo):
     - **ppm:** $10^{-6}$ in transit depth. 100 ppm = 0.01 %
     - **Binning:** the list of wavelength intervals over which the telescope averages. **Resolution** $R = \lambda/\Delta\lambda$: large $R$ = narrow bins
     - **Ariel bins:** the 52 bins from 0.5 to 7.8 µm of our simulated data (the CNN first used 51 of them). Ariel = ESA space telescope, not launched yet
-    - **Retrieval:** going back from the spectrum to the parameters. Classical: compute the posterior (next box) for each planet with a sampler, thousands to millions of simulated spectra per planet
+    - **Retrieval:** going back from the spectrum to the parameters. Classical: compute the posterior (next box) for each planet with a sampler, which simulates very many spectra for each planet
     ///
 
     /// details | Probability: prior, posterior, Gaussian output, NLL, KL divergence
@@ -500,7 +500,7 @@ def _(BLUE, INK, PARAMS, UNITS, alt, pl, styled, table, wavelength_axis):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - Classical retrieval: hours per planet. Network: instantly, once trained
+    - Classical retrieval: a new, slow search for every planet. Network: instantly, once trained (speed not compared by us)
     - Only useful if the **error bars can be trusted** → sections 5 and 6
     """)
 
@@ -1306,7 +1306,7 @@ def _(mo):
     mo.md(r"""
     - In the gap: *T* ≈ 10 K too high for **all** networks; they agree, so the error bar stays small. WASP-39b lies in this range
     - **Where** repulsion acts matters: on the training spectra no effect, **on the new spectra it helps**
-    - Hot planets: close to honest, CO still 2× too small. Gap: overshoots, now 2× too wide
+    - Hot planets: close to honest, CO still 2× too small. Gap: no longer too small, but now 2× too wide
     - Caveat: strength tuned on the same removed planets; a third, untouched range is still to be tested
     """)
 

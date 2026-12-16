@@ -105,6 +105,8 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
   retrained Set Transformer no longer reads θ from σ (σ × k passes) and is as accurate on the new noise as the old model on the old one.
   WASP-39b with its published σ is out of range for every model: its PRISM σ is flat / falling from 1.5 to 5 µm, unlike the ABC-based
   training shapes. Robust: H2O −5.3…−5.4; T, CH4, CO depend on the σ shape. Next slice: open (Marco).
+- **2026-12-16 (slice 016 closed, Marco's OK):** overview notebook of slices 001–015, `notebooks/slice_016_overview.py` (reads tracked tables in `docs/overview/data/`).
+  Next: PLATON as the new simulator (slice 017), then JWST-like noise in the training, then WASP-39b.
 
 ## Active / next slices
 | Slice | Status |
@@ -124,6 +126,7 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [013 binning-independent evaluation](slices/013-binning-eval.md) | **done** 2026-12-14 (Marco's OK): evaluation only (no training); one notebook with the overview for Marco's supervisor (Part A toy check, Part B realistic: data, models, normalization, training, results, calibration; all-runs table; no WASP-39b); figures also as PNG / PDF |
 | [014 lr and training](slices/014-lr-training.md) | **done** 2026-12-15 (Marco's OK): no training change helps (restarts, constant low lr, smaller batches); IG; the model reads T from the noise level; WASP-39b first look |
 | [015 noise](slices/015-noise.md) | **done** 2026-12-16 (Marco's OK): noise independent of the planet (`independent`, `broad`); retrained model passes σ × k; WASP-39b out of range because of its σ shape (flat red PRISM σ); H2O robust, T / CH4 / CO not |
+| [016 overview](slices/016-overview.md) | **done** 2026-12-16 (Marco's OK): overview notebook of the project so far; PPT postponed |
 | MCMC floor | **to-do, not a fixed slice** (Marco, 2026-12-15): draft `docs/plans/mcmc_floor_draft.md` (was slice 015) |
 
 ## Known issues / caveats
