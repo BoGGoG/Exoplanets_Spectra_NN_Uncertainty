@@ -1561,3 +1561,22 @@ NaN steps 0.03 % (skipped; independent run 0.01–0.02 %), no member rescued. Fi
   band per bin) did not mean the *joint* shape is typical. Features of the real σ (log10 σ of a 0.1 µm bin): residual about a deg-4 fit in
   ln λ 0.11 dex (training jitter 0.02–0.15), bin-to-bin sd 0.07 dex, a step of ≈ +0.3 dex from the last PRISM to the first MIRI bins
   (5.6 µm; a smooth tilt cannot make a step). Abundances (H2O, CO2, CH4, CO) agree between all four new models within 0.1 dex.
+
+## 2026-12-16 — slice 015, step 5b: which feature of WASP-39b's real σ puts the models out of range?
+`runs/2026_12_16_wasp39b_real_sigma/shape_diag.py` (GPU; `out/shape_diag.{log,npz}`, 015 worktree). Native layout, same depths, k = 1;
+σ variants: PRISM only (MIRI dropped); smooth (log10 σ of a 0.1 µm bin fitted in ln λ, PRISM deg 4, MIRI deg 1: no roughness, step kept);
+no step (MIRI σ scaled by −0.33 dex to continue PRISM); smooth + no step; PRISM only + smooth. Real σ: step +0.33 dex at 5.6 µm,
+roughness 0.11 dex (PRISM) / 0.02 (MIRI). D / D_flag, T (K):
+| σ | new s0 | new s1 | broad s0 | broad s1 | old s0 / s1 |
+|---|---|---|---|---|---|
+| real | 1.23 / 1488 | 1.72 / 1480 | 1.50 / 1443 | 1.19 / 1556 | 4.5 / 4.5 |
+| PRISM only | 1.22 / 1408 | 1.82 / 1362 | 1.56 / 1319 | 1.26 / 1462 | 5.3 / 4.3 |
+| smooth | 1.30 / 1462 | 1.58 / 1434 | 1.41 / 1426 | 1.10 / 1505 | 5.2 / 4.1 |
+| no step | 1.25 / 1766 | 1.54 / 1767 | 1.31 / 1735 | 1.04 / 1829 | 4.7 / 4.4 |
+| smooth, no step | 1.31 / 1826 | 1.45 / 1791 | 1.28 / 1808 | **0.98** / 1834 | 5.4 / 4.1 |
+| PRISM only, smooth | 1.21 / 1313 | 1.66 / 1272 | 1.42 / 1253 | 1.16 / 1379 | 5.8 / 4.0 |
+- **Neither the MIRI step, nor the roughness, nor MIRI at all is the reason:** every variant stays flagged (D / D_flag changes by ≤ 0.2;
+  only broad s1 with smooth + no step at 0.98). With the shape check (ABC shapes at the same depths and level → in range) the cause is the
+  **large-scale shape of the PRISM σ** itself.
+- **T follows the MIRI σ level**: removing the step (MIRI σ ÷ 2.1) raises T by ≈ 300 K (1440–1560 → 1740–1830 K); dropping MIRI lowers it
+  by 80–130 K. Abundances move ≤ 0.1 dex (NH3 up to 0.4) in every variant.

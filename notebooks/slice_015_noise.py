@@ -491,7 +491,8 @@ def _(mo):
     - **T still moves with k** (broad s0: 2040 K at k = 0.25 → 1240 K at k = 2) and is in range only from k ≈ 2.
     - Shape check: ABC shapes → in range, T ≈ 1300 K; real shape → flagged, T 1440–1560 K; flat → 2000–2300 K (broad: flat now in range).
     - → **T on WASP-39b hangs on the σ shape by several 100 K**; the broad shapes did not cover the real one (per-bin coverage ≠ joint shape).
-    - Real σ vs training: roughness 0.11 dex about a smooth fit (jitter 0.02–0.15), **step ≈ +0.3 dex PRISM → MIRI** (a smooth tilt has no step).
+    - Real σ vs training: roughness 0.11 dex about a smooth fit (jitter 0.02–0.15), step ≈ +0.3 dex PRISM → MIRI.
+    - **Diagnostics** (`shape_diag.py`): PRISM only, smoothed σ, no MIRI step → **still flagged** (D / D_flag 0.98–1.82): the cause is the large-scale PRISM σ shape. T follows the MIRI σ level (no step: +300 K); abundances move ≤ 0.1 dex.
     """)
 
 
@@ -500,7 +501,7 @@ def _(mo):
     mo.md(r"""
     ## Next
 
-    - Why the real σ shape is out of range: PRISM only (no MIRI step), smoothed real shape, more jitter.
+    - Which region of the PRISM σ shape puts WASP-39b out of range (window-wise swap with the ABC median shape).
     - Read WASP-39b's T only once a model is in range on its real σ; abundances look robust already.
     - Long D tail on the new noise (SNR?); the T shift on the old noise (ariel, k = 0.5).
     """)

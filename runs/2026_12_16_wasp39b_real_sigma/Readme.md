@@ -5,5 +5,6 @@
   108 "pairs"); σ × k, k = 0.25 … 4; IG at k = 0.5, 1, 2. GPU with `ATMO_PRED_CHUNK_SCALE=0.25`, ≈ 2 min.
 - `shape_check.py`: same depths, σ with the real level at 1.5 µm but another shape (flat, ABC median, 200 random ABC shapes): is the flag
   caused by the noise shape?
-- Outputs (gitignored): `out/wasp39b_real.npz`, `out/wasp39b_real.log`, `out/shape_check.log`. Results: RESULTS 2026-12-16 (slice 015, step 5).
+- `shape_diag.py`: which feature of the real σ? PRISM only, smoothed σ, MIRI step removed, combinations (k = 1, all models).
+- Outputs (gitignored): `out/wasp39b_real.npz`, `out/wasp39b_real.log`, `out/shape_check.log`, `out/shape_diag.{log,npz}`. Results: RESULTS 2026-12-16 (slice 015, step 5).
   The first run (old + new only) is kept as `out/*_v1.*`.

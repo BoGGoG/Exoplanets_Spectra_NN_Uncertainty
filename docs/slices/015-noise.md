@@ -60,6 +60,9 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (session 1, late afternoon): commit `62d490f` (Marco's OK). Shape diagnostics (Marco: on the GPU), `shape_diag.py`: PRISM only,
+  smoothed σ, MIRI step removed, combinations → **all still flagged** (D / D_flag 0.98–1.82 for new + broad). Cause: the large-scale shape of
+  the PRISM σ, not roughness or the MIRI step. T follows the MIRI σ level (no step: +300 K). RESULTS entry (step 5b).
 - 2026-12-16 (session 1, afternoon): **broad run done** (14:22; 100k, NaN steps 0.03 %, no rescue; val NLL −2.80 / −2.82; run worktree
   removed). Eval (GPU): equal to the independent model on `_n` and old noise, better on `_b` (F_b flagged 4 % vs 18 %); D_flag 1.02 / 1.03.
   σ × k (`sigma_scan.py` now takes `_b` sets): as the independent model (signed ≈ 0, |shift| T 0.04 / 0.05 on ariel_b / ariel_n).
