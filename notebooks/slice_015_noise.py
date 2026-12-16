@@ -32,6 +32,10 @@ def _():
     DATA = MAIN / "data"
     NEW_DIR = MAIN / "runs/2026_12_15_noise_independent/out"
     OLD_DIR = MAIN / "runs/2026_12_12_model_improvements"
+    BROAD_DIR = MAIN / "runs/2026_12_15_noise_broad/out"
+    # WASP-39b outputs: in the slice worktree until it is removed, then in the main checkout
+    WASP_DIR = next(d / "runs/2026_12_16_wasp39b_real_sigma/out" for d in (REPO, MAIN)
+                    if (d / "runs/2026_12_16_wasp39b_real_sigma/out/wasp39b_real.npz").exists())
     # sigma x k scans: written to the slice worktree's run dir, moved to the main checkout
     SCAN_DIR = next(d for d in (REPO / "runs/2026_12_15_noise_independent/out", NEW_DIR) if (d / "sigma_scan_new_st_s0.npz").exists())
     INK, GREY, BLUE, ORANGE, GREEN = "#1f2a44", "#9aa0a6", "#257de0", "#f47230", "#2e9e5b"
@@ -39,8 +43,10 @@ def _():
     LAM_TICKS = [0.5, 0.7, 1, 1.5, 2, 3, 4, 5, 7, 10]
     return (
         BLUE,
+        BROAD_DIR,
         DATA,
         G,
+        GREEN,
         GREY,
         INK,
         LAM_TICKS,
@@ -49,6 +55,7 @@ def _():
         ORANGE,
         PARAMS,
         SCAN_DIR,
+        WASP_DIR,
         alt,
         jax,
         json,
@@ -67,9 +74,9 @@ def _(mo):
     - New generator option `noise = "independent"`: level 0.3–300 ppm log-uniform, shape of a random ABC spectrum, **independent of the planet** (section 1, 2).
     - Retrained the 100k Set Transformer on it (2 seeds, section 3).
     - **New model on new noise ≈ old model on old noise**; the old model fails on the new noise (T worse than the prior); on the old noise the new model loses almost nothing (section 4).
-    - Real JWST error bars are flatter / bluer than ABC's → option `noise = "broad"` (random tilt); the independent model copes (RMSE +0.01–0.04) but flags more (section 1, 4). Broad run: prepared, not yet trained.
-    - **σ × k test passed** on the new noise: predictions no longer move with the error bars (section 5).
-    - Open: WASP-39b with its real error bars, the broad run.
+    - Real JWST error bars are flatter / bluer than ABC's → option `noise = "broad"` (random tilt) and a second run on it: **as good as the independent model**, better on broad shapes (sections 1, 3, 4).
+    - **σ × k test passed** on the new noise (signed median): predictions no longer move with the error bars (section 5).
+    - **WASP-39b with its real σ: still flagged** by all models; abundances stable, but **T depends on the σ shape** by several 100 K (section 6).
     """)
 
 
@@ -218,25 +225,28 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 3. Training on `noise = "independent"`
+    ## 3. Training on `noise = "independent"` and `"broad"`
 
     - Recipe of slice 012 (`out_st_s{0,1}`): Set Transformer, 5 members, 100k steps, batch 512, lr 2e-3 cosine, EMA. Only change: the noise.
-    - Validation set: also the new noise → not comparable with the old curves in absolute value.
+    - Validation set: each run's own noise → not comparable with the old curves (or with each other) in absolute value.
+    - Broad run: first try NaN (tilt → depth ≤ 0), fixed with a per-bin cap σ ≤ depth; rerun clean (0.03 % skipped steps).
     """)
 
 
 @app.cell
-def _(BLUE, NEW_DIR, ORANGE, alt, json, pl):
+def _(BROAD_DIR, GREEN, NEW_DIR, ORANGE, alt, json, pl):
     _rows = []
-    for _s in (0, 1):
-        for _line in (NEW_DIR / f"st_s{_s}/history.jsonl").read_text().splitlines():
-            _h = json.loads(_line)
-            _rows.append(dict(step=_h["step"], nll=_h["nll_ensemble"], seed=f"seed {_s}"))
+    for _run, _dir in (("independent", NEW_DIR), ("broad", BROAD_DIR)):
+        for _s in (0, 1):
+            for _line in (_dir / f"st_s{_s}/history.jsonl").read_text().splitlines():
+                _h = json.loads(_line)
+                _rows.append(dict(step=_h["step"], nll=_h["nll_ensemble"], run=_run, seed=f"seed {_s}"))
     alt.Chart(pl.DataFrame(_rows)).mark_line(point=True).encode(
         alt.X("step:Q", title="training step"), alt.Y("nll:Q", title="validation NLL (ensemble)", scale=alt.Scale(zero=False)),
-        alt.Color("seed:N", scale=alt.Scale(range=[BLUE, ORANGE]), title=None), tooltip=["step", "nll", "seed"],
-    ).properties(width=520, height=300, title=alt.Title("Training curves (noise = independent)",
-                                                       subtitle="validation: 2048 spectra with the new noise, random layouts"))
+        alt.Color("run:N", scale=alt.Scale(domain=["independent", "broad"], range=[ORANGE, GREEN]), title="noise"),
+        alt.StrokeDash("seed:N", title=None), tooltip=["run", "seed", "step", "nll"],
+    ).properties(width=520, height=300, title=alt.Title("Training curves",
+                                                       subtitle="validation: 2048 spectra with each run's own noise, random layouts"))
 
 
 @app.cell
@@ -246,13 +256,13 @@ def _(mo):
 
     - Same θ and planets in A / A_n / A_b (and ariel, F): **only the noise differs**.
     - `_n` = independent (ABC shapes), `_b` = broad shapes (not seen in training by either model).
-    - Old model = slice 012 `out_st_s{0,1}` (trained on the old noise); new = this slice.
+    - Old model = slice 012 `out_st_s{0,1}` (trained on the old noise); new = this slice, `noise = "independent"`; broad = `noise = "broad"`.
     """)
 
 
 @app.cell
-def _(NEW_DIR, OLD_DIR, PARAMS, json, np, pl):
-    _models = {"old": OLD_DIR / "out_st_s{}", "new": NEW_DIR / "st_s{}"}
+def _(BROAD_DIR, NEW_DIR, OLD_DIR, PARAMS, json, np, pl):
+    _models = {"old": OLD_DIR / "out_st_s{}", "new": NEW_DIR / "st_s{}", "broad": BROAD_DIR / "st_s{}"}
     _sets = ["A", "ariel", "F", "C", "C2", "A_n", "ariel_n", "F_n", "A_b", "ariel_b", "F_b"]
     _rows = []
     for _m, _p in _models.items():
@@ -272,18 +282,18 @@ def _(NEW_DIR, OLD_DIR, PARAMS, json, np, pl):
 
 
 @app.cell
-def _(BLUE, ORANGE, alt, cross_mean):
+def _(BLUE, GREEN, ORANGE, alt, cross_mean):
     _order = ["A", "ariel", "F", "C", "C2", "A_n", "ariel_n", "F_n", "A_b", "ariel_b", "F_b"]
     _base = alt.Chart(cross_mean).encode(
-        alt.X("set:N", sort=_order, title="test set"), alt.XOffset("model:N", sort=["old", "new"]),
-        alt.Color("model:N", scale=alt.Scale(domain=["old", "new"], range=[BLUE, ORANGE]), title="model"))
+        alt.X("set:N", sort=_order, title="test set"), alt.XOffset("model:N", sort=["old", "new", "broad"]),
+        alt.Color("model:N", scale=alt.Scale(domain=["old", "new", "broad"], range=[BLUE, ORANGE, GREEN]), title="model"))
     _t = _base.mark_bar().encode(alt.Y("rmse T:Q", title="RMSE / prior sd, T"), tooltip=["model", "set", "rmse T", "rmse CO"])
     _rule = alt.Chart().mark_rule(strokeDash=[4, 3], color="#888").encode(y=alt.datum(1.0))
     _f = _base.mark_bar().encode(alt.Y("flagged:Q", title="fraction flagged (D > D_flag)"), tooltip=["model", "set", "flagged", "D_flag"])
     ((_t + _rule).properties(width=620, height=240, title=alt.Title(
         "T error: old vs new model", subtitle="mean of 2 seeds; dashed: the prior (no information); _b sets: old model not evaluated"))
      & _f.properties(width=620, height=200, title=alt.Title(
-        "Flagged by member disagreement D", subtitle="threshold = 95 % of D on the model's own reference set (old: A, new: A_n)")))
+        "Flagged by member disagreement D", subtitle="threshold = 95 % of D on the model's own reference set (old: A, new: A_n, broad: A_b)")))
 
 
 @app.cell
@@ -301,7 +311,8 @@ def _(mo):
     - Calibrated: cov68 0.66–0.72.
     - D tracks the error better: Spearman ρ(D, error) −0.73…−0.79 on the new-noise sets (old model on A: −0.55).
     - **D_flag 0.99** (old 0.36): long D tail on A_n; 23–25 % of ariel_n flagged → to look at.
-    - Broad shapes (unseen): RMSE +0.01–0.04, more flagged (F_b 18 % vs F_n 3 %) → D notices the unfamiliar shapes.
+    - Broad shapes, unseen by the new model: RMSE +0.01–0.04, more flagged (F_b 18 % vs F_n 3 %) → D notices the unfamiliar shapes.
+    - **Broad model**: = new model on old and `_n` noise (within 0.01), better on `_b` (F_b NLL −9.24 vs −8.85, flagged 4 % vs 18 %). Training on broader shapes costs nothing here.
     """)
 
 
@@ -331,46 +342,53 @@ def _(mo):
 
     - First 1000 spectra of each set; **only σ scaled by k** (depths fixed); seed 0 of each model (`sigma_scan.py`, GPU).
     - Rule (fixed before the runs): median shift of the mean of T and CO < **0.03 z** at every k, and D flags ≤ 2 × the k = 1 count.
+    - Also shown: median **|shift|** (the signed median hides single spectra moving both ways; slice 016).
     """)
 
 
 @app.cell
 def _(G, SCAN_DIR, np, pl):
     _rows = []
-    for _m in ("old", "new"):
-        _z = np.load(SCAN_DIR / f"sigma_scan_{_m}_st_s0.npz")
+    # one file per model and seed 0; the new model's _b sets were scanned later into a second file
+    for _m, _tag in (("old", "old_st_s0"), ("new", "new_st_s0"), ("new", "new_st_s0_b"), ("broad", "broad_st_s0")):
+        _z = np.load(SCAN_DIR / f"sigma_scan_{_tag}.npz")
         _ks = _z["ks"]
         _i1 = int(np.where(_ks == 1.0)[0][0])
-        for _set in ("ariel", "A", "ariel_n", "A_n"):
-            _mean = _z[f"{_set}__mean"]
-            _shift = np.median(_mean - _mean[_i1], axis=1)
+        for _set in sorted({_f.split("__")[0] for _f in _z.files if "__" in _f}):
+            _d = _z[f"{_set}__mean"] - _z[f"{_set}__mean"][_i1]
+            _shift, _abs = np.median(_d, axis=1), np.median(np.abs(_d), axis=1)
             _flag = (_z[f"{_set}__D"] > float(_z["d_flag"])).mean(1)
             for _i, _k in enumerate(_ks):
                 for _j, _pn in enumerate(G.PARAM_NAMES):
-                    _rows.append(dict(model=_m, set=_set, k=float(_k), param=_pn, shift=float(_shift[_i, _j]), flagged=float(_flag[_i])))
+                    _rows.append(dict(model=_m, set=_set, k=float(_k), param=_pn, shift=float(_shift[_i, _j]),
+                                      abs_shift=float(_abs[_i, _j]), flagged=float(_flag[_i])))
     scan = pl.DataFrame(_rows)
     return (scan,)
 
 
 @app.cell
-def _(BLUE, ORANGE, alt, pl, scan):
-    _sets = ["ariel", "A", "ariel_n", "A_n"]
+def _(BLUE, GREEN, ORANGE, alt, pl, scan):
+    _sets = ["ariel", "A", "ariel_n", "A_n", "ariel_b", "A_b"]
     _x = alt.X("k:Q", scale=alt.Scale(type="log", domain=[0.5, 2]), axis=alt.Axis(values=[0.5, 0.71, 1, 1.41, 2]), title="σ × k")
-    _col = alt.Color("model:N", scale=alt.Scale(domain=["old", "new"], range=[BLUE, ORANGE]), title="model")
+    _col = alt.Color("model:N", scale=alt.Scale(domain=["old", "new", "broad"], range=[BLUE, ORANGE, GREEN]), title="model")
     _band = alt.Chart(pl.DataFrame({"lo": [-0.03], "hi": [0.03]})).mark_rect(opacity=0.12, color="#2e9e5b").encode(
         y="lo:Q", y2="hi:Q")
     _lines = alt.Chart().mark_line(point=True).encode(
         _x, alt.Y("shift:Q", title="median shift of the mean (z)"), _col, alt.StrokeDash("param:N", title="parameter"),
         tooltip=["model", "set", "param", "k", alt.Tooltip("shift:Q", format="+.3f")])
-    _shift = alt.layer(_band, _lines, data=scan.filter(pl.col("param").is_in(["T", "log_CO"]))).properties(width=210, height=200).facet(
+    _shift = alt.layer(_band, _lines, data=scan.filter(pl.col("param").is_in(["T", "log_CO"]))).properties(width=160, height=200).facet(
         column=alt.Column("set:N", sort=_sets, title=None))
+    _abs = alt.layer(_band, alt.Chart().mark_line(point=True).encode(
+        _x, alt.Y("abs_shift:Q", title="median |shift| of T (z)"), _col,
+        tooltip=["model", "set", "k", alt.Tooltip("abs_shift:Q", format=".3f")]),
+        data=scan.filter(pl.col("param") == "T")).properties(width=160, height=150).facet(column=alt.Column("set:N", sort=_sets, title=None))
     _flags = alt.Chart(scan.filter(pl.col("param") == "T")).mark_line(point=True).encode(
         _x, alt.Y("flagged:Q", title="fraction flagged"), _col, tooltip=["model", "set", "k", alt.Tooltip("flagged:Q", format=".2f")]
-    ).properties(width=210, height=150).facet(column=alt.Column("set:N", sort=_sets, title=None))
-    alt.vconcat(_shift, _flags).properties(title=alt.Title(
-        "σ × k: T and CO predictions (top) and D flags (bottom) when only σ is scaled",
+    ).properties(width=160, height=150).facet(column=alt.Column("set:N", sort=_sets, title=None))
+    alt.vconcat(_shift, _abs, _flags).properties(title=alt.Title(
+        "σ × k: T and CO predictions (top), median |shift| of T (middle) and D flags (bottom) when only σ is scaled",
         subtitle=["seed 0 of each model, 1000 spectra per set; green band: the rule's ±0.03 z; flags: D > the model's own D_flag",
-                  "ariel, A: old noise (slice 011); ariel_n, A_n: noise = independent (same θ and planets)"]))
+                  "ariel, A: old noise (slice 011); _n: noise = independent; _b: broad (same θ and planets); old model: no _b scan"]))
 
 
 @app.cell
@@ -381,6 +399,99 @@ def _(mo):
     - **Old model: fails everywhere**: T up to +0.17 z at k = 2, CO the opposite way; 52–97 % flagged on the new noise.
     - New model on the **old** noise, Ariel layout: T still moves at k = 0.5 (−0.10 z). The old noise shape is bluer than the ABC shapes (section 1); not looked into yet.
     - Flags of the new model fall with k (fewer at more noise).
+    - **Broad model ≈ new model** on every set (|shift| T 0.04–0.05 on ariel_n / ariel_b, 0.02–0.03 on A_n / A_b; same T shift on the old noise).
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 6. WASP-39b with its real error bars
+
+    - PRISM (FIREFLy) + MIRI LRS (Tiberius) with the **published σ**, 0.53–7.75 µm, 216 bins ("native"); MIRI bins overlapping PRISM dropped.
+    - σ × k, k = 0.25 … 4 (depths fixed): k = 1 is the answer, the rest shows how much it hangs on σ.
+    - D / D_flag > 1 → out of range (each model's own threshold).
+    """)
+
+
+@app.cell
+def _(G, WASP_DIR, np, pl):
+    _z = np.load(WASP_DIR / "wasp39b_real.npz")
+    _rows = []
+    for _m in ("old", "new", "broad"):
+        for _s in (0, 1):
+            _key = f"native__{_m}_s{_s}"
+            for _i, _k in enumerate(_z["ks"]):
+                _rows.append(dict(model=_m, seed=f"seed {_s}", k=float(_k), D_rel=float(_z[f"{_key}__D"][_i] / _z[f"{_key}__d_flag"]),
+                                  **{_pn: float(_z[f"{_key}__mean"][_i, _j]) for _j, _pn in enumerate(G.PARAM_NAMES)},
+                                  T_sd=float(_z[f"{_key}__sd"][_i, 0])))
+    wasp_pred = pl.DataFrame(_rows)
+    return (wasp_pred,)
+
+
+@app.cell
+def _(BLUE, GREEN, ORANGE, alt, pl, wasp_pred):
+    _x = alt.X("k:Q", scale=alt.Scale(type="log"), axis=alt.Axis(values=[0.25, 0.5, 1, 2, 4]), title="σ × k")
+    _col = alt.Color("model:N", scale=alt.Scale(domain=["old", "new", "broad"], range=[BLUE, ORANGE, GREEN]), title="model")
+    _dash = alt.StrokeDash("seed:N", title=None)
+    _t = alt.Chart(wasp_pred).mark_line(point=True).encode(
+        _x, alt.Y("T:Q", title="T (K)"), _col, _dash, tooltip=["model", "seed", "k", alt.Tooltip("T:Q", format=".0f"),
+                                                            alt.Tooltip("T_sd:Q", format=".0f")]
+    ).properties(width=300, height=240, title="T")
+    _d = alt.Chart(wasp_pred).mark_line(point=True).encode(
+        _x, alt.Y("D_rel:Q", scale=alt.Scale(type="log"), title="D / D_flag"), _col, _dash,
+        tooltip=["model", "seed", "k", alt.Tooltip("D_rel:Q", format=".2f")])
+    _one = alt.Chart(pl.DataFrame({"y": [1.0]})).mark_rule(strokeDash=[4, 3], color="#888").encode(y="y:Q")
+    _ab = wasp_pred.unpivot(["log_H2O", "log_CO2", "log_CH4", "log_CO"], index=["model", "seed", "k"], variable_name="param", value_name="log X")
+    _a = alt.Chart(_ab).mark_line(point=True).encode(
+        _x, alt.Y("log X:Q", scale=alt.Scale(zero=False), title="log X"), _col, _dash,
+        tooltip=["model", "seed", "param", "k", alt.Tooltip("log X:Q", format=".2f")]
+    ).properties(width=170, height=170).facet(column=alt.Column("param:N", title=None))
+    alt.vconcat(alt.hconcat(_t, (_d + _one).properties(width=300, height=240, title="out of range above the dashed line")), _a).properties(
+        title=alt.Title("WASP-39b (native, 216 bins): predictions vs σ × k", subtitle="k = 1: the published σ; seed 0 solid, seed 1 dashed"))
+
+
+@app.cell
+def _(WASP_DIR, pl):
+    # shape check: same depths, real sigma level at 1.5 um, other sigma shapes; parsed from the script's log
+    import re
+
+    _rows, _model = [], None
+    for _line in (WASP_DIR / "shape_check.log").read_text().splitlines():
+        if _line.startswith("--- "):
+            _model = _line.split()[1]
+            continue
+        _m = re.match(r"\s+(.+?)\s+D (?:median )?([\d.]+).*flagged ([\d.]+)\s+T\s+(\d+) K", _line)
+        if _m:
+            _rows.append(dict(model=_model, shape=_m.group(1), D=float(_m.group(2)), flagged=float(_m.group(3)), T=int(_m.group(4))))
+    shape_check = pl.DataFrame(_rows)
+    return (shape_check,)
+
+
+@app.cell
+def _(BLUE, GREEN, ORANGE, alt, pl, shape_check):
+    _order = ["real", "flat shape", "ABC median shape", "ABC shapes (200)"]
+    _c = shape_check.with_columns(pl.col("model").str.replace("_s", " s").alias("run"),
+                                  pl.col("model").str.extract(r"^(\w+?)_s").alias("family"))
+    alt.Chart(_c).mark_bar().encode(
+        alt.X("shape:N", sort=_order, title=None), alt.XOffset("run:N"), alt.Y("T:Q", title="T (K)"),
+        alt.Color("family:N", scale=alt.Scale(domain=["old", "new", "broad"], range=[BLUE, ORANGE, GREEN]), title="model"),
+        alt.Opacity("flagged:Q", scale=alt.Scale(domain=[0, 1], range=[0.35, 1]), title="flagged"),
+        tooltip=["run", "shape", "T", alt.Tooltip("D:Q", format=".2f"), alt.Tooltip("flagged:Q", format=".2f")],
+    ).properties(width=620, height=260, title=alt.Title(
+        "Shape check: same depths and σ level, other σ shapes",
+        subtitle=["T at k = 1; bars per model and seed; dark = flagged (D > D_flag; ABC shapes: fraction of 200, T = median)"]))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    - **Every model flags WASP-39b at its real σ** (broad D / D_flag 1.2–1.5; new 1.2–1.7; old 4.5).
+    - New and broad models: **abundances stable** over σ × 0.25 … 2 and agree within 0.1 dex: H2O −5.3…−5.4, CO2 −6.8…−6.9, CH4 −6.6, CO −5.4.
+    - **T still moves with k** (broad s0: 2040 K at k = 0.25 → 1240 K at k = 2) and is in range only from k ≈ 2.
+    - Shape check: ABC shapes → in range, T ≈ 1300 K; real shape → flagged, T 1440–1560 K; flat → 2000–2300 K (broad: flat now in range).
+    - → **T on WASP-39b hangs on the σ shape by several 100 K**; the broad shapes did not cover the real one (per-bin coverage ≠ joint shape).
+    - Real σ vs training: roughness 0.11 dex about a smooth fit (jitter 0.02–0.15), **step ≈ +0.3 dex PRISM → MIRI** (a smooth tilt has no step).
     """)
 
 
@@ -389,9 +500,9 @@ def _(mo):
     mo.md(r"""
     ## Next
 
-    - WASP-39b with its **real** error bars (PRISM + MIRI), old vs new model.
-    - Broad run (`runs/2026_12_15_noise_broad`, fixed per-bin cap): after Marco's OK.
-    - What drives the long D tail on the new noise (SNR?).
+    - Why the real σ shape is out of range: PRISM only (no MIRI step), smoothed real shape, more jitter.
+    - Read WASP-39b's T only once a model is in range on its real σ; abundances look robust already.
+    - Long D tail on the new noise (SNR?); the T shift on the old noise (ariel, k = 0.5).
     """)
 
 

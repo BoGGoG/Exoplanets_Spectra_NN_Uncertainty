@@ -3,7 +3,7 @@ Slice 015, step 4: the sigma x k test of slice 014 (`runs/2026_12_14_integrated_
 Scale only sigma by k = 0.5 ... 2 (depths fixed) on the first N spectra of each set; record the ensemble's mixture mean and log sd per parameter
 (standardized z) and the member disagreement D. Reading rule (slice plan, fixed before the runs): the model is fixed if |median shift| of the
 mean of T and of log X CO < 0.03 z at every k, and D flags at most 2x the k = 1 count at every k.
-Sets: ariel, A (noise of slice 011, as in 014) and ariel_n, A_n (noise = "independent"; same layouts, theta and planets).
+Sets: ariel, A (noise of slice 011, as in 014), ariel_n, A_n (noise = "independent") and ariel_b, A_b (noise = "broad"); same layouts, theta and planets.
 
     PYTHONPATH=. XLA_PYTHON_CLIENT_PREALLOCATE=false $JPY runs/2026_12_15_noise_independent/sigma_scan.py --model <run out dir> --tag <name>
         [--sets ariel,A,ariel_n,A_n] [--n 1000]
@@ -27,7 +27,8 @@ KS = np.array([0.5, 2**-0.5, 1.0, 2**0.5, 2.0])
 
 
 def spectra(gen, name, n):
-    base, noise = (name[:-2], "independent") if name.endswith("_n") else (name, "scale_height")
+    suffix = {"_n": "independent", "_b": "broad"}
+    base, noise = (name[:-2], suffix[name[-2:]]) if name[-2:] in suffix else (name, "scale_height")
     if base == "ariel":
         lays = [G.ariel_layout()] * n
     else:

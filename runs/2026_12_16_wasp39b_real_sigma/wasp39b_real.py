@@ -8,7 +8,8 @@ MIRI LRS (Tiberius, Powell et al. 2024), depth, sigma, bin edges. Choices:
   sigma propagated: R <= ~65).
 - sigma x k, k = 0.25 ... 4 (depths fixed): with the real sigma the k = 1 row is the answer; the scan shows how much it hangs on sigma.
 - IG w.r.t. the depths (`source_jax/atmo/attribution.py`, frozen normalization, flat baseline, 64 steps) at k = 0.5, 1, 2.
-Models: slice 012 `out_st_s{0,1}` (old noise) and slice 015 `st_s{0,1}` (noise = "independent"), same 100k recipe.
+Models: slice 012 `out_st_s{0,1}` (old noise), slice 015 `st_s{0,1}` (noise = "independent") and the broad run
+`runs/2026_12_15_noise_broad/out/st_s{0,1}` (noise = "broad"), same 100k recipe.
 
     PYTHONPATH=. ATMO_PRED_CHUNK_SCALE=0.25 $JPY runs/2026_12_16_wasp39b_real_sigma/wasp39b_real.py
 Output: runs/2026_12_16_wasp39b_real_sigma/out/wasp39b_real.npz, printed summary.
@@ -26,7 +27,8 @@ from source_jax.binning.layouts import pad
 
 MAIN = Path("../Exoplanets_Marco") if Path("../Exoplanets_Marco/runs").exists() else Path(".")
 MODELS = {f"old_s{s}": MAIN / f"runs/2026_12_12_model_improvements/out_st_s{s}" for s in (0, 1)} | {
-    f"new_s{s}": MAIN / f"runs/2026_12_15_noise_independent/out/st_s{s}" for s in (0, 1)}
+    f"new_s{s}": MAIN / f"runs/2026_12_15_noise_independent/out/st_s{s}" for s in (0, 1)} | {
+    f"broad_s{s}": MAIN / f"runs/2026_12_15_noise_broad/out/st_s{s}" for s in (0, 1)}
 DATA = Path("data/wasp39b_jwst/wasp39b_with_errors.npz")
 OUT = Path("runs/2026_12_16_wasp39b_real_sigma/out")
 KS = 2.0 ** np.arange(-2, 2.01, 0.5)          # sigma multipliers 0.25 ... 4

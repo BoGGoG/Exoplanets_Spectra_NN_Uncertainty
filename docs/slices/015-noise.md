@@ -37,8 +37,8 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
       seeds in parallel), the 100k recipe because 013 showed it within 0.1–0.9 % of 250k. If it is good: the 200k + 50k recipe for the final model
       (≈ 7 h, two seeds). Test sets: the 012 sets (old noise) + the same layouts and θ with the new noise (`ariel_n`, `A_n`, `F_n`; new seeds).
       Done 2026-12-15 (100k, `runs/2026_12_15_noise_independent`); the 250k recipe not yet decided.
-- [ ] 3b. **Broad run** (Marco 2026-12-15: broader noise shapes): `noise = "broad"`, `runs/2026_12_15_noise_broad`; first try failed (NaN, fixed
-      in `c931cd5`); restart only with Marco's OK.
+- [x] 3b. **Broad run** (Marco 2026-12-15: broader noise shapes): `noise = "broad"`, `runs/2026_12_15_noise_broad`; first try failed (NaN, fixed
+      in `c931cd5`); rerun 2026-12-16 done, evaluated (RESULTS step 3b). WASP-39b still flagged.
 - [ ] 4. **Evaluate** (CPU). Reading rules fixed before the runs:
       - **Fixed:** σ × k (k = 0.5 … 2) moves the median T and CO by < 0.03 z (today 0.10–0.17), and D flags ≤ 2× the k = 1 count at every k.
       - Accuracy: cross table old / new model × old / new noise (R̄ per set and parameter, NLL, calibration). Expected: the new model is worse on
@@ -60,6 +60,12 @@ a model retrained on it, and a check that it no longer reads θ from σ** — th
 3. Training budget: 100k first (≈ 2.8 h, two seeds), then the 250k recipe only if the 100k looks good?
 
 ## Log
+- 2026-12-16 (session 1, afternoon): **broad run done** (14:22; 100k, NaN steps 0.03 %, no rescue; val NLL −2.80 / −2.82; run worktree
+  removed). Eval (GPU): equal to the independent model on `_n` and old noise, better on `_b` (F_b flagged 4 % vs 18 %); D_flag 1.02 / 1.03.
+  σ × k (`sigma_scan.py` now takes `_b` sets): as the independent model (signed ≈ 0, |shift| T 0.04 / 0.05 on ariel_b / ariel_n).
+  **WASP-39b still flagged** (broad D 1.53 / 1.22 vs 1.02–1.03); flat shape now in range but T 2000–2300 K vs ≈ 1300 K (ABC shapes) vs
+  1440–1560 K (real shape): T still hangs on the σ shape. Abundances agree across new + broad models within 0.1 dex. Real σ: 0.11 dex
+  roughness, +0.3 dex step PRISM → MIRI. RESULTS entry (step 3b).
 - 2026-12-16 (slice 016's remark): the σ × k rule uses the median *signed* shift; median |shift| added to RESULTS: new model on ariel_n
   T 0.039 / 0.050 at k = 0.5 / 2 (CO 0.044 / 0.070), above 0.03, but 6–8× below the old model (0.30–0.36). `sigma_scan_*.npz` moved to the
   main checkout (`runs/2026_12_15_noise_independent/out/`).

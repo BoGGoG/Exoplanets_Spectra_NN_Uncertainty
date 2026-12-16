@@ -1521,3 +1521,43 @@ the ensemble mean (z) vs k = 1; flags = D > the model's D_flag. Outputs `runs/20
   The spectrum itself (depths) is not what puts the new model out of range.
 - Consequence: training shapes must cover real JWST shapes before WASP-39b's T can be read → the broad run (`noise = "broad"`, covers 76 %
   of the PRISM bins). The new model's abundances are already stable against the σ level; their dependence on the shape is not yet checked.
+
+## 2026-12-16 — slice 015, step 3b: the broad run (noise = "broad"); evaluation, σ × k, WASP-39b
+Runs `runs/2026_12_15_noise_broad/out/st_s{0,1}` (main checkout): same 100k recipe, only `noise = "broad"` (ABC shape × smooth Legendre
+tilt in ln λ × per-spectrum jitter 0.02–0.15 dex, per-bin cap σ ≤ c0; commit `c788429`; ≈ 3 h for both in parallel, from a detached worktree).
+NaN steps 0.03 % (skipped; independent run 0.01–0.02 %), no member rescued. Final val NLL (ensemble, broad noise) **−2.80 / −2.82**
+(independent run on its own noise −2.72 / −2.82). D_flag (95 % on A_b) 1.02 / 1.03. Evaluation as in steps 3–4 (GPU, `ATMO_PRED_CHUNK_SCALE=0.25`).
+| set | T RMSE / prior sd: independent model | broad model | flagged: independent | broad |
+|---|---|---|---|---|
+| A / ariel (old noise) | 0.67 / 0.41 | 0.67 / 0.41 | 0.00 / 0.00 | 0.00 / 0.00 |
+| A_n / ariel_n / F_n | 0.62 / 0.36 / 0.35 | 0.62 / 0.35 / 0.35 | 0.05 / 0.23–0.25 / 0.03 | 0.04 / 0.21–0.22 / 0.02–0.03 |
+| A_b / ariel_b / F_b | 0.63 / 0.37 / 0.37–0.39 | 0.62 / 0.35 / 0.34 | 0.09 / 0.31–0.33 / 0.18 | 0.05 / 0.23–0.24 / 0.04 |
+- **The broad model costs nothing on the independent noise** (RMSE and NLL equal within 0.01, NLL ariel_n −8.40 vs −8.37) and is better on
+  the broad noise (F_b NLL −9.23…−9.24 vs −8.82…−8.89, flagged 4 % vs 18 %). Old noise: unchanged. cov68 (all parameters, `_n` / `_b` sets) 0.64–0.76, as for the independent model.
+- **σ × k** (seed 0, 1000 spectra, `sigma_scan_broad_st_s0.npz`; plus the independent model on the `_b` sets, `sigma_scan_new_st_s0_b.npz`;
+  main checkout `runs/2026_12_15_noise_independent/out/`). Signed median shift / median |shift| of T (z) at k = 0.5 / 2:
+  | model, set | T signed | T median \|shift\| | CO median \|shift\| | flags k = 0.5 / 1 / 2 | rule (signed) |
+  |---|---|---|---|---|---|
+  | broad, ariel_b | −0.013 / +0.010 | 0.040 / 0.045 | 0.049 / 0.069 | 399 / 241 / 147 | passes |
+  | broad, A_b | −0.000 / −0.000 | 0.024 / 0.028 | 0.028 / 0.030 | 79 / 55 / 24 | passes |
+  | broad, ariel_n | −0.015 / +0.011 | 0.041 / 0.052 | 0.044 / 0.069 | 360 / 217 / 136 | passes |
+  | broad, A_n | −0.000 / +0.001 | 0.023 / 0.032 | 0.027 / 0.033 | 73 / 45 / 25 | passes |
+  | broad, ariel (old noise) | −0.102 / +0.080 | 0.141 / 0.153 | 0.093 / 0.178 | 15 / 0 / 0 | fails |
+  | independent, ariel_b | −0.011 / +0.008 | 0.044 / 0.048 | 0.052 / 0.069 | 567 / 331 / 209 | passes |
+  | independent, A_b | +0.000 / −0.001 | 0.026 / 0.028 | 0.034 / 0.033 | 147 / 84 / 52 | passes |
+  Same picture as the independent model: signed median ≈ 0, |shift| 0.02–0.05 z; the T shift on the old noise (ariel, k = 0.5) stays.
+- **WASP-39b, real σ** (`runs/2026_12_16_wasp39b_real_sigma/`, broad models added to `MODELS`; first run kept as `out/*_v1.*`). k = 1, native:
+  | model | D (flag) | T (K) | log H2O | log CO2 | log CH4 | log CO | log NH3 |
+  |---|---|---|---|---|---|---|---|
+  | new s0 / s1 | 1.22 / 1.72 (0.99–1.01) | 1488 / 1480 ± 430–440 | −5.38 / −5.36 | −6.93 / −6.87 | −6.66 / −6.60 | −5.39 / −5.43 | −6.52 / −6.41 |
+  | broad s0 / s1 | **1.53 / 1.22** (1.02–1.03) | 1443 / 1556 ± 450–510 | −5.31 / −5.30 | −6.82 / −6.85 | −6.63 / −6.56 | −5.44 / −5.36 | −6.45 / −6.36 |
+  Pairs: broad D 1.34 / 1.18, T 1482 / 1598 K. σ × k: abundances again stable (H2O −5.3, CO2 −6.8…−7.1 for k ≤ 2), **T still moves with k**
+  (broad s0 2040 → 1240 K for k 0.25 → 2); D below the flag only from k = 2.
+- **Shape check** (D / flagged / T): broad s0 — real 1.53 / yes / 1443 K, flat 0.86 / no / 2032 K, ABC median 0.44 / no / 1315 K, 200 ABC
+  shapes 1 % flagged, T 1217–1448 K; broad s1 — real 1.22 / yes / 1556 K, flat 0.85 / no / 2325 K, ABC median 0.37 / no / 1316 K, ABC 1 %, 1225–1456 K.
+- **The broad run did not bring WASP-39b into range.** The flat shape is now in range (new s1 flagged it), but T from a flat σ (2000–2300 K)
+  differs from T with ABC shapes (≈ 1300 K) and with the real shape (1440–1560 K): **T on WASP-39b still depends on the σ shape by several 100 K**,
+  and the real shape is still outside what the model saw. The covered-bin fraction of the calibration (76 % of PRISM bins inside the 5–95 %
+  band per bin) did not mean the *joint* shape is typical. Features of the real σ (log10 σ of a 0.1 µm bin): residual about a deg-4 fit in
+  ln λ 0.11 dex (training jitter 0.02–0.15), bin-to-bin sd 0.07 dex, a step of ≈ +0.3 dex from the last PRISM to the first MIRI bins
+  (5.6 µm; a smooth tilt cannot make a step). Abundances (H2O, CO2, CH4, CO) agree between all four new models within 0.1 dex.
