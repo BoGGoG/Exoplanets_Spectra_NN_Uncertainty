@@ -70,7 +70,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
   - Measure: rms change in ppm and in σ, for Ariel, PRISM and G395H bins, at 10 / 30 / 100 ppm noise (σ for a bin of R = 100, scaled with bin width).
   - Result per gas: the share of planets where the gas is visible (> 1 σ rms, offset removed) against log X, and the log X where it reaches 5 % and 50 %.
   - Also: does **CO** become visible at high resolution? (0 % with 52 Ariel bins, `runs/2026_12_21_platon_9gas/`.) How weak is CS2 when hot?
-- [ ] 5. **Pilot:** 10,000 spectra (≈ 0.5 GB at R = 5,000). Checks: finite, prior as in the table, rejected planets, feature sizes, example spectra.
+- [x] 5. **Pilot** (done 2026-12-21, result below)**:** 10,000 spectra (≈ 0.5 GB at R = 5,000). Checks: finite, prior as in the table, rejected planets, feature sizes, example spectra.
 - [ ] **Decision with Marco (and supervisor):** gas ranges, planet prior, stored R, top pressure, number of spectra. Everything after this is expensive to change.
 
 ### Part B: production
@@ -171,6 +171,17 @@ Tables and method: `runs/2026_12_21_nine_gas_gas_ranges/Readme.md`. Visible = S/
   It cancels when PLATON does the retrieval, not for real hot planets (abundance overestimated).
 - 25 % of the planets show no gas even at -3 (30 ppm), mostly the very dense ones.
 
+## Result of step 5: pilot (2026-12-21)
+10,000 spectra, 1e-6 bar, R = 5,000: `runs/2026_12_21_nine_gas_database/` (`check_pilot.py`, `out/examples.png`).
+- 0.50 GB, 13 s of computing (4.3 s per 5,000 after the start). **300,000 spectra: 15 GB, ≈ 5 min.**
+- All values finite; every parameter inside its range and uniform, except the mass (light planets are missing); no correlations beyond chance. 1.94 % of the draws rejected as unbound.
+- uint16 rounding: median 0.002 ppm; > 0.1 ppm for 2.2 % of the spectra, at most 3.4 ppm (there the features are 440,000 ppm).
+- Feature size in the Ariel bins: median 198 ppm, **< 30 ppm for 24 %** of the planets (90 % of those denser than 25 g/cm³).
+- **Extreme puffy planets:** for 1.7 % the largest depth is more than twice (R_p / R_s)², with R_p at 10 bar; the most extreme radius is 6 R_p. Light planets that PLATON still
+  counts as bound; not physical in practice, follows from the prior.
+- **Artificial jump at 1.00 µm:** the C2H2 opacity starts there, so abundant C2H2 gives a step (≈ 1,000 ppm in one example with log X = -3). SO2 (1.25 µm) and CS2 (1.32 µm) also start
+  abruptly. Real spectra have no such steps: a network can use them to find these gases. Cancels when PLATON does the retrieval.
+
 ## Binning code
 **Decided (Marco, 2026-12-21): `store.rebin`.**
 `store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
@@ -216,7 +227,9 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 - 2026-12-21: Marco: own binning (`store.rebin`), top pressure 1e-6 bar for now. Step 4 script written (`runs/2026_12_21_nine_gas_gas_ranges/`), tested on the CPU.
 
-- 2026-12-21: step 4 done (GPU, 82 s): proposal to keep -9 to -3 for all gases; hot lines of CS2 missing in PLATON's opacities.
+- 2026-12-21: step 4 done (GPU, 82 s): proposal to keep -9 to -3 for all gases; hot lines of CS2 missing in PLATON's opacities. Marco: keep the ranges.
+
+- 2026-12-21: step 5 done: pilot of 10,000 spectra generated and checked.
 
 ## Outcome
 (open)

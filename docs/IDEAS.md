@@ -191,6 +191,17 @@ Found 2026-11-25, numbers in RESULTS (last entry of that day). The first point w
   θ, layout, σ) simulated with H2O removed (log X H2O at the prior minimum); IG then attributes only the H2O signal. Script base:
   `source_jax/atmo/attribution.py`, `runs/2026_12_14_integrated_gradients/`.
 
+## Nine-gas PLATON database: address later (noticed in slice 018, steps 4 and 5, 2026-12-21; Marco)
+Numbers and method: `docs/slices/018-nine-gas-data.md`, results of steps 3 to 5. All of it cancels when PLATON does the retrieval; it matters for **real data**.
+- **Artificial jumps where opacities start:** C2H2 1.00, SO2 1.25, CS2 1.32 µm (≈ 1,000 ppm in one example with log C2H2 = -3). A network can recognise the gases by them.
+  Options: leave out the bins around these wavelengths for real data; other line lists. Tell the supervisor.
+- **Hot opacities too weak:** CS2 keeps 38 % of its band strength at 2000 K, 12 % at 3000 K; CH4, SO2, C2H2 35-46 % at 3000 K (rough test). Abundances of hot real planets
+  would be overestimated. Options: other line lists, or no answer for these gases above some T.
+- **Flat spectra:** 24 % of the planets have features < 30 ppm (Ariel bins), mostly those denser than 25 g/cm³ (20 % of all). Option: drop them (stored M_p, R_p); report results
+  also for planets with a visible atmosphere only.
+- **Extremely puffy planets:** for 1.7 % the largest depth is > 2 (R_p / R_s)², up to 6 R_p. Option: drop them by scale height / radius. A retrieval must use the same cut.
+- **Top pressure:** 1e-6 bar for now; 1e-9 bar is better for real data (step 3). Waiting for the supervisor.
+
 ## To-do: MCMC floor (not a fixed slice; Marco 2026-12-15)
 - Reference posteriors by MCMC on the generator → the RMSE floor per parameter and the Set Transformer's gap to it (is the remaining
   error the floor or a shared bias?). Draft plan `docs/plans/mcmc_floor_draft.md` (written for slice 015, 2026-12-12). Best after the

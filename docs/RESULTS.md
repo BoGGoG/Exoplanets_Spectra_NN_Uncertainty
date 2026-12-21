@@ -1653,3 +1653,7 @@ Rejected as unbound (20,000 draws): 2.05 % at 1e-6 bar, 2.62 % at 1e-9 bar.
 - log X from which 5 % of the planets show the gas, 10 / 30 ppm: H2O -7.6 / -7.0, CO2 -8.9 / -8.3, CH4 -8.3 / -7.5, CO -7.9 / -6.9, NH3 -7.7 / -7.2, HCN -7.6 / -6.9,
   SO2 -7.8 / -7.3, C2H2 -7.9 / -7.3, CS2 -8.6 / -7.9. Same with 1e-9 bar (≤ 3 percentage points, 96 planets).
 - PLATON's CS2 opacity loses band strength when hot: 38 % left at 2000 K, 12 % at 3000 K (CO: 108 %, 110 %).
+
+## 2026-12-21: slice 018, pilot of the nine-gas database
+`runs/2026_12_21_nine_gas_database/` (`check_pilot.py`): 10,000 spectra (seed 0), R = 5,000, 1e-6 bar, 0.50 GB, 13 s; 1.94 % of the draws rejected. Feature size in the Ariel bins:
+median 198 ppm, < 30 ppm for 24 % of the planets.

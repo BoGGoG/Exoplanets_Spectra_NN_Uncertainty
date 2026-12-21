@@ -1,5 +1,6 @@
 # Nine-gas PLATON database (slice 018)
-**Nothing generated yet** (2026-12-21). Settings with their sources: `config.toml`.
+**Pilot generated 2026-12-21** (10,000 spectra, seed 0, 0.5 GB, `out/data/`, ignored by git); the large set is not. Checks: `check_pilot.py` → `out/check_pilot.txt`, `out/examples.png`.
+Settings with their sources: `config.toml`.
 ```bash
 $JPY -m source_jax.platon_sim.generate --config runs/2026_12_21_nine_gas_database/config.toml --dry-run    # print settings and size only
 XLA_PYTHON_CLIENT_PREALLOCATE=false $JPY -m source_jax.platon_sim.generate --config runs/2026_12_21_nine_gas_database/config.toml   # GPU, ask Marco first

@@ -1,4 +1,4 @@
-# Slice 018: nine-gas PLATON database. NOTHING GENERATED YET.
+# Slice 018: nine-gas PLATON database. Pilot generated 2026-12-21 (out/data), large set not yet.
 # Sources: [G] Gaurav's table and text (data/Gaurav/Gaurav_Summary_Table.png), [S] supervisor's email 2026-12-21, [M] Marco 2026-12-21, [us] our choice.
 n = 10000             # [us] pilot; the size of the large set is decided after it
 seed = 0              # [us] training 0, validation 1, test 2 (--seed)
