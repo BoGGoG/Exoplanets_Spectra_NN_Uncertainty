@@ -65,7 +65,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
   instruments with sources: Ariel, WFC3 (UVIS, G102, G141), NIRISS SOSS, NIRSpec PRISM / G395H, MIRI LRS / MRS.
 - [x] 2. **Resolution** (done 2026-12-21, result below) (300 planets, GPU, short): error of storing at R = 2,500 / 5,000 / 10,000 for bins of R = 100, 1,000, 2,700, 3,700. Next to it PLATON's own sampling
   error (even against odd points) and the int16 rounding.
-- [ ] 3. **Top pressure:** 1e-6 bar (table) against PLATON's limit of 1e-9 bar: strong line cores at high resolution may reach above 1e-6 bar. Also count rejected planets.
+- [x] 3. **Top pressure** (done 2026-12-21, result below)**:** 1e-6 bar (table) against PLATON's limit of 1e-9 bar: strong line cores at high resolution may reach above 1e-6 bar. Also count rejected planets.
 - [ ] 4. **Gas ranges (Marco's question):** for each gas log X = −9, −8.5, …, −3, other gases and planet from the prior, compared with the same planet **without** the gas.
   - Measure: rms change in ppm and in σ, for Ariel, PRISM and G395H bins, at 10 / 30 / 100 ppm noise (σ for a bin of R = 100, scaled with bin width).
   - Result per gas: the share of planets where the gas is visible (> 1 σ rms, offset removed) against log X, and the log X where it reaches 5 % and 50 %.
@@ -146,6 +146,23 @@ Table and method: `runs/2026_12_21_nine_gas_resolution/Readme.md`. 30 ppm noise 
 - **PLATON's own wavelength sampling is larger than the storage error except for MRS** (7–13 % of the planets, rough estimate). It cancels when PLATON does the retrieval, not for real data.
 - 11 of 311 draws rejected as unbound (3.5 %; Gaurav's list ≈ 1 %, probably cleaned beforehand): look at it in step 3.
 
+## Result of step 3: top pressure (2026-12-21)
+Table: `runs/2026_12_21_nine_gas_top_pressure/Readme.md`.
+- **1e-6 bar (Gaurav's table) makes strong bands too weak:** compared with 1e-9 bar, 21 % of the planets have a parameter shifted by > 0.5 of its uncertainty with Ariel bins
+  (PRISM 13 %, G395H 11 %, MRS 19 %, G141 0 %). More layers do not help.
+- **Why:** the missing gas matters in two ways: line cores that are opaque above 1e-6 bar, and thin gas that blocks a little light at many wavelengths. Among the most
+  affected quarter of 150 planets, line cores make up a third of the difference (median; 10–90 %: 7–74 %).
+  Figures for the supervisor: `notebooks/slice_018_top_pressure.py` (marimo, HTML export next to it; needs PLATON and `out/result.json` to run again).
+- **1e-9 bar with the same 100 layers** agrees with 286 layers (0 %). Cost: 2.6 instead of 2.1 % of the draws rejected.
+- The error cancels if training and retrieval both use 1e-6 bar, not for real data. The ABC data go up to 1e-10 bar.
+- 1e-9 bar is not "truth" either: real atmospheres are not isothermal with constant composition up there.
+- **Proposal:** 1e-9 bar, 100 layers (deviates from Gaurav's table: Marco / supervisor decide; config still at 1e-6 bar).
+- Rejected planets: 2.05 % at Gaurav's pressure; Gaurav's list has 982 of 98,725 (1.0 %), so it was probably cleaned before (100,000 − 98,725 = 1,275 missing: a guess).
+
+## Binning code
+`store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
+the edges halfway between them; ours takes the edges, so gaps, unequal and overlapping bins are right. 9 of the 52 Ariel bins get another width with `spectres`.
+
 ## CH4 and NH3 caps in Gaurav's PLATON file (checked 2026-12-21)
 - In `platon7_params.npy` (98,725 planets) CH4 is −9 to **−7** above 2000 K and NH3 is −9 to **−7** above 1600 K, with sharp edges; below that, and for the other
   three gases, −9 to −3. Table and text do not mention it. The ABC data have no such caps.
@@ -179,6 +196,8 @@ Table and method: `runs/2026_12_21_nine_gas_resolution/Readme.md`. 30 ppm noise 
 - 2026-12-21: instrument table and `source_jax/binning/instruments.py` with tests; caps in Gaurav's file measured and compared with equilibrium chemistry. Step 1 done.
 
 - 2026-12-21: step 2 done: R = 5,000 is enough if bin edges in training sit on stored edges and test sets are binned from full resolution (Marco agrees).
+
+- 2026-12-21: step 3 done: an atmosphere ending at 1e-6 bar is cut too early, proposal 1e-9 bar with 100 layers (open: Marco / supervisor).
 
 ## Outcome
 (open)

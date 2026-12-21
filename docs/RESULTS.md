@@ -1642,3 +1642,8 @@ HCN 21 %, SO2 22 %, C2H2 34 %, CS2 24 %. CO on the same planets: alone 34 %, wit
 `runs/2026_12_21_nine_gas_resolution/` (300 planets of Gaurav's prior, nine gases, 0.2–29 µm, seed 99; shifts for 100 of them, linear estimate, 30 ppm at R = 100).
 Share of planets with a parameter shifted by > 0.5 of its uncertainty when spectra are stored at R = 5,000: Ariel 1 %, G141 1 %, SOSS 2 %, PRISM 1 %, **G395H 10 %,
 MRS 21 %**; stored at 10,000: 1, 0, 2, 1, 4, 9 %. With bin edges on stored edges: 0 % everywhere. PLATON's own sampling (rough): 7–13 %.
+
+## 2026-12-21: slice 018, top pressure of the nine-gas atmospheres
+`runs/2026_12_21_nine_gas_top_pressure/` (Gaurav's prior, nine gases, seed 98; 150 planets, linear estimate, 30 ppm at R = 100). Top at 1e-6 bar (Gaurav) against
+1e-9 bar: share of planets with a parameter shifted by > 0.5 of its uncertainty: Ariel **21 %**, G141 0 %, SOSS 4 %, PRISM 13 %, G395H 11 %, MRS 19 %. 100 layers are enough.
+Rejected as unbound (20,000 draws): 2.05 % at 1e-6 bar, 2.62 % at 1e-9 bar.
