@@ -29,7 +29,7 @@ def _():
 
     def lam_x(field="lam:Q", domain=(0.47, 7.8)):
         return alt.X(field, title="wavelength (µm)", scale=alt.Scale(type="log", domain=list(domain), nice=False),
-                     axis=alt.Axis(values=[0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7], format="~g"))
+                     axis=alt.Axis(values=[v for v in (0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 11) if v < domain[1]], format="~g"))
 
     return BINS, GAURAV, GREY, INK, RUN, alt, bin_color, lam_x, mo, np, pl
 
@@ -49,6 +49,7 @@ def _(GAURAV, RUN, np):
     feature = np.ptp(ab["on_ariel"], axis=1)
     in_sigma = np.abs(diff[valid]) / feature[valid, None] / ab["noise_over_feature"]
     width_ratio = np.diff(mid) / ab["width"]
+    jwst = dict(np.load("data/wasp39b_jwst/wasp39b_with_edges.npz"))   # runs/2026_12_21_wasp39b_bins
     changed = np.abs(width_ratio - 1) > 0.01
     return (
         ab,
@@ -59,6 +60,7 @@ def _(GAURAV, RUN, np):
         his,
         his_params,
         in_sigma,
+        jwst,
         lam,
         mid,
         rerun,
@@ -80,7 +82,7 @@ def _(changed, his, in_sigma, lam, mo, np, rerun):
     - **Reproduced:** his notebook + his binning step give his file **{"bit for bit" if _same else "NOT EXACTLY"}** ({len(his):,} spectra × 52 bins). [section 1]
     - **Same 52 bin centers as Ariel, but not the same bins:** he passes only the centers; the package `spectres` guesses the edges. **{changed.sum()} of 52 bins** get another width. [sections 2, 3]
     - **It matters in a few bins:** largest typical change at {_w} µm, **{np.sort(np.median(in_sigma, 0))[-3]:.1f}–{np.median(in_sigma, 0).max():.1f} σ** of typical Ariel noise. [section 4]
-    - **Fix:** average his R = 1000 spectra over the real edges; no new PLATON run needed. [section 5]
+    - **Fix:** average his R = 1000 spectra over the real edges; no new PLATON run needed.
     """)
 
 
@@ -118,7 +120,9 @@ def _(his, his_params, mo, np, pl, rerun, rerun_params):
 @app.cell
 def _(mo):
     mo.md(r"""
-    ## 2. Where do the Ariel bins come from?
+    ## 2. Where do the bins come from?
+
+    ### Ariel
 
     - From the **public Ariel Big Challenge (ABC) database**: Changeat & Yip 2023, [arXiv:2206.14633](https://arxiv.org/abs/2206.14633), [Zenodo 6770103](https://zenodo.org/records/6770103)
     - `observations.hdf5` holds for every planet `instrument_wlgrid` (centers) **and `instrument_width`** (widths); the same for all 105,887 spectra
@@ -132,18 +136,44 @@ def _(mo):
     | AIRS-CH1 | 3.90–7.80 | 10 | R ≈ 15 |
 
     - **Our `wavelengths.npy` (= his `wavelength_binned.npy`) has only the centers.** The widths were never in that file, so he could not know them.
+
+    ### All binnings and their sources
+
+    | binning | bins | range (µm) | where the edges come from | source |
+    |---|---|---|---|---|
+    | **Ariel (ABC)** | 52 | 0.50–7.51 | published: center ± width / 2 | Changeat & Yip 2023, [arXiv:2206.14633](https://arxiv.org/abs/2206.14633); data [Zenodo 6770103](https://zenodo.org/records/6770103) |
+    | **Gaurav** | 52 | 0.48–7.51 | made by `spectres`: halfway between the Ariel centers | Gaurav's message, 2026-12-20; `spectres`: Carnall 2017, [arXiv:1705.05165](https://arxiv.org/abs/1705.05165) |
+    | **JWST NIRSpec PRISM** (WASP-39b) | 207 | 0.53–5.36 | *reconstructed by us*: only the centers are published; whole detector pixels, checked with the published light curves | Rustamkulov et al. 2023, [Nature 614, 659](https://doi.org/10.1038/s41586-022-05677-y) (FIREFLy reduction); data [Zenodo 7388032](https://zenodo.org/records/7388032) |
+    | **JWST MIRI LRS** (WASP-39b) | 26 | 5.0–11.5 | published: center ± half width | Powell et al. 2024, [Nature 626, 979](https://doi.org/10.1038/s41586-024-07040-9) (Tiberius reduction); data [Zenodo 10055845](https://zenodo.org/records/10055845) |
+
+    - JWST bins = those of **our WASP-39b spectrum** (`observation_wasp39b.npy`), not a fixed JWST grid: every reduction chooses its own. Details: `runs/2026_12_21_wasp39b_bins/`
     """)
 
 
 @app.cell
-def _(BINS, GREY, alt, ariel, bin_color, changed, lam, lam_x, mid, mo, np, pl):
+def _(
+    BINS,
+    GREY,
+    alt,
+    ariel,
+    bin_color,
+    changed,
+    jwst,
+    lam,
+    lam_x,
+    mid,
+    mo,
+    np,
+    pl,
+):
+    _dom = (0.47, 11.8)
     _d = pl.concat([
         pl.DataFrame(dict(bin=np.arange(52), center=lam, lo=_lo, hi=_hi, changed=changed)).with_columns(
             bins=pl.lit(_n), row=pl.col("bin").mod(2).cast(pl.String))
         for _n, _lo, _hi in ((BINS[0], ariel[0], ariel[1]), (BINS[1], mid[:-1], mid[1:]))])
     _tip = ["bins:N", alt.Tooltip("center:Q", format=".3f"), alt.Tooltip("lo:Q", title="from", format=".3f"), alt.Tooltip("hi:Q", title="to", format=".3f")]
     _bars = alt.Chart().mark_bar(height=13, stroke="white", strokeWidth=1).encode(
-        x=lam_x("lo:Q"), x2="hi:Q", y=alt.Y("row:N", title=None, axis=None),
+        x=lam_x("lo:Q", _dom), x2="hi:Q", y=alt.Y("row:N", title=None, axis=None),
         color=alt.condition("datum.changed", bin_color, alt.value("#c4c8cd")), tooltip=_tip)
     # shading: everything covered by a differing bin in either set, overlapping stretches merged
     _spans = []
@@ -152,18 +182,25 @@ def _(BINS, GREY, alt, ariel, bin_color, changed, lam, lam_x, mid, mo, np, pl):
             _spans[-1][1] = max(_spans[-1][1], _hi)
         else:
             _spans.append([_lo, _hi])
-    _shade = alt.Chart(pl.DataFrame(_spans, schema=["lo", "hi"], orient="row")).mark_rect(color="#ffe9a8", opacity=0.7).encode(x=lam_x("lo:Q"), x2="hi:Q")
-    _edges = alt.Chart(pl.DataFrame(dict(lam=[1.1, 1.95, 3.9]))).mark_rule(color=GREY, strokeDash=[4, 4]).encode(x="lam:Q")
+    _shade = alt.Chart(pl.DataFrame(_spans, schema=["lo", "hi"], orient="row")).mark_rect(color="#ffe9a8", opacity=0.7).encode(x=lam_x("lo:Q", _dom), x2="hi:Q")
+    _edges = alt.Chart(pl.DataFrame(dict(lam=[1.1, 1.95, 3.9]))).mark_rule(color=GREY, strokeDash=[4, 4]).encode(x=lam_x("lam:Q", _dom))
     _chart = alt.layer(_bars, data=_d).properties(width=1000, height=46)
     _rows = [
         (_shade + _chart.transform_filter(alt.datum.bins == b) + _edges).properties(width=1000, height=46, title=alt.Title(b, anchor="start"))
         for b in BINS]
+    for _k, _name, _col in ((0, "JWST NIRSpec PRISM (WASP-39b)", "#00a383"), (1, "JWST MIRI LRS (WASP-39b)", "#8a4fd0")):
+        _m = jwst["instrument"] == _k
+        _j = pl.DataFrame(dict(center=jwst["lam"][_m], lo=jwst["lo"][_m], hi=jwst["hi"][_m], row=[str(i % 2) for i in range(_m.sum())]))
+        _rows.append(alt.Chart(_j).mark_bar(height=13, color=_col).encode(
+            x=lam_x("lo:Q", _dom), x2="hi:Q", y=alt.Y("row:N", title=None, axis=None), tooltip=_tip[1:],
+        ).properties(width=1000, height=46, title=alt.Title(f"{_name}: {_m.sum()} bins", anchor="start")))
     mo.vstack([
         mo.md("""
-    ## 3. The two sets of bins
+    ## 3. The sets of bins side by side
 
     - `spectres` puts every edge **halfway between two centers**. Right for evenly spaced bins, wrong **where one instrument ends and the next begins** (dashed lines) and for the photometers
     - **Colored on yellow = the 9 bins whose width differs** (by more than 1 %) · gray = same width · neighboring bins alternate between two rows
+    - **JWST** (green, purple) for comparison: the bins of our WASP-39b spectrum, about as wide as Ariel's near 2 µm, 2–4× finer at 1.1–1.9 and 2.8–3.7 µm, > 8× finer below 1.1 and at 4–5.4 µm. PRISM and MIRI overlap at 5.0–5.4 µm
     """),
         alt.vconcat(*_rows, spacing=8)])
 
@@ -293,19 +330,6 @@ def _(
     - Gray: PLATON at R = 1000. Where the two bins lie on each other only the upper color is visible
     """),
         alt.vconcat((_l + _s).properties(width=1000, height=320), (_z + _e).properties(width=1000, height=110), spacing=6)])
-
-
-@app.cell
-def _(mo):
-    mo.md(r"""
-    ## 5. What follows
-
-    - **His data is internally consistent:** training *and* testing on his bins is fine
-    - **Do not mix** his file with ABC spectra (or a network trained on ABC): same wavelength labels, different bins at the blue end
-    - **Fix:** average his R = 1000 spectra over [center − width / 2, center + width / 2] (`runs/2026_12_18_platon_gaurav/ariel_bins.py`, `store.rebin`; ≈ 1 min for all). `spectres` cannot do it: it accepts only centers
-    - **For the group:** always share bin **edges or widths** together with the centers
-    - *Not covered here:* the other differences to our generator (top pressure, prior); see the run's `Readme.md`
-    """)
 
 
 if __name__ == "__main__":

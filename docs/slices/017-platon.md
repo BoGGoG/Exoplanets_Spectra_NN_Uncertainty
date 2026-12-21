@@ -155,3 +155,5 @@ Written 2026-12-16; the slice stays open until Marco closes it.
 - 2026-12-21: notebook `notebooks/slice_017_gaurav.py`: his file reproduced bit for bit; his bins (spectres: edges halfway between the centres) against the
   Ariel bins (ABC `instrument_width`). 9 of 52 widths differ; typical change 0.9–1.4 σ (typical ABC noise) at 0.70, 0.95, 1.16 µm. **Correction** of 2026-12-18:
   the typical difference between our generator and his file comes from these bins, not from the top pressure (which dominates only the extreme cases); gap in ABC is 3.76–3.90 µm.
+- 2026-12-21: JWST bins of our WASP-39b spectrum (`runs/2026_12_21_wasp39b_bins/`): MIRI edges published, PRISM edges reconstructed from the pixel grouping and
+  checked with the published light curves; shown next to the Ariel and spectres bins in `notebooks/slice_017_gaurav.py`, with the sources of all binnings.
