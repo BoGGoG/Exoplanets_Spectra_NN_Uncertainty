@@ -76,7 +76,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 ### Part B: production
 - [ ] 6. **Large set:** proposal 300,000 for training + 10,000 validation + 10,000 test, own seeds. Computing takes minutes (0.33 ms per spectrum for five gases on the
   full range in 017; nine gases slower, measured in step 5).
-- [ ] 7. **Binning during training:** time of read + bin + noise for a batch of 512, against ≈ 40 ms per training step now. 15 GB does not fit on the shared GPU next to a
+- [x] 7. **Binning during training** (done 2026-12-21, result below)**:** time of read + bin + noise for a batch of 512, against ≈ 40 ms per training step now. 15 GB does not fit on the shared GPU next to a
   training: keep the set in RAM (54 GB) and send batches, or keep a part on the GPU and exchange it.
 - [ ] 8. **Fixed test sets** (files with lo, hi, σ, y, noise-free depth, all true parameters):
   - *Instruments:* the same 1,000 test planets with Ariel, WFC3 G141, PRISM, G395H, SOSS and MIRI LRS bins.
@@ -182,6 +182,15 @@ Tables and method: `runs/2026_12_21_nine_gas_gas_ranges/Readme.md`. Visible = S/
 - **Artificial jump at 1.00 µm:** the C2H2 opacity starts there, so abundant C2H2 gives a step (≈ 1,000 ppm in one example with log X = -3). SO2 (1.25 µm) and CS2 (1.32 µm) also start
   abruptly. Real spectra have no such steps: a network can use them to find these gases. Cancels when PLATON does the retrieval.
 
+## Result of step 7: binning during training (2026-12-21)
+Table: `runs/2026_12_21_nine_gas_loader/Readme.md`. Code: `source_jax/platon_sim/loader.py` (tested, not yet used by a trainer).
+- **Not a bottleneck: 3.3 ms per batch of 512** (random layouts, R ≤ 100, 0.2-29 µm) against ≈ 40 ms per training step; made in the background the trainer waits 0.3 ms.
+- **Whole set in RAM (15 GB), binning on the CPU**, only the binned spectra go to the GPU. Faster than binning on the GPU (9.4 ms) and more exact (< 0.01 ppm; GPU up to 1.2 ppm
+  for fine bins, float32). So the set does not have to fit on the GPU.
+- Edges are moved to stored edges (`loader.snap`), as decided in step 2.
+- Fine layouts (R up to 3,000, 15,000 bins) take 45 ms, mostly copying padded arrays: group by length when a network for so many bins exists.
+- `generate.load` joins the shards in memory, so 15 GB need about 30 GB for a moment (54 GB available): change it before the large set is used.
+
 ## Binning code
 **Decided (Marco, 2026-12-21): `store.rebin`.**
 `store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
@@ -201,6 +210,9 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 1. ~~Planet prior~~: **decided (Marco, 2026-12-21): keep Gaurav's table as it is.** See "Keep in mind" below.
 2. **MIRI MRS (supervisor):** at its full resolution, or is it enough to cover its wavelengths at lower resolution? Proposal: the second, R = 5,000.
 3. **M_p and R_s:** known for real planets. Should the network (and the retrieval) get them as inputs? The database stores them in any case.
+5. **How to draw random layouts for 0.2-29 µm (Marco):** `random_layout` picks the wavelength piece uniformly in µm, so only 1 % of the layouts end below 5.5 µm (all WFC3,
+   NIRISS, NIRSpec modes do), 30 % have no whole bin below 5.3 µm, and pieces are ≥ 1.5 µm (G141: 0.6). R stops at 100. Proposal: uniform in log wavelength, shorter pieces,
+   some real instrument layouts; largest R to decide. Figures: `notebooks/slice_018_binning.py`.
 4. Is it fine if CO is hard to see at Ariel's resolution (40 % of the planets at log X = -3, 30 ppm)?
 
 ## Definition of done
@@ -229,7 +241,12 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 - 2026-12-21: step 4 done (GPU, 82 s): proposal to keep -9 to -3 for all gases; hot lines of CS2 missing in PLATON's opacities. Marco: keep the ranges.
 
-- 2026-12-21: step 5 done: pilot of 10,000 spectra generated and checked.
+- 2026-12-21: step 5 done: pilot of 10,000 spectra generated and checked. What to address later is in `docs/IDEAS.md` (Marco).
+
+- 2026-12-21: step 7 done before step 6 (Marco): loader written and timed.
+
+- 2026-12-21: notebook `notebooks/slice_018_binning.py` (binning, how layouts are drawn, speed). It shows that the present random layouts do not fit 0.2-29 µm (open question 5).
+  Also explains why edges are moved in training and how a given layout is binned (exact edges, cells split, from R = 20,000).
 
 ## Outcome
 (open)

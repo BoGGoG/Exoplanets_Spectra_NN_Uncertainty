@@ -1657,3 +1657,6 @@ Rejected as unbound (20,000 draws): 2.05 % at 1e-6 bar, 2.62 % at 1e-9 bar.
 ## 2026-12-21: slice 018, pilot of the nine-gas database
 `runs/2026_12_21_nine_gas_database/` (`check_pilot.py`): 10,000 spectra (seed 0), R = 5,000, 1e-6 bar, 0.50 GB, 13 s; 1.94 % of the draws rejected. Feature size in the Ariel bins:
 median 198 ppm, < 30 ppm for 24 % of the planets.
+
+## 2026-12-21: slice 018, speed of training batches from the stored spectra
+`runs/2026_12_21_nine_gas_loader/`: batch of 512 (random planets and layouts with R 0.5-100, 0.2-29 µm, noise) from 300,000 spectra in RAM: 3.3 ms with binning on the CPU, 9.4 ms on the GPU.
