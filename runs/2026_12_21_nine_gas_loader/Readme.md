@@ -14,5 +14,7 @@ Batch = 512 random planets, a random layout each, binned, noise added. The pilot
 - With batches made in the background (`Prefetch`) and steps of 40 ms (a pause, not a real training), the trainer waits 0.3 ms per step for R 0.5-100, 32 ms for R 100-3,000.
 - For very fine layouts the binning itself stays cheap (2 ms); the time goes into copying the padded arrays. Grouping layouts by length, as `atmo.train.AtmoPool` does, should
   help (not measured).
+- **The layouts were drawn beforehand** (5,000; not in the times above). `bench_mixed.py` (CPU only, 10 s, → `out/mixed.json`) draws 512 new ones per batch: 29 ms with the old recipe,
+  48 ms with `mixed_layout` (R ≤ 300, arrays for ≈ 1,280 bins); the binning is 1.2 / 1.4 ms of it. So draw a pool once.
 - Noise here is a simple model (one level per spectrum, sigma ~ 1 / sqrt(width)), not the one of slice 015.
 - Not measured: a real training next to it, and reading 15 GB from a cold disk (pilot: 0.7 s for 0.5 GB, probably from the cache).

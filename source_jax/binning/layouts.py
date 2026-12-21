@@ -9,8 +9,11 @@ neighbours, randomly dropped bins and an occasional gap.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 
+from . import instruments
 from .toy import LAM_MAX, LAM_MIN
 
 FIG1_FINE = np.array([0.5, 1.0, 1.35, 1.6, 1.8, 1.95, 2.1, 2.25, 2.45, 2.75, 3.15, 3.6,
@@ -85,6 +88,38 @@ def full_layout(rng: np.random.Generator, r_range=(0.5, 100.0), lam_range=None, 
         if lo.size >= min_bins and lo[0] == lam_min and hi[-1] == lam_max and np.all(hi[:-1] == lo[1:]):
             return lo, hi
     raise RuntimeError(f"no full layout with >= {min_bins} bins in {max_tries} tries")
+
+
+@lru_cache(maxsize=None)
+def _instrument_layout(name: str, r_max: float | None):
+    lo, hi = instruments.layout(name, r_max)
+    lo.flags.writeable = hi.flags.writeable = False  # shared between calls
+    return lo, hi
+
+
+def mixed_layout(rng: np.random.Generator, r_range=(0.5, 300.0), lam_range=(0.2, 29.0), p_instrument=0.25, p_full=0.2, min_ratio=1.4,
+                 r_instrument=10.0):
+    """One layout (lo, hi) for the nine-gas database (slice 018), where ``random_layout`` almost never gives a near-infrared instrument.
+
+    - With ``p_instrument``: a real instrument, each equally likely, all its bins. Its resolving power is capped at one of 12 values, log-spaced
+      from ``r_instrument`` to ``r_range[1]`` (published spectra are binned). Ariel has fixed bins. ``lam_range`` must contain the instruments.
+    - Otherwise ``random_layout`` (R log-uniform in ``r_range``, moved edges, merges, dropped bins, gap) on the full range (``p_full``) or on a piece
+      [a, b]: ln(b / a) uniform from ln(``min_ratio``) to the full range, then ln(a) uniform. WFC3 G102 has b / a = 1.44, G141 1.58.
+
+    The default shares and limits are choices, not tuned; maybe revisit them (docs/IDEAS.md). Draw a pool of layouts beforehand, not new ones per batch."""
+    lam_min, lam_max = lam_range
+    if rng.random() < p_instrument:
+        name = instruments.NAMES[rng.integers(len(instruments.NAMES))]
+        cap = float(np.geomspace(r_instrument, r_range[1], 12)[rng.integers(12)])
+        return _instrument_layout(name, None if name == "ariel" else cap)
+    a, b = lam_min, lam_max
+    if rng.random() >= p_full:
+        full = np.log(lam_max / lam_min)
+        span = rng.uniform(np.log(min_ratio), full)
+        a = max(lam_min, lam_min * float(np.exp(rng.uniform(0.0, full - span))))
+        b = min(a * float(np.exp(span)), lam_max)
+    return random_layout(rng, r_range=r_range, p_full=1.0, lam_range=(a, b))
+
 
 def merge_pairs(lo: np.ndarray, hi: np.ndarray):
     """Merge bins 2k and 2k+1 (only if adjacent; a lone last bin stays). Returns (lo', hi', B) with y' = B y."""

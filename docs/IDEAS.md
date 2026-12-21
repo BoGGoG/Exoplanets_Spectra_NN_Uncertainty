@@ -202,6 +202,13 @@ Numbers and method: `docs/slices/018-nine-gas-data.md`, results of steps 3 to 5.
 - **Extremely puffy planets:** for 1.7 % the largest depth is > 2 (R_p / R_s)², up to 6 R_p. Option: drop them by scale height / radius. A retrieval must use the same cut.
 - **Top pressure:** 1e-6 bar for now; 1e-9 bar is better for real data (step 3). Waiting for the supervisor.
 
+## Random layouts for the nine-gas database: to-do and choices to revisit (slice 018, 2026-12-21; Marco)
+- [ ] **To-do for the trainer of the nine-gas network: draw the layouts beforehand** (a pool, already padded and with moved edges, as `runs/2026_12_21_nine_gas_loader/bench.py` does),
+  not new for every batch: 48 ms per batch of 512 with `mixed_layout`, against 1.4 ms for the binning itself. To decide then: pool size, grouping by length (up to ≈ 1,500 bins).
+- **The settings of `mixed_layout` are choices, not tuned; maybe revisit them** once a network is trained: 25 % real instruments (each equally likely), 20 % full range,
+  shortest piece last / first wavelength = 1.4, R 0.5-300, R cap of instruments from 10. Things to look at: results per instrument against random layouts, 13 % of the
+  layouts have at most 3 bins, gratings above R = 300.
+
 ## To-do: MCMC floor (not a fixed slice; Marco 2026-12-15)
 - Reference posteriors by MCMC on the generator → the RMSE floor per parameter and the Set Transformer's gap to it (is the remaining
   error the floor or a shared bias?). Draft plan `docs/plans/mcmc_floor_draft.md` (written for slice 015, 2026-12-12). Best after the

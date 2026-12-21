@@ -19,7 +19,7 @@ def _():
     ROOT = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(ROOT))
     from source_jax.binning.instruments import layout
-    from source_jax.binning.layouts import log_edges, random_layout
+    from source_jax.binning.layouts import log_edges, mixed_layout, random_layout
     from source_jax.platon_sim import generate, loader, store
 
     BLUE, ORANGE, AQUA, PALE = "#257de0", "#f47230", "#00b894", "#9dc8f7"
@@ -27,6 +27,7 @@ def _():
     plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": MUTED, "grid.color": GRID, "legend.frameon": False})
     bench = json.loads((ROOT / "runs/2026_12_21_nine_gas_loader/out/result.json").read_text())
+    fresh = json.loads((ROOT / "runs/2026_12_21_nine_gas_loader/out/mixed.json").read_text())
     return (
         AQUA,
         BLUE,
@@ -36,10 +37,12 @@ def _():
         PALE,
         ROOT,
         bench,
+        fresh,
         generate,
         layout,
         loader,
         log_edges,
+        mixed_layout,
         mo,
         np,
         plt,
@@ -55,8 +58,8 @@ def _(bench, mo):
     # From stored spectra to training batches (slice 018, step 7)
 
     - We store **one fine, noise-free spectrum per planet** (R = 5,000, 0.2–29 µm). Bins and noise are drawn new for every training batch.
-    - **Binning is not a bottleneck:** a batch of 512 spectra takes **{_b:.1f} ms**, a training step 20 ms or more (section 3).
-    - **To decide:** the present recipe for random binnings almost never gives a layout like NIRSpec, NIRISS or WFC3 (section 2).
+    - **Binning is not a bottleneck:** a batch of 512 spectra takes **{_b:.1f} ms** if the layouts are drawn beforehand, a training step 20 ms or more (section 3).
+    - **New recipe for random binnings** (`mixed_layout`): the old one almost never gave a layout like NIRSpec, NIRISS or WFC3 (section 2).
     """)
 
 
@@ -151,13 +154,13 @@ def _(
     edges,
     layout,
     loader,
+    mixed_layout,
     np,
     planet,
     plt,
-    random_layout,
 ):
     def _figure():
-        rng = np.random.default_rng(5); mid = np.sqrt(edges[1:] * edges[:-1]); draws = [random_layout(rng, r_range=(0.5, 100), lam_range=(0.2, 29.0)) for _ in range(200)]
+        rng = np.random.default_rng(5); mid = np.sqrt(edges[1:] * edges[:-1]); draws = [mixed_layout(rng, p_instrument=0.0) for _ in range(400)]
         wide = next(d for d in draws if 8 <= len(d[0]) <= 14 and d[0][0] < 0.3); fine = next(d for d in draws if 90 <= len(d[0]) <= 200)
         shown = {"Ariel": layout("ariel"), "NIRSpec PRISM": layout("nirspec_prism"), "random layout, few bins": wide, "random layout, many bins": fine}
         fig, axes = plt.subplots(2, 2, figsize=(12, 6.5), sharex=True, sharey=True, layout="constrained")
@@ -284,33 +287,35 @@ def _(chosen, mo, np, rms_all):
 def _(mo):
     mo.md(r"""
     ## 2. How the binnings are drawn
-    The present recipe (`random_layout`, used since slice 009), here with the wavelength range of the new database:
+    New recipe `mixed_layout`; the old `random_layout` stays for older runs.
 
-    | step | what | how |
-    |---|---|---|
-    | 1 | wavelength range | half of the layouts: everything (0.2–29 µm); the others: a random piece, at least 1.5 µm long |
-    | 2 | resolution R | 0.5–100, uniform in log R; one R per layout |
-    | 3 | move the edges | each by up to 30 % of a neighbouring bin |
-    | 4 | merge neighbours | in half of the layouts; up to 30 % of the inner edges removed |
-    | 5 | drop bins | in half of the layouts; up to 30 % of the bins |
-    | 6 | one gap | in 30 % of the layouts; up to a third of the bins |
+    | step | what | old recipe | **new recipe** |
+    |---|---|---|---|
+    | 0 | real instrument | never | **25 %** of the layouts: one of 12, all its bins, R capped at 10–300 (Ariel: its 52 bins) |
+    | 1 | wavelength range | 50 % everything; else a piece ≥ 1.5 µm, uniform in µm | 20 % everything (0.2–29 µm); else a piece with last / first wavelength ≥ 1.4, **uniform in log wavelength** |
+    | 2 | resolution R | 0.5–100, uniform in log R | 0.5–**300**, uniform in log R |
+    | 3 | move the edges | each by up to 30 % of a neighbouring bin | same |
+    | 4 | merge neighbours | in half of the layouts; up to 30 % of the inner edges removed | same |
+    | 5 | drop bins | in half of the layouts; up to 30 % of the bins | same |
+    | 6 | one gap | in 30 % of the layouts; up to a third of the bins | same |
 
-    **These ranges are taken over from earlier slices, not decided for the nine-gas training.**
+    - Steps 1–6 are for the layouts that are not a real instrument.
+    - **25 %, 20 %, 1.4 and the cap from 10 are first choices, not tuned.** No network has been trained with them yet.
     """)
 
 
 @app.cell
-def _(log_edges, np, random_layout):
+def _(log_edges, mixed_layout, np):
     LAM = (0.2, 29.0)
 
     def draw_in_steps(seed):
-        """The random numbers of random_layout one by one, keeping the layout after every step; compared with the real function."""
+        """The random numbers of mixed_layout one by one (no real instrument), keeping the layout after every step; compared with the real function."""
         rng = np.random.default_rng(seed); out = []
-        if rng.random() < 0.5:
-            a, b = LAM
-        else:
-            span = rng.uniform(1.5, LAM[1] - LAM[0]); a = rng.uniform(LAM[0], LAM[1] - span); b = min(a + span, LAM[1])
-        R = float(np.exp(rng.uniform(*np.log((0.5, 100.0))))); e = log_edges(a, b, R); out += [(np.array([a]), np.array([b])), (e[:-1], e[1:])]
+        rng.random(); a, b = LAM                                 # first number: real instrument or not
+        if rng.random() >= 0.2:
+            full = np.log(LAM[1] / LAM[0]); span = rng.uniform(np.log(1.4), full)
+            a = max(LAM[0], LAM[0] * float(np.exp(rng.uniform(0.0, full - span)))); b = min(a * float(np.exp(span)), LAM[1])
+        rng.random(); R = float(np.exp(rng.uniform(*np.log((0.5, 300.0))))); e = log_edges(a, b, R); out += [(np.array([a]), np.array([b])), (e[:-1], e[1:])]
         inner = e[1:-1]; left, right = inner - e[:-2], e[2:] - inner
         e = np.r_[e[0], np.sort(inner + rng.uniform(-0.3, 0.3, inner.size) * np.where(rng.random(inner.size) < 0.5, left, right)), e[-1]]
         lo, hi = e[:-1], e[1:]; out.append((lo, hi))
@@ -331,7 +336,7 @@ def _(log_edges, np, random_layout):
 
     example_seed = next(_s for _s in range(100000) if good_example(*draw_in_steps(_s)))
     example_R, example = draw_in_steps(example_seed)
-    _real = random_layout(np.random.default_rng(example_seed), r_range=(0.5, 100.0), lam_range=LAM)
+    _real = mixed_layout(np.random.default_rng(example_seed), p_instrument=0.0)
     assert np.array_equal(_real[0], example[-1][0]) and np.array_equal(_real[1], example[-1][1])
     return LAM, example, example_R
 
@@ -358,71 +363,78 @@ def _(BLUE, INK, MUTED, PALE, example, example_R, np, plt):
 
 
 @app.cell
-def _(LAM, MUTED, draw_bins, np, plt, random_layout, wavelength_axis):
+def _(MUTED, draw_bins, mixed_layout, np, plt, wavelength_axis):
     def _figure():
         rng = np.random.default_rng(0); fig, ax = plt.subplots(figsize=(11, 6.2), layout="constrained")
         for i in range(24):
-            lo, hi = random_layout(rng, r_range=(0.5, 100.0), lam_range=LAM); draw_bins(ax, i, lo, hi, 0.7); ax.text(32, i, f"{len(lo)}", va="center", fontsize=9, color=MUTED)
+            lo, hi = mixed_layout(rng); draw_bins(ax, i, lo, hi, 0.7); ax.text(32, i, f"{len(lo)}", va="center", fontsize=9, color=MUTED)
         ax.text(32, -1.1, "bins", va="center", fontsize=9, color=MUTED); ax.set_yticks([]); ax.spines["left"].set_visible(False); ax.invert_yaxis(); wavelength_axis(ax)
-        ax.set_title("The first 24 random layouts of one seed, not selected", loc="left", fontsize=11)
+        ax.set_title("The first 24 layouts of the new recipe for one seed, not selected", loc="left", fontsize=11)
         return fig
 
     _figure()
 
 
 @app.cell
-def _(LAM, np, random_layout):
-    _rng = np.random.default_rng(1)
-    many = [random_layout(_rng, r_range=(0.5, 100.0), lam_range=LAM) for _ in range(10000)]
-    bins_per_layout = np.array([len(_l[0]) for _l in many])
-    first_edge, last_edge = np.array([(_l[0][0], _l[1][-1]) for _l in many]).T
-    ends_below = float(np.mean([_l[1][-1] <= 5.5 for _l in many])); no_nir = float(np.mean([not (_l[1] < 5.3).any() for _l in many]))
-    return bins_per_layout, ends_below, first_edge, last_edge, no_nir
+def _(LAM, mixed_layout, np, random_layout):
+    def _statistics(draw):
+        rng = np.random.default_rng(1); many = [draw(rng) for _ in range(10000)]; count = np.array([len(x[0]) for x in many])
+        first, last = np.array([(x[0][0], x[1][-1]) for x in many]).T
+        return dict(first=first, last=last, below=np.mean(last <= 5.5), no_nir=np.mean([not (x[1] < 5.3).any() for x in many]), median=np.median(count),
+                    p95=np.quantile(count, 0.95), most=count.max(), few=np.mean(count <= 3))
+
+    recipes = {"old": _statistics(lambda rng: random_layout(rng, r_range=(0.5, 100.0), lam_range=LAM)), "new": _statistics(mixed_layout)}
+    return (recipes,)
 
 
 @app.cell
-def _(bins_per_layout, ends_below, mo, no_nir, np):
+def _(mo, recipes):
+    _o, _n = recipes["old"], recipes["new"]
     mo.md(f"""
     ### Does this fit the instruments?
-    From 10,000 random layouts: median {np.median(bins_per_layout):.0f} bins, 5 % have more than {np.quantile(bins_per_layout, 0.95):.0f}, at most {bins_per_layout.max()}.
+    | 10,000 layouts each | old recipe | **new recipe** |
+    |---|---|---|
+    | end below 5.5 µm, as WFC3, NIRISS and NIRSpec do | {_o['below']:.0%} | **{_n['below']:.0%}** |
+    | not a single whole bin below 5.3 µm | {_o['no_nir']:.0%} | **{_n['no_nir']:.0%}** |
+    | at most 3 bins | {_o['few']:.0%} | {_n['few']:.0%} |
+    | bins: median / 95 % / most | {_o['median']:.0f} / {_o['p95']:.0f} / {_o['most']} | {_n['median']:.0f} / {_n['p95']:.0f} / {_n['most']} |
 
-    - **Only {ends_below:.0%} of the layouts end below 5.5 µm.** WFC3, NIRISS and NIRSpec all do.
-    - **{no_nir:.0%} have not a single whole bin below 5.3 µm.**
-    - **Why:** the random piece is drawn uniformly in µm, and most of 0.2–29 µm lies beyond 5 µm.
-    - **Resolution:** R stops at 100. PRISM reaches 320, the NIRSpec gratings 3,700.
-    - **Possible fix, to decide:** draw the piece uniformly in log wavelength, allow shorter pieces (WFC3 G141 is only 0.6 µm long), and mix in real instrument layouts.
+    - **Price:** layouts with up to ≈ 1,500 bins, so more memory and time in the network.
+    - **Still missing:** the NIRSpec gratings and MRS at their full R (up to 3,700), planned for later.
     """)
 
 
 @app.cell
-def _(BLUE, INK, ORANGE, first_edge, last_edge, layout, plt):
+def _(BLUE, INK, ORANGE, layout, plt, recipes):
     def _figure():
         names = {"wfc3_g141": ("WFC3 G141", 8, -4), "niriss_soss_o1": ("NIRISS SOSS", 8, -4), "nirspec_prism": ("NIRSpec PRISM", -8, 7), "nirspec_g395h": ("NIRSpec G395H", 8, -4), "ariel": ("Ariel", -8, 7), "miri_lrs": ("MIRI LRS", 8, -4), "miri_mrs": ("MIRI MRS", 8, -14)}
-        fig, ax = plt.subplots(figsize=(8.5, 6), layout="constrained")
-        ax.axhspan(0.4, 5.5, color="#f0efec", lw=0, zorder=0); ax.text(0.205, 0.44, "layouts ending below 5.5 µm", fontsize=9, color=INK)
-        ax.plot(first_edge, last_edge, ".", ms=3, color=BLUE, alpha=0.35, mew=0, rasterized=True, label="10,000 random layouts (many cover the full range, top left)")
-        for k, (key, (label, dx, dy)) in enumerate(names.items()):
-            lo, hi = layout(key); ax.plot(lo[0], hi[-1], "o", ms=10, color=ORANGE, mec="white", mew=1.5, label="real instruments" if k == 0 else None)
-            ax.annotate(label, (lo[0], hi[-1]), xytext=(dx, dy), textcoords="offset points", fontsize=9, ha="left" if dx > 0 else "right", color=INK, bbox=dict(fc="white", ec="none", pad=1, alpha=0.8))
-        ticks = [0.2, 0.5, 1, 2, 5, 10, 20]; ax.set(xscale="log", yscale="log", xlim=(0.19, 31), ylim=(0.4, 31), xlabel="first wavelength of the layout (µm)", ylabel="last wavelength of the layout (µm)")
-        ax.set_xticks(ticks, ticks); ax.set_yticks(ticks[1:], ticks[1:]); ax.minorticks_off(); ax.grid(); ax.set_axisbelow(True)
-        for h in ax.legend(loc="lower left", bbox_to_anchor=(0, 1), fontsize=9, ncols=2, borderaxespad=0.2).get_lines()[:1]:
-            h.set_markersize(8); h.set_alpha(1)
+        fig, axes = plt.subplots(1, 2, figsize=(13, 6), sharex=True, sharey=True, layout="constrained"); ticks = [0.2, 0.5, 1, 2, 5, 10, 20]
+        for ax, key, title in zip(axes, ("old", "new"), ("Old recipe", "New recipe")):
+            ax.axhspan(0.2, 5.5, color="#f0efec", lw=0, zorder=0); ax.text(0.95, 0.26, "layouts ending below 5.5 µm", fontsize=9, color=INK)
+            ax.plot(recipes[key]["first"], recipes[key]["last"], ".", ms=3, color=BLUE, alpha=0.35, mew=0, rasterized=True)
+            for name, (label, dx, dy) in names.items():
+                lo, hi = layout(name); ax.plot(lo[0], hi[-1], "o", ms=10, color=ORANGE, mec="white", mew=1.5)
+                ax.annotate(label, (lo[0], hi[-1]), xytext=(dx, dy), textcoords="offset points", fontsize=9, ha="left" if dx > 0 else "right", color=INK, bbox=dict(fc="white", ec="none", pad=1, alpha=0.8))
+            ax.set(xscale="log", yscale="log", xlim=(0.19, 31), ylim=(0.2, 31), xlabel="first wavelength of the layout (µm)")
+            ax.set_xticks(ticks, ticks); ax.set_yticks(ticks, ticks); ax.minorticks_off(); ax.grid(); ax.set_axisbelow(True); ax.set_title(title, loc="left", fontsize=11)
+        axes[0].set_ylabel("last wavelength of the layout (µm)"); fig.suptitle("Blue: 10,000 layouts each. Orange: real instruments", x=0.01, ha="left", fontsize=11)
         return fig
 
     _figure()
 
 
 @app.cell
-def _(bench, mo):
+def _(bench, fresh, mo):
     _b = bench["random layouts, R 0.5-100|cpu"]; _w = bench["wait|random layouts, R 0.5-100"]
     mo.md(f"""
-    ## 3. Is it a bottleneck? No.
-    - Measured with 300,000 spectra (15 GB) in normal RAM; a batch = 512 random planets, each with its own random layout.
+    ## 3. Is it a bottleneck? Not if the layouts are drawn beforehand
+    - Measured with 300,000 spectra (15 GB) in normal RAM; a batch = 512 random planets, each with a layout from 5,000 drawn beforehand (old recipe, R ≤ 100).
     - **{_b['median']:.1f} ms per batch**, 95 % of the batches below {_b['p95']:.1f} ms.
     - **Compared with our fastest network:** Deep Sets needs ≈ 22 ms per step (slice 011, one run alone), the Set Transformer ≈ 70–85 ms (slice 012).
     - **The next batch is made while the GPU trains on the present one.** So the GPU does not wait for binning at all, as long as a batch takes less time than a step.
     - Test with 40 ms per step: the trainer waited **{_w:.1f} ms** per step. The step was a pause here, not a real training.
+    - **Drawing all layouts new for every batch is slow:** old recipe {fresh['old']['median']:.0f} ms, new recipe **{fresh['new']['median']:.0f} ms** per batch (CPU part only), of which
+      the binning is {fresh['new']['parts'][2]:.1f} ms; the rest is drawing, padding and moving edges in Python. So draw many layouts once and reuse them, as in this test.
     """)
 
 
@@ -455,7 +467,7 @@ def _(mo):
 @app.cell
 def _(AQUA, BLUE, INK, MUTED, ORANGE, bench, np, plt):
     def _figure():
-        names = {"random layouts, R 0.5-100": "random, R 0.5–100\n(as in training so far)", "G395H": "NIRSpec G395H", "MRS": "MIRI MRS", "random layouts, R 100-3000": "random, R 100–3,000"}
+        names = {"random layouts, R 0.5-100": "random, R 0.5–100\n(old recipe)", "G395H": "NIRSpec G395H", "MRS": "MIRI MRS", "random layouts, R 100-3000": "random, R 100–3,000"}
         fig, ax = plt.subplots(figsize=(11, 3.6), layout="constrained"); left = np.zeros(4)
         parts = np.array([bench[f"{n}|cpu"]["parts"] for n in names])
         for v, c, label in zip(parts.T, (BLUE, ORANGE, AQUA), ("choose planets and layouts", "bin the spectra", "send to the GPU, add noise")):
@@ -485,10 +497,10 @@ def _(bench, mo):
 def _(mo):
     mo.md(r"""
     ## Summary
-    - **Speed:** no bottleneck for layouts as we use them now (3 ms against 22 ms or more, and in the background).
+    - **Speed:** no bottleneck if the layouts are drawn beforehand (3 ms with the old recipe, against 22 ms or more, and in the background).
     - **Not tested yet:** a real training with this loader. The full-size array was the pilot copied 30 times, and the noise a simple model.
     - **Training:** edges moved to stored edges. **Given layout** (real data, test sets): exact edges, cells split, from full resolution.
-    - **Open: how to draw the binnings** for 0.2–29 µm, so that short, near-infrared layouts occur often enough, and up to which R.
+    - **Binnings:** the new recipe covers the near-infrared instruments, up to R = 300. Its shares are first choices; finer gratings come later.
     """)
 
 

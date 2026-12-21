@@ -191,6 +191,16 @@ Table: `runs/2026_12_21_nine_gas_loader/Readme.md`. Code: `source_jax/platon_sim
 - Fine layouts (R up to 3,000, 15,000 bins) take 45 ms, mostly copying padded arrays: group by length when a network for so many bins exists.
 - `generate.load` joins the shards in memory, so 15 GB need about 30 GB for a moment (54 GB available): change it before the large set is used.
 
+## Random layouts (2026-12-21)
+Code: `layouts.mixed_layout` (tests `tests_jax/test_mixed_layout.py`); `random_layout` is unchanged. Figures: `notebooks/slice_018_binning.py`, section 2.
+- **25 % real instruments** (one of the 12 in the table, all bins, R capped at one of 12 values from 10 to 300; Ariel: its 52 bins). The rest: R log-uniform in 0.5-300, on the full range (20 %)
+  or on a piece uniform in log wavelength with last / first wavelength ≥ 1.4; edges moved, merges, dropped bins and gap as in `random_layout`.
+- Marco agreed to the proposal; the numbers 25 %, 20 %, 1.4 and the lowest cap 10 are Claude's first choices, accepted by Marco.
+  **They are choices, not tuned and not tested with a network: maybe revisit them** (`docs/IDEAS.md`, "Random layouts").
+- 10,000 layouts each, old → new: end below 5.5 µm 1 → 36 %; no whole bin below 5.3 µm 30 → 6 %; median 15 → 34 bins, 95 % below 249 → 520, at most ≈ 1,500.
+- **To-do for the trainer (Marco agrees): draw the layouts beforehand.** Drawing and preparing 512 new layouts for every batch takes 48 ms (old recipe 29 ms; binning itself 1.4 ms; `bench_mixed.py`, CPU only).
+  The 3.3 ms of step 7 are with 5,000 layouts drawn beforehand.
+
 ## Binning code
 **Decided (Marco, 2026-12-21): `store.rebin`.**
 `store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
@@ -210,9 +220,7 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 1. ~~Planet prior~~: **decided (Marco, 2026-12-21): keep Gaurav's table as it is.** See "Keep in mind" below.
 2. **MIRI MRS (supervisor):** at its full resolution, or is it enough to cover its wavelengths at lower resolution? Proposal: the second, R = 5,000.
 3. **M_p and R_s:** known for real planets. Should the network (and the retrieval) get them as inputs? The database stores them in any case.
-5. **How to draw random layouts for 0.2-29 µm (Marco):** `random_layout` picks the wavelength piece uniformly in µm, so only 1 % of the layouts end below 5.5 µm (all WFC3,
-   NIRISS, NIRSpec modes do), 30 % have no whole bin below 5.3 µm, and pieces are ≥ 1.5 µm (G141: 0.6). R stops at 100. Proposal: uniform in log wavelength, shorter pieces,
-   some real instrument layouts; largest R to decide. Figures: `notebooks/slice_018_binning.py`.
+5. ~~How to draw random layouts for 0.2-29 µm~~: **decided (Marco, 2026-12-21): the proposal**, see "Random layouts". Largest R for now 300; gratings later.
 4. Is it fine if CO is hard to see at Ariel's resolution (40 % of the planets at log X = -3, 30 ppm)?
 
 ## Definition of done
@@ -247,6 +255,8 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 - 2026-12-21: notebook `notebooks/slice_018_binning.py` (binning, how layouts are drawn, speed). It shows that the present random layouts do not fit 0.2-29 µm (open question 5).
   Also explains why edges are moved in training and how a given layout is binned (exact edges, cells split, from R = 20,000).
+
+- 2026-12-21: Marco agrees to the proposed random layouts: `mixed_layout` written, tested, notebook section 2 rewritten. Found: the times of step 7 need layouts drawn beforehand.
 
 ## Outcome
 (open)
