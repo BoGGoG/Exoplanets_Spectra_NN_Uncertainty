@@ -22,6 +22,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 014 lr and training | (none; closed) | `slice-014-lr-training` (pushed) | [`handoff/014.md`](handoff/014.md) | **done** 2026-12-15 (Marco's OK); merged into `main` (fast-forward) and pushed; outputs moved to the main checkout; worktree removed; next: slice 015 (noise), MCMC floor a to-do |
 | 015 noise independent of the planet | (none; closed) | `slice-015-noise` | [`handoff/015.md`](handoff/015.md) | **done** 2026-12-16 (Marco's OK); merged into `main` (fast-forward) and pushed; outputs in the main checkout; worktree removed; next slice open |
 | 016 project overview | `../Exoplanets_Marco_016` (can be removed) | `slice-016-overview` | [`handoff/016.md`](handoff/016.md) | **done** 2026-12-16 (Marco's OK); merged into `main` (fast-forward) and pushed; next: slice 017 (PLATON) |
+| 017 PLATON 7 | `../Exoplanets_Marco_017` | `slice-017-platon` | [`handoff/017.md`](handoff/017.md) | in progress: plan accepted 2026-12-16; PLATON agrees with ABC, batched model 0.17 ms per spectrum; pilot data set and notebook done; Gaurav's data reproduced (second notebook); committed 2026-12-21, waits for Marco's review |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;

@@ -158,6 +158,17 @@ Neither refers to the stale paper draft.
   `pdftoppm`. **Do not rebuild the deck while it is open in PowerPoint** (a saved open window overwrites the file).
 - `docs/slides/slice_002_jax_runs.pptx` and its sources are an older deck (2026-11-24).
 
+## PLATON (simulator, slice 017)
+- **Make a data set** (one process of its own, GPU): `XLA_PYTHON_CLIENT_PREALLOCATE=false $JPY -m source_jax.platon_sim.generate --config runs/<run>/config.toml`
+  (example: `runs/2026_12_16_platon_pilot/`). Finished shards are skipped on a restart. Read with `generate.load`, bin with `store.rebin`, split by `planet`.
+- **Never import `platon` in a trainer:** it changes JAX for the whole process (x64 off, matmul precision, XLA flags).
+- **Opacities** (14.7 GB) are in `~/Programs/platon/platon/data`. Without them the first calculator starts an 11 GB download that cannot resume; a dropped
+  connection ends as "corrupt (wrong md5sum)". Use `runs/2026_12_16_platon_tests/run.sh` (resumes; also runs PLATON's tests).
+- Many spectra: `platon_sim/forward.py` with `mode="map"`; `vmap` runs out of memory at 16 spectra. It uses private PLATON functions: after an
+  update of PLATON run `tests_jax/test_platon_sim.py`.
+- ABC conventions: R_p at 10 bar (`ref_pressure=1e6`; PLATON's default is 1 bar), He / H2 = 0.17, H2 and He passed as gases. T ≤ 4000 K.
+- `data/abc`: the columns `planet_mass_kg` and `planet_radius_m` are in Jupiter units; `depth` is noise-free.
+
 ## Environments
 - The `3.10` conda env has Spectres but not the Carlito font: run `docs/plans/make_binning_figures.py` with `exoplanets-jax` for figures and with `3.10`
   plus `--numbers-only` for the Spectres cross-check.

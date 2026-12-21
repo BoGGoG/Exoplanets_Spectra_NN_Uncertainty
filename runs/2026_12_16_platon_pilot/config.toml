@@ -1,0 +1,7 @@
+# Slice 017, step 9: pilot data set, exactly the ABC setup (Marco, 2026-12-16). Stored at R = 2,500 (resolution.py).
+n = 10000
+shard_size = 5000
+batch = 250
+seed = 0
+t_max = 4000.0
+coarsen = 8

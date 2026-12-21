@@ -1603,3 +1603,32 @@ lower than ABC's from 2 µm on (ABC shapes rise to the red, PRISM's does not). D
 - **Abundances depend on the σ shape too** (correction to step 5: they were stable under σ × k and the step-5b variants, not under a shape
   change): with the ABC median shape CH4 −7.2…−7.3 (real −6.6), CO2 −6.7 (real −6.8…−6.9), CO −5.2…−5.3 (−5.4); with ABC σ in 3–4 µm only
   CH4 −8.2 (the 3.3 µm band gets 5× larger σ → weaker CH4 constraint). H2O −5.3…−5.4 in all variants.
+
+## 2026-12-16 — slice 017: PLATON 7 installed, checked against ABC, benchmarked; pilot data set
+PLATON 7.0 (`d1cff72`), env `exoplanets-jax`, RTX 4090. Code `source_jax/platon_sim/`; runs `runs/2026_12_16_platon_{tests,abc,benchmark,pilot}/` (Readmes).
+- PLATON's own tests (CPU): 66 passed, 0 failed, 4 skipped (by its authors).
+- **PLATON vs ABC (TauREx)**, 494 planets (50 per T decile, T ≤ 4000 K, seed 0; 6 rejected as unbound), same 52 bins, medians over planets; σ = ABC's noise,
+  constant offset removed. Reading rules fixed before the run.
+
+| spectrum | rms difference / σ (95 %) | slope of the features | offset / H | planets where a gas matters: H2O, CO2, CH4, CO, NH3 |
+|---|---|---|---|---|
+| PLATON | **0.41** (1.62) | **1.002** | +0.08 | 0.41, 0.43, **0.60**, 0.36, 0.32 |
+| PLATON, stored at R = 2,500 and binned with our operator | 0.38 (1.54) | 1.002 | | |
+| control: no He | 1.25 (4.74) | 1.173 | +1.18 | |
+| control: R_p at 1 bar | 0.73 (3.15) | 0.912 | −2.67 | |
+| made-up generator of slice 011 (2000 planets, T ≤ 4000 K) | 4.25 (11.9) | 0.418 | −0.03 | 4.3, 4.5, 4.7, 3.5, 4.1 |
+
+- The difference sits in the bins 0.95 µm (CH4; PLATON's CH4 opacity is 0 below ≈ 0.8 µm) and 4.31 µm (CO2 peak too low); without them 0.26 σ. Cause not confirmed.
+- **Speed** per spectrum (R = 20,000, 100 layers, five gases): 0.17 ms batched (512 per call), 1.9 ms PLATON's own function, 35 ms on the CPU; 1.1 GB.
+- **Pilot**: 10,000 noise-free spectra, ABC setup, 12 s, 267 MB. Feature size median 347 ppm (ABC 368, slice 011 generator 278).
+
+## 2026-12-18: slice 017, our PLATON generator on Gaurav's parameters
+`runs/2026_12_18_platon_gaurav/` (98,725 rows of `data/Gaurav/platon7_params.npy`, noise-free, 52 ABC bins). Against his `platon7_binned_spec.npy`:
+median |relative difference| per bin 8e-5; per spectrum max over the bins median 0.09 %, 99 % 2.8 %. Larger only for puffy planets (top pressure
+1e-4 Pa ours vs 0.1 Pa his). Rejected: his 982 NaN ⊂ our 1625 unbound.
+- 2026-12-18, addendum: Gaurav's notebook run unchanged (`runs/2026_12_18_platon_gaurav/gaurav_notebook.py`) reproduces his file when binned over
+  edges at the midpoints of the 52 centres (median |rel| 2.5e-7); his bins differ from the ABC bins in 9 of 52, so part of the outliers above is binning.
+- 2026-12-20, addendum: with Gaurav's binning (`spectres_numba`) his data set is reproduced bitwise (float32) from his notebook
+  (`runs/2026_12_18_platon_gaurav/gaurav_binning.py`).
+- 2026-12-21, addendum (`runs/2026_12_18_platon_gaurav/ariel_bins.py`): his spectra on the Ariel bins vs his file: median max |rel| 8.3e-4; 0.9–1.4 σ of typical
+  ABC noise at 0.70 / 0.95 / 1.16 µm. Ours vs his on the same (Ariel) bins: median 1.7e-4 (vs his file 9.2e-4), so the typical difference was the bins.
