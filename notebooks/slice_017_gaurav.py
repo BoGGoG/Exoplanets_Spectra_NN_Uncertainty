@@ -281,14 +281,6 @@ def _(GREY, INK, alt, changed, in_sigma, lam, lam_x, mo, np, pl):
 
 
 @app.cell
-def _(ab, mo):
-    pick = mo.ui.dropdown(options={f"{n} (row {r})": i for i, (n, r) in enumerate(zip(("typical planet", "strong change (90 %)", "very strong change (99 %)"), ab["ex_rows"]))},
-                          value=f"strong change (90 %) (row {ab['ex_rows'][1]})", label="Planet, ranked by its largest change")
-    pick
-    return (pick,)
-
-
-@app.cell
 def _(
     BINS,
     GREY,
@@ -305,31 +297,32 @@ def _(
     mid,
     mo,
     np,
-    pick,
     pl,
 ):
-    _r = int(ab["ex_rows"][pick.value])
-    _m = (ab["wl"] > 0.47) & (ab["wl"] < 7.8)
-    _fine = pl.DataFrame(dict(lam=ab["wl"][_m], depth=1e6 * ab["ex_spec"][pick.value].astype(float)[_m]))
-    _b = pl.concat([pl.DataFrame(dict(center=lam, lo=_lo, hi=_hi, depth=1e6 * _y.astype(float))).with_columns(bins=pl.lit(_n))
-                    for _n, _lo, _hi, _y in ((BINS[0], ariel[0], ariel[1], ab["on_ariel"][_r]), (BINS[1], mid[:-1], mid[1:], his[_r]))])
-    _y = alt.Y("depth:Q", title="transit depth (ppm)", scale=alt.Scale(zero=False))
-    _l = alt.Chart(_fine).mark_line(color=GREY, strokeWidth=1, opacity=0.6).encode(x=lam_x(), y=_y)
-    _s = alt.Chart(_b).mark_rule(strokeWidth=4).encode(x=lam_x("lo:Q"), x2="hi:Q", y=_y, color=bin_color,
-        tooltip=["bins:N", alt.Tooltip("center:Q", format=".2f"), alt.Tooltip("depth:Q", format=".1f")])
-    _d = pl.DataFrame(dict(lam=lam, d=1e6 * diff[_r]))
-    _e = alt.Chart(_d).mark_rule(strokeWidth=3, color="#0b0b0b").encode(x=lam_x(), y=alt.Y("d:Q", title="his − Ariel (ppm)"), y2=alt.datum(0),
-        tooltip=[alt.Tooltip("lam:Q", format=".2f"), alt.Tooltip("d:Q", format=".1f")])
-    _z = alt.Chart(pl.DataFrame(dict(y=[0]))).mark_rule(color=GREY).encode(y="y:Q")
-    _p = his_params[_r]
-    _i = int(np.abs(diff[_r]).argmax())
-    mo.vstack([
-        mo.md(f"""
+    def _planet(k, name):
+        _r = int(ab["ex_rows"][k])
+        _m = (ab["wl"] > 0.47) & (ab["wl"] < 7.8)
+        _fine = pl.DataFrame(dict(lam=ab["wl"][_m], depth=1e6 * ab["ex_spec"][k].astype(float)[_m]))
+        _b = pl.concat([pl.DataFrame(dict(center=lam, lo=_lo, hi=_hi, depth=1e6 * _v.astype(float))).with_columns(bins=pl.lit(_n))
+                        for _n, _lo, _hi, _v in ((BINS[0], ariel[0], ariel[1], ab["on_ariel"][_r]), (BINS[1], mid[:-1], mid[1:], his[_r]))])
+        _y = alt.Y("depth:Q", title="transit depth (ppm)", scale=alt.Scale(zero=False))
+        _l = alt.Chart(_fine).mark_line(color=GREY, strokeWidth=1, opacity=0.6).encode(x=lam_x(), y=_y)
+        _s = alt.Chart(_b).mark_rule(strokeWidth=4).encode(x=lam_x("lo:Q"), x2="hi:Q", y=_y, color=bin_color)
+        _d = pl.DataFrame(dict(lam=lam, d=1e6 * diff[_r]))
+        _e = alt.Chart(_d).mark_rule(strokeWidth=3, color="#0b0b0b").encode(x=lam_x(), y=alt.Y("d:Q", title="his − Ariel (ppm)"), y2=alt.datum(0))
+        _z = alt.Chart(pl.DataFrame(dict(y=[0]))).mark_rule(color=GREY).encode(y="y:Q")
+        _p = his_params[_r]
+        _i = int(np.abs(diff[_r]).argmax())
+        return [mo.md(f"""
+    **{name}** (row {_r})
+
     - T = {_p[3]:.0f} K, R_p = {_p[1]:.2f} R_J, M_p = {_p[2]:.2f} M_J, R⋆ = {_p[0]:.2f} R☉; log X: H₂O {_p[4]:.1f}, CH₄ {_p[5]:.1f}, CO {_p[6]:.1f}, CO₂ {_p[7]:.1f}, NH₃ {_p[8]:.1f}
     - Largest change: **{1e6 * diff[_r, _i]:+.0f} ppm at {lam[_i]:.2f} µm**, {abs(diff[_r, _i]) / feature[_r]:.0%} of the feature size ({1e6 * feature[_r]:.0f} ppm)
-    - Gray: PLATON at R = 1000. Where the two bins lie on each other only the upper color is visible
-    """),
-        alt.vconcat((_l + _s).properties(width=1000, height=320), (_z + _e).properties(width=1000, height=110), spacing=6)])
+    """), alt.vconcat((_l + _s).properties(width=1000, height=260), (_z + _e).properties(width=1000, height=90), spacing=6)]
+
+    mo.vstack([
+        mo.md("**Three planets, ranked by their largest change.** Gray: PLATON at R = 1000. Where the two bins lie on each other only the upper color is visible"),
+        *_planet(0, "Typical planet"), *_planet(1, "Strong change (90 %)"), *_planet(2, "Very strong change (99 %)")])
 
 
 if __name__ == "__main__":

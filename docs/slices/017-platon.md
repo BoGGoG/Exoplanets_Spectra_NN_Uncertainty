@@ -1,5 +1,5 @@
 # 017: PLATON 7: test the installation, benchmark it on the GPU, learn to generate data sets
-Status: in progress (all steps done 2026-12-16, waiting for Marco's review) | Created: 2026-12-16 | Depends on: – (independent of 015 and 016) | Branch: `slice-017-platon` (worktree `../Exoplanets_Marco_017`, from `main` at `83f9c65`)
+Status: done (2026-12-21, Marco's OK) | Created: 2026-12-16 | Depends on: – (independent of 015 and 016) | Branch: `slice-017-platon` (worktree `../Exoplanets_Marco_017`, from `main` at `83f9c65`)
 
 ## Goal
 Find out whether PLATON 7 can replace the made-up generator of slice 011 as our simulator: does it run correctly here, how fast is it on the
@@ -135,15 +135,6 @@ ABC, a flat line 14 %, and leaving out a whole gas only 0.0–0.6 %. New rule, p
     does not fit the disk now. A 100k-step run uses 51M spectra, so each of 300k is seen ≈ 170 times, each time with other noise and bins. If training
     overfits to the set (check on planets left out), replace parts of it during training: ten uses per spectrum need 5M new ones, ≈ 15–20 min
     per run. All fresh: ≈ 2.4 h per run, not needed as a first step. Generate in a separate process (PLATON changes JAX settings).
-
-## Outcome
-Written 2026-12-16; the slice stays open until Marco closes it.
-- **PLATON 7 can replace the made-up generator.** It agrees with ABC (0.41 σ, features 1.002; CH4 0.60 σ, just above the 0.5 limit) and its own tests pass.
-- **Fast enough:** 0.17 ms per spectrum with our batched version; 100k spectra in 17 s, 1M in 3 min.
-- **Data sets with one command** (`source_jax/platon_sim/generate.py`); pilot of 10,000 spectra that looks like ABC.
-- **Limits:** T ≤ 4000 K; CH4 below ≈ 1 µm and the CO2 peak at 4.3 µm differ from ABC; about 1 % of the planets rejected (very puffy ones).
-- **Next (proposal, own slice):** train the Set Transformer on ≈ 300k PLATON spectra with slice 015's noise; then clouds, SO2, Na / K for WASP-39b.
-- Numbers: `docs/RESULTS.md` 2026-12-16; notebook `notebooks/slice_017_platon.py`.
 - 2026-12-18 (Marco's OK, 32 s GPU): **our generator on Gaurav's 98,725 parameter rows** (`runs/2026_12_18_platon_gaurav/Readme.md`). Same simulator:
   median |rel| per bin 8e-5, shape rms 1.2 ppm. Differences only for puffy planets (scale height ≳ 1000 km): our top pressure 1e-4 Pa vs his 0.1 Pa
   (also 643 extra "unbound" rejections), rest ≈ 9 % for the 30 worst, probably his (unknown) binning to the 52 bins.
@@ -157,3 +148,23 @@ Written 2026-12-16; the slice stays open until Marco closes it.
   the typical difference between our generator and his file comes from these bins, not from the top pressure (which dominates only the extreme cases); gap in ABC is 3.76–3.90 µm.
 - 2026-12-21: JWST bins of our WASP-39b spectrum (`runs/2026_12_21_wasp39b_bins/`): MIRI edges published, PRISM edges reconstructed from the pixel grouping and
   checked with the published light curves; shown next to the Ariel and spectres bins in `notebooks/slice_017_gaurav.py`, with the sources of all binnings.
+- 2026-12-21: **generator settings into the config** (Marco's OK): pressures, layers, He / H2, gases and ranges are fields of `Config` and saved in `meta.json`, with
+  PLATON's physics switches. Defaults unchanged: 250 spectra of the pilot made again, inputs identical, depths to 1.3e-6 (CPU vs GPU). Old sets can be continued.
+- 2026-12-21: **HCN, SO2, C2H2, CS2** possible through the config (`runs/2026_12_21_platon_9gas/`, wish of the supervisor); no data set generated. With nine gases CO is
+  covered by the others (> 1 sigma in 0 % of 200 planets; 9 % with five gases). CS2 is probably too weak in hot planets (hot lines missing). Tests: whole `tests_jax` passed (CPU).
+
+## Outcome
+Written 2026-12-21.
+- **PLATON 7 can replace the made-up generator.** Its own tests pass (4 are disabled by its authors). It agrees with ABC: 0.41 σ rms, slope 1.002 (medians).
+  CH4 is at 0.60 σ, just above our limit of 0.5; the differences sit at 0.95 µm (CH4) and 4.3 µm (CO2). Accepted by Marco.
+- **Fast enough:** 0.17 ms per spectrum with our batched version on the GPU.
+- **Data sets with one command** (`source_jax/platon_sim/generate.py`); pilot of 10,000 spectra that looks like ABC. All physics settings and the gases are in
+  `config.toml` and saved in `meta.json`.
+- **Gaurav's data** reproduced bit for bit. His 52 bins are not the Ariel bins (9 widths differ): do not mix his binned file with ABC spectra.
+- **WASP-39b** bins with real edges (MIRI published, PRISM reconstructed). The networks were not rerun with them.
+- **Nine gases** (+ HCN, SO2, C2H2, CS2) work through the config; no data set yet. CO is then hidden by the other gases.
+- **Limits:** T ≤ 4000 K; about 1 % of the planets rejected (very puffy ones); clear and isothermal only.
+- **Recommendation:** ≈ 300k noise-free spectra, new noise and bins in every training step.
+- **Left open:** ranges of the new gases and the nine-gas pilot (slice 018); prior, top pressure and bin edges shared with Gaurav; training on PLATON
+  spectra; clouds, Na / K for WASP-39b.
+- Numbers: `docs/RESULTS.md` from 2026-12-16 on. Notebooks: `slice_017_platon.py`, `slice_017_gaurav.py` (the nine-gas check is only in its run Readme).

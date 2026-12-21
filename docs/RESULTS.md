@@ -1632,3 +1632,8 @@ median |relative difference| per bin 8e-5; per spectrum max over the bins median
   (`runs/2026_12_18_platon_gaurav/gaurav_binning.py`).
 - 2026-12-21, addendum (`runs/2026_12_18_platon_gaurav/ariel_bins.py`): his spectra on the Ariel bins vs his file: median max |rel| 8.3e-4; 0.9–1.4 σ of typical
   ABC noise at 0.70 / 0.95 / 1.16 µm. Ours vs his on the same (Ariel) bins: median 1.7e-4 (vs his file 9.2e-4), so the typical difference was the bins.
+
+## 2026-12-21: slice 017, nine gases with PLATON (check only, no data set)
+`runs/2026_12_21_platon_9gas/check_gases.py`: 200 random planets, clear, isothermal, ranges of the new gases provisional (log X −9 to −3). Share of planets in
+which leaving out the gas changes the 52 Ariel bins by > 1 σ rms (ABC noise, constant offset removed): H2O 32 %, CO2 28 %, CH4 38 %, **CO 0 %**, NH3 26 %,
+HCN 21 %, SO2 22 %, C2H2 34 %, CS2 24 %. CO on the same planets: alone 34 %, with the five ABC gases 9 %.

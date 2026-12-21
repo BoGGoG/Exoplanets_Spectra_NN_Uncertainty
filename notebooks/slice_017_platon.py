@@ -92,22 +92,18 @@ def _(mo):
 
 
 @app.cell
-def _(OUT, mo, pl):
-    howto = pl.read_csv(OUT / "2026_12_16_platon_pilot/out/howto.csv")
-    change = mo.ui.dropdown(options=howto["change"].unique(maintain_order=True).to_list(), value="temperature", label="Change")
-    change
-    return change, howto
+def _(AQUA, BLUE, ORANGE, OUT, alt, lam_x, pl):
+    _howto = pl.read_csv(OUT / "2026_12_16_platon_pilot/out/howto.csv")
 
+    def _panel(change):
+        _d = _howto.filter(pl.col("change") == change)
+        _v = _d["value"].unique(maintain_order=True).to_list()
+        return alt.Chart(_d).mark_line(strokeWidth=2).encode(
+            x=lam_x(), y=alt.Y("depth:Q", title="transit depth (ppm)", scale=alt.Scale(zero=False)),
+            color=alt.Color("value:N", title=change, sort=_v, scale=alt.Scale(domain=_v, range=[BLUE, ORANGE, AQUA])),
+        ).properties(width=480, height=220, title=f"Effect of {change}")
 
-@app.cell
-def _(AQUA, BLUE, ORANGE, alt, change, howto, lam_x, pl):
-    _d = howto.filter(pl.col("change") == change.value)
-    _v = _d["value"].unique(maintain_order=True).to_list()
-    alt.Chart(_d).mark_line(strokeWidth=2).encode(
-        x=lam_x(), y=alt.Y("depth:Q", title="transit depth (ppm)", scale=alt.Scale(zero=False)),
-        color=alt.Color("value:N", title=change.value, sort=_v, scale=alt.Scale(domain=_v, range=[BLUE, ORANGE, AQUA])),
-        tooltip=["value:N", alt.Tooltip("lam:Q", format=".2f"), alt.Tooltip("depth:Q", format=".0f")],
-    ).properties(width=900, height=320, title=f"Effect of {change.value}")
+    alt.concat(*[_panel(_c) for _c in _howto["change"].unique(maintain_order=True)], columns=2).resolve_scale(color="independent")
 
 
 @app.cell
@@ -148,27 +144,36 @@ def _(GASES, cmp, mo, np, rms, score):
 
 @app.cell
 def _(mo):
-    rank = mo.ui.slider(0, 100, value=50, step=1, label="Planet: 0 = best agreement, 50 = typical, 100 = worst", show_value=True, full_width=True)
-    rank
-    return (rank,)
+    mo.md("""
+    **Ten planets, from best to worst agreement**
+
+    - Chosen by rank, not by hand: evenly spaced over all planets sorted by their difference
+    - Top: PLATON (blue) and ABC ± σ (black) · bottom: difference in σ, gray = within ± 1 σ
+    """)
 
 
 @app.cell
-def _(BLUE, GASES, INK, alt, cmp, diff, lam_x, mo, np, pl, rank, rms):
-    _i = np.argsort(rms)[round(rank.value / 100 * (len(rms) - 1))]
-    _d = pl.DataFrame(dict(lam=cmp["lam"], abc=1e6 * cmp["abc"][_i], lo=1e6 * (cmp["abc"] - cmp["noise"])[_i], hi=1e6 * (cmp["abc"] + cmp["noise"])[_i],
-                           platon=1e6 * cmp["platon"][_i], diff=diff[_i])).with_columns(s1=pl.lit("PLATON"), s2=pl.lit("ABC ± σ"))
-    _b = alt.Chart(_d).encode(x=lam_x())
-    _y = alt.Scale(zero=False)
-    _tip = [alt.Tooltip("lam:Q", format=".2f"), alt.Tooltip("abc:Q", format=".0f"), alt.Tooltip("platon:Q", format=".0f"), alt.Tooltip("diff:Q", format=".2f")]
-    _key = alt.Scale(domain=["PLATON", "ABC ± σ"], range=[BLUE, INK])
-    _top = (_b.mark_line(strokeWidth=2).encode(y=alt.Y("platon:Q", title="transit depth (ppm)", scale=_y), color=alt.Color("s1:N", scale=_key, title=None))
-            + _b.mark_rule().encode(y=alt.Y("lo:Q", scale=_y), y2="hi:Q", color=alt.Color("s2:N", scale=_key, title=None))
-            + _b.mark_point(filled=True, size=35).encode(y=alt.Y("abc:Q", scale=_y), color=alt.Color("s2:N", scale=_key, title=None), tooltip=_tip)).properties(width=900, height=300)
-    _low = (alt.Chart(pl.DataFrame({"a": [-1], "b": [1]})).mark_rect(color="#e1e0d9", opacity=0.7).encode(y=alt.Y("a:Q", title="difference (σ)"), y2="b:Q")
-            + _b.mark_line(color=BLUE, point=alt.OverlayMarkDef(color=BLUE, size=20), strokeWidth=1).encode(y="diff:Q", tooltip=_tip)).properties(width=900, height=110)
-    _gas = " · ".join(f"{g} {v:.1f}" for g, v in zip(GASES, cmp["theta"][_i, 1:]))
-    mo.vstack([mo.md(f"**Typical difference {rms[_i]:.2f} σ** · T = {cmp['theta'][_i, 0]:.0f} K · log X: {_gas}"), alt.vconcat(_top, _low)])
+def _(BLUE, GASES, INK, alt, cmp, diff, lam_x, np, pl, rms):
+    def _panel(rank):
+        _i = np.argsort(rms)[rank]
+        _d = pl.DataFrame(dict(lam=cmp["lam"], abc=1e6 * cmp["abc"][_i], lo=1e6 * (cmp["abc"] - cmp["noise"])[_i], hi=1e6 * (cmp["abc"] + cmp["noise"])[_i],
+                               platon=1e6 * cmp["platon"][_i], diff=diff[_i])).with_columns(s1=pl.lit("PLATON"), s2=pl.lit("ABC ± σ"))
+        _b = alt.Chart(_d).encode(x=lam_x())
+        _y = alt.Scale(zero=False)
+        _key = alt.Scale(domain=["PLATON", "ABC ± σ"], range=[BLUE, INK])
+        _name = {0: " (best)", len(rms) - 1: " (worst)"}.get(rank, "")
+        _gas = " · ".join(f"{g} {v:.1f}" for g, v in zip(GASES, cmp["theta"][_i, 1:]))
+        _title = alt.Title(f"Planet {rank + 1} of {len(rms)}{_name}: typical difference {rms[_i]:.2f} σ",
+                           subtitle=f"T = {cmp['theta'][_i, 0]:.0f} K · log X: {_gas}", anchor="start")
+        _top = (_b.mark_line(strokeWidth=2).encode(y=alt.Y("platon:Q", title="transit depth (ppm)", scale=_y), color=alt.Color("s1:N", scale=_key, title=None))
+                + _b.mark_rule().encode(y=alt.Y("lo:Q", scale=_y), y2="hi:Q", color=alt.Color("s2:N", scale=_key, title=None))
+                + _b.mark_point(filled=True, size=25).encode(y=alt.Y("abc:Q", scale=_y), color=alt.Color("s2:N", scale=_key, title=None))
+                ).properties(width=560, height=210, title=_title)
+        _low = (alt.Chart(pl.DataFrame({"a": [-1], "b": [1]})).mark_rect(color="#e1e0d9", opacity=0.7).encode(y=alt.Y("a:Q", title="difference (σ)"), y2="b:Q")
+                + _b.mark_line(color=BLUE, point=alt.OverlayMarkDef(color=BLUE, size=15), strokeWidth=1).encode(y="diff:Q")).properties(width=560, height=80)
+        return alt.vconcat(_top, _low, spacing=6)
+
+    alt.concat(*[_panel(round(_r)) for _r in np.linspace(0, len(rms) - 1, 10)], columns=2)
 
 
 @app.cell

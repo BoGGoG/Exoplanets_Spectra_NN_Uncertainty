@@ -41,7 +41,7 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 014 | [Learning rate and training (warm restarts of the Set Transformer)](014-lr-training.md) | done (2026-12-15) |
 | 015 | [Noise independent of the planet](015-noise.md) | done (2026-12-16) |
 | 016 | [Overview of the project so far](016-overview.md) | done (2026-12-16) |
-| 017 | [PLATON 7: test, benchmark, generate data sets](017-platon.md) | in progress (2026-12-16) |
+| 017 | [PLATON 7: test, benchmark, generate data sets](017-platon.md) | done (2026-12-21) |
 
 ## Template
 ```markdown

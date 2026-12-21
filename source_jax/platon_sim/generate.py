@@ -2,11 +2,11 @@
     python -m source_jax.platon_sim.generate --config runs/<run>/config.toml [--out DIR]
 
 Prior as our ABC data: planets (T, R_p, M_p, R_star, T_star) drawn from the rows of the ABC table with T <= t_max, so planets keep their ABC
-frequency; log10 mixing ratios uniform in ``LOGX_RANGES``, independent of the planet. Clear, isothermal (``single.py``). Planets that PLATON calls
+frequency; log10 mixing ratios uniform in the ranges ``log_x`` of the config, independent of the planet. Clear, isothermal (``single.py``). Planets that PLATON calls
 unbound are replaced by new draws and counted. Noise-free: noise and bins are added later (``store.rebin``).
 
-Output: ``shard_00000.npz`` ... (depth float32 [n, M]; theta = T, log X of H2O, CO2, CH4, CO, NH3; rp, mp, rs, ts; abc_row, planet) and ``meta.json``
-(edges of the stored cells, config, versions). Every shard has its own seed (seed, number), so finished shards are skipped on a restart
+Output: ``shard_00000.npz`` ... (depth float32 [n, M]; theta = T, log X of the gases in the order of ``log_x`` = ``param_names`` in meta.json; rp, mp, rs, ts; abc_row, planet) and ``meta.json``
+(edges of the stored cells, the whole config with its defaults, PLATON's physics switches, versions). Every shard has its own seed (seed, number), so finished shards are skipped on a restart
 and a larger set contains the smaller one. ``planet`` numbers the distinct ABC planets: use it to split by planet."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import os
 import subprocess
 import time
 import tomllib
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +25,7 @@ import numpy as np
 from . import single as S
 from . import store
 
-LOGX_RANGES = np.array([(-9.0, -3.0), (-9.0, -4.0), (-9.0, -3.0), (-6.0, -3.0), (-9.0, -4.0)])   # ABC priors, as atmo/generator.py
+LOG_X = dict(H2O=(-9.0, -3.0), CO2=(-9.0, -4.0), CH4=(-9.0, -3.0), CO=(-6.0, -3.0), NH3=(-9.0, -4.0))   # ABC priors, as atmo/generator.py
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,23 @@ class Config:
     lam_max: float = 7.9
     coarsen: int = 8                  # stored R = 20,000 / coarsen
     planets: str = "data/abc/abc_level1.npz"
+    # Do not change these defaults: meta.json files from before 2026-12-21 do not have the fields, and were made with these values.
+    p_top: float = 1e-4               # Pa
+    p_bottom: float = 1e6             # Pa; the planet radius is defined here
+    n_layers: int = 100
+    he_h2: float = 0.17
+    log_x: dict = field(default_factory=lambda: dict(LOG_X))   # gas -> (min, max) of log10 X; [log_x] in the toml replaces the whole table
+
+    def __post_init__(self):
+        object.__setattr__(self, "log_x", {g: [float(a) for a in r] for g, r in self.log_x.items()})   # lists, as json gives them back
+        for g, r in self.log_x.items():
+            if len(r) != 2 or not r[0] <= r[1] <= 0:
+                raise ValueError(f"log_x.{g} = {r}: need [min, max] with min <= max <= 0")
+        if sum(10 ** r[1] for r in self.log_x.values()) >= 1:
+            raise ValueError("the largest mixing ratios add up to more than 1")
+
+    def atmosphere(self) -> S.Atmosphere:
+        return S.Atmosphere(tuple(self.log_x), self.he_h2, self.p_top, self.p_bottom, self.n_layers)
 
 
 def planet_table(path, t_max):
@@ -52,9 +69,10 @@ def planet_table(path, t_max):
 def make_shard(run, table, cfg: Config, number: int, size: int):
     """One shard; ``run(T, log_x, rp, mp, rs, ts)`` -> (depth, unbound). Returns (arrays, number of rejected planets)."""
     rng, parts, have, rejected = np.random.default_rng([cfg.seed, number]), [], 0, 0
+    lo, hi = np.array(list(cfg.log_x.values())).T
     while have < size:
         i = rng.integers(len(table["T"]), size=cfg.batch)
-        log_x = rng.uniform(LOGX_RANGES[:, 0], LOGX_RANGES[:, 1], (cfg.batch, 5))
+        log_x = rng.uniform(lo, hi, (cfg.batch, len(lo)))
         p = {k: v[i] for k, v in table.items()}
         depth, unbound = run(p["T"], log_x, p["rp"], p["mp"], p["rs"], p["ts"])
         ok = ~unbound
@@ -77,18 +95,21 @@ def generate(cfg: Config, out: Path):
     out.mkdir(parents=True, exist_ok=True)
     meta_file = out / "meta.json"
     old = json.loads(meta_file.read_text()) if meta_file.exists() else None
-    if old and {k: v for k, v in old["config"].items() if k != "n"} != {k: v for k, v in asdict(cfg).items() if k != "n"}:
+    same = lambda c: json.dumps({k: v for k, v in asdict(c).items() if k != "n"})  # noqa: E731  (json: the order of the gases counts)
+    if old and same(Config(**old["config"])) != same(cfg):
         raise ValueError(f"{out} holds a data set with another config")
     table = planet_table(cfg.planets, cfg.t_max)
-    calc = F.range_calculator(cfg.lam_min, cfg.lam_max)
-    model = F.unbinned(F.make(calc=calc), calc)
+    atm = cfg.atmosphere()
+    calc = F.range_calculator(cfg.lam_min, cfg.lam_max, atm.gases, ref_pressure=atm.p_bottom)
+    model = F.unbinned(F.make(calc=calc, atm=atm), calc)
     edges = store.coarse_edges(model.lam, cfg.coarsen)
 
     def run(T, log_x, rp, mp, rs, ts):
         return tuple(np.asarray(a) for a in F.depths(model, T, log_x, rp, mp, rs, ts, coarsen=cfg.coarsen))
 
     commit = subprocess.run(["git", "-C", str(Path(platon.__file__).parent), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    meta = dict(config=asdict(cfg), platon=platon.__version__, platon_commit=commit, param_names=["T", *(f"log_{g}" for g in S.GASES)],
+    meta = dict(config=asdict(cfg), platon=platon.__version__, platon_commit=commit, param_names=["T", *(f"log_{g}" for g in atm.gases)],
+                platon_settings={k: str(v) if v == np.inf else v for k, v in F.SETTINGS.items()},
                 edges_um=edges.tolist(), rejected=old["rejected"] if old else {}, seconds=old["seconds"] if old else {})
     for number in range(-(-cfg.n // cfg.shard_size)):
         size = min(cfg.shard_size, cfg.n - number * cfg.shard_size)

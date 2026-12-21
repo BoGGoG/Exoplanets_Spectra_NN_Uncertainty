@@ -137,3 +137,78 @@ def test_make_shard_replaces_rejected_planets():
     np.testing.assert_array_equal(a["theta"], b["theta"])
     np.testing.assert_array_equal(a["depth"][:, 0], a["theta"][:, 0].astype(np.float32))
     np.testing.assert_array_equal(Gn.make_shard(run, table, cfg, 3, 60)[0]["theta"], a["theta"][:60])
+
+
+NINE = (*S.GASES, "HCN", "SO2", "C2H2", "CS2")
+
+
+@pytest.fixture(scope="module")
+def calc9():
+    old = {k: getattr(jax.config, k) for k in ("jax_enable_x64", "jax_default_matmul_precision")}
+    edges = np.geomspace(0.5, 7.8, 101)
+    yield S.make_calculator(edges[:-1], edges[1:], gases=NINE)
+    for k, v in old.items():
+        jax.config.update(k, v)
+
+
+@pytest.mark.parametrize("gas, band", [("HCN", 3.0), ("SO2", 7.35), ("C2H2", 3.05), ("CS2", 6.55)])
+def test_new_gas_absorbs_in_its_band(calc9, gas, band):
+    """Known strong bands: HCN 3.0, SO2 7.3 (nu3), C2H2 3.0, CS2 6.5 um."""
+    low, high = np.full(9, -9.0), np.full(9, -9.0)
+    high[NINE.index(gas)] = -4
+    lam, a = S.transit_depth(calc9, T, low, **PLANET, gases=NINE)
+    _, b = S.transit_depth(calc9, T, high, **PLANET, gases=NINE)
+    near = abs(np.log(lam / band)) < 0.04
+    assert (b - a)[near].max() > 0.5 * (b - a).max() and (b - a)[near].max() > 2 * abs(np.median(b - a))   # C2H2 absorbs almost everywhere
+
+
+def test_batched_nine_gases_other_atmosphere(calc9):
+    """Batched = ``compute_depths`` with nine gases and pressure grid, He / H2 other than the defaults."""
+    from platon.TP_profile import Profile
+
+    from source_jax.platon_sim import forward as F
+
+    atm = S.Atmosphere(gases=NINE, he_h2=0.1, p_top=0.1, n_layers=60)
+    model = F.make(calc=calc9, atm=atm)
+    rng, b = np.random.default_rng(0), 20
+    t, lx = rng.uniform(300, 2500, b), rng.uniform(-9, -3, (b, 9))
+    d, unbound = map(np.asarray, F.depths(model, t, lx, np.full(b, 1.2), np.full(b, 1.0), np.full(b, 1.0)))
+    assert not unbound.any()
+    for i in range(b):
+        names, x = S.mixing_ratios(lx[i], 0.1, NINE)
+        ref = calc9.compute_depths(Profile(np.geomspace(0.1, 1e6, 60), np.full(60, t[i])), S.R_SUN, S.M_JUP, 1.2 * S.R_JUP, logZ=None,
+                                   CO_ratio=None, gases=names, vmrs=x)[1]
+        np.testing.assert_allclose(d[i], ref, rtol=1e-5)
+    with pytest.raises(ValueError):
+        F.depths(model, t, lx[:, :5], t, t, t)
+
+
+def test_config_is_saved_completely(tmp_path):
+    """Everything is in meta.json; a set from before these fields existed can be continued, one with other physics cannot."""
+    import json
+
+    from source_jax.platon_sim import generate as Gn
+
+    planets = tmp_path / "planets.npz"
+    np.savez(planets, planet_temp_model=[900.0, 1200.0], planet_radius=[1.0, 1.2], planet_mass=[1.0, 0.8], star_radius=[1.0, 1.1],
+             star_temperature=[5700.0, 6000.0])
+    kw = dict(n=2, shard_size=2, batch=2, lam_min=2.0, lam_max=2.2, planets=str(planets))
+    Gn.generate(Gn.Config(**kw), tmp_path / "a")
+    f = tmp_path / "a/meta.json"
+    meta = json.loads(f.read_text())
+    assert Gn.Config(**meta["config"]) == Gn.Config(**kw) and meta["param_names"][1:] == [f"log_{g}" for g in S.GASES]
+    assert meta["config"]["p_top"] == 1e-4 and meta["config"]["log_x"]["CO"] == [-6, -3] and meta["platon_settings"]["add_scattering"]
+    for k in ("p_top", "p_bottom", "n_layers", "he_h2", "log_x"):
+        del meta["config"][k]
+    f.write_text(json.dumps(meta))
+    Gn.generate(Gn.Config(**kw), tmp_path / "a")
+    for other in (dict(p_top=0.1), dict(log_x=dict(reversed(Gn.LOG_X.items())))):
+        with pytest.raises(ValueError):
+            Gn.generate(Gn.Config(**kw, **other), tmp_path / "a")
+    with pytest.raises(ValueError):
+        Gn.Config(log_x=dict(H2O=(-3, -9)))
+
+
+def test_config_defaults_are_the_constants():
+    from source_jax.platon_sim import generate as Gn
+    assert Gn.Config().atmosphere() == S.Atmosphere()

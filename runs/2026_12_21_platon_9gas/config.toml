@@ -1,0 +1,23 @@
+# Slice 017: nine gases = the five of ABC + HCN, SO2, C2H2, CS2 (Marco's supervisor, 2026-12-21). NOT generated yet.
+# The ranges of the four new gases are a first proposal, to be confirmed. n is only the size of a pilot.
+n = 10000
+shard_size = 5000
+batch = 250
+seed = 0
+t_max = 4000.0
+coarsen = 8
+p_top = 1e-4       # Pa
+p_bottom = 1e6     # Pa, the planet radius is defined here
+n_layers = 100
+he_h2 = 0.17
+
+[log_x]            # log10 of the mixing ratio, uniform; this order = order of the columns of theta after T
+H2O = [-9, -3]
+CO2 = [-9, -4]
+CH4 = [-9, -3]
+CO = [-6, -3]
+NH3 = [-9, -4]
+HCN = [-9, -3]
+SO2 = [-9, -3]
+C2H2 = [-9, -3]
+CS2 = [-9, -3]

@@ -87,6 +87,8 @@ to 2026-12-07 the default was `"constant_decay"` (warmup, constant lr, linear de
 - **Little text in notebooks (Marco, 2026-12-09).** Keep text short; every larger block must be really needed. Default: bullet points, not
   necessarily full sentences, so the information can be read quickly. Long paragraphs only for difficult things or many details, and then
   with the important parts in **bold** / *italic*.
+- **No interactive elements in notebooks (Marco, 2026-12-21)**, no sliders or dropdowns: show static figures instead (e.g. ten examples next to each
+  other), because the notebooks are exported as HTML, where interactive elements do not work. This overrides the global marimo instructions.
 - Papers go into `references/papers/` and get one line in `references/README.md`; write a summary in `references/summaries/` when a paper is read.
 - **Checkpoint compatibility:** do not rename model classes, their attributes/submodules, or the
   modules `source.models.{Model01,ModelT,QNN}`. Old checkpoints (in `runs/`) must keep loading.

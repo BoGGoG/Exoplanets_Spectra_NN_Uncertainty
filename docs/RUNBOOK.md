@@ -161,6 +161,10 @@ Neither refers to the stale paper draft.
 ## PLATON (simulator, slice 017)
 - **Make a data set** (one process of its own, GPU): `XLA_PYTHON_CLIENT_PREALLOCATE=false $JPY -m source_jax.platon_sim.generate --config runs/<run>/config.toml`
   (example: `runs/2026_12_16_platon_pilot/`). Finished shards are skipped on a restart. Read with `generate.load`, bin with `store.rebin`, split by `planet`.
+- **Physics settings** (pressures, layers, He / H2, gases and their ranges) are fields of `Config` in `platon_sim/generate.py`: set them in the `config.toml`; all
+  are saved in `meta.json`. `[log_x]` replaces the whole gas table, and its order is the order of the theta columns (example: `runs/2026_12_21_platon_9gas/`).
+- **Add a gas:** one line in `[log_x]`, if it has a file in `platon/data/Absorption` *and* a row in `platon/data/species_info`. H2CO, HCl, MgH, SH, SiH have only
+  the file: add the row (mass, polarizability). Other gases need cross sections on PLATON's grid (40 T x 13 P x 100,213 wavelengths).
 - **Never import `platon` in a trainer:** it changes JAX for the whole process (x64 off, matmul precision, XLA flags).
 - **Opacities** (14.7 GB) are in `~/Programs/platon/platon/data`. Without them the first calculator starts an 11 GB download that cannot resume; a dropped
   connection ends as "corrupt (wrong md5sum)". Use `runs/2026_12_16_platon_tests/run.sh` (resumes; also runs PLATON's tests).

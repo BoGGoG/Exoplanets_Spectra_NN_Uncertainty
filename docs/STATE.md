@@ -127,7 +127,7 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 | [014 lr and training](slices/014-lr-training.md) | **done** 2026-12-15 (Marco's OK): no training change helps (restarts, constant low lr, smaller batches); IG; the model reads T from the noise level; WASP-39b first look |
 | [015 noise](slices/015-noise.md) | **done** 2026-12-16 (Marco's OK): noise independent of the planet (`independent`, `broad`); retrained model passes σ × k; WASP-39b out of range because of its σ shape (flat red PRISM σ); H2O robust, T / CH4 / CO not |
 | [016 overview](slices/016-overview.md) | **done** 2026-12-16 (Marco's OK): overview notebook of the project so far; PPT postponed |
-| [017 PLATON 7](slices/017-platon.md) | **in progress** (2026-12-16): all steps done, waiting for review: agrees with ABC (0.41 σ; CH4 near 0.95 µm weaker), 0.17 ms per spectrum batched, generator script, pilot of 10,000 spectra; no training |
+| [017 PLATON 7](slices/017-platon.md) | **done** 2026-12-21 (Marco's OK): agrees with ABC (0.41 σ; CH4 near 0.95 µm weaker), 0.17 ms per spectrum batched, generator with all settings in the config, pilot of 10,000 spectra; no training. Gaurav's PLATON data reproduced bit for bit, but his 52 bins are not the Ariel bins. Nine gases prepared; next: slice 018 (nine-gas pilot) |
 | MCMC floor | **to-do, not a fixed slice** (Marco, 2026-12-15): draft `docs/plans/mcmc_floor_draft.md` (was slice 015) |
 
 ## Known issues / caveats
