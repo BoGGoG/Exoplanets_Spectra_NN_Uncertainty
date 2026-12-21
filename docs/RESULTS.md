@@ -1637,3 +1637,8 @@ median |relative difference| per bin 8e-5; per spectrum max over the bins median
 `runs/2026_12_21_platon_9gas/check_gases.py`: 200 random planets, clear, isothermal, ranges of the new gases provisional (log X −9 to −3). Share of planets in
 which leaving out the gas changes the 52 Ariel bins by > 1 σ rms (ABC noise, constant offset removed): H2O 32 %, CO2 28 %, CH4 38 %, **CO 0 %**, NH3 26 %,
 HCN 21 %, SO2 22 %, C2H2 34 %, CS2 24 %. CO on the same planets: alone 34 %, with the five ABC gases 9 %.
+
+## 2026-12-21: slice 018, resolution of the stored nine-gas spectra
+`runs/2026_12_21_nine_gas_resolution/` (300 planets of Gaurav's prior, nine gases, 0.2–29 µm, seed 99; shifts for 100 of them, linear estimate, 30 ppm at R = 100).
+Share of planets with a parameter shifted by > 0.5 of its uncertainty when spectra are stored at R = 5,000: Ariel 1 %, G141 1 %, SOSS 2 %, PRISM 1 %, **G395H 10 %,
+MRS 21 %**; stored at 10,000: 1, 0, 2, 1, 4, 9 %. With bin edges on stored edges: 0 % everywhere. PLATON's own sampling (rough): 7–13 %.

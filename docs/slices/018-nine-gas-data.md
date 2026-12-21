@@ -63,7 +63,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 ### Part A: decide the settings
 - [x] 1. **Generator and instrument table** (2026-12-21)**:** uniform planet prior as an option in `Config` (old defaults unchanged), int16 storage, 0.2–29 µm; tests. Collect resolutions and bin edges of the
   instruments with sources: Ariel, WFC3 (UVIS, G102, G141), NIRISS SOSS, NIRSpec PRISM / G395H, MIRI LRS / MRS.
-- [ ] 2. **Resolution** (300 planets, GPU, short): error of storing at R = 2,500 / 5,000 / 10,000 for bins of R = 100, 1,000, 2,700, 3,700. Next to it PLATON's own sampling
+- [x] 2. **Resolution** (done 2026-12-21, result below) (300 planets, GPU, short): error of storing at R = 2,500 / 5,000 / 10,000 for bins of R = 100, 1,000, 2,700, 3,700. Next to it PLATON's own sampling
   error (even against odd points) and the int16 rounding.
 - [ ] 3. **Top pressure:** 1e-6 bar (table) against PLATON's limit of 1e-9 bar: strong line cores at high resolution may reach above 1e-6 bar. Also count rejected planets.
 - [ ] 4. **Gas ranges (Marco's question):** for each gas log X = −9, −8.5, …, −3, other gases and planet from the prior, compared with the same planet **without** the gas.
@@ -129,12 +129,22 @@ Code: `source_jax/binning/instruments.py`, `layout(name, r_max=None)` gives the 
 | MIRI LRS | 5.0–14.0 | 40 (5 µm), 100 (7.5), 160 (10) | 119 | 90 | 31 |
 | MIRI MRS | 4.90–27.90 | 3,750 → 1,330 | 4,966 | 183 | 1.3 |
 
-- **R = 5,000 is above every instrument, but only by a factor 1.3–1.4** for the NIRSpec gratings and MRS: step 2 must test exactly these bins.
+- **R = 5,000 is above every instrument, but only by a factor 1.3–1.4** for the NIRSpec gratings and MRS (tested in step 2).
 - Assumptions: grisms have a constant bin width in µm; LRS stays at 160 above 10 µm (no source for more); MRS uses the highest R of each band; SOSS order 1 uses
   700 at 1.4 µm (STScI also writes 1.25 µm on another page). NIRSpec gaps are approximate (STScI says so).
 - No instrument here covers 27.9–29 µm. G280 starts at 0.19 µm, PLATON at 0.2 µm. The medium NIRSpec gratings (R ≈ 1,000) have the same ranges and are left out.
 - Literature: ArielRad (arXiv:2009.07824) gives R ≈ 15 for AIRS-CH1 in Tier 2, as in ABC; arXiv:2510.19594 writes 10.
 - Published spectra are often coarser than the resolution, e.g. 10 nm bins for G280 (HAT-P-41b, arXiv:2003.00536).
+
+## Result of step 2: stored resolution (2026-12-21)
+Table and method: `runs/2026_12_21_nine_gas_resolution/Readme.md`. 30 ppm noise per bin of R = 100; estimated shift of the retrieved parameters.
+- **R = 5,000 is fine up to R ≈ 1,400** (Ariel, WFC3, SOSS, PRISM): ≤ 2 % of the planets have a parameter shifted by > 0.5 of its uncertainty.
+- **Not fine with exact bin edges for the NIRSpec gratings (10 %) and MRS (21 %).** R = 10,000 only halves this (4 %, 9 %) for twice the disk space.
+- **Fix without more disk space: bin edges on the stored edges** → no error (≤ 0.002 of an uncertainty). **Decided (Marco, 2026-12-21):**
+  - *Training:* random layouts, edges moved to the nearest stored edge. The network gets the moved edges, so its input stays correct.
+  - *Fixed test sets:* binned from full-resolution spectra with the exact instrument edges (10,000 spectra ≈ 2 GB, `coarsen = 1`).
+- **PLATON's own wavelength sampling is larger than the storage error except for MRS** (7–13 % of the planets, rough estimate). It cancels when PLATON does the retrieval, not for real data.
+- 11 of 311 draws rejected as unbound (3.5 %; Gaurav's list ≈ 1 %, probably cleaned beforehand): look at it in step 3.
 
 ## CH4 and NH3 caps in Gaurav's PLATON file (checked 2026-12-21)
 - In `platon7_params.npy` (98,725 planets) CH4 is −9 to **−7** above 2000 K and NH3 is −9 to **−7** above 1600 K, with sharp edges; below that, and for the other
@@ -167,6 +177,8 @@ Code: `source_jax/binning/instruments.py`, `layout(name, r_max=None)` gives the 
   PLATON never returns its first grid point (0.2 µm): the first stored cell is stretched by half a point to start at 0.2.
 
 - 2026-12-21: instrument table and `source_jax/binning/instruments.py` with tests; caps in Gaurav's file measured and compared with equilibrium chemistry. Step 1 done.
+
+- 2026-12-21: step 2 done: R = 5,000 is enough if bin edges in training sit on stored edges and test sets are binned from full resolution (Marco agrees).
 
 ## Outcome
 (open)
