@@ -173,6 +173,10 @@ Neither refers to the stale paper draft.
 - ABC conventions: R_p at 10 bar (`ref_pressure=1e6`; PLATON's default is 1 bar), He / H2 = 0.17, H2 and He passed as gases. T ≤ 4000 K.
 - `data/abc`: the columns `planet_mass_kg` and `planet_radius_m` are in Jupiter units; `depth` is noise-free.
 
+## Archive of old runs
+- `/mnt/d/Exoplanets_archive` (`D:\Exoplanets_archive`): 2025 checkpoints and logs moved out of the repo on 2026-12-21, same relative paths, checksums in `SHA256SUMS`.
+  Bring a folder back with `rsync -rtR` from inside the archive. What is there: `docs/handoff/cleanup.md`.
+
 ## Environments
 - The `3.10` conda env has Spectres but not the Carlito font: run `docs/plans/make_binning_figures.py` with `exoplanets-jax` for figures and with `3.10`
   plus `--numbers-only` for the Spectres cross-check.

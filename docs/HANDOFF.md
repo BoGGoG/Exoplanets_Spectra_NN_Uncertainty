@@ -21,8 +21,8 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 013 binning-independent evaluation | (none; closed) | `slice-013-binning-eval` (pushed) | [`handoff/013.md`](handoff/013.md) | **done** 2026-12-14 (Marco's OK); merged into `main` (fast-forward) and pushed; worktree removed; next: slice 014 |
 | 014 lr and training | (none; closed) | `slice-014-lr-training` (pushed) | [`handoff/014.md`](handoff/014.md) | **done** 2026-12-15 (Marco's OK); merged into `main` (fast-forward) and pushed; outputs moved to the main checkout; worktree removed; next: slice 015 (noise), MCMC floor a to-do |
 | 015 noise independent of the planet | (none; closed) | `slice-015-noise` | [`handoff/015.md`](handoff/015.md) | **done** 2026-12-16 (Marco's OK); merged into `main` (fast-forward) and pushed; outputs in the main checkout; worktree removed; next slice open |
-| 016 project overview | `../Exoplanets_Marco_016` (can be removed) | `slice-016-overview` | [`handoff/016.md`](handoff/016.md) | **done** 2026-12-16 (Marco's OK); merged into `main` (fast-forward) and pushed; next: slice 017 (PLATON) |
-| 017 PLATON 7 | (none; closed) | `slice-017-platon` (pushed) | [`handoff/017.md`](handoff/017.md) | **done** 2026-12-21 (Marco's OK); rebased, merged into `main` (fast-forward) and pushed; outputs moved to the main checkout; worktree removed; next: slice 018 (nine-gas pilot) |
+| 016 project overview | (none; closed) | `slice-016-overview` | [`handoff/016.md`](handoff/016.md) | **done** 2026-12-16 (Marco's OK); merged into `main` (fast-forward) and pushed; next: slice 017 (PLATON) |
+| 017 PLATON 7 | (none; closed) | `slice-017-platon` (pushed) | [`handoff/017.md`](handoff/017.md) | **done** 2026-12-21 (Marco's OK); rebased, merged into `main` (fast-forward) and pushed; outputs moved to the main checkout; worktree removed; next: slice 018 (nine-gas pilot; not created yet, start from handoff 017) |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;
@@ -31,6 +31,8 @@ New slices branch from `main` in their own worktree (CLAUDE.md).
 
 
 ## Marco's own to-do
+- **Sort `runs/` for archiving:** first round done 2026-12-21 (15.5 GB of 2025 checkpoints and logs → `D:\Exoplanets_archive`, see `handoff/cleanup.md`; `runs/` is now 40 GB).
+  Next candidates if space gets tight: `ckpt/state_*.eqx` of finished JAX runs (3.7 GB, only for resuming or branching). D: holds the only copy: back it up to an external disk?
 - Run `python3 /tmp/move_holoml_automode.py` (HoloML auto-mode settings; `handoff/cleanup.md`, Next 3).
 - Slice 008 report questions (`handoff/008.md`): band result good enough for WASP-39b, or first a β scan with more seeds there? Third held-out region as the next slice?
 - Review the plan `docs/plans/BinningIndependent.pdf` (007 closed without it; needed before Stage 1, not done in 009); Stage 0a explained in `notebooks/slice_007_stage0a_explained.py`.

@@ -10,6 +10,12 @@ _Rewritten 2026-12-04 (cleanup session, main checkout, branch `slice-008-repulsi
   byte-identical, new paths checked to resolve). `WASP39b.ipynb` uses repo-root paths, unchanged. RESULTS and `docs/plans/predict_wasp39b.py` still name
   the old path `notebooks/WASP39b_rebinning.ipynb` (history / 007 file; left alone).
 
+## Archive (2026-12-21, Marco's OK)
+- Moved to `/mnt/d/Exoplanets_archive` (same paths as in the repo, 8,222 files, 15.5 GB, checksums compared, list in `SHA256SUMS`), originals deleted:
+  `runs/2025_08_27/out/final`, `runs/2025_09_17_Tonly/out/final`, `runs/2025_09_23_QNN_02/out`, `runs/2025_09_24_QNN_03/out`, `lightning_logs/`.
+- Not needed by the notebooks. `runs/2025_09_17_Tonly/config_T.ini` (`use_pretrained`) points into it: copy that folder back before retraining. The only models of QNN_02 are there.
+- All final ensembles stay in `runs/`. pip and uv caches cleared.
+
 ## Next (each step with Marco's OK)
 1. **Item 11, disk:** list every `runs/<dir>` with its size and what still reads it (code, notebooks, figure scripts in both worktrees; e.g. the
    slice 007 `predict_wasp39b.py` reads the 2025 ensembles; the paper figures came from `2025_08_27` or `2025_09_10`, unknown which). Then Marco decides
