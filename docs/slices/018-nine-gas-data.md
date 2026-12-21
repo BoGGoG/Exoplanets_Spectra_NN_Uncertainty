@@ -21,7 +21,7 @@ A noise-free database of transmission spectra with nine gases, fine enough for J
 
 Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6 bar, R_p at 10 bar, He / H2 = 0.17. We use PLATON, the table's text describes petitRADTRANS.
 - Differs from `runs/2026_12_21_platon_9gas/config.toml`: there CO starts at −6, CO2 and NH3 end at −4, and the planets are the ABC ones.
-- No caps on CH4 / NH3 at high T (Gaurav's PLATON file has them, the table does not).
+- No caps on CH4 / NH3 at high T (Gaurav's PLATON file has them, the table does not), see "CH4 and NH3 caps".
 
 ## Checked for this plan (2026-12-21, CPU, no spectra computed)
 - PLATON's grid is 0.2–30.0 µm at R = 20,000: the range fits (99,534 points).
@@ -52,7 +52,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 | **5,000 (Marco, 2026-12-21)** | 24,883 | 5.0 GB | 15 GB | 30 GB |
 | 10,000 | 49,767 | 10 GB | 30 GB | 60 GB |
 
-- JWST: NIRSpec high-resolution gratings R ≈ 2,700 (nominal, 0.8–5.3 µm), MIRI MRS ≈ 3,750 (5 µm) to ≈ 1,330 (28 µm), see "MIRI MRS" below. So the 2,500 of 017 is **too coarse** for the requirement.
+- JWST: NIRSpec high-resolution gratings R ≈ 2,700 nominal, but **1,850–3,700** over their ranges (see the instrument table), MIRI MRS ≈ 3,750 (5 µm) to ≈ 1,330 (28 µm), see "MIRI MRS" below. So the 2,500 of 017 is **too coarse** for the requirement.
 - Free disk: 50 GB after archiving old runs (2026-12-21).
 - **Limit:** PLATON's grid has only ≈ 7 points per bin at R = 2,700, so single lines are not resolved. In 017, using every 2nd point cost 0.5 σ. Storing finer does not
   repair this. It cancels when PLATON also does the retrieval, **not** for real data. Measured in step 2.
@@ -61,7 +61,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 ## Plan (each step with Marco's OK; GPU runs and large files separately)
 
 ### Part A: decide the settings
-- [ ] 1. **Generator** (code and tests done 2026-12-21; instrument table open)**:** uniform planet prior as an option in `Config` (old defaults unchanged), int16 storage, 0.2–29 µm; tests. Collect resolutions and bin edges of the
+- [x] 1. **Generator and instrument table** (2026-12-21)**:** uniform planet prior as an option in `Config` (old defaults unchanged), int16 storage, 0.2–29 µm; tests. Collect resolutions and bin edges of the
   instruments with sources: Ariel, WFC3 (UVIS, G102, G141), NIRISS SOSS, NIRSpec PRISM / G395H, MIRI LRS / MRS.
 - [ ] 2. **Resolution** (300 planets, GPU, short): error of storing at R = 2,500 / 5,000 / 10,000 for bins of R = 100, 1,000, 2,700, 3,700. Next to it PLATON's own sampling
   error (even against odd points) and the int16 rounding.
@@ -109,7 +109,42 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 - Other modes: MIRI LRS 5–14 µm, R ≈ 40 (5 µm), 100 (7.5 µm), 160 (10 µm); NIRSpec PRISM 0.6–5.3 µm, R ≈ 100; NIRISS SOSS 0.6–2.8 µm, R ≈ 700.
 - Transits: not found in use for a published transmission spectrum (quick search); tested on an eclipsing binary (arXiv:2407.15937), nearly photon-limited above 5.2 µm.
 - Stored points per resolution element at 5–7 µm: 1.3 at R = 5,000, 2.7 at R = 10,000 (PLATON's own grid: 5.3). NIRSpec gratings at R = 5,000: 1.9.
-- The STScI numbers were read through page summaries, not copied from the table by hand: check once more when the instrument table is made (step 1).
+- Checked against STScI's own table on 2026-12-21: correct. Channel 4 LONG is listed as "1,630–1,330".
+
+## Instrument table (2026-12-21)
+Code: `source_jax/binning/instruments.py`, `layout(name, r_max=None)` gives the bins, one per resolution element; `r_max=100` gives coarser ones. Sources there.
+
+| instrument | range (µm) | R | bins | bins, R ≤ 100 | stored cells per finest bin |
+|---|---|---|---|---|---|
+| Ariel (52 ABC bins, Tier 2) | 0.50–7.51, gap 3.76–3.90 | 3–5 (photometers), 10, 50, 15 | 52 | – | 100 |
+| WFC3 G280 | 0.20–0.80 | 70 at 0.3 µm | 140 | 116 | 27 |
+| WFC3 G102 | 0.80–1.15 | 210 at 1.0 µm | 74 | 37 | 21 |
+| WFC3 G141 | 1.075–1.70 | 130 at 1.4 µm | 59 | 46 | 31 |
+| NIRISS SOSS order 2 | 0.60–0.90 used (0.6–1.4) | 700 at 0.63 µm | 334 | 41 | 5.0 |
+| NIRISS SOSS order 1 | 0.90–2.80 | 700 at 1.4 µm | 950 | 114 | 3.6 |
+| NIRSpec PRISM | 0.60–5.30 | 30 (1.2 µm) to 320 (5.3 µm) | 185 | 133 | 15 |
+| NIRSpec G140H/F100LP | 0.97–1.83, gap 1.31–1.35 | 1,840–3,660 | 1,590 | 62 | 1.4 |
+| NIRSpec G235H | 1.66–3.07, gap 2.20–2.27 | 1,880–3,660 | 1,549 | 60 | 1.4 |
+| NIRSpec G395H | 2.87–5.18, gap 3.72–3.82 | 1,930–3,670 | 1,520 | 57 | 1.4 |
+| MIRI LRS | 5.0–14.0 | 40 (5 µm), 100 (7.5), 160 (10) | 119 | 90 | 31 |
+| MIRI MRS | 4.90–27.90 | 3,750 → 1,330 | 4,966 | 183 | 1.3 |
+
+- **R = 5,000 is above every instrument, but only by a factor 1.3–1.4** for the NIRSpec gratings and MRS: step 2 must test exactly these bins.
+- Assumptions: grisms have a constant bin width in µm; LRS stays at 160 above 10 µm (no source for more); MRS uses the highest R of each band; SOSS order 1 uses
+  700 at 1.4 µm (STScI also writes 1.25 µm on another page). NIRSpec gaps are approximate (STScI says so).
+- No instrument here covers 27.9–29 µm. G280 starts at 0.19 µm, PLATON at 0.2 µm. The medium NIRSpec gratings (R ≈ 1,000) have the same ranges and are left out.
+- Literature: ArielRad (arXiv:2009.07824) gives R ≈ 15 for AIRS-CH1 in Tier 2, as in ABC; arXiv:2510.19594 writes 10.
+- Published spectra are often coarser than the resolution, e.g. 10 nm bins for G280 (HAT-P-41b, arXiv:2003.00536).
+
+## CH4 and NH3 caps in Gaurav's PLATON file (checked 2026-12-21)
+- In `platon7_params.npy` (98,725 planets) CH4 is −9 to **−7** above 2000 K and NH3 is −9 to **−7** above 1600 K, with sharp edges; below that, and for the other
+  three gases, −9 to −3. Table and text do not mention it. The ABC data have no such caps.
+- **Likely reason: chemistry** (our guess, ask Gaurav). PLATON's equilibrium abundances at solar composition, 0.1 bar: CH4 falls below 1e-7 above ≈ 1400 K,
+  NH3 above ≈ 1200 K. With C/O ≥ 1, CH4 stays above 1e-7 up to ≈ 2400 K or more. Mixing can also raise them. So the caps are plausible, not strict.
+- **The new gases** would need their own rule: HCN and C2H2 are never above 1e-7 at solar composition, but reach 1e-5 or more when hot and C/O ≥ 1.
+- With our prior **43 %** of the planets break a cap (CH4 25 %, NH3 35 %). They can be **dropped later**: the rest then has exactly the capped prior. Adding them later is impossible.
+- The caps change answers: a network trained with them reports little CH4 above 2000 K even if the spectrum shows it. Retrievals must use the same prior.
+- Proposal: no caps; one sentence to the supervisor, the question about the reason to Gaurav.
 
 ## Open questions
 1. ~~Planet prior~~: **decided (Marco, 2026-12-21): keep Gaurav's table as it is.** See "Keep in mind" below.
@@ -130,6 +165,8 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
   `--dry-run`; config `runs/2026_12_21_nine_gas_database/config.toml` with the source of every setting. Old defaults unchanged (017 pilot loads, same draws).
   Test with three planets: equal to PLATON called with Gaurav's settings (tolerance 2e-4). Top pressure = Gaurav's 1e-6 bar, not our old 1e-9 bar.
   PLATON never returns its first grid point (0.2 µm): the first stored cell is stretched by half a point to start at 0.2.
+
+- 2026-12-21: instrument table and `source_jax/binning/instruments.py` with tests; caps in Gaurav's file measured and compared with equilibrium chemistry. Step 1 done.
 
 ## Outcome
 (open)
