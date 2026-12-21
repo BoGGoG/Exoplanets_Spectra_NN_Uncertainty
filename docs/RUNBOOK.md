@@ -170,6 +170,8 @@ Neither refers to the stale paper draft.
   connection ends as "corrupt (wrong md5sum)". Use `runs/2026_12_16_platon_tests/run.sh` (resumes; also runs PLATON's tests).
 - Many spectra: `platon_sim/forward.py` with `mode="map"`; `vmap` runs out of memory at 16 spectra. It uses private PLATON functions: after an
   update of PLATON run `tests_jax/test_platon_sim.py`.
+- **Retrievals:** not with PLATON's `run_dynesty` (default pressure grid, R_p at 1 bar, no He / H2 = 0.17), but dynesty on `platon_sim/forward.py`:
+  `runs/2026_12_21_nine_gas_retrieval_timing/run.py` (slice 018). Several processes side by side cost no speed (2.5 GB of GPU memory each).
 - ABC conventions: R_p at 10 bar (`ref_pressure=1e6`; PLATON's default is 1 bar), He / H2 = 0.17, H2 and He passed as gases. T ≤ 4000 K.
 - `data/abc`: the columns `planet_mass_kg` and `planet_radius_m` are in Jupiter units; `depth` is noise-free.
 

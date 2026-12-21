@@ -258,5 +258,8 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 - 2026-12-21: Marco agrees to the proposed random layouts: `mixed_layout` written, tested, notebook section 2 rewritten. Found: the times of step 7 need layouts drawn beforehand.
 
+- 2026-12-21: step 9: script `runs/2026_12_21_nine_gas_retrieval_timing/run.py` written and tested with 30 live points (Readme there). Estimate for 250: 7-13 min per planet, five side by side.
+  Full run not started (Marco's OK).
+
 ## Outcome
 (open)
