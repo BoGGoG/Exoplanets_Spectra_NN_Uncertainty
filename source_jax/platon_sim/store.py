@@ -1,5 +1,7 @@
 """Stored spectra (slice 017, step 7): averages of k neighbouring points of PLATON's R = 20,000 grid, so R_stored = 20,000 / k, and their
-binning to any layout: exact average of the piecewise-constant stored spectrum over [lo, hi]. numpy only, no PLATON import."""
+binning to any layout: exact average of the piecewise-constant stored spectrum over [lo, hi]. numpy only, no PLATON import.
+Compact storage (slice 018): ``pack`` writes each spectrum as uint16 with its own offset and step, half the size of float32; the rounding
+error is at most half a step = 1 / 131,070 of the spectrum's range."""
 
 from __future__ import annotations
 
@@ -17,6 +19,19 @@ def coarsen(depth, k: int):
     """[..., N] -> [..., N // k], plain averages (works for numpy and JAX arrays)."""
     n = depth.shape[-1] // k * k
     return depth[..., :n].reshape(*depth.shape[:-1], n // k, k).mean(-1)
+
+
+def pack(depth):
+    """[b, M] -> (uint16 [b, M], offset [b], step [b])."""
+    d = np.asarray(depth, float)
+    lo, step = d.min(1), np.ptp(d, axis=1) / 65535
+    step[step == 0] = 1.0                      # a constant spectrum
+    return np.rint((d - lo[:, None]) / step[:, None]).astype(np.uint16), lo, step
+
+
+def unpack(packed, offset, step):
+    """Inverse of ``pack``, float32."""
+    return (np.asarray(offset)[:, None] + np.asarray(step)[:, None] * packed).astype(np.float32)
 
 
 def rebin(edges, values, lo, hi):

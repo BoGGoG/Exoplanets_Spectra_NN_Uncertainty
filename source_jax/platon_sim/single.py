@@ -13,7 +13,8 @@ import numpy as np
 GASES = ("H2O", "CO2", "CH4", "CO", "NH3")
 HE_H2 = 0.17
 P_BOTTOM, P_TOP, N_LAYERS = 1e6, 1e-4, 100   # Pa; 1e-4 Pa is PLATON's lowest pressure (ABC: 1e-5 Pa)
-T_MAX = 4000.0                               # K, PLATON's opacity grid
+T_MIN, T_MAX = 100.0, 4000.0                 # K, PLATON's opacity grid
+R_GRID, LAM_GRID_MIN = 20_000, 0.2           # resolution and first point (um) of PLATON's wavelength grid
 R_JUP, M_JUP, R_SUN = 7.1492e7, 1.89813e27, 6.957e8
 
 

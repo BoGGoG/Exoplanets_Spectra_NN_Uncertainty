@@ -1,0 +1,8 @@
+# Nine-gas PLATON database (slice 018)
+**Nothing generated yet** (2026-12-21). Settings with their sources: `config.toml`.
+```bash
+$JPY -m source_jax.platon_sim.generate --config runs/2026_12_21_nine_gas_database/config.toml --dry-run    # print settings and size only
+XLA_PYTHON_CLIENT_PREALLOCATE=false $JPY -m source_jax.platon_sim.generate --config runs/2026_12_21_nine_gas_database/config.toml   # GPU, ask Marco first
+```
+- `--n`, `--seed`, `--out` replace the config's values: training seed 0, validation 1, test 2, each with its own `--out`.
+- Read with `source_jax.platon_sim.generate.load`, bin with `platon_sim.store.rebin`. Noise-free.

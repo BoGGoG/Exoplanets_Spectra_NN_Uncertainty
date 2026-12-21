@@ -61,7 +61,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 ## Plan (each step with Marco's OK; GPU runs and large files separately)
 
 ### Part A: decide the settings
-- [ ] 1. **Generator:** uniform planet prior as an option in `Config` (old defaults unchanged), int16 storage, 0.2–29 µm; tests. Collect resolutions and bin edges of the
+- [ ] 1. **Generator** (code and tests done 2026-12-21; instrument table open)**:** uniform planet prior as an option in `Config` (old defaults unchanged), int16 storage, 0.2–29 µm; tests. Collect resolutions and bin edges of the
   instruments with sources: Ariel, WFC3 (UVIS, G102, G141), NIRISS SOSS, NIRSpec PRISM / G395H, MIRI LRS / MRS.
 - [ ] 2. **Resolution** (300 planets, GPU, short): error of storing at R = 2,500 / 5,000 / 10,000 for bins of R = 100, 1,000, 2,700, 3,700. Next to it PLATON's own sampling
   error (even against odd points) and the int16 rounding.
@@ -126,6 +126,10 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 ## Log
 - 2026-12-21: slice created from Marco's points and the supervisor's email. Prior and PLATON grid checked on the CPU; nothing generated.
 - 2026-12-21: Marco: keep Gaurav's planet prior, stored R = 5,000, start step 1 (generator only, no data).
+- 2026-12-21: generator extended (`source_jax/platon_sim/generate.py`, `store.py`): `[planet_ranges]` (uniform planets), `t_star`, `storage = "uint16"`, `--n`, `--seed`,
+  `--dry-run`; config `runs/2026_12_21_nine_gas_database/config.toml` with the source of every setting. Old defaults unchanged (017 pilot loads, same draws).
+  Test with three planets: equal to PLATON called with Gaurav's settings (tolerance 2e-4). Top pressure = Gaurav's 1e-6 bar, not our old 1e-9 bar.
+  PLATON never returns its first grid point (0.2 µm): the first stored cell is stretched by half a point to start at 0.2.
 
 ## Outcome
 (open)

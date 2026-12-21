@@ -1,5 +1,8 @@
 """Simple physics checks of PLATON (slice 017, step 3). Skipped without PLATON's opacities.
 PLATON changes global JAX settings on import, so they are restored afterwards."""
+import tomllib
+from pathlib import Path
+
 import jax
 import numpy as np
 import pytest
@@ -212,3 +215,89 @@ def test_config_is_saved_completely(tmp_path):
 def test_config_defaults_are_the_constants():
     from source_jax.platon_sim import generate as Gn
     assert Gn.Config().atmosphere() == S.Atmosphere()
+
+
+# ------------------------------------------------------------------------------------------------ slice 018: uniform planets, packed storage
+
+RUN018 = Path(__file__).resolve().parents[1] / "runs/2026_12_21_nine_gas_database/config.toml"
+
+
+def config018(**kw):
+    from source_jax.platon_sim import generate as Gn
+    return Gn.Config(**tomllib.loads(RUN018.read_text()) | kw)
+
+
+def test_pack_rounds_by_at_most_half_a_step():
+    from source_jax.platon_sim import store
+
+    rng = np.random.default_rng(0)
+    d = np.vstack([0.01 + 1e-4 * rng.random((3, 2000)), np.full((1, 2000), 0.02)]).astype(np.float32)
+    q, lo, step = store.pack(d)
+    back = store.unpack(q, lo, step)
+    assert q.dtype == np.uint16 and back.dtype == np.float32
+    assert (np.abs(back.astype(float) - d) <= 0.5 * np.ptp(d, axis=1, keepdims=True) / 65535 + 2e-9).all()   # 2e-9: float32 at 0.02
+
+
+def test_uniform_prior():
+    """Uniform, independent, inside the ranges of the config; every spectrum its own planet; a larger set contains the smaller one."""
+    from source_jax.platon_sim import generate as Gn
+
+    cfg = config018(shard_size=20000, batch=5000)
+    run = lambda T, x, rp, mp, rs, ts: (np.repeat(rp[:, None], 4, 1), mp < 0.02)  # noqa: E731
+    a, rejected = Gn.make_shard(run, None, cfg, 2, 20000)
+    cols = np.column_stack([a["theta"], a["rp"], a["mp"], a["rs"]])
+    ranges = np.array([cfg.planet_ranges["T"], *cfg.log_x.values(), *(cfg.planet_ranges[k] for k in ("rp", "mp", "rs"))])
+    u = (cols - ranges[:, 0]) / np.ptp(ranges, axis=1)
+    assert cols.shape == (20000, 13) and u.min() >= 0 and u.max() <= 1 and rejected > 0 and a["mp"].min() >= 0.02
+    assert np.abs(np.quantile(u, [0.1, 0.5, 0.9], axis=0) - np.array([[0.1], [0.5], [0.9]])).max() < 0.02
+    assert np.abs(np.corrcoef(u.T) - np.eye(13)).max() < 0.04
+    assert (a["ts"] == cfg.t_star).all() and "abc_row" not in a
+    np.testing.assert_array_equal(a["planet"], 40000 + np.arange(20000))
+    np.testing.assert_array_equal(Gn.make_shard(run, None, cfg, 2, 7000)[0]["theta"], a["theta"][:7000])
+    assert not np.isin(Gn.make_shard(run, None, config018(seed=1, shard_size=20000), 2, 1000)[0]["theta"][:, 0], a["theta"][:, 0]).any()
+
+
+def test_config018_is_the_table():
+    """The settings asked for: Gaurav's table (all gases the same range), supervisor's wavelengths, R = 5,000."""
+    cfg = config018()
+    assert cfg.planet_ranges == dict(rs=[0.5, 2], rp=[0.1, 2], mp=[0.01, 5], T=[300, 3000])
+    assert tuple(cfg.log_x) == NINE and all(r == [-9, -3] for r in cfg.log_x.values())
+    assert (cfg.p_top, cfg.p_bottom, cfg.n_layers, cfg.he_h2, S.R_GRID // cfg.coarsen) == (0.1, 1e6, 100, 0.17, 5000)
+    for bad in (dict(planet_ranges=dict(T=[300, 3000])), dict(planet_ranges=cfg.planet_ranges | dict(T=[300, 5000])), dict(storage="int8")):
+        with pytest.raises(ValueError):
+            config018(**bad)
+
+
+def test_generate018_end_to_end(tmp_path):
+    """Three planets on the whole range: covers 0.2-29 um, equals PLATON's own function with Gaurav's settings, and is not continued with others."""
+    from platon.constants import M_jup, R_jup, R_sun
+    from platon.TP_profile import Profile
+    from platon.transit_depth_calculator import TransitDepthCalculator
+
+    from source_jax.platon_sim import generate as Gn, store
+
+    old = {k: getattr(jax.config, k) for k in ("jax_enable_x64", "jax_default_matmul_precision")}
+    try:
+        Gn.generate(config018(n=3, shard_size=3, batch=4), tmp_path)
+        d, meta = Gn.load(tmp_path)
+        raw, _ = Gn.load(tmp_path, unpack=False)
+        e = np.array(meta["edges_um"])
+        assert e[0] <= 0.2 and e[-1] >= 29 and np.isclose(1 / np.median(np.diff(np.log(e))), 5000, rtol=1e-3)
+        assert raw["depth"].dtype == np.uint16 and d["depth"].shape == (3, len(e) - 1) and np.isfinite(d["depth"]).all()
+        assert meta["param_names"] == ["T", *(f"log_{g}" for g in NINE)]
+        with pytest.raises(ValueError):
+            Gn.generate(config018(n=3, shard_size=3, batch=4, p_top=1e-4), tmp_path)
+
+        calc = TransitDepthCalculator(include_opacities=list(NINE), ref_pressure=1e6)
+        for i in range(3):   # as in Gaurav's notebook: own constants, gases before H2 and He, no H-
+            x = 10 ** d["theta"][i, 1:]
+            h2 = (1 - x.sum()) / 1.17
+            lam, ref, _ = calc.compute_depths(Profile(np.geomspace(0.1, 1e6, 100), np.full(100, d["theta"][i, 0])), d["rs"][i] * R_sun, d["mp"][i] * M_jup,
+                                              d["rp"][i] * R_jup, logZ=None, CO_ratio=None, gases=[*NINE, "H2", "He"], vmrs=np.array([*x, h2, 0.17 * h2]),
+                                              add_gas_absorption=True, add_collisional_absorption=True, add_H_minus_absorption=False, add_scattering=True)
+            first = np.argmin(abs(np.asarray(lam) * 1e6 - np.sqrt(e[0] * e[1]) * np.exp(-1.5 / 20000)))
+            ref = store.coarsen(np.asarray(ref)[first:first + 4 * (len(e) - 1)], 4)
+            np.testing.assert_allclose(d["depth"][i], ref, rtol=2e-4)
+    finally:
+        for k, v in old.items():
+            jax.config.update(k, v)
