@@ -118,6 +118,70 @@ def _(his, his_params, mo, np, pl, rerun, rerun_params):
 
 
 @app.cell
+def _(his_params, mo, np):
+    _p = his_params
+    _names = ["R⋆ (R☉)", "R_p (R_J)", "M_p (M_J)", "T (K)", "log X H₂O", "log X CH₄", "log X CO", "log X CO₂", "log X NH₃"]
+    _note = {5: f"above 2000 K at most {_p[_p[:, 3] > 2000, 5].max():.1f}", 8: f"above 1600 K at most {_p[_p[:, 3] > 1600, 8].max():.1f}"}
+    _lines = [
+        "### All settings of his run", "",
+        f"**Planets** ({len(_p):,} rows, in the column order of his file; ranges read from the file, the code that drew them was not sent)", "",
+        "| parameter | min | median | max | note |", "|---|---|---|---|---|",
+        *(f"| {_n} | {_p[:, _j].min():.4g} | {np.median(_p[:, _j]):.4g} | {_p[:, _j].max():.4g} | {_note.get(_j, '')} |" for _j, _n in enumerate(_names)),
+    ]
+    mo.md("\n".join(_lines))
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **Set by him** (`model_gen.ipynb`)
+
+    | setting | value | PLATON default |
+    |---|---|---|
+    | gases with opacity, `include_opacities` | H₂O, CH₄, CO, CO₂, NH₃ | 14 gases |
+    | background gas | H₂ + He fill the rest, He/H₂ = 0.17 (number ratio) | – |
+    | chemistry, `logZ`, `CO_ratio` | `None`, `None`: free, constant with height (`gases`, `vmrs`) | 0, 0.53: equilibrium |
+    | temperature profile | isothermal | – (must be given) |
+    | pressure grid | 0.1 Pa (10⁻⁶ bar) to 10⁶ Pa (10 bar), 100 layers, log-spaced | – (must be given) |
+    | radius defined at, `ref_pressure` | **10⁶ Pa (10 bar)** | 10⁵ Pa (1 bar) |
+    | H⁻ absorption, `add_H_minus_absorption` | **off** (no effect: it needs H and electrons among the gases) | on |
+    | gas absorption, `add_gas_absorption` | on | on |
+    | collision-induced absorption, `add_collisional_absorption` | on (H₂–H₂, H₂–He) | on |
+    | Rayleigh scattering, `add_scattering` | on | on |
+    | opacity sampling, `downsample` | 1 = full R = 20,000 | 1 |
+    | output bins | 0.4–10 µm, R = 1000, 3221 bins | no binning |
+    | precision | 32 bit (`JAX_ENABLE_X64 = False`) | 32 bit |
+    | failed planets | row of NaN | error |
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    **Not set by him → PLATON 7.0 defaults** (read from the function signatures)
+
+    | setting | default | meaning here |
+    |---|---|---|
+    | `cloudtop_pressure`, `cloud_fraction` | ∞, 1 | no clouds |
+    | `scattering_factor`, `scattering_slope`, `scattering_ref_wavelength` | 1, 4, 1 µm | pure Rayleigh, no haze |
+    | `ri`, `number_density` | `None`, 0 | no Mie particles |
+    | `part_size`, `part_size_std`, `frac_scale_height` | 1 µm, 0.5, 1 | unused without particles |
+    | `T_star` | `None` | bins not weighted with the star's spectrum; "unbound" check uses the Sun, 5772 K |
+    | `T_het`, `het_cov_frac`, `T_het2`, `het2_cov_frac` | `None` | no star spots |
+    | `stellar_blackbody`, `stellar_grid`, `logg_star`, `feh_star` | `False`, `None`, 4.5, 0 | unused without `T_star` |
+    | `custom_abundances`, `include_condensation`, `P_quench` | `None`, `True`, 10⁻⁹⁹ Pa | unused with free chemistry |
+    | `zero_opacities` | `[]` | no gas switched off |
+    | `min_abundance`, `min_cross_sec` | 10⁻⁹⁹, 10⁻⁹⁹ | lower limits, only for numerics |
+    | `throughputs` (of the bins) | `None` | every wavelength in a bin counts the same |
+    | `full_output` | `False` | only wavelengths and depths returned |
+
+    - **Constants of PLATON:** R☉ = 6.957 × 10⁸ m, R_J = 7.1492 × 10⁷ m, M_J = 1.89819 × 10²⁷ kg
+    - **Binning to 52 bins:** `spectres_numba` with its defaults (`spec_errs=None`, `fill=0`)
+    - **Our rerun:** PLATON 7.0 (commit `d1cff72`), `spectres` 3.0.0. His own versions are *not known*; the results are identical
+    """)
+
+
+@app.cell
 def _(mo):
     mo.md(r"""
     ## 2. Where do the bins come from?
