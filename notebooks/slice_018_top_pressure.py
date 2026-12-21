@@ -126,8 +126,9 @@ def _(mo):
     ## 1. The same planet with both pressures
     - **The list:** the 147 random planets, sorted by how much the pressure matters (largest difference in any Ariel bin, in σ), smallest first.
     - **"85 % of the list":** 85 % of the planets are affected less than this one, 15 % more. So 50 % is the typical planet, 95 % a strongly affected one.
-    - Left: spectra at R = 200. Right: 1e-9 bar minus 1e-6 bar in the Ariel bins; grey = noise (±1σ, 30 ppm at R = 100).
-    - **For half of the planets it hardly matters. For others, the difference in the strong bands is far larger than the noise.**
+    - Left: spectra at R = 200. Right: 1e-9 bar minus 1e-6 bar in the Ariel bins.
+    - **Assumed noise** (grey, ±1σ): our own choice, not Ariel's real noise and not from PLATON. 30 ppm for a bin of R = 100; narrower bins collect less light and get more, wider bins less (∝ √R). The same for all planets. The spectra themselves are noise-free.
+    - **For half of the planets it hardly matters. For others, the difference in the strong bands is far larger than the assumed noise.**
     """)
 
 
@@ -171,12 +172,12 @@ def _(
                 row[0].plot(lam, line[k][j], color=COLOR[k], lw=1.5, label=k)
             row[0].set_title(f"{q} % of the list: {T[i]:.0f} K, {rp[i]:.2f} R_J, {mp[i]:.2f} M_J, star {rs[i]:.2f} R_sun", loc="left", fontsize=10)
             row[0].set_ylabel("transit depth (ppm)")
-            row[1].fill_between(centre, -sigma, sigma, color="#d9d9d9", lw=0, label="noise, ±1σ")
+            row[1].fill_between(centre, -sigma, sigma, color="#d9d9d9", lw=0, label="assumed noise, ±1σ")
             row[1].plot(centre, (ours - gauravs)[i], "o", ms=5, color=INK, mec="white", mew=0.5, label="missing depth")
             row[1].set_title(f"largest difference: {worst[i]:.1f}σ", loc="left", fontsize=10); row[1].set_ylabel("difference (ppm)")
             for ax in row:
                 ax.grid(axis="y"); ax.set_axisbelow(True); ax.set_xscale("log"); ax.set_xticks(ticks, ticks); ax.minorticks_off()
-        axes[0, 0].legend(loc="upper left", fontsize=9); axes[0, 1].legend(loc="upper left", fontsize=9)
+        axes[0, 0].legend(loc="upper left", fontsize=9); axes[0, 1].set_ylim(-25, 45); axes[0, 1].legend(loc="upper left", fontsize=9)
         for ax in axes[-1]:
             ax.set_xlabel("wavelength (µm)")
         return fig
@@ -192,7 +193,7 @@ def _(mo):
     - **Two effects of the missing gas:**
       - *Line cores* (light blue lines inside the shaded area): completely opaque above 1e-6 bar.
       - *Thin gas:* where the curve comes close to the shaded area, the gas above is not opaque, but still blocks a little light at many wavelengths.
-    - A little is enough: in large, light planets, one scale height is worth many times the noise (numbers below the figure).
+    - A little is enough: in large, light planets, one scale height is worth many times the assumed noise (numbers below the figure).
     """)
 
 
@@ -289,7 +290,7 @@ def _(
             gravity = G * mp[i] * M_jup / (rp[i] * R_jup) ** 2
             H = 1e6 * 2 * rp[i] * R_jup * (k_B * T[i] / (2.3 * AMU * gravity)) / (rs[i] * R_sun) ** 2
             rows.append(f"| {q} % | {H:.0f} ppm | {(b - a)[above].sum() / (b - a).sum():.0%} |")
-        head = f"Noise per Ariel bin: {sigma.min():.0f}–{sigma.max():.0f} ppm.\n\n| place in the list | one scale height | share of the difference from opaque line cores |\n|---|---|---|\n"
+        head = f"Assumed noise per Ariel bin: {sigma.min():.0f}–{sigma.max():.0f} ppm.\n\n| place in the list | one scale height | share of the difference from opaque line cores |\n|---|---|---|\n"
         return mo.md(head + "\n".join(rows))
 
     _numbers()
@@ -299,7 +300,7 @@ def _(
 def _(mo):
     mo.md(r"""
     ## 3. How much does it change the retrieved parameters?
-    - 150 other random planets, 13 free parameters (T, nine gases, R_p, M_p, R_s), 30 ppm noise at R = 100, compared with a finer model up to 1e-9 bar.
+    - 150 other random planets, 13 free parameters (T, nine gases, R_p, M_p, R_s), the same assumed noise (30 ppm at R = 100), compared with a finer model up to 1e-9 bar.
     - **Uncertainty** = the 1σ error an ideal retrieval would have for this planet and instrument, estimated from the assumed noise, PLATON's response to each parameter and the prior ranges.
     - A planet counts if **at least one** of its 13 parameters is shifted by more than half of its uncertainty.
     - A linear estimate of the shifts, not full retrievals.

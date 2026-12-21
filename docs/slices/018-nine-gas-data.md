@@ -199,5 +199,7 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 - 2026-12-21: step 3 done: an atmosphere ending at 1e-6 bar is cut too early, proposal 1e-9 bar with 100 layers (open: Marco / supervisor).
 
+- 2026-12-21: marimo notebook on the top pressure for the supervisor (`notebooks/slice_018_top_pressure.py`). Marco asks about top pressure and `spectres`; step 4 in the next session, with both pressures.
+
 ## Outcome
 (open)
