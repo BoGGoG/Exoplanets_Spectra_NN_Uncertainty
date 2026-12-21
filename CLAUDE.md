@@ -55,6 +55,8 @@ Created 2026-11-11 by cloning `vaidya-ads` (`conda create -n exoplanets-jax --cl
 `pip install pandas scikit-learn` and `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
 Added 2026-11-13: `pip install vl-convert-python nbformat` (static export of altair charts; HTML export of notebooks
 with the `marimo-to-html` skill, run with this env first on PATH).
+Added 2026-12-18 to 2026-12-20 (slice 017): `pip install h5py spectres numba` (3.16.0, 3.0.0, 0.68.1), needed to reproduce Gaurav's PLATON data and binning.
+PLATON 7.0 (commit `d1cff72`) is an editable install from `~/Programs/platon`, opacities (14.7 GB) in `platon/data` there; how to use it: `docs/RUNBOOK.md`.
 ```bash
 JPY=~/miniconda3/envs/exoplanets-jax/bin/python
 JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax   # JAX tests (~75 s); on the GPU two bitwise tests fail at random
