@@ -1647,3 +1647,9 @@ MRS 21 %**; stored at 10,000: 1, 0, 2, 1, 4, 9 %. With bin edges on stored edges
 `runs/2026_12_21_nine_gas_top_pressure/` (Gaurav's prior, nine gases, seed 98; 150 planets, linear estimate, 30 ppm at R = 100). Top at 1e-6 bar (Gaurav) against
 1e-9 bar: share of planets with a parameter shifted by > 0.5 of its uncertainty: Ariel **21 %**, G141 0 %, SOSS 4 %, PRISM 13 %, G395H 11 %, MRS 19 %. 100 layers are enough.
 Rejected as unbound (20,000 draws): 2.05 % at 1e-6 bar, 2.62 % at 1e-9 bar.
+
+## 2026-12-21: slice 018, from which abundance the nine gases are visible
+`runs/2026_12_21_nine_gas_gas_ranges/` (Readme: method, tables). 295 planets of the nine-gas prior (seed 98), 1e-6 bar, S/N > 3, best of Ariel / PRISM / G395H, all else known.
+- log X from which 5 % of the planets show the gas, 10 / 30 ppm: H2O -7.6 / -7.0, CO2 -8.9 / -8.3, CH4 -8.3 / -7.5, CO -7.9 / -6.9, NH3 -7.7 / -7.2, HCN -7.6 / -6.9,
+  SO2 -7.8 / -7.3, C2H2 -7.9 / -7.3, CS2 -8.6 / -7.9. Same with 1e-9 bar (≤ 3 percentage points, 96 planets).
+- PLATON's CS2 opacity loses band strength when hot: 38 % left at 2000 K, 12 % at 3000 K (CO: 108 %, 110 %).

@@ -10,7 +10,7 @@ lam_max = 29.01       # um [S] 29; a little more, so that a bin ending at 29 is 
 coarsen = 4           # [M] stored R = 20,000 / 4 = 5,000
 storage = "uint16"    # [us]
 
-p_top = 0.1           # Pa = 1e-6 bar [G]; compared with 1e-9 bar in step 3
+p_top = 0.1           # Pa = 1e-6 bar [G], [M] for now (supervisor has not answered); step 3 proposes 1e-9 bar
 p_bottom = 1e6        # Pa = 10 bar [G]; the planet radius is defined here [G]
 n_layers = 100        # [G]
 he_h2 = 0.17          # [G]

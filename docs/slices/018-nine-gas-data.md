@@ -66,7 +66,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 - [x] 2. **Resolution** (done 2026-12-21, result below) (300 planets, GPU, short): error of storing at R = 2,500 / 5,000 / 10,000 for bins of R = 100, 1,000, 2,700, 3,700. Next to it PLATON's own sampling
   error (even against odd points) and the int16 rounding.
 - [x] 3. **Top pressure** (done 2026-12-21, result below)**:** 1e-6 bar (table) against PLATON's limit of 1e-9 bar: strong line cores at high resolution may reach above 1e-6 bar. Also count rejected planets.
-- [ ] 4. **Gas ranges (Marco's question):** for each gas log X = −9, −8.5, …, −3, other gases and planet from the prior, compared with the same planet **without** the gas.
+- [x] 4. **Gas ranges (Marco's question)** (done 2026-12-21, result below)**:** for each gas log X = −9, −8.5, …, −3, other gases and planet from the prior, compared with the same planet **without** the gas.
   - Measure: rms change in ppm and in σ, for Ariel, PRISM and G395H bins, at 10 / 30 / 100 ppm noise (σ for a bin of R = 100, scaled with bin width).
   - Result per gas: the share of planets where the gas is visible (> 1 σ rms, offset removed) against log X, and the log X where it reaches 5 % and 50 %.
   - Also: does **CO** become visible at high resolution? (0 % with 52 Ariel bins, `runs/2026_12_21_platon_9gas/`.) How weak is CS2 when hot?
@@ -156,10 +156,23 @@ Table: `runs/2026_12_21_nine_gas_top_pressure/Readme.md`.
 - **1e-9 bar with the same 100 layers** agrees with 286 layers (0 %). Cost: 2.6 instead of 2.1 % of the draws rejected.
 - The error cancels if training and retrieval both use 1e-6 bar, not for real data. The ABC data go up to 1e-10 bar.
 - 1e-9 bar is not "truth" either: real atmospheres are not isothermal with constant composition up there.
-- **Proposal:** 1e-9 bar, 100 layers (deviates from Gaurav's table: Marco / supervisor decide; config still at 1e-6 bar).
+- **Proposal:** 1e-9 bar, 100 layers (deviates from Gaurav's table). **For now 1e-6 bar (Marco, 2026-12-21)**; the supervisor has not answered yet.
 - Rejected planets: 2.05 % at Gaurav's pressure; Gaurav's list has 982 of 98,725 (1.0 %), so it was probably cleaned before (100,000 − 98,725 = 1,275 missing: a guess).
 
+## Result of step 4: gas ranges (2026-12-21)
+Tables and method: `runs/2026_12_21_nine_gas_gas_ranges/Readme.md`. Visible = S/N > 3 over all bins, assumed noise, everything else known (upper limit).
+- **With 10 ppm noise every gas is visible below -7 in ≥ 5 % of the planets** (starts between -8.9 for CO2 and -7.6 for H2O and HCN). With 30 ppm six gases clearly are,
+  H2O (-7.0), CO and HCN (-6.9) are at the limit.
+- **Decided (Marco, 2026-12-21): keep -9 to -3 for all nine gases.** By the rule below -9 stays at 10 ppm; -9 to -8 is almost empty except for CO2, CS2 and CH4.
+- Not tested: MIRI. It could only make more gases visible.
+- The result does not depend on the top pressure (≤ 3 percentage points).
+- **CO is visible at high resolution, but weakest of all:** G395H from -6.9 (R = 100: -6.0) in 5 % of the planets; at -3 in 44 %.
+- **CS2 is too weak when hot:** PLATON's opacity keeps 62 % of its band strength at 1500 K, 38 % at 2000 K, 12 % at 3000 K. CH4, SO2, C2H2 lose 54-65 % at 3000 K.
+  It cancels when PLATON does the retrieval, not for real hot planets (abundance overestimated).
+- 25 % of the planets show no gas even at -3 (30 ppm), mostly the very dense ones.
+
 ## Binning code
+**Decided (Marco, 2026-12-21): `store.rebin`.**
 `store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
 the edges halfway between them; ours takes the edges, so gaps, unequal and overlapping bins are right. 9 of the 52 Ariel bins get another width with `spectres`.
 
@@ -177,7 +190,7 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 1. ~~Planet prior~~: **decided (Marco, 2026-12-21): keep Gaurav's table as it is.** See "Keep in mind" below.
 2. **MIRI MRS (supervisor):** at its full resolution, or is it enough to cover its wavelengths at lower resolution? Proposal: the second, R = 5,000.
 3. **M_p and R_s:** known for real planets. Should the network (and the retrieval) get them as inputs? The database stores them in any case.
-4. Is it fine if CO stays invisible at Ariel's resolution?
+4. Is it fine if CO is hard to see at Ariel's resolution (40 % of the planets at log X = -3, 30 ppm)?
 
 ## Definition of done
 - One command reproduces the database; settings in `config.toml` and `meta.json`.
@@ -200,6 +213,10 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 - 2026-12-21: step 3 done: an atmosphere ending at 1e-6 bar is cut too early, proposal 1e-9 bar with 100 layers (open: Marco / supervisor).
 
 - 2026-12-21: marimo notebook on the top pressure for the supervisor (`notebooks/slice_018_top_pressure.py`). Marco asks about top pressure and `spectres`; step 4 in the next session, with both pressures.
+
+- 2026-12-21: Marco: own binning (`store.rebin`), top pressure 1e-6 bar for now. Step 4 script written (`runs/2026_12_21_nine_gas_gas_ranges/`), tested on the CPU.
+
+- 2026-12-21: step 4 done (GPU, 82 s): proposal to keep -9 to -3 for all gases; hot lines of CS2 missing in PLATON's opacities.
 
 ## Outcome
 (open)
