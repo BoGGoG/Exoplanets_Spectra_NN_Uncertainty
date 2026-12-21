@@ -42,6 +42,7 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 015 | [Noise independent of the planet](015-noise.md) | done (2026-12-16) |
 | 016 | [Overview of the project so far](016-overview.md) | done (2026-12-16) |
 | 017 | [PLATON 7: test, benchmark, generate data sets](017-platon.md) | done (2026-12-21) |
+| 018 | [Nine-gas PLATON database for any binning](018-nine-gas-data.md) | in progress |
 
 ## Template
 ```markdown
