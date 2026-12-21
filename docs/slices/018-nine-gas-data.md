@@ -261,5 +261,11 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 - 2026-12-21: step 9: script `runs/2026_12_21_nine_gas_retrieval_timing/run.py` written and tested with 30 live points (Readme there). Estimate for 250: 7-13 min per planet, five side by side.
   Full run not started (Marco's OK).
 
+- 2026-12-21: **supervisor's answers.** (1) Binning: `store.rebin` is fine if the value belongs to the bin centre; NASA archive spectra come as central wavelength and band width
+  (lo, hi = centre ∓ width / 2; whether the archive's width is the full width is not stated in its documentation: check per spectrum against the spacing of the centres).
+  (2) Top pressure: asked for 1e-6 bar / 100, 1e-9 bar / 100 and 1e-9 bar / 143 layers. Done, `runs/2026_12_21_nine_gas_layers/`: the difference comes from the top, not the layers.
+  The decision on the pressure is open. (3) CH4 / NH3 caps: come from Cerberus, which has no opacities when hot. Go to 3000 K if PLATON does: its files reach 4000 K, so **no caps**
+  (as in our config). Caveat: the line lists are incomplete when hot (at 3000 K, CH4 keeps 35 % and NH3 about 60 % of the band strength at 1500 K).
+
 ## Outcome
 (open)
