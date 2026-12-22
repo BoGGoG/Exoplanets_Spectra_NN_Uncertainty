@@ -69,7 +69,32 @@ def _(np, plt):
     rng = np.random.default_rng(1)
     T, rp, mp, rs = rng.uniform([300, 0.1, 0.01, 0.5], [3000, 2, 5, 2], (N, 4)).T
     logx = rng.uniform(-9, -3, (N, 9))
-    return COLOR, GASES, INK, LAYERS, MUTED, N, T, TOPS, logx, mp, rp, rs
+
+    def planet_text(i, per_line=9):
+        """All parameters of planet i: the planet, then log10 of each gas's mixing ratio (per_line gases per line)."""
+        gases = [f"{g} {x:.2f}" for g, x in zip(GASES, logx[i])]
+        lines = [f"T = {T[i]:.0f} K, R_p = {rp[i]:.3f} R_J, M_p = {mp[i]:.3f} M_J, R_s = {rs[i]:.3f} R_sun"]
+        return "\n".join(lines + ["log X: " + ", ".join(gases[k:k + per_line]) for k in range(0, 9, per_line)])
+
+    SHARED = ("All planets: atmosphere from 10 bar to the top, 100 layers to 1e-6 bar, 143 to 1e-9 bar (equally thick layers).\n"
+              "Isothermal, R_p at 10 bar, rest H2 and He (He / H2 = 0.17), star a blackbody of 5772 K (only for the bound check), "
+              "no clouds or haze; PLATON 7 with gas, H-, Rayleigh scattering and collision-induced absorption.")
+    return (
+        COLOR,
+        GASES,
+        INK,
+        LAYERS,
+        MUTED,
+        N,
+        SHARED,
+        T,
+        TOPS,
+        logx,
+        mp,
+        planet_text,
+        rp,
+        rs,
+    )
 
 
 @app.cell
@@ -149,28 +174,26 @@ def _(TOPS, calculator, depth_ppm, log_edges, np, ok, worst):
 def _(
     COLOR,
     INK,
-    T,
+    SHARED,
     TOPS,
     centre,
     examples,
     gauravs,
     lam,
     line,
-    mp,
     ours,
+    planet_text,
     plt,
-    rp,
-    rs,
     sigma,
     ticks,
     worst,
 ):
     def _figure():
-        fig, axes = plt.subplots(3, 2, figsize=(11, 8.5), sharex=True, layout="constrained", width_ratios=[1.5, 1])
+        fig, axes = plt.subplots(3, 2, figsize=(11, 10), sharex=True, layout="constrained", width_ratios=[1.5, 1])
         for j, (row, i, q) in enumerate(zip(axes, examples, (50, 85, 95))):
             for k in TOPS:
                 row[0].plot(lam, line[k][j], color=COLOR[k], lw=1.5, label=k)
-            row[0].set_title(f"{q} % of the list: {T[i]:.0f} K, {rp[i]:.2f} R_J, {mp[i]:.2f} M_J, star {rs[i]:.2f} R_sun", loc="left", fontsize=10)
+            row[0].set_title(f"{q} % of the list\n{planet_text(i, per_line=5)}", loc="left", fontsize=9)
             row[0].set_ylabel("transit depth (ppm)")
             row[1].fill_between(centre, -sigma, sigma, color="#d9d9d9", lw=0, label="assumed noise, ±1σ")
             row[1].plot(centre, (ours - gauravs)[i], "o", ms=5, color=INK, mec="white", mew=0.5, label="missing depth")
@@ -180,6 +203,7 @@ def _(
         axes[0, 0].legend(loc="upper left", fontsize=9); axes[0, 1].set_ylim(-25, 45); axes[0, 1].legend(loc="upper left", fontsize=9)
         for ax in axes[-1]:
             ax.set_xlabel("wavelength (µm)")
+        fig.supxlabel(SHARED, fontsize=8, color=INK)
         return fig
 
     _figure()
@@ -236,10 +260,12 @@ def _(
     COLOR,
     INK,
     MUTED,
+    SHARED,
     at_full,
     examples,
     lam,
     line,
+    planet_text,
     plt,
     pressure_seen,
     ticks,
@@ -247,17 +273,19 @@ def _(
     wl_full,
 ):
     def _figure():
-        fig, axes = plt.subplots(1, 3, figsize=(11, 3.8), sharey=True, layout="constrained")
+        fig, axes = plt.subplots(1, 3, figsize=(11, 4.8), sharey=True, layout="constrained")
         for j, (ax, i, q) in enumerate(zip(axes, examples, (50, 85, 95))):
             ax.axhspan(1e-9, 1e-6, color="#f0efec", zorder=0); ax.axhline(1e-6, color=MUTED, lw=1, ls="--")
             ax.plot(wl_full[use], pressure_seen(at_full["1e-9 bar (proposal)"][j], i), color="#9dc8f7", lw=0.4, rasterized=True, label="R = 20,000")
             ax.plot(lam, pressure_seen(line["1e-9 bar (proposal)"][j], i), color=COLOR["1e-9 bar (proposal)"], lw=1.5, label="R = 200")
-            ax.set(xscale="log", yscale="log", ylim=(10, 1e-9), xlabel="wavelength (µm)", title=f"{q} % of the list")
+            ax.set(xscale="log", yscale="log", ylim=(10, 1e-9), xlabel="wavelength (µm)")
+            ax.set_title(f"{q} % of the list\n" + planet_text(i, per_line=3).replace(", R_p", "\nR_p", 1), loc="left", fontsize=7.5)
             ax.set_xticks(ticks, ticks); ax.minorticks_off()
         axes[0].set_ylabel("pressure we see (bar), top = high up")
         axes[0].text(0.52, 2.5e-9, "missing in Gaurav's model", color=INK, fontsize=9, va="top")
         for handle in axes[0].legend(loc="lower right", fontsize=9).get_lines():
             handle.set_linewidth(2)
+        fig.supxlabel(SHARED, fontsize=7.5, color=INK)
         return fig
 
     _figure()
