@@ -1661,6 +1661,21 @@ median 198 ppm, < 30 ppm for 24 % of the planets.
 ## 2026-12-21: slice 018, speed of training batches from the stored spectra
 `runs/2026_12_21_nine_gas_loader/`: batch of 512 (random planets and layouts with R 0.5-100, 0.2-29 µm, noise) from 300,000 spectra in RAM: 3.3 ms with binning on the CPU, 9.4 ms on the GPU.
 
+## 2026-12-22: slice 018, which planets and gases make the top pressure matter
+`runs/2026_12_21_nine_gas_layers/gases.py` (notebook `notebooks/slice_018_gases.py`). 147 random planets (seed 1, nine-gas ranges), Ariel bins, assumed noise 30 ppm at R = 100;
+d = depth(1e-9 bar, 143 layers) − depth(1e-6 bar, 100 layers); each gas left out once.
+- 41 of 147 planets > 1σ in a bin. Size follows the scale height (log-log correlation 0.90): all 11 with H > 500 km, 10 of 102 below 200 km; largest 17,700 ppm.
+- Gas with the largest share: CS2 15, CO2 11, SO2 8, HCN 2, C2H2 2, H2O / CH4 / NH3 1, CO 0. Share > 25 % only for log X ≳ −4.5 (CS2 −5.2).
+
+## 2026-12-22: slice 018, convergence with the top pressure
+`runs/2026_12_22_top_pressure_convergence/` (Readme). Same 150 planets, tops 1e-6 → 1e-12 bar (beyond 1e-9 bar cross sections held at the table edge), equally thick layers.
+- Twice the layers changes the 1e-6 → 1e-9 bar effect by ≤ 1 % (median 0.6 %, 41 planets). Change per decade shrinks ≈ 6× per decade (min 3.2×, 26 planets).
+- Planets > 1σ per decade: 39 (1e-6→1e-7), 17, 8 (1e-8→1e-9), 2 (1e-9→1e-10; H = 1,270 and 3,134 km). 1e-9 vs 1e-12 bar (144 bound planets): median 0.0007σ, max 1.35σ.
+
+## 2026-12-22: slice 018, pilot with 1e-9 bar, 143 layers, max_depth = 1
+`runs/2026_12_21_nine_gas_database/` (`check_pilot.py`): 10,000 spectra (seed 0), 22 s GPU; 2.67 % of the draws unbound; 3 spectra with depth > 1 (up to 24) replaced.
+Deepest kept 0.43; largest uint16 half-step 2.2 ppm. Feature size in the Ariel bins: median 198 ppm, < 30 ppm for 24 %.
+
 ## 2026-12-22: slice 018, step 9: PLATON retrieval timing (nested sampling)
 `runs/2026_12_21_nine_gas_retrieval_timing/` (Readme, `out/`). dynesty (bound "multi", 250 live points) on `platon_sim/forward.py`, all 13 parameters free with the database prior,
 Ariel bins, 30 ppm per bin of R = 100, one noise draw; pilot planets 8, 11, 2, 0, 1 (1e-9 bar, 143 layers); sampler seeds 0 and 1.

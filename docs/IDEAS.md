@@ -209,6 +209,24 @@ Numbers and method: `docs/slices/018-nine-gas-data.md`, results of steps 3 to 5.
   shortest piece last / first wavelength = 1.4, R 0.5-300, R cap of instruments from 10. Things to look at: results per instrument against random layouts, 13 % of the
   layouts have at most 3 bins, gratings above R = 300.
 
+## The Set Transformer of slices 011-015 before training on PLATON (Claude's review, 2026-12-22, slice 018)
+Review of `source_jax/binning/model.py` and the 011-015 docs; no bugs found (attention masks, bounded Cholesky head and normalization are correct). The model choice
+(Set Transformer on per-spectrum normalized inputs) is sound. Open before (or while) training it on the nine-gas database:
+- [ ] **Gaussian head vs upper limits and degeneracies (most important).** 011 failed the upper-limit test (Q3: cov68 0.59-0.65, flat-topped log X posteriors cut at the
+  prior bounds); 012-015 postponed calibration and kept "no mixture or flow head" (Marco, 2026-12-12). With PLATON it gets worse: nine gases from -9, 24 % of the planets
+  with features < 30 ppm, the R_p / M_p / R_s ridge. The step 9 retrievals show it directly: undetected gases give broad one-sided posteriors ending at the prior bound,
+  and R_p, M_p, R_s lie on a ridge (R_p ∝ R_s, M_p ∝ R_s) cut by the prior (`runs/2026_12_21_nine_gas_retrieval_timing/Readme.md`). One 10-13-d Gaussian (and the
+  moment-matched ensemble, again one Gaussian) cannot represent this. Proposal: a flow or mixture head, or at least test the Gaussian head against these retrievals first.
+- [ ] **Constants measured on the old generator** (0.5-7.8 µm, R ≤ 100, narrower depths): `LOGC_*`, `LOGS_*`, `SNR_SIGMA_REF`, `REL_W_CAP`, `LOGN_*` in `model.py`, and
+  the position-encoding range (`lam_min`, `lam_max`, default the toy's 0.5-9.5 µm). For PLATON measure them again and set 0.2-29 µm; otherwise inputs leave their scaled
+  range (PLATON depths reach 0.17, the old ln c had mean -6, sd 1.35).
+- [ ] **Outputs and inputs:** 6 → 10 targets (+ 3 if R_p, M_p, R_s are predicted). Whether M_p, R_s become network inputs (018, open question 3) also decides how bad the
+  degeneracy for the head is.
+- **Cost:** self-attention is quadratic in the number of bins: fine for a few hundred, not for the 15,000-bin layouts (R ≈ 3,000) without changes.
+- **TF32** still open (Stage 0a was trained in TF32; slice 010): probably harmless with the normalized inputs, but unchecked.
+- **Fixed test sets vs training range:** `mixed_layout` caps R at 300, the stored R = 5,000 was chosen for gratings (R ≈ 3,700). Fixed test sets with exact grating
+  edges would be far outside the training layouts: test at R ≤ 300, or decide whether high-resolution training is a goal.
+
 ## To-do: MCMC floor (not a fixed slice; Marco 2026-12-15)
 - Reference posteriors by MCMC on the generator → the RMSE floor per parameter and the Set Transformer's gap to it (is the remaining
   error the floor or a shared bias?). Draft plan `docs/plans/mcmc_floor_draft.md` (written for slice 015, 2026-12-12). Best after the
