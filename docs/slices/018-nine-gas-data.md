@@ -157,6 +157,7 @@ Table: `runs/2026_12_21_nine_gas_top_pressure/Readme.md`.
 - The error cancels if training and retrieval both use 1e-6 bar, not for real data. The ABC data go up to 1e-10 bar.
 - 1e-9 bar is not "truth" either: real atmospheres are not isothermal with constant composition up there.
 - **Proposal:** 1e-9 bar, 100 layers (deviates from Gaurav's table). **For now 1e-6 bar (Marco, 2026-12-21)**; the supervisor has not answered yet.
+- **Decided (Marco, 2026-12-22): 1e-9 bar.** Number of layers (100 or 143) still open. The pilot (1e-6 bar) must be regenerated.
 - Rejected planets: 2.05 % at Gaurav's pressure; Gaurav's list has 982 of 98,725 (1.0 %), so it was probably cleaned before (100,000 − 98,725 = 1,275 missing: a guess).
 
 ## Result of step 4: gas ranges (2026-12-21)
@@ -203,6 +204,7 @@ Code: `layouts.mixed_layout` (tests `tests_jax/test_mixed_layout.py`); `random_l
 
 ## Binning code
 **Decided (Marco, 2026-12-21): `store.rebin`.**
+**Refined (Marco, 2026-12-22):** `store.rebin` whenever a given grid is needed (real data, test sets). Training data keep moving the random bin edges to the next stored edge (step 7, as in the binning notebook).
 `store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
 the edges halfway between them; ours takes the edges, so gaps, unequal and overlapping bins are right. 9 of the 52 Ariel bins get another width with `spectres`.
 
@@ -266,6 +268,16 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   (2) Top pressure: asked for 1e-6 bar / 100, 1e-9 bar / 100 and 1e-9 bar / 143 layers. Done, `runs/2026_12_21_nine_gas_layers/`: the difference comes from the top, not the layers.
   The decision on the pressure is open. (3) CH4 / NH3 caps: come from Cerberus, which has no opacities when hot. Go to 3000 K if PLATON does: its files reach 4000 K, so **no caps**
   (as in our config). Caveat: the line lists are incomplete when hot (at 3000 K, CH4 keeps 35 % and NH3 about 60 % of the band strength at 1500 K).
+
+- 2026-12-22: Marco: **top pressure 1e-9 bar**; `store.rebin` for given grids, moved edges for training. Top-pressure notebook figures list all parameters (`45c68e0`).
+  Leave-one-gas-out analysis documented in `notebooks/slice_018_gases.py` (`gases.py` now also saves `out/gases.npz`; rerun identical to ~1e-6).
+  **New: the effect follows the scale height** (correlation 0.90 of log worst difference and log scale height; all 11 planets above 500 km affected, 10 of 102 below 200 km;
+  the puffiest differs by 17,700 ppm). Matters for the open question of cutting very puffy planets from the prior.
+
+- 2026-12-22: Marco: is the top-pressure effect numerical, does it converge? `runs/2026_12_22_top_pressure_convergence/` (GPU, 2 min; tops 1e-6 → 1e-12 bar, beyond 1e-9 bar
+  cross sections held at the table edge; 2x layers as check). **Not numerical** (2x layers: ≤ 1 % of the effect). **Converges** ≈ 6x per decade. At 1e-9 bar converged
+  except for scale heights > 1,000 km (1e-9 → 1e-10 bar: 2 planets > 1σ); the puffiest turn unbound before converging → argument for cutting them from the prior.
+  Notebook `slice_018_gases.py` section 5; also illustrations of a puffy planet (to scale) and of the grazing ray.
 
 ## Outcome
 (open)

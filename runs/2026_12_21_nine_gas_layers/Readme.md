@@ -34,3 +34,11 @@ The MM paper (Yurchenko et al. 2024, doi 10.1093/mnras/stae148) expects MM to be
 
 ## Checked (2026-12-21)
 PLATON's own `compute_depths` with its own binning gives the differences of the three examples to within 1 % of `run.py` (e.g. 267 and 265 ppm). A second run of `run.py` is identical.
+
+## Which gases make the difference (`gases.py`, GPU, ≈ 1 min → `out/gases.{json,npz}`; notebook `notebooks/slice_018_gases.py`)
+Each gas left out once (log X = -30); share = part of the noise-weighted difference (1e-9 bar / 143 − 1e-6 bar / 100, Ariel bins) that disappears.
+- 41 of 147 planets differ by > 1σ in a bin. Gas with the largest share: **CS2 15, CO2 11, SO2 8**, HCN 2, C2H2 2, H2O, CH4, NH3 1 each.
+- Always an abundant gas: median log X of that gas -3.1 to -4.1. Strong bands: CO2 4.3 µm, CS2 6.4-6.8 µm, SO2 7.3 and 4.0 µm, HCN 3.1 and 7.3 µm.
+- Examples: 50 % CO2 (62 %) and CS2 (36 %); 85 % SO2 (99 %, 7.3 µm, 44 ppm); 95 % CS2 (6.8 µm, 266 ppm) and HCN (3.1 and 7.3 µm, 160 and 99 ppm).
+- **Which planets (2026-12-22):** the size follows the scale height at 10 bar (μ = 2.3): correlation 0.90 (log-log); all 11 planets above 500 km > 1σ, 10 of 102 below 200 km. Largest: 17,700 ppm (planet 121, 1.58 R_J, 0.11 M_J).
+- Rerun 2026-12-22 (to save the arrays): numbers identical to ~1e-6 relative (GPU).
