@@ -26,7 +26,7 @@ class Model(NamedTuple):
     cfg: Any              # PLATON's static (hashable) configuration
     data: Any             # PLATON's device arrays (opacities, grids, bins)
     template: jax.Array   # packed input vector; planet-dependent entries are overwritten
-    lam: np.ndarray       # um, centre of the output bins / grid points
+    lam: np.ndarray       # um, center of the output bins / grid points
     n_gases: int = 5
     he_h2: float = S.HE_H2
 

@@ -6,7 +6,7 @@ Every set uses the same planets (the database's test set), so differences betwee
 - C ``<instrument>``: fixed bins of real instruments (``binning/instruments.py``), resolving power capped at ``R_CAP``; Ariel's 52 bins as they are.
   Several instruments in one set = their bins together (overlaps kept, as in real combined spectra).
 
-Noise (Marco, 2026-12-22): level L (ppm) = sigma of a bin with R = 100, and sigma = L * sqrt(R_bin / 100) with R_bin = centre / width (photon noise,
+Noise (Marco, 2026-12-22): level L (ppm) = sigma of a bin with R = 100, and sigma = L * sqrt(R_bin / 100) with R_bin = center / width (photon noise,
 same photons per ln lambda everywhere); y = y_clean + sigma * z, z standard normal, drawn once per set and stored. The levels share z (y differs
 only by the scale of the noise); A and B share z (their difference is the binning alone). The network gets (lo, hi, y, sigma).
 

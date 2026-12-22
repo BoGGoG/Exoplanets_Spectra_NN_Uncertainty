@@ -122,11 +122,11 @@ def _(
         ax[1].plot([a[k], right], [at(ia[k])] * 2, color=INK, lw=1); ax[1].annotate("", (right, at(ib[k])), (right, at(ia[k])), arrowprops=dict(arrowstyle="<->", color=INK, lw=1.2))
         ax[1].text(right + 0.2 * width[0], (at(ia[k]) + at(ib[k])) / 2, f"this difference / bin width\n+ {base:.0f} ppm = average of bin 2", va="center", fontsize=9, bbox=dict(fc="white", ec="none", pad=2), zorder=5)
         ax[1].set_title("Steps 2 and 3: cumulative sum, read only at the bin edges", loc="left", fontsize=10); ax[1].set_ylabel(f"sum of (depth − {base:.0f} ppm)\n× cell width")
-        centre = (a + b) / 2; sigma = np.sqrt(centre / (b - a) / 100); noisy = average + sigma * np.random.default_rng(3).normal(size=len(a))
+        center = (a + b) / 2; sigma = np.sqrt(center / (b - a) / 100); noisy = average + sigma * np.random.default_rng(3).normal(size=len(a))
         ax[2].stairs(depth[cells], e, baseline=None, color="#c8c8c8", lw=1.2, label="stored cells")
         ax[2].hlines(average, a, b, color=BLUE, lw=3, label="bin average, noise-free")
-        ax[2].errorbar(centre, noisy, sigma, fmt="o", ms=7, color=ORANGE, mec="white", ecolor=ORANGE, label="with noise (1 ppm at R = 100)")
-        for i, (c, v) in enumerate(zip(centre, average)):
+        ax[2].errorbar(center, noisy, sigma, fmt="o", ms=7, color=ORANGE, mec="white", ecolor=ORANGE, label="with noise (1 ppm at R = 100)")
+        for i, (c, v) in enumerate(zip(center, average)):
             ax[2].annotate(f"bin {i + 1}", (c, 0.02), xycoords=ax[2].get_xaxis_transform(), ha="center", fontsize=9, color=MUTED)
         ax[2].set_title("Step 4: bin averages, then noise", loc="left", fontsize=10); ax[2].set_ylabel("depth (ppm)"); ax[2].set_xlabel("wavelength (µm)")
         for x in (ax[0], ax[2]):

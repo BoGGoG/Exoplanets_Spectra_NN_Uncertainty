@@ -3,7 +3,7 @@
 Bin edges are moved to the nearest stored edge (``snap``; Marco 2026-12-21), so a bin average is an exact sum over whole stored cells, equal to
 ``store.rebin`` at the moved edges. The network must get the moved edges, not the original ones.
 - ``bin_cpu``: numba, float64, all cores, straight from the packed uint16 array in RAM. Only the binned spectra go to the GPU.
-- ``bin_gpu``: the same on the device from whole packed spectra, float32 (cumulative sum of the packed values, centred per spectrum).
+- ``bin_gpu``: the same on the device from whole packed spectra, float32 (cumulative sum of the packed values, centered per spectrum).
 - ``Prefetch``: makes batches in a background thread, so the trainer only waits if a batch takes longer than its step."""
 
 from __future__ import annotations

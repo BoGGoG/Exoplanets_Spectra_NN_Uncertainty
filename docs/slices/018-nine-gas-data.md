@@ -78,7 +78,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
   full range in 017; nine gases slower, measured in step 5).
 - [x] 7. **Binning during training** (done 2026-12-21, result below)**:** time of read + bin + noise for a batch of 512, against ≈ 40 ms per training step now. 15 GB does not fit on the shared GPU next to a
   training: keep the set in RAM (54 GB) and send batches, or keep a part on the GPU and exchange it.
-- [ ] 8. **Fixed test sets** (plan with Marco 2026-12-22; replaces the first sketch). **A-C done 2026-12-22** (`runs/2026_12_22_nine_gas_test_sets/`, notebook `notebooks/slice_018_test_sets.py`); D open. Each part with Marco's OK.
+- [ ] 8. **Fixed test sets** (plan with Marco 2026-12-22; replaces the first sketch). **A-C done 2026-12-22** (`runs/2026_12_22_nine_gas_test_sets/`, notebook `notebooks/slice_018_test_sets.py`); **D inputs done 2026-12-22** (`make_d.py`), D retrievals ready, not started. Each part with Marco's OK.
   - **Source:** the test set `out/test` (seed 2, 10,000 planets, never used for training or model selection; validation = `out/val`).
     **All sets use the same planets** (A-C: all 10,000; D: a subset), so differences between sets come from the binning or instrument alone (paired comparison).
   - **A. Random layouts as in training:** `mixed_layout` (same recipe and R ≤ 300), edges moved to the stored edges (`loader.snap`). One layout per planet, seed fixed.
@@ -88,23 +88,26 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
     Expected small: at R ≤ 300 the stored R = 5,000 is fine (step 2), and the edges move by ≤ half a stored cell.
   - **C. One set per instrument:** fixed bins from `binning/instruments.py`, R capped at 300 (decided 2026-12-22): Ariel (52 bins), WFC3 G280, G102, G141,
     NIRISS SOSS (orders 1 + 2), NIRSpec PRISM, G140H, G235H, G395H, MIRI LRS, MIRI MRS (11 sets), plus **SOSS + G395H + LRS combined** (Marco 2026-12-22). Exact edges (`store.rebin`).
-  - **D. Retrieval subset:** N planets of the test set, chosen **before** looking at any result: random (so coverage is measured on the prior),
-    with the "visible atmosphere" ones reported separately. Inputs as in C (same bins, σ, noise draw), for 1-2 instruments.
-    Spectra for D recomputed at **full resolution** (`coarsen = 1`; seconds on the GPU), binned exactly: the same forward model as the retrieval, so no
-    storage error enters the comparison. Retrieval: dynesty on `platon_sim/forward.py` as in step 9, all 13 parameters free with the database prior,
-    250 live points; saves equal-weight posterior samples, ln Z and its error per planet.
+  - **D. Retrieval subset (decided, Marco 2026-12-22):** planets **0-99** of the test set (random draw of the prior, fixed before any result; the same 100 in every D set),
+    the "visible atmosphere" ones (S/N > 10, step 9 rule) reported separately as well. Bins, σ and noise draw z of **C_ariel, C_nirspec_prism, C_soss_g395h_lrs and
+    A_random_snapped**, at **30 ppm** only → files `D_ariel`, `D_nirspec_prism`, `D_soss_g395h_lrs`, `D_random_snapped` (`make_d.py`, done 2026-12-22, CPU).
+    Spectra recomputed at **full resolution** (R = 20,000), binned exactly. **Network and retrieval both get these y** (Marco: "new D files, full res"), because
+    the C sets binned from the stored R = 5,000 cells differ from full resolution by up to 0.55 / 2.7 / 3.0 σ in single bins of deep spectra (Ariel / PRISM /
+    combined; median 0.0005 σ; A: 0.005 σ). The network is evaluated on the C rows of the same planets too: that shows what the storage resolution costs it. Retrieval: dynesty on `platon_sim/forward.py` as in step 9, all 13 parameters free with the database prior,
+    **250 live points, one sampler seed** (Marco 2026-12-22); saves weighted posterior samples, ln Z and its error per planet
+    (`runs/2026_12_22_nine_gas_retrievals/`, queue of ≈ 17-20 h GPU, **not started**: needs Marco's OK).
     Compare network and retrieval: posterior means and sd, quantile of the truth (coverage), per-parameter distance between the distributions
     (e.g. Wasserstein / KS on the samples), 2-d plots for the R_p–M_p–R_s ridge.
   - **Noise in A-D (σ recipe decided, Marco 2026-12-22):**
     - **Level L** per set: **10, 30 and 100 ppm** = σ of a bin with R = 100. Every set A-C exists at each of the three levels (same bins, same y_clean).
-    - **σ of a bin:** σ = L × sqrt(R_bin / 100), R_bin = bin centre / bin width (photon noise: twice the width, twice the photons, σ / sqrt 2; same photons per
+    - **σ of a bin:** σ = L × sqrt(R_bin / 100), R_bin = bin center / bin width (photon noise: twice the width, twice the photons, σ / sqrt 2; same photons per
       ln λ everywhere). Same rule as steps 2-4 and step 9 (`runs/2026_12_21_nine_gas_resolution/check.py`, `runs/2026_12_21_nine_gas_retrieval_timing/run.py`).
       At L = 30: Ariel photometer (R ≈ 4) 6 ppm, AIRS (R ≈ 50) 21 ppm, R = 300 bin 52 ppm.
     - **Noise is added:** y = y_clean + ε, ε ~ N(0, σ²) independent per bin, **drawn once** (fixed seed per set and level) and stored. The network gets (edges, y, σ)
       per bin (σ as ln σ, as the Set Transformer of 011-015); the σ it gets is exactly the σ the noise was drawn with, like a published spectrum with error bars.
       y_clean is stored too, so other noise can be drawn later on the same bins.
     - **Retrievals (D)** get the same bins, σ and the same ε as the matching C file, Gaussian likelihood with that σ: network and retrieval differ only by method,
-      not by noise. The truth is not at the posterior centre for one draw; coverage is measured over all planets of D. D's y_clean comes from full resolution
+      not by noise. The truth is not at the posterior center for one draw; coverage is measured over all planets of D. D's y_clean comes from full resolution
       (differs from C's by the storage error, < 1 ppm), ε is C's.
     - **Left out on purpose:** σ is the same for every planet (slice 015: σ tied to the planet lets the network read θ from σ); flat over 0.2-29 µm (real σ depends
       on star brightness and spectrum, throughput, number of transits; in the mid-infrared real σ is much larger, so 30 ppm there is optimistic). Hence three levels.
@@ -114,8 +117,8 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
   - **Cost:** A-C on the CPU from the stored test set, < 1 min, 2.4 GB (float64, edges stored per spectrum). D: ≈ 3 min GPU per planet (five side by side, step 9), so **100 planets ≈ 5 h per instrument / noise setting**.
   - **Open (Marco):**
     1. ~~σ recipe~~: **decided (Marco, 2026-12-22): as proposed**, see "Noise in A-D" above.
-    2. **D: which instruments and how many planets?** Proposal: Ariel and NIRSpec PRISM at 30 ppm, 100 planets each (≈ 10 h GPU). Run here, or as the first step of
-       the network slice (the slice scope says "full retrieval comparison: later")? Proposal: make the inputs of D here, run the retrievals there.
+    2. ~~D: which instruments and how many planets?~~ **Decided (Marco, 2026-12-22):** Ariel, PRISM, SOSS+G395H+LRS and the A layouts; 30 ppm; 100 planets;
+       250 live points, one seed; data at full resolution for both methods; worked on in this slice.
     3. ~~Combined observations~~: **yes (Marco, 2026-12-22):** one more set in C, NIRISS SOSS + NIRSpec G395H + MIRI LRS (as for real JWST targets like WASP-39b).
   - **Notebook `notebooks/slice_018_test_sets.py`** (Marco 2026-12-22; as `slice_018_nine_gas_data.py`, static, little text, HTML export):
     - the sets A-D: what each tests, sizes, planets (same as `out/test`), number of bins per spectrum, R of the bins, disk size;
@@ -250,7 +253,7 @@ Code: `layouts.mixed_layout` (tests `tests_jax/test_mixed_layout.py`); `random_l
 ## Binning code
 **Decided (Marco, 2026-12-21): `store.rebin`.**
 **Refined (Marco, 2026-12-22):** `store.rebin` whenever a given grid is needed (real data, test sets). Training data keep moving the random bin edges to the next stored edge (step 7, as in the binning notebook).
-`store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centres* and puts
+`store.rebin` (ours), not `spectres` (Gaurav's). Same average over the bin (checked in 017: < 1e-6 relative for equal edges). Difference: `spectres` takes bin *centers* and puts
 the edges halfway between them; ours takes the edges, so gaps, unequal and overlapping bins are right. 9 of the 52 Ariel bins get another width with `spectres`.
 
 ## CH4 and NH3 caps in Gaurav's PLATON file (checked 2026-12-21)
@@ -311,8 +314,8 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 - 2026-12-21: step 9: script `runs/2026_12_21_nine_gas_retrieval_timing/run.py` written and tested with 30 live points (Readme there). Estimate for 250: 7-13 min per planet, five side by side.
   Full run not started (Marco's OK).
 
-- 2026-12-21: **supervisor's answers.** (1) Binning: `store.rebin` is fine if the value belongs to the bin centre; NASA archive spectra come as central wavelength and band width
-  (lo, hi = centre ∓ width / 2; whether the archive's width is the full width is not stated in its documentation: check per spectrum against the spacing of the centres).
+- 2026-12-21: **supervisor's answers.** (1) Binning: `store.rebin` is fine if the value belongs to the bin center; NASA archive spectra come as central wavelength and band width
+  (lo, hi = center ∓ width / 2; whether the archive's width is the full width is not stated in its documentation: check per spectrum against the spacing of the centers).
   (2) Top pressure: asked for 1e-6 bar / 100, 1e-9 bar / 100 and 1e-9 bar / 143 layers. Done, `runs/2026_12_21_nine_gas_layers/`: the difference comes from the top, not the layers.
   The decision on the pressure is open. (3) CH4 / NH3 caps: come from Cerberus, which has no opacities when hot. Go to 3000 K if PLATON does: its files reach 4000 K, so **no caps**
   (as in our config). Caveat: the line lists are incomplete when hot (at 3000 K, CH4 keeps 35 % and NH3 about 60 % of the band strength at 1500 K).
@@ -346,6 +349,12 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   in both seeds, from the ridge R_p ∝ R_s, M_p ∝ R_s (ratios recovered; truth at the ridge's end next to R_s = 0.5). Undetected gases: broad, one-sided posteriors ending at
   the prior bound. One process failed at start (no CUDA device, five starting at once under WSL) and was restarted. Small inconsistency: `run.py` rejects unbound planets
   but not depth > 1 (the database's `max_depth`); negligible (3 in 10,000).
+
+- 2026-12-22: test sets A-C rerun after commit `e27b2b4` (meta `dirty: false`), byte-identical. **Set D decided** (Marco): Ariel, PRISM, SOSS+G395H+LRS, A layouts;
+  30 ppm; planets 0-99; 250 live points, one seed. Smoke test found that the C sets (binned from the stored R = 5,000 cells with exact edges) differ from full
+  resolution by up to 3 σ in single bins of deep spectra (≈ ±1 σ over the whole range for the worst, several % deep); the plan's "< 1 ppm" counted only the uint16 error. Marco: D files at full resolution for
+  network and retrieval. New `platon_sim/retrieval.py` (`bin_gather`, `full_resolution`, `signal_to_noise`; tests), `make_d.py` (D files written), retrieval
+  `run.py` + `queue.sh` (CPU smoke test passed). "centre" → "center" in the 018 code, notebooks and docs.
 
 - 2026-12-22: `generate.load` fills preallocated arrays shard by shard (peak = result + one shard; was all shards + concatenation + unpacked copy, ≈ 60 GB for 300k).
   Identical arrays on the pilot (packed and unpacked), peak 2.7 instead of 4.4 GB; PLATON tests pass. Marco decided open questions 2-4 (MRS at R ≤ 300 for now, revisit;

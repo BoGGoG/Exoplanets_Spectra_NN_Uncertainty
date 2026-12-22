@@ -134,15 +134,15 @@ def _(
                 raise
             return np.full(1, np.nan)
 
-    lo, hi = layout("ariel"); centre = (lo + hi) / 2
-    sigma = 30 * np.sqrt(centre / (hi - lo) / 100)          # ppm: 30 ppm for a bin of R = 100
+    lo, hi = layout("ariel"); center = (lo + hi) / 2
+    sigma = 30 * np.sqrt(center / (hi - lo) / 100)          # ppm: 30 ppm for a bin of R = 100
     ariel = calculator(lo, hi)
     on_ariel = {k: np.array([depth_ppm(ariel, i, p) * np.ones(len(lo)) for i in range(N)]) for k, p in TOPS.items()}
     gauravs, ours = on_ariel.values()
     ok = np.isfinite(gauravs + ours).all(1)
     worst = np.where(ok, np.abs((ours - gauravs) / sigma).max(1), np.nan)       # largest difference in any Ariel bin, in sigma
     mo.md(f"{ok.sum()} of {N} planets are accepted with both pressures.")
-    return calculator, centre, depth_ppm, gauravs, ok, ours, sigma, worst
+    return calculator, center, depth_ppm, gauravs, ok, ours, sigma, worst
 
 
 @app.cell
@@ -176,7 +176,7 @@ def _(
     INK,
     SHARED,
     TOPS,
-    centre,
+    center,
     examples,
     gauravs,
     lam,
@@ -195,8 +195,8 @@ def _(
                 row[0].plot(lam, line[k][j], color=COLOR[k], lw=1.5, label=k)
             row[0].set_title(f"{q} % of the list\n{planet_text(i, per_line=5)}", loc="left", fontsize=9)
             row[0].set_ylabel("transit depth (ppm)")
-            row[1].fill_between(centre, -sigma, sigma, color="#d9d9d9", lw=0, label="assumed noise, ±1σ")
-            row[1].plot(centre, (ours - gauravs)[i], "o", ms=5, color=INK, mec="white", mew=0.5, label="missing depth")
+            row[1].fill_between(center, -sigma, sigma, color="#d9d9d9", lw=0, label="assumed noise, ±1σ")
+            row[1].plot(center, (ours - gauravs)[i], "o", ms=5, color=INK, mec="white", mew=0.5, label="missing depth")
             row[1].set_title(f"largest difference: {worst[i]:.1f}σ", loc="left", fontsize=10); row[1].set_ylabel("difference (ppm)")
             for ax in row:
                 ax.grid(axis="y"); ax.set_axisbelow(True); ax.set_xscale("log"); ax.set_xticks(ticks, ticks); ax.minorticks_off()

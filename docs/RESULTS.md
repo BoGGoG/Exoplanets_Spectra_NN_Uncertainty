@@ -1697,3 +1697,11 @@ SOSS + G395H + LRS combined). Noise σ = L sqrt(R_bin / 100), L = 10 / 30 / 100 
 - A vs B (noise-free, units of σ at 30 ppm): median 0.0004 σ; 713 of 10,000 spectra have a bin > 0.1 σ, 54 > 1 σ, largest 15.5 σ, all very deep spectra (puffy planets).
 - 8 % of A / B bins have R > 300 (up to 728); capped instruments reach R 307. Noise checks: (y − y_clean) / σ mean |·| ≤ 0.003, sd 0.998-1.000 in every set.
 - Notebook `notebooks/slice_018_test_sets.py`.
+
+## 2026-12-22: slice 018, step 8: test set D inputs; stored resolution against exact instrument bins
+`runs/2026_12_22_nine_gas_test_sets/make_d.py` (Readme there; data `out/D_*`, ignored). Planets 0-99 of the test set recomputed at full resolution (R = 20,000), binned exactly
+on the bins of C_ariel, C_nirspec_prism, C_soss_g395h_lrs and A_random_snapped, with their σ and noise draw (Marco: network and retrieval both get these y).
+- Difference to the source sets (binned from the stored R = 5,000 cells), noise-free, units of σ at 30 ppm, all bins of the 100 planets:
+  Ariel median 0.0004, 99 % 0.15, max 0.55; PRISM 0.0005 / 0.24 / 2.7; SOSS+G395H+LRS 0.0006 / 0.31 / 3.0 (deep spectra, several % depth: ≈ ±1 σ scatter over the whole range, single bins up to 3 σ);
+  A layouts (edges on stored edges) 0.000005 / 0.0007 / 0.005. Planets with a bin > 0.2 σ: 6 / 14 / 13 of 100 (Ariel / PRISM / combined).
+- So the error of the stored spectra comes from cells split by exact edges, not from uint16 (< 1 ppm).

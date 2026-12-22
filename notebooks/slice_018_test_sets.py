@@ -50,27 +50,29 @@ def _(RUN, json, np):
 def _(info, mo):
     _m = info["A_random_snapped"]["meta"]
     _gb = sum(v["size"] for v in info.values())
+    _nd = sum(k.startswith("D_") for k in info)
     mo.md(f"""
-    # Slice 018, step 8: the fixed test sets A–C
+    # Slice 018, step 8: the fixed test sets A–D
 
-    - **{len(info)} sets, all on the same {_m['n_spectra']:,} test planets** (`{_m['source']}`, seed 2, never used for training or model selection): differences between sets come from the bins alone.
+    - **{len(info) - _nd} sets A–C, all on the same {_m['n_spectra']:,} test planets** (`{_m['source']}`, seed 2, never used for training or model selection): differences between sets come from the bins alone.
+    - **{_nd} sets D** for the PLATON retrievals: planets 0–99 of these, on the bins, σ and noise of four A–C sets, but computed at **full resolution** (section 5).
     - Every set at **three noise levels, 10 / 30 / 100 ppm**; noise drawn once and stored, the noise-free values too. {_gb:.1f} GB in `runs/2026_12_22_nine_gas_test_sets/out/`.
     - Made by `runs/2026_12_22_nine_gas_test_sets/make.py` (CPU, minutes); recipe in `source_jax/platon_sim/testsets.py`; read with `testsets.read(path, level=30)`.
-    - Sections: 1. the sets · 2. every choice · 3. the noise (test sets and training) · 4. examples · 5. checks. Set D (PLATON retrievals) comes later.
+    - Sections: 1. the sets · 2. every choice · 3. the noise (test sets and training) · 4. examples · 5. set D: full resolution · 6. checks.
     """)
 
 
 @app.cell
 def _(info, mo, np):
     _what = {"A": "training layouts, edges moved to the stored grid (as in training)", "B": "the same layouts with exact edges",
-             "C": "one instrument (or a combination), R ≤ 300"}
+             "C": "one instrument (or a combination), R ≤ 300", "D": "retrieval planets 0–99, full resolution"}
     def _row(name, v):
         m, n, R = v["meta"], v["n"], v["R"]
-        ins = " + ".join(m.get("instruments", [])) or "random"
+        ins = (" + ".join(m.get("instruments", [])) or "random") + (f" (as {m['source_set']})" if m["kind"] == "D" else "")
         return (f"| {name} | {_what[m['kind']]} | {ins} | {int(np.median(n)):,} ({n.min():,}–{n.max():,}) | {np.median(R):.0f} ({R.min():.1f}–{R.max():.0f}) | {v['size']:.2f} |")
     mo.md("## 1. The sets\n\n| set | tests | bins from | bins per spectrum, median (range) | R of the bins, median (range) | GB |\n|---|---|---|---|---|---|\n"
           + "\n".join(_row(k, v) for k, v in info.items())
-          + "\n\n- R of a bin = centre / width. A and B have the same number of bins per spectrum (moving the edges never drops a bin).")
+          + "\n\n- R of a bin = center / width. A and B have the same number of bins per spectrum (moving the edges never drops a bin).")
 
 
 @app.cell
@@ -114,12 +116,20 @@ def _(info, mo, testsets):
         ("Binning", "exact edges, `store.rebin`", "Marco 2026-12-22", "explicit"),
         ("**Noise**", "", "", ""),
         ("Levels L", ", ".join(f"{x:g}" for x in testsets.LEVELS_PPM) + " ppm = σ of a bin with R = 100", "Marco 2026-12-22", "explicit"),
-        ("σ of a bin", "L × √(R_bin / 100), R_bin = centre / width", "Marco 2026-12-22 (rule of steps 2–4, 9)", "explicit"),
+        ("σ of a bin", "L × √(R_bin / 100), R_bin = center / width", "Marco 2026-12-22 (rule of steps 2–4, 9)", "explicit"),
         ("Same for every planet", "σ depends on the bins only", "slice 015", "explicit"),
         ("Noise", "y = y_clean + σ z, z standard normal, independent per bin, drawn once and stored", "Marco 2026-12-22", "explicit"),
         ("Shared draws", "the three levels share z; A and B share z", "us", "implicit"),
         ("Noise seed", f"generator ({_a['noise_seed']}, crc32 of the set name; 'random' for A and B)", "us", "implicit"),
         ("Not modeled", "star brightness and spectrum, throughput, number of transits, red noise, systematics, offsets between instruments", "us", "implicit"),
+        ("**D: retrieval planets**", "", "", ""),
+        ("Sources", ", ".join(info[k]["meta"]["source_set"] for k in info if k.startswith("D_")), "Marco 2026-12-22", "explicit"),
+        ("Planets", "0–99 of the test set, the same in every D set: a random draw of the prior, fixed before any result", "Marco 2026-12-22", "explicit"),
+        ("Spectra", "recomputed at full resolution (R = 20,000), exact edges; σ and z of the source set", "Marco 2026-12-22", "explicit"),
+        ("Who gets them", "the retrieval **and** the network (identical y); the network also on the source rows of the same planets", "Marco 2026-12-22", "explicit"),
+        ("Level", "30 ppm for the retrievals (files hold all three)", "Marco 2026-12-22", "explicit"),
+        ("Retrieval", "dynesty (bound multi), 250 live points, one sampler seed, all 13 parameters free, database prior and forward model", "Marco 2026-12-22 (as step 9)", "explicit"),
+        ("Reported apart", "planets with S/N > 10 (visible atmosphere)", "step 9 rule", "explicit"),
         ("**Storage**", "", "", ""),
         ("Format", "`data.npz` ragged: `n` bins per spectrum, flat lo, hi, y_clean, z, σ and y per level (float64), planet parameters; `meta.json` with the recipe", "us", "explicit"),
         ("Code version", f"commit `{_a['commit'][:7]}`" + (" + uncommitted changes in source_jax" if _a["dirty"] else ""), "", "implicit"),
@@ -138,8 +148,8 @@ def _(mo):
     - **Other bins: σ = L × √(R_bin / 100).** Photon noise: a bin twice as wide collects twice the photons, so its σ is √2 smaller. Assumes the same number of photons per ln λ at every wavelength.
     - **The noise is added:** y = y_clean + σ·z, z standard normal, independent per bin, **drawn once** and stored.
     - **The model gets the edges, y and σ** of every bin: the σ it is told is exactly the σ the noise was drawn with, like a published spectrum with its error bars.
-    - **Why one stored draw:** every network and every retrieval sees identical numbers. Retrievals (set D, later) get the same bins, σ and z as the matching C set:
-      differences come from the method, not the noise. For one draw the truth is not at the posterior centre; coverage is measured over many planets.
+    - **Why one stored draw:** every network and every retrieval sees identical numbers. Set D (for retrievals and network) has the bins, σ and z of its source set:
+      differences come from the method, not the noise. For one draw the truth is not at the posterior center; coverage is measured over many planets.
     - **Left out on purpose:** σ is the same for every planet (slice 015: σ tied to the planet lets the network read the parameters from σ). σ is flat over 0.2–29 µm:
       real σ depends on the star, throughput and number of transits, and **in the mid-infrared it is much larger, so 30 ppm there is optimistic**. Hence three levels.
       Instrument-realistic σ (e.g. PandExo): later (IDEAS).
@@ -231,9 +241,53 @@ def _(BLUE, ORANGE, PALE, info, load, np, plt):
 
 
 @app.cell
+def _(info, load, mo, np):
+    def _cmp(name):
+        _src = info[name]["meta"]["source_set"]
+        _d, _ = load(name, ("n", "y_clean", "sigma_30"))
+        _s, _ = load(_src, ("n", "y_clean"))
+        _k = int(_d["n"].sum())
+        _r = np.abs(_d["y_clean"] - _s["y_clean"][:_k]) / _d["sigma_30"]
+        _per = np.maximum.reduceat(_r, np.concatenate([[0], np.cumsum(_d["n"])[:-1]]))
+        return f"| {name} | {_src} | {np.median(_r):.4f} | {np.quantile(_r, .99):.3f} | {_r.max():.2f} | {(_per > 0.2).sum()} |"
+    mo.md("## 5. Set D: full resolution against the stored spectra\n\n"
+          "- The A–C sets are binned from the **stored R = 5,000 cells**; set D recomputes the same planets at **R = 20,000** on the same bins.\n"
+          "- Difference of the noise-free values in units of σ (L = 30 ppm), all bins of the 100 planets:\n\n"
+          "| set | source | median | 99 % | max | planets with a bin > 0.2 σ |\n|---|---|---|---|---|---|\n"
+          + "\n".join(_cmp(k) for k in info if k.startswith("D_"))
+          + "\n\n- **Exact edges split stored cells**, and a split cell is not resolved: in deep spectra (several % depth) that is ≈ ±1 σ over the whole range and up to **3 σ** in single bins (figure: the worst planet)."
+          " With edges on the stored grid (A) the difference is only float rounding. The uint16 storage error itself is < 1 ppm.\n"
+          "- Hence (Marco): **network and retrieval both get the full-resolution y of set D**; the network on the source rows of the same planets shows what the storage resolution costs it.")
+
+
+@app.cell
+def _(BLUE, ORANGE, info, load, np, plt):
+    _name = "D_soss_g395h_lrs"
+    _d, _ = load(_name, ("n", "lo", "hi", "y_clean", "sigma_30"))
+    _s, _ = load(info[_name]["meta"]["source_set"], ("n", "y_clean"))
+    _m = int(_d["n"][0])
+    _r = (_d["y_clean"] - _s["y_clean"][: len(_d["y_clean"])]) / _d["sigma_30"]
+    _p = int(np.abs(_r).reshape(-1, _m).max(1).argmax())       # the planet with the largest difference
+    _sl = slice(_p * _m, (_p + 1) * _m)
+    _x = np.sqrt(_d["lo"][_sl] * _d["hi"][_sl])
+    _fig, _axes = plt.subplots(1, 2, figsize=(14, 3.4))
+    _axes[0].plot(_x, _s["y_clean"][_sl] * 1e6, ".", ms=3, color=ORANGE, label="stored R = 5,000 (C)")
+    _axes[0].plot(_x, _d["y_clean"][_sl] * 1e6, ".", ms=2, color=BLUE, label="full resolution (D)")
+    _axes[0].set_ylabel("transit depth (ppm)"); _axes[0].legend(fontsize=8)
+    _axes[1].plot(_x, _r[_sl], ".", ms=3, color=BLUE)
+    _axes[1].set_ylabel("D − C (σ at 30 ppm)")
+    for _ax in _axes:
+        _ax.set_xscale("log"); _ax.set_xlabel("wavelength (µm)")
+        _ax.set_xticks([0.6, 1, 2, 3, 5, 10, 14], ["0.6", "1", "2", "3", "5", "10", "14"]); _ax.xaxis.set_minor_formatter(plt.NullFormatter())
+    _fig.suptitle(f"Worst planet of {_name}: test planet {_p}, noise-free", x=0.01, ha="left", fontsize=10)
+    _fig.tight_layout()
+    _fig
+
+
+@app.cell
 def _(mo):
     mo.md("""
-    ## 5. Checks
+    ## 6. Checks
     """)
 
 
