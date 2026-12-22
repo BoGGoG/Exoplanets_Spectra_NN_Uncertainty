@@ -1660,3 +1660,10 @@ median 198 ppm, < 30 ppm for 24 % of the planets.
 
 ## 2026-12-21: slice 018, speed of training batches from the stored spectra
 `runs/2026_12_21_nine_gas_loader/`: batch of 512 (random planets and layouts with R 0.5-100, 0.2-29 µm, noise) from 300,000 spectra in RAM: 3.3 ms with binning on the CPU, 9.4 ms on the GPU.
+
+## 2026-12-22: slice 018, step 9: PLATON retrieval timing (nested sampling)
+`runs/2026_12_21_nine_gas_retrieval_timing/` (Readme, `out/`). dynesty (bound "multi", 250 live points) on `platon_sim/forward.py`, all 13 parameters free with the database prior,
+Ariel bins, 30 ppm per bin of R = 100, one noise draw; pilot planets 8, 11, 2, 0, 1 (1e-9 bar, 143 layers); sampler seeds 0 and 1.
+- 9-14 min per planet, five processes side by side on the GPU; 180k-330k likelihoods (2.6-2.9 ms each); 1,550-2,150 effective samples.
+- Seeds: medians ≤ 0.4 posterior sd apart (broad one-sided gases up to 1.0); ln Z 0.5-1.0 apart (dynesty's error 0.3-0.4).
+- Truth inside the central 68 % / 90 %: 55 / 85 % (seed 0), 62 / 86 % (seed 1) of 65 parameters. Planet 0: R_p, M_p, R_s at quantile 0.00 (degenerate ridge R_p ∝ R_s, M_p ∝ R_s, truth at its end).

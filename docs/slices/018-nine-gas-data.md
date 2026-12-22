@@ -82,7 +82,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
   - *Instruments:* the same 1,000 test planets with Ariel, WFC3 G141, PRISM, G395H, SOSS and MIRI LRS bins.
   - *Random layouts:* 10,000 test planets, one random layout each.
   - *Retrieval subset:* 100 of the 1,000 planets, chosen by a rule fixed beforehand (visible atmosphere, spread over T).
-- [ ] 9. **Retrieval timing:** PLATON's `run_dynesty` (installed) on ≈ 5 spectra: time, convergence, does it find the truth. Then plan the full comparison as its own slice.
+- [x] 9. **Retrieval timing** (done 2026-12-22, result in `runs/2026_12_21_nine_gas_retrieval_timing/Readme.md`)**:** dynesty on our forward model (not `run_dynesty`, see the Readme) on 5 spectra: time, convergence, does it find the truth. Then plan the full comparison as its own slice.
   - **Fair only with the same information:** same prior, σ and bins; R_p, M_p, R_s must be free in the retrieval too, if the network does not get them.
 
 ### Part C
@@ -291,6 +291,13 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 - 2026-12-22: Marco: **drop spectra with transit depth > 1.** New `generate.Config.max_depth` (default `None`; 018 config: 1.0), replaced by new draws like unbound planets,
   counted as `too_deep` in meta.json. Test `test_make_shard_replaces_too_deep_spectra`; `test_uniform_prior`'s stand-in depth lowered below 1. All JAX tests pass.
   Pilot regenerated with the cut: the 3 impossible spectra replaced, deepest kept 0.43, largest uint16 half-step 2.2 ppm.
+
+- 2026-12-22: **step 9 done** (Marco: start it). 5 planets × sampler seeds 0, 1, Ariel bins, 250 live points, pilot with 1e-9 bar: **9-14 min per planet** (five side by side;
+  180k-330k likelihoods, 2.6-2.9 ms each). Seeds agree (medians ≤ 0.4 sd apart except broad one-sided gases; ln Z 0.5-1.0 apart, 1-2× dynesty's error).
+  Truth inside the central 68 % for 55 / 62 % of the 65 parameters, inside 90 % for 85 / 86 % (5 planets: too few to judge). Planet 0: R_p, M_p, R_s truths at quantile 0.00
+  in both seeds, from the ridge R_p ∝ R_s, M_p ∝ R_s (ratios recovered; truth at the ridge's end next to R_s = 0.5). Undetected gases: broad, one-sided posteriors ending at
+  the prior bound. One process failed at start (no CUDA device, five starting at once under WSL) and was restarted. Small inconsistency: `run.py` rejects unbound planets
+  but not depth > 1 (the database's `max_depth`); negligible (3 in 10,000).
 
 ## Outcome
 (open)
