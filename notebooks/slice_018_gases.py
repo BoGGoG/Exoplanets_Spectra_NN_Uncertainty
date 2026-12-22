@@ -22,11 +22,12 @@ def _(mo):
     # Which planets and gases make the top pressure matter?
 
     - Follow-up to `slice_018_top_pressure.py`: ending the atmosphere at 1e-6 bar instead of 1e-9 bar changes the strong bands of some planets. **Which planets, which gases?**
-    - **Decided (Marco, 2026-12-22): the database goes up to 1e-9 bar.**
+    - **Decided (Marco, 2026-12-22): the database goes up to 1e-9 bar, with 143 layers** (as thick as 100 layers to 1e-6 bar).
     - **Difference** in Ariel bin $b$: $d_b = D_b(10^{-9}\,\text{bar}, 143\text{ layers}) - D_b(10^{-6}\,\text{bar}, 100\text{ layers})$, $D_b$ = transit depth (equally thick layers, so only the top differs).
     - Each gas $g$ left out once ($\log X_g = -30$), giving $d_b^{(-g)}$. **Part of gas $g$** in bin $b$: $d_b - d_b^{(-g)}$.
     - **Share of gas $g$** in a planet: $s_g = 1 - \sum_b \big(d_b^{(-g)}/\sigma_b\big)^2 \big/ \sum_b \big(d_b/\sigma_b\big)^2$, the part of the noise-weighted difference that disappears without $g$. Shares need not add up to 100 % (bands overlap).
-    - Same 150 random planets as the top-pressure notebook (147 accepted). Assumed noise $\sigma_b = 30\,\text{ppm}\,\sqrt{R_b/100}$, $R_b$ = resolution of bin $b$ (our choice, not Ariel's).
+    - Same 150 random planets as the top-pressure notebook (147 accepted by PLATON): uniform in $T$ 300–3000 K, $R_p$ 0.1–2 $R_J$, $M_p$ 0.01–5 $M_J$, $R_\star$ 0.5–2 $R_\odot$, $\log X$ −9 to −3 for all nine gases.
+      Assumed noise $\sigma_b = 30\,\text{ppm}\,\sqrt{R_b/100}$, $R_b$ = resolution of bin $b$ (our choice, not Ariel's).
     - Computed by `runs/2026_12_21_nine_gas_layers/gases.py` (GPU, < 1 min) → `out/gases.npz`.
     """)
 
@@ -96,10 +97,10 @@ def _(d, height, hit, mo, np, ok, worst):
     - **{hit.sum()} of {ok.sum()} planets** differ by more than 1σ in at least one Ariel bin.
     - **The scale height decides how much** (correlation of log worst difference and log scale height: {np.corrcoef(np.log(worst[ok]), np.log(height[ok]))[0, 1]:.2f}).
       Scale height > 500 km: **{hit[_big].sum()} of {_big.sum()}** affected; < 200 km: {hit[_small].sum()} of {_small.sum()}.
-    - The puffiest planets differ enormously: up to **{np.abs(d[ok]).max():,.0f} ppm** ({worst[ok].max():,.0f}σ). Relevant for the open question whether to cut very puffy planets from the prior.
+    - The puffiest planets differ enormously: up to **{np.abs(d[ok]).max():,.0f} ppm** ({worst[ok].max():,.0f}σ). They stay in the prior for now (Marco, 2026-12-22).
     - **One point = one planet.**
     - **x: how puffy the planet is.** Its scale height $H = \dfrac{{k_B T}}{{\mu\, m_u\, g}}$: the height over which the pressure drops by a factor $e$ ($\mu = 2.3$, $g$ at 10 bar from $M_p$ and $R_p$).
-      Jupiter: ≈ 27 km.
+      Jupiter: ≈ 25 km.
     - **y: how much the top pressure changes its spectrum:** $\max_b |d_b| / \sigma_b$ over the 52 Ariel bins, with $d_b$ and $\sigma_b$ as defined at the top.
       y = 10 means: in one bin the two spectra differ by ten times the noise. Dashed line: 1σ.
     - **Color:** the gas with the largest share, i.e. the gas whose removal makes most of the difference disappear (gray: planets below 1σ).
@@ -173,7 +174,7 @@ def _(INK, d, height, np, ok, plt, rp, rs, worst):
 def _(mo):
     mo.md(r"""
     - **Why such thin gas still blocks light:** starlight crosses the limb sideways, on a long path through the shell, $\approx \sqrt{2\pi R H}$
-      (≈ 4,300 km for the typical planet, ≈ 50,000 km for the puffiest). Along this path, gas above 1e-6 bar can still be opaque in the **strongest lines** of an abundant gas (checked: optical depth up to 17 at 1e-6 bar, run Readme).
+      (≈ 4,300 km for the typical planet, ≈ 50,000 km for the puffiest). Along this path, gas above 1e-6 bar can still be opaque in the **strongest lines** of an abundant gas (checked for the three examples of section 4: optical depth along the ray up to 17 at 1e-6 bar; `runs/2026_12_21_nine_gas_layers/Readme.md`).
     - In the continuum and in weak lines the shell stays transparent: this is why only the strong bands change (section 3).
     - Schematic below (not to scale).
     """)
@@ -207,7 +208,7 @@ def _(INK, MUTED, np, plt):
             ax.text(0, y + 1.25, "path through the shell ≈ √(2π R H): long", ha="center", fontsize=8.5, color=MUTED)
             ax.set(xlim=(-14.5, 14.5), ylim=(-2, 4.6)); ax.axis("off")
         fig.supxlabel("Seen from the side: starlight grazing the planet's limb on its way to the telescope. Schematic, not to scale "
-                      "(the real shell is far thinner than the planet radius).", fontsize=8, color=INK)
+                      "(the real shell is 1 % (typical planet) to 22 % (puffiest) of the planet radius).", fontsize=8, color=INK)
         return fig
 
     _figure()
@@ -255,7 +256,8 @@ def _(mo):
     mo.md(r"""
     ## 3. Where in the spectrum
     - Fraction of the 147 planets where the part of a gas exceeds 1σ, per Ariel bin.
-    - **The strongest bands:** CO2 4.3 µm and CS2 6.8 µm (14 % of the planets each), CS2 6.4 µm, SO2 7.3 µm, HCN 3.0 and 7.3 µm. Mostly beyond 3 µm; the others (incl. CO at 4.6–4.9 µm) in ≤ 4 % of the planets.
+    - **The strongest bands:** CO2 4.3 µm and CS2 6.8 µm (14 % of the planets each), CS2 6.4 µm (11 %), SO2 7.3 µm (10 %), CO2 4.6 µm (8 %), HCN 3.0 and 7.3 µm (6 %). Mostly beyond 3 µm.
+    - H2O, CH4, CO (4.6–4.9 µm), NH3 and C2H2: ≤ 4 % of the planets in any bin.
     """)
 
 
@@ -354,8 +356,9 @@ def _(ROOT, T, height, mo, np):
       And the change shrinks steadily from decade to decade (below), as expected from physics, not like noise.
     - **It converges:** each further decade of top pressure changes the spectrum about **{1 / np.median(_ratio[_m]):.0f}× less** than the one before (median; at least {1 / np.nanmax(_ratio[_m]):.1f}×; {_m.sum()} planets with a change > 0.5σ from 1e-7 to 1e-8 bar).
     - **Is 1e-9 bar enough?** From 1e-8 to 1e-9 bar: > 1σ for {(per_decade[2][bound9] > 1).sum()} of {bound9.sum()} planets.
-      From 1e-9 to 1e-10 bar: median {np.nanmedian(per_decade[3]):.4f}σ, > 1σ for **{(per_decade[3] > 1).sum()} planets** (scale heights {', '.join(f'{h:,.0f}' for h in sorted(height[per_decade[3] > 1]))} km).
-    - **The puffiest planets do not converge:** PLATON calls them **unbound** once the atmosphere reaches higher. The gas there is no longer held by the planet's gravity (it would escape), so the model breaks down for them anyway.
+      From 1e-9 to 1e-10 bar: median {np.nanmedian(per_decade[3]):.4f}σ, > 1σ for **{(per_decade[3] > 1).sum()} planets** (scale heights {', '.join(f'{h:,.0f}' for h in sorted(height[per_decade[3] > 1]))} km); the puffiest planet (121) is already unbound at 1e-10 bar and not counted.
+    - **The puffiest planets do not converge:** PLATON calls them **unbound** once the atmosphere reaches higher: the top of the hydrostatic atmosphere (with $g$ falling as $1/r^2$) would lie beyond the planet's
+      **Hill radius**, where the star's gravity wins (orbit estimated from $T$ and the star), or the radius diverges. Gas there is not held by the planet, so the model breaks down for them anyway.
     """)
     return (
         DECADES,
@@ -413,8 +416,9 @@ def _(mo):
     - PLATON's opacity tables end at 1e-9 bar. Beyond, the model takes each molecule's **cross section at 1e-9 bar** and multiplies it by the **actual, lower gas density** of each layer.
       So the gas thins out correctly; only the **shape of the lines** is frozen at its 1e-9 bar value.
     - **The line shape no longer changes up there:** pressure broadening $\propto p$, negligible next to Doppler broadening.
-      Checked in PLATON's own tables: in the strongest 1 % of wavelengths (0.5–8 µm), the cross sections change by **≈ 1e-7** (relative, median; at most 1e-3)
-      from 1e-8 to 1e-9 bar, and 10× less per further decade. Freezing them is exact for our purpose.
+      Checked in PLATON's own tables: in the strongest 1 % of wavelengths (0.5–8 µm), the cross sections of CO2, CS2, SO2, HCN, H2O and CH4 (500, 1500, 2500 K) change by
+      **1e-8 to 4e-7** (relative, median; at most 1.2e-3) from 1e-8 to 1e-9 bar. The change grows 10× per decade toward higher pressure (as pressure broadening does), so above 1e-9 bar
+      it is smaller still (extrapolated). Freezing them is exact for our purpose.
     - Collision-induced absorption ($\propto n^2$, $n$ = number density), H⁻ ($\propto p^2$) and Rayleigh scattering ($\propto n$) come from the actual density, not from a table.
     - **So the gray region is trustworthy as a test of our model's convergence.** Not as physics of a real planet: up there real atmospheres are not isothermal,
       with constant composition (photochemistry, ionization, escape). Same caveat as at 1e-9 bar.
@@ -456,7 +460,7 @@ def _(
         cb.set_ticks(np.log10([10, 100, 1000, 5000]), labels=["10", "100", "1,000", "5,000"])
         n_unbound = (conv_bad[-1, 0] & bound9).sum()
         fig.supxlabel(f"One line = one planet (those changing by > 0.1σ in the first decade). Points between the two tops they compare. Lines end where PLATON calls the planet unbound "
-                      f"({n_unbound} more planets by 1e-12 bar).\nBelow ≈ 1e-3σ (≈ 0.02 ppm): float rounding noise, hence the rise in the last decade. Ariel bins, assumed noise 30 ppm at R = 100 (our choice). Equally thick layers (100 layers for 10 bar to 1e-6 bar).",
+                      f"({n_unbound} more planets by 1e-12 bar).\nBelow ≈ 1e-3σ (0.005–0.02 ppm): numerical noise (single precision), hence the rise in the last decade. Ariel bins, assumed noise 30 ppm at R = 100 (our choice). Equally thick layers (100 layers for 10 bar to 1e-6 bar).",
                       fontsize=8, color=INK)
         return fig
 
@@ -471,7 +475,7 @@ def _(mo):
     - **Where:** the strongest bands of **abundant gases** (log X ≳ −4.5): **CS2, CO2, SO2**, sometimes HCN, C2H2. Water, CH4, NH3 rarely, CO never the main gas.
     - Gaurav's prior allows log X up to −3 for all nine gases and very puffy planets, so many planets are affected.
     - **Physical, not numerical**, and it **converges**: with 1e-9 bar (decided) the spectra are converged for all but the puffiest planets (scale height > 1,000 km).
-      A lower top would not help those: PLATON calls them unbound soon after. Better: cut them from the prior (open question).
+      A lower top would not help those: PLATON calls them unbound soon after. They stay in the prior for now (Marco, 2026-12-22).
     """)
 
 
