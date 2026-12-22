@@ -20,7 +20,7 @@ if "compute" in sys.argv:
     atm = cfg.atmosphere(); calc = F.range_calculator(cfg.lam_min, cfg.lam_max, atm.gases, ref_pressure=atm.p_bottom)
     model = F.unbinned(F.make(calc=calc, atm=atm), calc)
     run = lambda *a: tuple(np.asarray(x) for x in F.depths(model, *a, coarsen=1))
-    d, rejected = G.make_shard(run, None, cfg, 0, N)
+    d, rejected, _ = G.make_shard(run, None, cfg, 0, N)
     np.savez(OUT / "full.npz", lam=model.lam, rejected=rejected, **d); print("computed", d["depth"].shape, "rejected", rejected)
 
 z = np.load(OUT / "full.npz"); lam, depth = np.asarray(z["lam"], float), z["depth"].astype(float) * 1e6     # ppm

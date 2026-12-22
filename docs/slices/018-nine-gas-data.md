@@ -283,5 +283,14 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   `config.toml` changed (`p_top = 1e-4` Pa, `n_layers = 143`); tests `test_config018_is_the_table` and `test_generate018_end_to_end` follow the config (24 passed).
   Scripts of steps 2 and 3 that build the model from `config.toml` without overriding the top (`runs/2026_12_21_nine_gas_resolution/{bias,check}.py`) would now use the new top on a rerun; their results were made with 1e-6 bar.
 
+- 2026-12-22: **pilot regenerated** with 1e-9 bar / 143 layers (Marco), old one kept in `out/pilot_1e-6bar_100layers/`. Checks pass except **3 of 10,000 spectra with
+  transit depth > 1** (up to 24; scale height ≈ 5,000 km, PLATON calls them bound): impossible, open question for Marco (drop them?). Details in the database Readme.
+  Gases notebook reviewed for the supervisor: corrected Jupiter's scale height (≈ 25 km), PLATON's unbound criterion (Hill radius), the cross-section numbers, CO2 4.6 µm,
+  shell size in the schematic, and the decisions (143 layers, puffy planets kept).
+
+- 2026-12-22: Marco: **drop spectra with transit depth > 1.** New `generate.Config.max_depth` (default `None`; 018 config: 1.0), replaced by new draws like unbound planets,
+  counted as `too_deep` in meta.json. Test `test_make_shard_replaces_too_deep_spectra`; `test_uniform_prior`'s stand-in depth lowered below 1. All JAX tests pass.
+  Pilot regenerated with the cut: the 3 impossible spectra replaced, deepest kept 0.43, largest uint16 half-step 2.2 ppm.
+
 ## Outcome
 (open)

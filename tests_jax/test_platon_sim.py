@@ -134,12 +134,26 @@ def test_make_shard_replaces_rejected_planets():
     table = {k: np.arange(50.0) for k in ("T", "rp", "mp", "rs", "ts")} | {k: np.arange(50) for k in ("abc_row", "planet")}
     cfg = Gn.Config(batch=40)
     run = lambda T, x, *a: (np.repeat(T[:, None], 4, 1), T < 10)  # noqa: E731
-    a, rej = Gn.make_shard(run, table, cfg, 3, 100)
-    b, _ = Gn.make_shard(run, table, cfg, 3, 100)
-    assert len(a["theta"]) == 100 and a["theta"][:, 0].min() >= 10 and rej > 0
+    a, rej, deep = Gn.make_shard(run, table, cfg, 3, 100)
+    b, _, _ = Gn.make_shard(run, table, cfg, 3, 100)
+    assert len(a["theta"]) == 100 and a["theta"][:, 0].min() >= 10 and rej > 0 and deep == 0
     np.testing.assert_array_equal(a["theta"], b["theta"])
     np.testing.assert_array_equal(a["depth"][:, 0], a["theta"][:, 0].astype(np.float32))
     np.testing.assert_array_equal(Gn.make_shard(run, table, cfg, 3, 60)[0]["theta"], a["theta"][:60])
+
+
+def test_make_shard_replaces_too_deep_spectra():
+    """max_depth (slice 018: 1.0): spectra deeper than it in any cell are replaced and counted apart from the unbound planets."""
+    from source_jax.platon_sim import generate as Gn
+
+    table = {k: np.arange(50.0) for k in ("T", "rp", "mp", "rs", "ts")} | {k: np.arange(50) for k in ("abc_row", "planet")}
+    run = lambda T, x, *a: (np.column_stack([np.full_like(T, 0.5), T / 40, np.full_like(T, 0.1), np.full_like(T, 0.1)]), T < 10)  # noqa: E731  deep for T > 40
+    a, rej, deep = Gn.make_shard(run, table, Gn.Config(batch=40, max_depth=1.0), 3, 100)
+    assert len(a["theta"]) == 100 and a["depth"].max() <= 1 and a["theta"][:, 0].min() >= 10 and rej > 0 and deep > 0
+    a, rej, deep = Gn.make_shard(run, table, Gn.Config(batch=40), 3, 100)
+    assert a["depth"].max() > 1 and deep == 0
+    with pytest.raises(ValueError):
+        Gn.Config(max_depth=0)
 
 
 NINE = (*S.GASES, "HCN", "SO2", "C2H2", "CS2")
@@ -243,8 +257,8 @@ def test_uniform_prior():
     from source_jax.platon_sim import generate as Gn
 
     cfg = config018(shard_size=20000, batch=5000)
-    run = lambda T, x, rp, mp, rs, ts: (np.repeat(rp[:, None], 4, 1), mp < 0.02)  # noqa: E731
-    a, rejected = Gn.make_shard(run, None, cfg, 2, 20000)
+    run = lambda T, x, rp, mp, rs, ts: (np.repeat(rp[:, None] / 10, 4, 1), mp < 0.02)  # noqa: E731  depth < 1: not cut by max_depth
+    a, rejected, _ = Gn.make_shard(run, None, cfg, 2, 20000)
     cols = np.column_stack([a["theta"], a["rp"], a["mp"], a["rs"]])
     ranges = np.array([cfg.planet_ranges["T"], *cfg.log_x.values(), *(cfg.planet_ranges[k] for k in ("rp", "mp", "rs"))])
     u = (cols - ranges[:, 0]) / np.ptp(ranges, axis=1)
@@ -262,7 +276,7 @@ def test_config018_is_the_table():
     cfg = config018()
     assert cfg.planet_ranges == dict(rs=[0.5, 2], rp=[0.1, 2], mp=[0.01, 5], T=[300, 3000])
     assert tuple(cfg.log_x) == NINE and all(r == [-9, -3] for r in cfg.log_x.values())
-    assert (cfg.p_top, cfg.p_bottom, cfg.n_layers, cfg.he_h2, S.R_GRID // cfg.coarsen) == (1e-4, 1e6, 143, 0.17, 5000)
+    assert (cfg.p_top, cfg.p_bottom, cfg.n_layers, cfg.he_h2, S.R_GRID // cfg.coarsen, cfg.max_depth) == (1e-4, 1e6, 143, 0.17, 5000, 1.0)
     for bad in (dict(planet_ranges=dict(T=[300, 3000])), dict(planet_ranges=cfg.planet_ranges | dict(T=[300, 5000])), dict(storage="int8")):
         with pytest.raises(ValueError):
             config018(**bad)

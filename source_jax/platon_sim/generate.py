@@ -4,7 +4,8 @@
 Prior, two choices. Default, as our ABC data: planets (T, R_p, M_p, R_star, T_star) drawn from the rows of the ABC table with T <= t_max, so planets keep their ABC
 frequency. With ``[planet_ranges]`` in the config (slice 018): T (K), rp, mp (Jupiter), rs (Sun) independent and uniform in these ranges, no table is
 read, and the star temperature is ``t_star`` (it only decides which planets count as unbound). In both cases log10 mixing ratios uniform in the ranges ``log_x`` of the config, independent of the planet. Clear, isothermal (``single.py``). Planets that PLATON calls
-unbound are replaced by new draws and counted. Noise-free: noise and bins are added later (``store.rebin``).
+unbound are replaced by new draws and counted (``rejected`` in meta.json). With ``max_depth`` set, spectra whose transit depth (fraction of the star) exceeds it in
+any cell are replaced in the same way and counted separately (``too_deep``); slice 018 uses 1.0: a deeper spectrum is impossible (the atmosphere would cover more than the star). Noise-free: noise and bins are added later (``store.rebin``).
 
 Output: ``shard_00000.npz`` ... (depth float32 [n, M]; theta = T, log X of the gases in the order of ``log_x`` = ``param_names`` in meta.json; rp, mp, rs, ts; planet; abc_row only for ABC planets) and ``meta.json``
 (edges of the stored cells, the whole config with its defaults, PLATON's physics switches, versions). Every shard has its own seed (seed, number), so finished shards are skipped on a restart
@@ -54,6 +55,8 @@ class Config:
     planet_ranges: dict = field(default_factory=dict)          # T, rp, mp, rs -> (min, max), uniform; empty = planets of the ABC table
     t_star: float = 5772.0            # K, all stars, only with planet_ranges (PLATON's default, the Sun)
     storage: str = "float32"          # or "uint16"
+    # Slice 018 (Marco, 2026-12-22). Same rule; default None = no cut, as all data sets before it.
+    max_depth: float | None = None    # replace spectra deeper than this (transit depth as a fraction) anywhere; 1.0 = physically possible only
 
     def __post_init__(self):
         object.__setattr__(self, "planet_ranges", {k: [float(a) for a in r] for k, r in self.planet_ranges.items()})
@@ -65,6 +68,8 @@ class Config:
                     raise ValueError(f"planet_ranges.{k} = {r}: need [min, max] with 0 < min <= max")
             if self.planet_ranges["T"][0] < S.T_MIN or self.planet_ranges["T"][1] > self.t_max:
                 raise ValueError(f"planet_ranges.T = {self.planet_ranges['T']} outside {S.T_MIN}-{self.t_max} K")
+        if self.max_depth is not None and not self.max_depth > 0:
+            raise ValueError(f"max_depth = {self.max_depth}: need > 0 or None")
         if self.storage not in ("float32", "uint16"):
             raise ValueError(f"unknown storage {self.storage!r}")
         object.__setattr__(self, "log_x", {g: [float(a) for a in r] for g, r in self.log_x.items()})   # lists, as json gives them back
@@ -97,26 +102,31 @@ def draw_planets(rng, table, cfg: Config):
 
 
 def make_shard(run, table, cfg: Config, number: int, size: int):
-    """One shard; ``run(T, log_x, rp, mp, rs, ts)`` -> (depth, unbound). Returns (arrays, number of rejected planets)."""
-    rng, parts, have, rejected = np.random.default_rng([cfg.seed, number]), [], 0, 0
+    """One shard; ``run(T, log_x, rp, mp, rs, ts)`` -> (depth, unbound). Returns (arrays, number of unbound planets, number of spectra deeper than
+    ``cfg.max_depth``); both are replaced by new draws."""
+    rng, parts, have, rejected, too_deep = np.random.default_rng([cfg.seed, number]), [], 0, 0, 0
     lo, hi = np.array(list(cfg.log_x.values())).T
     while have < size:
         p = draw_planets(rng, table, cfg)
         log_x = rng.uniform(lo, hi, (cfg.batch, len(lo)))
         depth, unbound = run(p["T"], log_x, p["rp"], p["mp"], p["rs"], p["ts"])
-        ok = ~unbound
-        if not np.isfinite(depth[ok]).all():
-            raise FloatingPointError(f"shard {number}: non-finite depth of an accepted planet")
+        if not np.isfinite(depth[~unbound]).all():
+            raise FloatingPointError(f"shard {number}: non-finite depth of a bound planet")
+        deep = np.zeros(len(unbound), bool)
+        if cfg.max_depth is not None:
+            deep[~unbound] = depth[~unbound].max(1) > cfg.max_depth
+        ok = ~unbound & ~deep
         keep = np.where(ok)[0][: size - have]
         last = keep[-1] + 1 if len(keep) == size - have and len(keep) else cfg.batch
         rejected += int(unbound[:last].sum())
+        too_deep += int(deep[:last].sum())
         have += len(keep)
         parts.append(dict(depth=depth[keep].astype(np.float32), theta=np.column_stack([p["T"], log_x])[keep],
                           **{k: v[keep] for k, v in p.items() if k != "T"}))
     out = {k: np.concatenate([q[k] for q in parts]) for k in parts[0]}
     if "planet" not in out:
         out["planet"] = number * cfg.shard_size + np.arange(size)
-    return out, rejected
+    return out, rejected, too_deep
 
 
 def generate(cfg: Config, out: Path):
@@ -144,7 +154,8 @@ def generate(cfg: Config, out: Path):
     commit = subprocess.run(["git", "-C", str(Path(platon.__file__).parent), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     meta = dict(config=asdict(cfg), platon=platon.__version__, platon_commit=commit, param_names=["T", *(f"log_{g}" for g in atm.gases)],
                 platon_settings={k: str(v) if v == np.inf else v for k, v in F.SETTINGS.items()},
-                edges_um=edges.tolist(), rejected=old["rejected"] if old else {}, seconds=old["seconds"] if old else {})
+                edges_um=edges.tolist(), rejected=old["rejected"] if old else {}, too_deep=old.get("too_deep", {}) if old else {},
+                seconds=old["seconds"] if old else {})
     for number in range(-(-cfg.n // cfg.shard_size)):
         size = min(cfg.shard_size, cfg.n - number * cfg.shard_size)
         f = out / f"shard_{number:05d}.npz"
@@ -153,16 +164,16 @@ def generate(cfg: Config, out: Path):
                 if len(done["theta"]) >= size:
                     continue
         t0 = time.time()
-        arrays, rejected = make_shard(run, table, cfg, number, size)
+        arrays, rejected, too_deep = make_shard(run, table, cfg, number, size)
         if cfg.storage == "uint16":
             arrays["depth"], arrays["offset"], arrays["step"] = store.pack(arrays["depth"])
         tmp = out / f".{f.name}.tmp"
         with tmp.open("wb") as h:
             np.savez(h, **arrays)
         os.replace(tmp, f)
-        meta["rejected"][str(number)], meta["seconds"][str(number)] = rejected, round(time.time() - t0, 2)
+        meta["rejected"][str(number)], meta["too_deep"][str(number)], meta["seconds"][str(number)] = rejected, too_deep, round(time.time() - t0, 2)
         meta_file.write_text(json.dumps(meta))
-        print(f"{f.name}: {size} spectra, {rejected} planets rejected, {time.time() - t0:.1f} s", flush=True)
+        print(f"{f.name}: {size} spectra, {rejected} planets rejected (unbound), {too_deep} spectra deeper than max_depth, {time.time() - t0:.1f} s", flush=True)
 
 
 def load(out, unpack=True):

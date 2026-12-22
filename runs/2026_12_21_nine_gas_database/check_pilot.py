@@ -12,6 +12,7 @@ d, meta = G.load(HERE / "out/data", unpack=False); cfg = G.Config(**meta["config
 def say(*a): out.append(" ".join(map(str, a))); print(out[-1])
 depth = store.unpack(d["depth"], d["offset"], d["step"]) * 1e6
 rej = sum(meta["rejected"].values()); say(f"{n} spectra, {depth.shape[1]} cells, {e[0]:.3f}-{e[-1]:.3f} um, R = {1 / np.log(e[2:] / e[1:-1]).mean():.0f}; rejected {rej} = {rej / (n + rej):.2%} of the draws; {sum(meta['seconds'].values()):.0f} s")
+say(f"replaced as deeper than max_depth = {cfg.max_depth}: {sum(meta.get('too_deep', {}).values())} | largest depth kept: {depth.max() / 1e6:.3f} (fraction of the star)")
 say("finite:", all(np.isfinite(d[k]).all() for k in d), "| positive:", (depth > 0).all(), "| distinct planets:", len(np.unique(d["planet"])), "| distinct spectra:", len(np.unique(d["offset"])))
 say(f"rounding (half a step), ppm: median {np.median(d['step']) * 5e5:.4f}, max {d['step'].max() * 5e5:.3f}")
 cols = {k: d["theta"][:, i] for i, k in enumerate(meta["param_names"])} | {k: d[k] for k in ("rp", "mp", "rs")}
