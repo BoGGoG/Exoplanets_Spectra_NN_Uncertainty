@@ -86,6 +86,7 @@ to 2026-12-07 the default was `"constant_decay"` (warmup, constant lr, linear de
 - **Every slice has at least one marimo notebook showing its results**
   (`notebooks/slice_<NNN>_<name>.py`; follow the marimo conventions in the global instructions and run
   `marimo check --fix`). A slice is not done without it.
+- **American English throughout (Marco, 2026-12-22)**: notebooks, docs, notes, slides, code and comments (color, center, gray, labeled, analyze, ...).
 - **Little text in notebooks (Marco, 2026-12-09).** Keep text short; every larger block must be really needed. Default: bullet points, not
   necessarily full sentences, so the information can be read quickly. Long paragraphs only for difficult things or many details, and then
   with the important parts in **bold** / *italic*.
