@@ -23,10 +23,10 @@ def _(mo):
 
     - Follow-up to `slice_018_top_pressure.py`: ending the atmosphere at 1e-6 bar instead of 1e-9 bar changes the strong bands of some planets. **Which planets, which gases?**
     - **Decided (Marco, 2026-12-22): the database goes up to 1e-9 bar.**
-    - **d** = depth(1e-9 bar, 143 layers) − depth(1e-6 bar, 100 layers), Ariel bins (equally thick layers, so only the top differs).
-    - Each gas left out once (log X = −30). **Part of gas g** in a bin = d − d(without g).
-    - **Share of gas g** in a planet = the part of the noise-weighted Σ(d/σ)² that disappears without g. Shares need not add up to 100 % (bands overlap).
-    - Same 150 random planets as the top-pressure notebook (147 accepted). Assumed noise σ: 30 ppm per bin of R = 100, ∝ √R (our choice, not Ariel's).
+    - **Difference** in Ariel bin $b$: $d_b = D_b(10^{-9}\,\text{bar}, 143\text{ layers}) - D_b(10^{-6}\,\text{bar}, 100\text{ layers})$, $D_b$ = transit depth (equally thick layers, so only the top differs).
+    - Each gas $g$ left out once ($\log X_g = -30$), giving $d_b^{(-g)}$. **Part of gas $g$** in bin $b$: $d_b - d_b^{(-g)}$.
+    - **Share of gas $g$** in a planet: $s_g = 1 - \sum_b \big(d_b^{(-g)}/\sigma_b\big)^2 \big/ \sum_b \big(d_b/\sigma_b\big)^2$, the part of the noise-weighted difference that disappears without $g$. Shares need not add up to 100 % (bands overlap).
+    - Same 150 random planets as the top-pressure notebook (147 accepted). Assumed noise $\sigma_b = 30\,\text{ppm}\,\sqrt{R_b/100}$, $R_b$ = resolution of bin $b$ (our choice, not Ariel's).
     - Computed by `runs/2026_12_21_nine_gas_layers/gases.py` (GPU, < 1 min) → `out/gases.npz`.
     """)
 
@@ -89,7 +89,7 @@ def _(ROOT, np, plt):
 def _(d, height, hit, mo, np, ok, worst):
     _big = ok & (height > 500)
     _small = ok & (height < 200)
-    mo.md(f"""
+    mo.md(rf"""
     ## 1. Which planets: the puffy ones
     - **Puffy** = an extended atmosphere, i.e. a large scale height H (hot and low gravity: light for its size). The upper layers reach far out,
       so the thin gas above 1e-6 bar covers a larger area of the star.
@@ -98,9 +98,9 @@ def _(d, height, hit, mo, np, ok, worst):
       Scale height > 500 km: **{hit[_big].sum()} of {_big.sum()}** affected; < 200 km: {hit[_small].sum()} of {_small.sum()}.
     - The puffiest planets differ enormously: up to **{np.abs(d[ok]).max():,.0f} ppm** ({worst[ok].max():,.0f}σ). Relevant for the open question whether to cut very puffy planets from the prior.
     - **One point = one planet.**
-    - **x: how puffy the planet is.** Its scale height H = k T / (μ m_u g): the height over which the pressure drops by a factor e (μ = 2.3, g at 10 bar from M_p and R_p).
+    - **x: how puffy the planet is.** Its scale height $H = \dfrac{{k_B T}}{{\mu\, m_u\, g}}$: the height over which the pressure drops by a factor $e$ ($\mu = 2.3$, $g$ at 10 bar from $M_p$ and $R_p$).
       Jupiter: ≈ 27 km.
-    - **y: how much the top pressure changes its spectrum.** In each of the 52 Ariel bins: |depth(1e-9 bar) − depth(1e-6 bar)| divided by the assumed noise σ of that bin. Plotted: the largest of the 52.
+    - **y: how much the top pressure changes its spectrum:** $\max_b |d_b| / \sigma_b$ over the 52 Ariel bins, with $d_b$ and $\sigma_b$ as defined at the top.
       y = 10 means: in one bin the two spectra differ by ten times the noise. Dashed line: 1σ.
     - **Color:** the gas with the largest share, i.e. the gas whose removal makes most of the difference disappear (gray: planets below 1σ).
     """)
@@ -134,8 +134,8 @@ def _(COLOR, GASES, INK, MUTED, SHARED, height, hit, main, ok, plt, worst):
 def _(mo):
     mo.md(r"""
     ### What "puffy" looks like, and why the thin gas matters there
-    - **Pressure falls by a factor e every scale height H.** From 10 bar to 1e-6 bar: ln(10⁷) ≈ 16 H. From 1e-6 to 1e-9 bar: ln(10³) ≈ 6.9 H more.
-    - So **the gas the 1e-6 bar model leaves out is a shell 6.9 H thick.** For a typical planet a few hundred km (nothing, next to a radius of 50,000 km), for the puffiest ~25,000 km.
+    - **Pressure falls by a factor $e$ every scale height $H$:** $p(z) = p_0\, e^{-z/H}$. From 10 bar to 1e-6 bar: $z = H \ln 10^7 \approx 16\,H$. From 1e-6 to 1e-9 bar: $H \ln 10^3 \approx 6.9\,H$ more.
+    - So **the gas the 1e-6 bar model leaves out is a shell $6.9\,H$ thick.** For a typical planet a few hundred km (nothing, next to a radius of 50,000 km), for the puffiest ~25,000 km.
     - Below: three of the planets **to scale** (gray: the planet below 10 bar; blue: atmosphere to 1e-6 bar; orange: the shell up to 1e-9 bar).
       Constant g assumed for the drawing; g falls outward, so the real shells are even thicker.
     """)
@@ -172,7 +172,7 @@ def _(INK, d, height, np, ok, plt, rp, rs, worst):
 @app.cell
 def _(mo):
     mo.md(r"""
-    - **Why such thin gas still blocks light:** starlight crosses the limb sideways, on a long path through the shell, ≈ √(2π R H)
+    - **Why such thin gas still blocks light:** starlight crosses the limb sideways, on a long path through the shell, $\approx \sqrt{2\pi R H}$
       (≈ 4,300 km for the typical planet, ≈ 50,000 km for the puffiest). Along this path, gas above 1e-6 bar can still be opaque in the **strongest lines** of an abundant gas (checked: optical depth up to 17 at 1e-6 bar, run Readme).
     - In the continuum and in weak lines the shell stays transparent: this is why only the strong bands change (section 3).
     - Schematic below (not to scale).
@@ -340,11 +340,16 @@ def _(ROOT, T, height, mo, np):
     layer_rel = np.abs(_e2 - _e1).max(1)[_use] / _size[_use]
     _ratio = per_decade[2] / per_decade[1]
     _m = bound9 & (per_decade[1] > 0.5)
-    mo.md(f"""
+    mo.md(rf"""
     ## 5. Is it numerical? Does it converge?
     - **New run** `runs/2026_12_22_top_pressure_convergence/`: top pressure from 1e-6 to 1e-9 bar in 10 steps, continued to **1e-12 bar**. Same planets, Ariel bins, equally thick layers.
     - **Beyond 1e-9 bar** PLATON has no opacity data (its tables end there). The model holds the cross sections at their 1e-9 bar values. Fine physically: up there the lines are
       Doppler-broadened, so the cross sections hardly depend on pressure.
+    - **How the change is measured** (all statements and both figures below). For one planet: $D_b(p)$ = its noise-free transit depth (ppm) in Ariel bin $b$
+      when the model atmosphere ends at top pressure $p$; $\sigma_b$ = the assumed noise of bin $b$.
+        - **Change since 1e-6 bar:** $\Delta(p) = \max_b \dfrac{{|D_b(p) - D_b(10^{{-6}}\,\text{{bar}})|}}{{\sigma_b}}$
+        - **Change per decade** (top moved one decade higher): $\delta(p) = \max_b \dfrac{{|D_b(p/10) - D_b(p)|}}{{\sigma_b}}$
+        - $\max_b$ over the 52 Ariel bins: one number per planet and top, from the bin where the two spectra differ most (it can differ between planets). $\Delta = 5$: there the spectra differ by 5× the assumed noise.
     - **Not numerical:** with **twice the layers** the effect 1e-6 → 1e-9 bar changes by at most **{100 * layer_rel.max():.0f} %** of its size (median {100 * np.median(layer_rel):.1f} %; the {_use.sum()} planets with an effect > 1σ).
       And the change shrinks steadily from decade to decade (below), as expected from physics, not like noise.
     - **It converges:** each further decade of top pressure changes the spectrum about **{1 / np.median(_ratio[_m]):.0f}× less** than the one before (median; at least {1 / np.nanmax(_ratio[_m]):.1f}×; {_m.sum()} planets with a change > 0.5σ from 1e-7 to 1e-8 bar).
@@ -389,7 +394,7 @@ def _(
         ax.axvspan(1e-12, 1e-9, color="#f0efec", lw=0, zorder=0); ax.axvline(1e-9, color=MUTED, lw=1)
         ax.text(9e-10, 2.2e3, "← beyond PLATON's tables", fontsize=8.5, color=INK, va="top")
         ax.set(xscale="log", yscale="log", xlim=(1e-6, 5e-13), ylim=(0.1, 3e3), xlabel="top pressure (bar)   →  atmosphere ends higher up",
-               ylabel="change of the spectrum since 1e-6 bar:\nlargest change in a bin (σ)", title="Total change since a top of 1e-6 bar: levels off")
+               ylabel="Δ(p): change since 1e-6 bar\n= max over bins of |D(p) − D(1e-6 bar)| / σ", title="Total change since a top of 1e-6 bar: levels off")
         ax.title.set_fontsize(10)
         sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(1, np.log10(5000)))
         cb = fig.colorbar(sm, ax=ax, pad=0.01); cb.set_label("scale height H (km)")
@@ -407,10 +412,10 @@ def _(mo):
     **The gray region beyond PLATON's tables (above 1e-9 bar): what the model does there, and how far to trust it**
     - PLATON's opacity tables end at 1e-9 bar. Beyond, the model takes each molecule's **cross section at 1e-9 bar** and multiplies it by the **actual, lower gas density** of each layer.
       So the gas thins out correctly; only the **shape of the lines** is frozen at its 1e-9 bar value.
-    - **The line shape no longer changes up there:** pressure broadening ∝ pressure, negligible next to Doppler broadening.
+    - **The line shape no longer changes up there:** pressure broadening $\propto p$, negligible next to Doppler broadening.
       Checked in PLATON's own tables: in the strongest 1 % of wavelengths (0.5–8 µm), the cross sections change by **≈ 1e-7** (relative, median; at most 1e-3)
       from 1e-8 to 1e-9 bar, and 10× less per further decade. Freezing them is exact for our purpose.
-    - Collision-induced absorption (∝ density²), H⁻ (∝ pressure²) and Rayleigh scattering (∝ density) come from the actual density, not from a table.
+    - Collision-induced absorption ($\propto n^2$, $n$ = number density), H⁻ ($\propto p^2$) and Rayleigh scattering ($\propto n$) come from the actual density, not from a table.
     - **So the gray region is trustworthy as a test of our model's convergence.** Not as physics of a real planet: up there real atmospheres are not isothermal,
       with constant composition (photochemistry, ionization, escape). Same caveat as at 1e-9 bar.
     """)
@@ -443,7 +448,7 @@ def _(
         ax.axvline(1e-9, color=MUTED, lw=1)
         ax.text(9e-10, 3e3, "PLATON's opacity tables end here (our top since 2026-12-22)\n← beyond: cross sections held at 1e-9 bar values", fontsize=8.5, color=INK, va="top")
         ax.set(xscale="log", yscale="log", xlim=(2e-6, 5e-13), ylim=(1e-4, 5e3), xlabel="top pressure (bar)   →  atmosphere ends higher up",
-               ylabel="change of the spectrum when the top moves\none decade higher: largest change in a bin (σ)",
+               ylabel="δ(p): change per decade\n= max over bins of |D(p / 10) − D(p)| / σ",
                title="Each further decade of top pressure changes the spectrum less: it converges", )
         ax.title.set_fontsize(10)
         sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(1, np.log10(5000)))
