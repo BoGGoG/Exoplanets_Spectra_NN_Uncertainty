@@ -222,6 +222,11 @@ Review of `source_jax/binning/model.py` and the 011-015 docs; no bugs found (att
   range (PLATON depths reach 0.17, the old ln c had mean -6, sd 1.35).
 - [ ] **Outputs and inputs:** 6 → 10 targets (+ 3 if R_p, M_p, R_s are predicted). Whether M_p, R_s become network inputs (018, open question 3) also decides how bad the
   degeneracy for the head is.
+- [ ] **Revisit: M_p, R_s as network inputs** (Marco, 2026-12-22: not in the first PLATON network; probably added later, he asks the supervisor). Easy improvement:
+  removes the R_p ∝ R_s, M_p ∝ R_s ridge of the 018 step 9 retrievals; the database stores both.
+- [ ] **Revisit: MIRI MRS and NIRSpec gratings at full resolution** (Marco, 2026-12-22: for now inputs at R ≤ 300, high-R data binned down). Needs exact-edge test sets,
+  high-R training layouts and an encoder that scales beyond a few hundred bins.
+- [ ] **Keep in mind for Ariel retrievals:** CO is close to the prior with the 52 Ariel bins (≈ 0 % of the planets visible); the model stays general (Marco, 2026-12-22).
 - **Cost:** self-attention is quadratic in the number of bins: fine for a few hundred, not for the 15,000-bin layouts (R ≈ 3,000) without changes.
 - **TF32** still open (Stage 0a was trained in TF32; slice 010): probably harmless with the normalized inputs, but unchecked.
 - **Fixed test sets vs training range:** `mixed_layout` caps R at 300, the stored R = 5,000 was chosen for gratings (R ≈ 3,700). Fixed test sets with exact grating

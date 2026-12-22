@@ -1682,3 +1682,10 @@ Ariel bins, 30 ppm per bin of R = 100, one noise draw; pilot planets 8, 11, 2, 0
 - 9-14 min per planet, five processes side by side on the GPU; 180k-330k likelihoods (2.6-2.9 ms each); 1,550-2,150 effective samples.
 - Seeds: medians ≤ 0.4 posterior sd apart (broad one-sided gases up to 1.0); ln Z 0.5-1.0 apart (dynesty's error 0.3-0.4).
 - Truth inside the central 68 % / 90 %: 55 / 85 % (seed 0), 62 / 86 % (seed 1) of 65 parameters. Planet 0: R_p, M_p, R_s at quantile 0.00 (degenerate ridge R_p ∝ R_s, M_p ∝ R_s, truth at its end).
+
+## 2026-12-22: slice 018, step 6: nine-gas PLATON database, large set
+`runs/2026_12_21_nine_gas_database/` (`make_large.sh`, `config.toml`, Readme; data in `out/{train,val,test}`, ignored). PLATON 7.0, 1e-9 bar, 143 layers, R = 5,000, 0.2-29 µm, uint16.
+- 300,000 / 10,000 / 10,000 spectra, seeds 0 / 1 / 2, 16.0 GB, 9 min GPU for training. Unbound draws replaced: 2.9 % in every set; depth > 1 replaced: 17 / 1 / 0.
+- Prior after rejections: gases uniform; fewer light planets (M_p < 0.1 M_J: 0.6 % kept against 1.8 % drawn), slightly fewer very hot and very large ones.
+- Training set: scale height median 93 km (99 %: 1,930 km); largest depth median 0.008 (max 0.951); feature size median 277 ppm, 22 % below 30 ppm; storage error < 1 ppm for 99.9 % (max 7.1 ppm).
+- Notebook `notebooks/slice_018_nine_gas_data.py`.

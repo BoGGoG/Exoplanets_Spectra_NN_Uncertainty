@@ -21,6 +21,7 @@ import os
 import subprocess
 import time
 import tomllib
+import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -176,14 +177,44 @@ def generate(cfg: Config, out: Path):
         print(f"{f.name}: {size} spectra, {rejected} planets rejected (unbound), {too_deep} spectra deeper than max_depth, {time.time() - t0:.1f} s", flush=True)
 
 
+def _headers(f):
+    """{key: (shape, dtype)} of the arrays in an .npz file, from the .npy headers only (no data read)."""
+    out = {}
+    with zipfile.ZipFile(f) as z:
+        for name in z.namelist():
+            with z.open(name) as h:
+                version = np.lib.format.read_magic(h)
+                read = np.lib.format.read_array_header_1_0 if version == (1, 0) else np.lib.format.read_array_header_2_0
+                shape, _, dtype = read(h)
+            out[name.removesuffix(".npy")] = (shape, dtype)
+    return out
+
+
 def load(out, unpack=True):
-    """(dict of arrays, meta) of a finished data set. Packed spectra become float32 (twice the memory) unless ``unpack=False``."""
+    """(dict of arrays, meta) of a finished data set. Packed spectra become float32 (twice the memory) unless ``unpack=False``.
+
+    Arrays are allocated once and filled shard by shard, so the peak memory is the result plus one shard
+    (before 2026-12-22: all shards, their concatenation and the unpacked copy at the same time)."""
     out = Path(out)
     meta = json.loads((out / "meta.json").read_text())
-    shards = [np.load(f) for f in sorted(out.glob("shard_*.npz"))]
-    d = {k: np.concatenate([s[k] for s in shards]) for k in shards[0].files}
-    if unpack and "step" in d:
-        d["depth"] = store.unpack(d["depth"], d.pop("offset"), d.pop("step"))
+    files = sorted(out.glob("shard_*.npz"))
+    heads = [_headers(f) for f in files]
+    sizes = [h["theta"][0][0] for h in heads]
+    unpack = unpack and "step" in heads[0]
+    d = {}
+    for k, (shape, dtype) in heads[0].items():
+        if unpack and k in ("offset", "step"):
+            continue
+        d[k] = np.empty((sum(sizes), *shape[1:]), np.float32 if unpack and k == "depth" else dtype)
+    start = 0
+    for f, size in zip(files, sizes):
+        with np.load(f) as s:
+            for k in d:
+                if unpack and k == "depth":
+                    d[k][start:start + size] = store.unpack(s["depth"], s["offset"], s["step"])
+                else:
+                    d[k][start:start + size] = s[k]
+        start += size
     return d, meta
 
 

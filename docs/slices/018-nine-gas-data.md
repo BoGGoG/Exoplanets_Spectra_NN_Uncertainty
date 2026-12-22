@@ -74,7 +74,7 @@ Text next to the table: isothermal, constant composition, 100 layers, 10 to 1e-6
 - [ ] **Decision with Marco (and supervisor):** gas ranges, planet prior, stored R, top pressure, number of spectra. Everything after this is expensive to change.
 
 ### Part B: production
-- [ ] 6. **Large set:** proposal 300,000 for training + 10,000 validation + 10,000 test, own seeds. Computing takes minutes (0.33 ms per spectrum for five gases on the
+- [x] 6. **Large set** (done 2026-12-22: `out/{train,val,test}`, notebook `notebooks/slice_018_nine_gas_data.py`)**:** proposal 300,000 for training + 10,000 validation + 10,000 test, own seeds. Computing takes minutes (0.33 ms per spectrum for five gases on the
   full range in 017; nine gases slower, measured in step 5).
 - [x] 7. **Binning during training** (done 2026-12-21, result below)**:** time of read + bin + noise for a batch of 512, against ≈ 40 ms per training step now. 15 GB does not fit on the shared GPU next to a
   training: keep the set in RAM (54 GB) and send batches, or keep a part on the GPU and exchange it.
@@ -220,10 +220,13 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 ## Open questions
 1. ~~Planet prior~~: **decided (Marco, 2026-12-21): keep Gaurav's table as it is.** See "Keep in mind" below.
-2. **MIRI MRS (supervisor):** at its full resolution, or is it enough to cover its wavelengths at lower resolution? Proposal: the second, R = 5,000.
-3. **M_p and R_s:** known for real planets. Should the network (and the retrieval) get them as inputs? The database stores them in any case.
+2. ~~MIRI MRS at full resolution~~: **decided (Marco, 2026-12-22): the proposal, for now.** Cover 4.9-27.9 µm, stored R = 5,000, network inputs at R ≤ 300
+   (MRS data binned down before they go into the network). **Revisit later** (with the supervisor; when high-resolution inputs become a goal, see IDEAS).
+3. ~~M_p and R_s as inputs~~: **decided (Marco, 2026-12-22): not for now.** The network gets the spectrum only (and predicts R_p, M_p, R_s if it predicts them).
+   **Probably added later** (Marco asks the supervisor): an easy improvement that removes the R_p ∝ R_s, M_p ∝ R_s ridge of step 9. Stored in the database in any case.
 5. ~~How to draw random layouts for 0.2-29 µm~~: **decided (Marco, 2026-12-21): the proposal**, see "Random layouts". Largest R for now 300; gratings later.
-4. Is it fine if CO is hard to see at Ariel's resolution (40 % of the planets at log X = -3, 30 ppm)?
+4. ~~CO hard to see at Ariel's resolution~~: **decided (Marco, 2026-12-22): yes, we want a general model.** (CO visible at log X = -3 in 44 % of the planets with
+   the best of Ariel, PRISM, G395H, mostly from G395H; with the 52 Ariel bins alone ≈ 0 %.) **Keep in mind for retrievals on Ariel data:** CO there is close to the prior.
 
 ## Definition of done
 - One command reproduces the database; settings in `config.toml` and `meta.json`.
@@ -298,6 +301,15 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   in both seeds, from the ridge R_p ∝ R_s, M_p ∝ R_s (ratios recovered; truth at the ridge's end next to R_s = 0.5). Undetected gases: broad, one-sided posteriors ending at
   the prior bound. One process failed at start (no CUDA device, five starting at once under WSL) and was restarted. Small inconsistency: `run.py` rejects unbound planets
   but not depth > 1 (the database's `max_depth`); negligible (3 in 10,000).
+
+- 2026-12-22: `generate.load` fills preallocated arrays shard by shard (peak = result + one shard; was all shards + concatenation + unpacked copy, ≈ 60 GB for 300k).
+  Identical arrays on the pilot (packed and unpacked), peak 2.7 instead of 4.4 GB; PLATON tests pass. Marco decided open questions 2-4 (MRS at R ≤ 300 for now, revisit;
+  no M_p / R_s inputs for now, probably later; CO near the prior with Ariel is fine, general model). **Step 6 started** (Marco's OK): `runs/2026_12_21_nine_gas_database/make_large.sh`.
+- 2026-12-22: **step 6 done.** 300,000 / 10,000 / 10,000 spectra (seeds 0 / 1 / 2), 16.0 GB, 9 + 0.5 + 0.5 min GPU; 2.9 % of draws unbound in each set, 18 deeper than 1.
+  The validation process crashed after ≈ 30 s (`CUDA_ERROR_UNKNOWN` inside a batch, three processes on the GPU; log `out/crash_val_cuda_unknown.log`) and was rerun alone
+  (so the script reports fail=1). Checks: no identical planets across the sets, first 10,000 training spectra = the pilot, all depths ≤ 0.951, storage error ≤ 1 ppm for 99.9 %
+  (max 7.1 ppm). Notebook `notebooks/slice_018_nine_gas_data.py` (+ `.html`): sets, **every choice** (explicit / default / implicit, with source), prior after rejections,
+  depths, ten example spectra, checks. It already covers part of step 10.
 
 ## Outcome
 (open)

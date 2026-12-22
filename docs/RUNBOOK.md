@@ -84,6 +84,11 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   `powershell.exe -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,6008,19; StartTime=(Get-Date).AddDays(-1)}"`.
   The WSL clock can be off by tens of minutes after a crash. Pause Windows updates before overnight queues.
 - WSL sometimes blocks GPU access for **new** processes ("GPU access blocked by the operating system"); running jobs continue; `queue.sh` retries.
+- **Several JAX processes started at the same moment can fail** with "Unable to initialize backend 'cuda': no supported devices found for platform CUDA"
+  (2026-12-22, slice 018: one of five started together with `&`; the other four ran). Start them a few seconds apart (`sleep 5` between the `&` lines) and grep
+  the logs for `Traceback` right after the start; a restart of the failed one alone works. Move its log out of any glob a queue checks (e.g. `seedS_*.log`).
+  A process can also die later with `CUDA_ERROR_UNKNOWN` inside a jitted call (2026-12-22, one of three `platon_sim.generate` runs, 30 s in): rerun it alone;
+  `generate` resumes from its finished shards.
 - The GPU is shared with processes outside WSL (2026-12-03: 8.7 GB / ≈ 15 %); check `nvidia-smi` before estimating run times.
 
 ## Tests

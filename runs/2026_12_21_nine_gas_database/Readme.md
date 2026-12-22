@@ -1,5 +1,5 @@
 # Nine-gas PLATON database (slice 018)
-**Pilot generated 2026-12-21** (10,000 spectra, seed 0, 0.5 GB, `out/data/`, ignored by git); the large set is not. Checks: `check_pilot.py` → `out/check_pilot.txt`, `out/examples.png`.
+**Pilot generated 2026-12-21** (10,000 spectra, seed 0, 0.5 GB, `out/data/`, ignored by git); **large set generated 2026-12-22** (below). Checks: `check_pilot.py` → `out/check_pilot.txt`, `out/examples.png`.
 Settings with their sources: `config.toml`.
 **Since 2026-12-22 the config has 1e-9 bar and 143 layers** (Marco). **Pilot regenerated 2026-12-22** with these settings (`out/data`, 22 s GPU, `out/generate.log`;
 checks `out/check_pilot.txt`, `out/examples.png`). The old pilot (1e-6 bar, 100 layers) is kept in `out/pilot_1e-6bar_100layers/`.
@@ -18,3 +18,10 @@ XLA_PYTHON_CLIENT_PREALLOCATE=false $JPY -m source_jax.platon_sim.generate --con
 ```
 - `--n`, `--seed`, `--out` replace the config's values: training seed 0, validation 1, test 2, each with its own `--out`.
 - Read with `source_jax.platon_sim.generate.load`, bin with `platon_sim.store.rebin`. Noise-free.
+
+## Large set (step 6, 2026-12-22, Marco's OK)
+`make_large.sh` (from the repo root): `out/train` 300,000 (seed 0), `out/val` 10,000 (seed 1), `out/test` 10,000 (seed 2); 16.0 GB; logs `out/generate_*.log`.
+- 9 min GPU for the training set; 2.9 % of the draws unbound in every set; 17 / 1 / 0 spectra deeper than 1 replaced.
+- The validation process crashed at its first shards (`CUDA_ERROR_UNKNOWN`, `out/crash_val_cuda_unknown.log`) and was rerun alone with the same command; the script's `fail=1` is that crash.
+- The first 10,000 training spectra equal the pilot `out/data` (same seed and config). Statistics, every choice, examples: `notebooks/slice_018_nine_gas_data.py`.
+- Load: `generate.load(out/train)` needs ≈ 31 GB unpacked, ≈ 15 GB with `unpack=False` (since 2026-12-22 filled shard by shard).
