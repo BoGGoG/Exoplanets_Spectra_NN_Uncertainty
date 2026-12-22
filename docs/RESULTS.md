@@ -1689,3 +1689,11 @@ Ariel bins, 30 ppm per bin of R = 100, one noise draw; pilot planets 8, 11, 2, 0
 - Prior after rejections: gases uniform; fewer light planets (M_p < 0.1 M_J: 0.6 % kept against 1.8 % drawn), slightly fewer very hot and very large ones.
 - Training set: scale height median 93 km (99 %: 1,930 km); largest depth median 0.008 (max 0.951); feature size median 277 ppm, 22 % below 30 ppm; storage error < 1 ppm for 99.9 % (max 7.1 ppm).
 - Notebook `notebooks/slice_018_nine_gas_data.py`.
+
+## 2026-12-22: slice 018, step 8: fixed test sets A-C
+`runs/2026_12_22_nine_gas_test_sets/` (`make.py`, Readme; data in `out/`, ignored). Source `runs/2026_12_21_nine_gas_database/out/test` (seed 2), 10,000 planets in every set.
+A = training layouts (`mixed_layout`, seed 8018) with edges moved to the stored grid, B = same layouts with exact edges, C = 12 instrument sets (R ≤ 300; Ariel fixed;
+SOSS + G395H + LRS combined). Noise σ = L sqrt(R_bin / 100), L = 10 / 30 / 100 ppm, one stored draw (seed 9018).
+- A vs B (noise-free, units of σ at 30 ppm): median 0.0004 σ; 713 of 10,000 spectra have a bin > 0.1 σ, 54 > 1 σ, largest 15.5 σ, all very deep spectra (puffy planets).
+- 8 % of A / B bins have R > 300 (up to 728); capped instruments reach R 307. Noise checks: (y − y_clean) / σ mean |·| ≤ 0.003, sd 0.998-1.000 in every set.
+- Notebook `notebooks/slice_018_test_sets.py`.

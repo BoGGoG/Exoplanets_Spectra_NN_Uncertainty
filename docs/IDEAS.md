@@ -226,6 +226,8 @@ Review of `source_jax/binning/model.py` and the 011-015 docs; no bugs found (att
   removes the R_p ∝ R_s, M_p ∝ R_s ridge of the 018 step 9 retrievals; the database stores both.
 - [ ] **Revisit: MIRI MRS and NIRSpec gratings at full resolution** (Marco, 2026-12-22: for now inputs at R ≤ 300, high-R data binned down). Needs exact-edge test sets,
   high-R training layouts and an encoder that scales beyond a few hundred bins.
+- [ ] **Instrument-realistic σ for the PLATON test sets** (018 step 8 uses σ = L × sqrt(R_bin / 100), flat over 0.2-29 µm, L = 10 / 30 / 100 ppm): σ per instrument
+  and star (e.g. PandExo), larger in the mid-infrared. Also decides the training noise of the PLATON network.
 - [ ] **Keep in mind for Ariel retrievals:** CO is close to the prior with the 52 Ariel bins (≈ 0 % of the planets visible); the model stays general (Marco, 2026-12-22).
 - **Cost:** self-attention is quadratic in the number of bins: fine for a few hundred, not for the 15,000-bin layouts (R ≈ 3,000) without changes.
 - **TF32** still open (Stage 0a was trained in TF32; slice 010): probably harmless with the normalized inputs, but unchecked.
