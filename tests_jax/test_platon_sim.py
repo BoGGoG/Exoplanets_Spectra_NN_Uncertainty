@@ -258,18 +258,18 @@ def test_uniform_prior():
 
 
 def test_config018_is_the_table():
-    """The settings asked for: Gaurav's table (all gases the same range), supervisor's wavelengths, R = 5,000."""
+    """The settings asked for: Gaurav's table (all gases the same range), supervisor's wavelengths, R = 5,000; top 1e-9 bar with 143 layers (Marco, 2026-12-22)."""
     cfg = config018()
     assert cfg.planet_ranges == dict(rs=[0.5, 2], rp=[0.1, 2], mp=[0.01, 5], T=[300, 3000])
     assert tuple(cfg.log_x) == NINE and all(r == [-9, -3] for r in cfg.log_x.values())
-    assert (cfg.p_top, cfg.p_bottom, cfg.n_layers, cfg.he_h2, S.R_GRID // cfg.coarsen) == (0.1, 1e6, 100, 0.17, 5000)
+    assert (cfg.p_top, cfg.p_bottom, cfg.n_layers, cfg.he_h2, S.R_GRID // cfg.coarsen) == (1e-4, 1e6, 143, 0.17, 5000)
     for bad in (dict(planet_ranges=dict(T=[300, 3000])), dict(planet_ranges=cfg.planet_ranges | dict(T=[300, 5000])), dict(storage="int8")):
         with pytest.raises(ValueError):
             config018(**bad)
 
 
 def test_generate018_end_to_end(tmp_path):
-    """Three planets on the whole range: covers 0.2-29 um, equals PLATON's own function with Gaurav's settings, and is not continued with others."""
+    """Three planets on the whole range: covers 0.2-29 um, equals PLATON's own function with the same settings, and is not continued with others."""
     from platon.constants import M_jup, R_jup, R_sun
     from platon.TP_profile import Profile
     from platon.transit_depth_calculator import TransitDepthCalculator
@@ -278,7 +278,8 @@ def test_generate018_end_to_end(tmp_path):
 
     old = {k: getattr(jax.config, k) for k in ("jax_enable_x64", "jax_default_matmul_precision")}
     try:
-        Gn.generate(config018(n=3, shard_size=3, batch=4), tmp_path)
+        cfg = config018(n=3, shard_size=3, batch=4)
+        Gn.generate(cfg, tmp_path)
         d, meta = Gn.load(tmp_path)
         raw, _ = Gn.load(tmp_path, unpack=False)
         e = np.array(meta["edges_um"])
@@ -286,13 +287,13 @@ def test_generate018_end_to_end(tmp_path):
         assert raw["depth"].dtype == np.uint16 and d["depth"].shape == (3, len(e) - 1) and np.isfinite(d["depth"]).all()
         assert meta["param_names"] == ["T", *(f"log_{g}" for g in NINE)]
         with pytest.raises(ValueError):
-            Gn.generate(config018(n=3, shard_size=3, batch=4, p_top=1e-4), tmp_path)
+            Gn.generate(config018(n=3, shard_size=3, batch=4, p_top=0.1), tmp_path)
 
         calc = TransitDepthCalculator(include_opacities=list(NINE), ref_pressure=1e6)
         for i in range(3):   # as in Gaurav's notebook: own constants, gases before H2 and He, no H-
             x = 10 ** d["theta"][i, 1:]
             h2 = (1 - x.sum()) / 1.17
-            lam, ref, _ = calc.compute_depths(Profile(np.geomspace(0.1, 1e6, 100), np.full(100, d["theta"][i, 0])), d["rs"][i] * R_sun, d["mp"][i] * M_jup,
+            lam, ref, _ = calc.compute_depths(Profile(np.geomspace(cfg.p_top, cfg.p_bottom, cfg.n_layers), np.full(cfg.n_layers, d["theta"][i, 0])), d["rs"][i] * R_sun, d["mp"][i] * M_jup,
                                               d["rp"][i] * R_jup, logZ=None, CO_ratio=None, gases=[*NINE, "H2", "He"], vmrs=np.array([*x, h2, 0.17 * h2]),
                                               add_gas_absorption=True, add_collisional_absorption=True, add_H_minus_absorption=False, add_scattering=True)
             first = np.argmin(abs(np.asarray(lam) * 1e6 - np.sqrt(e[0] * e[1]) * np.exp(-1.5 / 20000)))

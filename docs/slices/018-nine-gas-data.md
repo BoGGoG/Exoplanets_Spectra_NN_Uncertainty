@@ -157,7 +157,7 @@ Table: `runs/2026_12_21_nine_gas_top_pressure/Readme.md`.
 - The error cancels if training and retrieval both use 1e-6 bar, not for real data. The ABC data go up to 1e-10 bar.
 - 1e-9 bar is not "truth" either: real atmospheres are not isothermal with constant composition up there.
 - **Proposal:** 1e-9 bar, 100 layers (deviates from Gaurav's table). **For now 1e-6 bar (Marco, 2026-12-21)**; the supervisor has not answered yet.
-- **Decided (Marco, 2026-12-22): 1e-9 bar.** Number of layers (100 or 143) still open. The pilot (1e-6 bar) must be regenerated.
+- **Decided (Marco, 2026-12-22): 1e-9 bar with 143 layers** (as thick as Gaurav's 100 to 1e-6 bar). In `config.toml` since 2026-12-22. The pilot (1e-6 bar, 100 layers) must be regenerated.
 - Rejected planets: 2.05 % at Gaurav's pressure; Gaurav's list has 982 of 98,725 (1.0 %), so it was probably cleaned before (100,000 − 98,725 = 1,275 missing: a guess).
 
 ## Result of step 4: gas ranges (2026-12-21)
@@ -278,6 +278,10 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   cross sections held at the table edge; 2x layers as check). **Not numerical** (2x layers: ≤ 1 % of the effect). **Converges** ≈ 6x per decade. At 1e-9 bar converged
   except for scale heights > 1,000 km (1e-9 → 1e-10 bar: 2 planets > 1σ); the puffiest turn unbound before converging → argument for cutting them from the prior.
   Notebook `slice_018_gases.py` section 5; also illustrations of a puffy planet (to scale) and of the grazing ray.
+
+- 2026-12-22: Marco: **keep the puffy planets** in the prior for now (1e-9 bar not converged for scale heights > ≈ 1,000 km, see above); **143 layers, 1e-9 bar**.
+  `config.toml` changed (`p_top = 1e-4` Pa, `n_layers = 143`); tests `test_config018_is_the_table` and `test_generate018_end_to_end` follow the config (24 passed).
+  Scripts of steps 2 and 3 that build the model from `config.toml` without overriding the top (`runs/2026_12_21_nine_gas_resolution/{bias,check}.py`) would now use the new top on a rerun; their results were made with 1e-6 bar.
 
 ## Outcome
 (open)

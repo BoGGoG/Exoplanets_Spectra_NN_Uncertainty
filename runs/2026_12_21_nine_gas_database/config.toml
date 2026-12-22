@@ -1,4 +1,4 @@
-# Slice 018: nine-gas PLATON database. Pilot generated 2026-12-21 (out/data), large set not yet.
+# Slice 018: nine-gas PLATON database. Pilot generated 2026-12-21 (out/data, with 1e-6 bar and 100 layers), large set not yet.
 # Sources: [G] Gaurav's table and text (data/Gaurav/Gaurav_Summary_Table.png), [S] supervisor's email 2026-12-21, [M] Marco 2026-12-21, [us] our choice.
 n = 10000             # [us] pilot; the size of the large set is decided after it
 seed = 0              # [us] training 0, validation 1, test 2 (--seed)
@@ -10,9 +10,9 @@ lam_max = 29.01       # um [S] 29; a little more, so that a bin ending at 29 is 
 coarsen = 4           # [M] stored R = 20,000 / 4 = 5,000
 storage = "uint16"    # [us]
 
-p_top = 0.1           # Pa = 1e-6 bar [G], [M] for now (supervisor has not answered); step 3 proposes 1e-9 bar
+p_top = 1e-4          # Pa = 1e-9 bar [M] 2026-12-22 (Gaurav: 1e-6 bar; converged, see runs/2026_12_22_top_pressure_convergence). The pilot used 0.1 Pa (its meta.json)
 p_bottom = 1e6        # Pa = 10 bar [G]; the planet radius is defined here [G]
-n_layers = 100        # [G]
+n_layers = 143        # [M] 2026-12-22: as thick as Gaurav's 100 layers to 1e-6 bar [G]. The pilot used 100
 he_h2 = 0.17          # [G]
 t_star = 5772.0       # K, the Sun = PLATON's default, as Gaurav; only decides which planets are rejected as unbound
 
