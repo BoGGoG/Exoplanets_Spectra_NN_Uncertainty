@@ -600,7 +600,7 @@ def _(
         _ax.set_xscale("log"); _ax.set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
     _axes[0, 3].legend(fontsize=9); _axes[0, 4].legend(fontsize=9)
     _fig.tight_layout()
-    mo.vstack([mo.md("### 2.5 Curve and scatter: what they do to σ"), mo.md(r"$$\sigma_i = L \sqrt{\frac{R_i}{100}} \times \text{curve}(\lambda_i) \times \text{scatter}_i$$"), mo.md("In the irregular half. Three examples:"), _fig, mo.md(r"""
+    mo.vstack([mo.md("### 2.5 Curve and scatter: what they do to σ"), mo.md(r"$$\sigma_i = L \sqrt{\frac{R_i}{100}} \times \text{curve}(\lambda_i) \times \text{scatter}_i$$"), mo.md("**Irregular = the regular $\\sigma$ × curve × scatter**; a regular spectrum stops after the first column. Three irregular examples:"), _fig, mo.md(r"""
     - Last column: **same planet and same random draw in all rows**, only $\sigma$ differs. Each point is off by the same number of $\sigma$ in every row.
     """)])
 
