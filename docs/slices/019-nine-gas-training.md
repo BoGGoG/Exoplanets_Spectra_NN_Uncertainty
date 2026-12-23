@@ -31,7 +31,7 @@ Fitted per planet to retrieval samples, no network. Explained in `notebooks/slic
 **Inputs** (`runs/2026_12_23_nine_gas_input_stats/`, 8,000 validation planets, random layouts, 10–100 ppm):
 - ln c: mean −5.15, sd 1.64 (old constants −6.0, 1.35); ln s: −4.64, 1.28 (old −4.0, 1.33). Normalized depths have sd 1.01. So only constants change, the recipe holds.
 - **48 % of the spectra have a feature S/N < 10, 23 % < 1**: often the right answer is "the prior".
-- **Layout length: median 36 bins, 95 % ≤ 510, longest 1,427.** The 5 % above 512 bins make 67 % of the attention cost (∝ n²).
+- **Layout length: median 36 bins, 95 % ≤ 510, longest 1,427** (1,487 in another 20,000: the padding must fit the longest layout of the pool, not a fixed number). The 5 % above 512 bins make 67 % of the attention cost (∝ n²).
 
 ## Proposed design
 **Under discussion (Marco, 2026-12-23), see `notebooks/slice_019_design.py`.** Decided: outputs = T + nine gases. **noise decided for now** (below); **head: the Gaussian first** (Marco's suggestion 2026-12-23, Claude agrees): one new thing at a time; the autoregressive head
@@ -67,10 +67,12 @@ The KL to the retrieval needs 13 outputs; with ten, compare samples and ln q on 
 Checks: `runs/2026_12_23_nine_gas_input_stats/review_checks.py` → `out/review_checks.txt` (CPU, seconds). Fixes 1–6 are Claude's proposals, in the plan below; decisions D1–D3 below.
 
 **Gaps found, with fix**
-1. **Head floor too high.** `min_diag = 0.01` (in prior sd, from 011) is wider than the retrieval posterior in some direction for 10–14 % of the D planets (30 ppm): 0.24–0.33 nats lost on average, up to 10 (estimate: Gaussian with the retrieval's covariance, other entries fixed).
-   Fix: floor 0.001 (≈ 0.00 nats). Risk: 011 raised it because of loss spikes, so watch them; the capped loss (`nll_q_cap = 50`) stays.
+1. **Head floor too high.** `min_diag = 0.01` (in prior sd, from 011) is wider than the retrieval posterior in some direction for 10–14 % of the D planets (30 ppm): 0.24–0.33 nats lost on average, up to 10.
+   Checked with the full KL (follow-up F4, `head_floor.py`): this is the smallest loss a Gaussian with this floor can have against the Gaussian with the retrieval's covariance; with U kept fixed it is 0.26–0.36.
+   Fix: floor 0.001 (≤ 0.005 nats either way). Risk: 011 raised it because of loss spikes, so watch them; the capped loss (`nll_q_cap = 50`) stays.
 2. **One-member runs have no rescue.** `sick_members` compares with the median of the members, so a single member is never "sick" unless its loss is not finite. Fix: compare with its own best validation NLL.
 3. **Batches of one length.** Grouping by length with smaller batches for long layouts would over-weight long ones. Fix: average the gradient over spectra, not over micro-batches; test it. Few length classes (each one compiles).
+   **Not enough alone** (follow-up F1): the sampling of the layouts must be fixed too → R8.
 4. **Validation.** It was 2,048 spectra and changed with the seed. Fix: all 10,000 validation planets, layouts, noise fixed for all runs; NLL also apart for plain-rule and curve + scatter noise.
 5. **Order.** The final 5-member run was not clearly separated from the head question. Now: this slice is the Gaussian only (D3).
 6. **GPU budget.** 13.2 GB in use now (8.5 GB this morning), limit 20 GB in total: at most ≈ 6 GB for the probe, not 8. Check right before.
@@ -122,19 +124,53 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
 - **R3 a rejected update changes nothing** for that member: weights, both Adam moments and EMA stay bit for bit; the other members update normally; the global step (lr schedule) goes on. Rejected = gradient norm, loss or new weights not finite.
   Every rejection is logged with its batch number. After R1 and R2 none is expected: **stop the run if > 0.1 % of the updates in a window are rejected.** For the new trainer only; old configs keep the old behavior (reproducibility), the docstring of `clip_members` gets corrected.
 - **R4 configuration.** The normalization constants become `SetConfig` fields whose defaults are today's values, so old `meta.json` files give the old model. `config.json` (model, training, outputs and prior limits, noise recipe, database seed and commit) is written at the **start** and stored in every checkpoint.
-  Resume, `init_from` and `branch_from` compare it and refuse any difference except the intervals. **This comes before any constant is changed.**
+  **This comes before any constant is changed.** What is compared (corrected 2026-12-23, follow-up F3; before: everything refuses any difference except the intervals):
+  - **Resume = strict continuation, the only one 019 needs and builds.** Every field of `config.json` must be equal, and a field missing in the checkpoint is an error (no silent default). May differ: `checkpoint_every`, output path, `--stop-at`, logging.
+    `eval_every` may **not** differ: rescue and `keep_best` act at the evaluations, so it changes the weights. Another code commit: recorded and warned about, not refused.
+  - **`init_from` and `branch_from`: not in the 019 trainer** (one cosine run from scratch per network; an attempt to set them is an error). `atmo/train.py` keeps both as they are, for the older runs. If one is needed later, it is added with this contract and its own tests:
+
+    | | must be equal | may differ, written to the config as parent → new |
+    |---|---|---|
+    | `init_from` (weights only, new optimizer) | all of `SetConfig` incl. normalization constants, λ range, `min_diag`, `offdiag_max`; outputs, their order and units, prior limits, target mean and sd; number of members | optimizer, lr and schedule, steps, batch, seeds, loss cap, clipping, EMA, rescue, noise, layouts, planets |
+    | `branch_from` (full state of the parent) | all of the above, and everything that makes the state meaningful: optimizer and weight decay, clipping, EMA, loss cap, rescue, batch, micro-batch sizes, noise, layouts, planets, seeds | lr after the branch point, `lr_final`, `branch_steps`, `checkpoint_every`, `eval_every` |
+
+    A parent without a saved configuration is refused.
 - **R5 wording.** The KL values are estimates for fitted families (see "Measured for this plan"), not floors.
 - **R6 development against final evaluation:** section below.
 - **R7 scores from the actual density.** Every head has `log_prob` (normalized, with all constants, in one unit: per unit prior cube) and `sample`. Ensemble = ln of the mean of the member densities. Used for validation NLL, `keep_best` and the test sets.
   Calibration from the quantiles of the mixture, not from ± sd of a matched Gaussian. D: also the mean ln q on the retrieval samples. The moment-matched NLL is reported next to it only to compare with older slices. (`gaussian_nll` leaves out 9.19 nats at ten outputs; prior-sd units → unit cube is another 12.42 nats.)
+- **R8 sampling** (follow-up F1). Each step first draws its 512 examples independently: planet, layout (uniform from a pool drawn with `mixed_layout`), noise. **The length plays no role in the draw.** Then they are sorted into length classes and split into micro-batches that fit into memory.
+  Every example is used once with weight 1 / 512: sum the losses, never average per micro-batch. Partly filled micro-batches get dummy rows of weight 0 (safe values as in R1), so the shapes stay fixed. The layout pool of the run is saved by its seed.
+- **R9 scores** (follow-up F2). Three numbers, never mixed up:
+
+  | name | what | used for |
+  |---|---|---|
+  | `loss_opt` | loss of the optimizer: capped (`nll_q_cap`), raw weights that change during the window, training batches | watching the optimization only |
+  | `nll_val` | R7 density, **uncapped**; 10,000 validation planets, layouts and noise fixed | **the only score for `keep_best`, rescue and the choice between runs** |
+  | `nll_train` | exactly as `nll_val` (same code, units, weights, distribution of layouts and noise, number of spectra), on 10,000 fixed **training** planets with layouts and noise drawn for this purpose | only the diagnosis: `nll_val` − `nll_train` = **memorization of planets** |
+
+  - Both `nll_*` for the raw and the EMA weights at every evaluation. The same 10,000 training planets for the 75k and the 300k run (they lie inside the 75k).
+  - Give the error of the gap: with an NLL spread of ≈ 4 nats between spectra (slice 012) it is ≈ 0.06 nats, so a gap below ≈ 0.1 says nothing. Also medians and the share of spectra with q > 50, because without the cap single spectra can weigh a lot.
 
 **Preflight tests (all pass before the GPU probe)**
 - [ ] P1. `testsets.write` → `read` → model: same loss **and gradient** as without padding, for every encoder; also for the training batches; also with NaN in the padded entries.
 - [ ] P2. c < 0, c = 0, one bin, flat spectrum, 28 ppm planet at 500 ppm with curve: finite loss and gradient; depths can be rebuilt; the sign of c changes the output. 1M recipe draws on validation planets: 0 not finite, and c ≤ 0 occurs at the expected rate (≈ 130), so the case is really tested.
 - [ ] P3. Two valid steps, then a rejected one, then a valid one: rejected member bit for bit unchanged (weights, m, v, EMA), healthy member bit for bit as without the other's failure; with one member and with accumulation (one bad micro-batch rejects the step).
-- [ ] P4. Resume refuses each changed `SetConfig` field, constant, prior limit and noise setting; accepts the intervals. A file with predictions of three old checkpoints (Deep Sets, Set Transformer, flat), written **before** the change, is reproduced bit for bit on the CPU.
-- [ ] P5. `log_prob`: integrates to 1 in 1-d and 2-d cases; equal members = one member; two separated members: checked against a direct sum; `sample` and `log_prob` agree.
+- [ ] P4. Resume refuses each changed `SetConfig` field, constant, prior limit, noise, layout and optimizer setting, `eval_every`, and a missing field; accepts `checkpoint_every` and the output path. `init_from` / `branch_from` in a 019 config: error. A file with predictions of three old checkpoints (Deep Sets, Set Transformer, flat), written **before** the change, is reproduced bit for bit on the CPU.
+- [ ] P5. `log_prob`: integrates to 1 in 1-d and 2-d cases; equal members = one member; two separated members: checked against a direct sum; `sample` and `log_prob` agree. `nll_val` and `nll_train` come from the same function: given the same spectra they are equal bit for bit, do not change with `nll_q_cap`, and `loss_opt` does (one spectrum with q > 50).
 - [ ] P6. Gradient of a step with unequal micro-batches = gradient of one big batch (fix 3 above). Resume = uninterrupted run, bit for bit.
+  **Layout frequencies, measured on what reaches the loss** (after grouping, splitting and dummy rows), at the real micro-batch sizes: (a) exact: in every step the 512 (planet, layout) pairs used are the 512 drawn, each with weight 1 / 512, dummies 0;
+  (b) over ≥ 100,000 examples the shares per length class and per kind of layout (each instrument, random) agree with a separate set of ≥ 100,000 direct `mixed_layout` draws within 4 standard errors; (c) the test must fail for the two wrong rules of F1.
+
+**Follow-up review (2026-12-23): four points, all worked in**
+Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/2026_12_23_nine_gas_input_stats/head_floor.py` (F4); F3 by reading the code. CPU, seconds.
+
+| | point | verdict |
+|---|---|---|
+| F1 | layout sampling against gradient weights | **confirmed** → R8, P6. With illustrative micro-batches of 256 … 4, layouts above 256 bins get 4.3 % of the examples if the classes are picked equally often and 0.6 % if picked by their share (the rule of `AtmoPool`), instead of 11.4 %. Older runs are fine: their micro-batches all had the same size |
+| F2 | training and validation NLL not comparable | **confirmed** → R9, P5, step 4. In `atmo/train.py` the training NLL is capped, averaged over changing raw weights and without the ensemble; the validation NLL is uncapped and at fixed weights. The cap alone is small for a trained network (0.002–0.024 nats on slice 012), the rest was not measured |
+| F3 | resume, warm start and branch need different rules | **confirmed** → R4, P4. As written, R4 would have forbidden every warm start and decay branch. Today `init_from` checks nothing, `branch_from` only members, layout set and seed: weight decay, cap, EMA, noise or batch can change unnoticed |
+| F4 | KL of the head floor | **numbers of both sides confirmed, for two different changes.** U fixed, D raised (rows): 0.30 / 0.26 / 0.36 nats. Regressions fixed, conditional sd raised (columns): 0.26 / 0.24 / 0.33, equal to the old formula. The second is no approximation but the minimum under the floor, and the bounded head can make it (largest \|U\| 3.6 < 10). Our text ("other entries fixed") described neither. Floor 0.001 stays |
 
 **Development against final evaluation (R6)**
 | data | used so far for | from now on |
@@ -153,11 +189,11 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
 - **Q3.** 018 step 10 may analyze `D_random_snapped` (coverage of the retrievals), as long as nothing in 019 is changed because of it.
 
 ## Plan (GPU runs each with Marco's OK)
-- [ ] 1. **Code + tests** (CPU), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants (R4); (c) padding, normalization, rejected updates (R1–R3); (d) densities (R7);
-  (e) PLATON batches (reproducible after a resume), noise recipe, Gaussian head with ten outputs, fixes 1–4; (f) constants measured on training planets. **Done when P1–P6 pass.**
+- [ ] 1. **Code + tests** (CPU), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants (R4); (c) padding, normalization, rejected updates (R1–R3); (d) densities and scores (R7, R9);
+  (e) PLATON batches (R8; reproducible after a resume), noise recipe, Gaussian head with ten outputs, fixes 1–4; (f) constants measured on training planets. **Done when P1–P6 pass.**
 - [ ] 2. **Probe** (GPU, short, only after P1–P6): no rejected update allowed; speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
 - [ ] 3. **Gaussian baseline**, one member. First look: validation NLL, spikes, calibration of detected parameters.
-- [ ] 4. **Enough planets?** Train against validation NLL (same layouts and noise), and one run on 75k planets. If 75k → 300k still gains > 0.1 nats: generate more (300k: 9 min GPU, 16 GB disk; 32 GB free).
+- [ ] 4. **Enough planets?** (i) Memorization: `nll_val` − `nll_train` (R9), a diagnosis only. (ii) The decision: one run on 75k planets, otherwise equal (same number of steps); if `nll_val` is still > 0.1 nats better with 300k (same validation spectra, error from the paired differences): generate more (300k: 9 min GPU, 16 GB disk; 32 GB free).
 - [ ] 5. **Only if 3–4 point to it:** one or two variants (more weight on visible planets; plain-rule noise only = the flagged noise test). Proposed then, not now.
 - [ ] 6. **Final run:** 5 members, Gaussian head, after the D queue has finished.
 - [ ] 7. **Evaluation** (once, after the freeze, R6): A–C, planets 100–9,999, at 10 / 30 / 100 ppm: NLL of the mixture density (R7), calibration curves, error per parameter, visible planets apart. **Network against retrieval** (T and gases): D2, medians, widths, coverage,
@@ -165,7 +201,7 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
 - [ ] 8. Notebook `notebooks/slice_019_nine_gas_training.py` (static), RESULTS, Outcome.
 
 ## What counts as good (fixed before the runs)
-- Selection: validation NLL only (mixture density, R7). Test sets and D only in step 7.
+- Selection: `nll_val` only (mixture density, uncapped, R7 and R9). Test sets and D only in step 7.
 - **Calibrated** (the Gaussian head is expected to miss this for undetected gases): central 68 / 90 % intervals contain the truth in 68 ± 2 / 90 ± 2 % of the cases per parameter, on A and every C set.
   "Detected" there = the network's own sd < 0.3 prior sd: a function of the data, so a calibrated posterior stays calibrated in this selection (proposal; no retrieval exists for these planets).
 - **Close to the retrieval:** per parameter, median planet: center within **0.3 retrieval sd**, width **0.85–1.2 ×** the retrieval's (Marco, D2). `soss_g395h_lrs` with the caveat of D1.
@@ -192,5 +228,6 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23: Marco: yes to Q1–Q3, `D_random_snapped` is enough. Notebook updated (3.4 new normalization, 4 decisions, 5 review).
 - 2026-12-23: design notebook reorganized (Marco): plan first (1), exact normalization with code and a worked example (3), head shortened and moved to the appendix. No change of the design.
 - 2026-12-23: notebook again (Marco: plan first, details only if wanted): sections 2 and 3 = plan with illustration, options, then details; "half and half" explained (half of the spectra regular √R rule, the other half × curve × scatter).
+- 2026-12-23: follow-up review, four points (F1–F4) checked on the CPU and worked in: R4 changed, R8 and R9 new, P4–P6 and step 4 extended, head-floor check redone with the full KL. No trainer code.
 
 ## Outcome

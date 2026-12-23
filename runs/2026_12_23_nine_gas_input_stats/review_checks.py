@@ -56,18 +56,4 @@ for name in ("D_ariel", "D_nirspec_prism", "D_soss_g395h_lrs"):
     q, z, rel = map(np.array, (q, z, rel))
     for lab, sel in (("undetected (posterior sd > 0.8 prior sd)", rel > 0.8), ("detected (sd < 0.3 prior sd)", rel < 0.3), ("all", rel > 0)):
         print(f"   {name:17s} {lab:42s} n {sel.sum():4d}  68 / 90 %: retrieval {(abs(q[sel] - .5) < .34).mean():.2f} / {(abs(q[sel] - .5) < .45).mean():.2f}   best Gaussian {(abs(z[sel]) < 1).mean():.2f} / {(abs(z[sel]) < 1.645).mean():.2f}")
-print("5. head floor: smallest diagonal of the Cholesky factor of the retrieval covariance (T, gases; in prior sd), 30 ppm; NLL lost if the diagonal cannot go below the floor")
-for name in ("D_ariel", "D_nirspec_prism", "D_soss_g395h_lrs"):
-    dg = []
-    for i in range(100):
-        f = np.load(RUNS / f"2026_12_22_nine_gas_retrievals/out/{name}/planet{i}_live250_seed0.npz")
-        x, w = (f["samples"][:, :10] - low) / (high - low) * np.sqrt(12), f["weights"]
-        x = x - w @ x
-        dg.append(np.diag(np.linalg.cholesky((x * w[:, None]).T @ x)))
-    dg = np.array(dg)
-    out = []
-    for fl in (0.01, 0.003, 0.001):
-        q = np.minimum(dg / fl, 1)
-        loss = (-np.log(q) + 0.5 * (q ** 2 - 1)).sum(1)          # KL of the same Gaussian with the diagonal raised to the floor
-        out.append(f"{fl}: {(dg.min(1) < fl).mean():.0%} of planets, mean loss {loss.mean():.2f} nats, max {loss.max():.1f}")
-    print(f"   {name:17s} smallest {dg.min():.1e};  " + ";  ".join(out))
+# 5. head floor: moved to head_floor.py (full KL, follow-up review 2026-12-23)

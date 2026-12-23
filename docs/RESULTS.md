@@ -1712,4 +1712,5 @@ on the bins of C_ariel, C_nirspec_prism, C_soss_g395h_lrs and A_random_snapped, 
 - 13 parameters: one Gaussian loses 2.37 / 2.39 / 2.24 nats against the exact posterior density (R_p-M_p-R_s ridge).
 - Best possible Gaussian, undetected parameters (posterior sd > 0.8 prior sd): 68 % interval covers 57 / 56 / 55 % (retrieval 63 / 61 / 60 %; one entry about ± 5 %).
 - Head floor `min_diag` 0.01: 10 / 12 / 14 % of the planets affected, mean loss 0.26 / 0.24 / 0.33 nats; 0.001: ≈ 0.00.
+  Follow-up (same day, `head_floor.py`, full KL): these are the minimum under the floor, and the bounded head can reach it; with U kept fixed 0.30 / 0.26 / 0.36 nats (0.001: ≤ 0.005).
 - Training-like spectra (10,000 validation planets, `mixed_layout`, 5-500 ppm, half with curve + scatter): feature S/N < 1 / 3 / 10 for 27 / 39 / 54 %; ln c -5.15 ± 1.64, ln s -4.38 ± 1.48.
