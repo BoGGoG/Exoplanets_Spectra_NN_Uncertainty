@@ -1,4 +1,4 @@
-# Slice 019: Gaussian baseline on the nine-gas database (T and nine gases). Not run yet: the GPU probe (step 2) sets the micro-batches and the number of steps.
+# Slice 019: Gaussian baseline on the nine-gas database (T and nine gases). Not run yet. Micro-batches from the GPU probe (step 2), measured with XLA_FLAGS=--xla_gpu_deterministic_ops=true.
 # Output size, wavelength range, signed normalization, safe padding and bounded head are set by source_jax/platon_sim/train.py.
 [model]                          # Set Transformer of slice 012
 encoder = "settransformer"
@@ -20,7 +20,7 @@ n_train = 300000
 n_members = 1
 steps = 100000                   # provisional
 batch_size = 512
-classes = [[64, 256], [128, 128], [256, 64], [512, 16], [2048, 4]]   # [bins up to, micro-batch]: provisional
+classes = [[64, 256], [128, 128], [256, 64], [512, 32], [2048, 16]]   # [bins up to, micro-batch]: GPU probe 2026-12-23 (probe.py)
 lr = 2e-3
 lr_final = 1e-5
 

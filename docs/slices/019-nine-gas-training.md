@@ -197,7 +197,7 @@ Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/
 ## Plan (GPU runs each with Marco's OK)
 - [x] 1. **Code + tests** (CPU; done 2026-12-23, see "Step 1" below), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants, resume, `init_from`, `branch_from` (R4; the three ways to continue are tested once the training loop of (e) exists); (c) padding, normalization, rejected updates (R1–R3); (d) densities and scores (R7, R9);
   (e) PLATON batches (R8; reproducible after a resume), noise recipe, Gaussian head with ten outputs, fixes 1–4; (f) constants measured on training planets. **Done when P1–P6 pass.**
-- [ ] 2. **Probe** (GPU, short, only after P1–P6): no rejected update allowed; speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
+- [x] 2. **Probe** (GPU, short, only after P1–P6): no rejected update allowed; speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
 - [ ] 3. **Gaussian baseline**, one member. First look: validation NLL, spikes, calibration of detected parameters.
 - [ ] 4. **Enough planets?** (i) Memorization: `nll_val` − `nll_train` (R9), a diagnosis only. (ii) The decision: one run on 75k planets, otherwise equal (same number of steps); if `nll_val` is still > 0.1 nats better with 300k (same validation spectra, error from the paired differences): generate more (300k: 9 min GPU, 16 GB disk; 32 GB free).
 - [ ] 5. **Only if 3–4 point to it:** one or two variants (more weight on visible planets; plain-rule noise only = the flagged noise test). Proposed then, not now.
@@ -251,5 +251,7 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23: Marco: `init_from` and `branch_from` are built in the 019 trainer too (R4, P4, step 1 changed). No code yet.
 - 2026-12-23: the reviewer is satisfied with F1–F4 and accepts the head-floor clarification; one addition: zero-weight dummy rows are copies of valid examples, empty length classes are skipped (R8, P6). Confirmed on the CPU with the prototype. No trainer code.
 - 2026-12-23: Marco: start step 1. Code, tests P1–P6 and constants done on the CPU (section "Step 1"); no training, no GPU.
+- 2026-12-23: step 2, GPU probe (`probe.py all`, 6 GB cap, `--xla_gpu_deterministic_ops=true`, 6.4 min): 123 ms per step of 512 spectra, evaluation 3 s, peak 1.75 GB, 0 rejected updates; the same run twice and stopped + resumed: bit for bit equal after 80 steps.
+  Micro-batches 256 / 128 / 64 / 32 / 16. 100k steps ≈ 3.4 h. Measured with 10,000 planets in RAM and the D queue stopped; training runs need the same XLA flag. The probe fails unless both comparisons are equal (`tests_jax/test_nine_probe.py`).
 
 ## Outcome
