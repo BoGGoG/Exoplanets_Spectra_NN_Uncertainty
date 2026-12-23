@@ -384,5 +384,8 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   process), no OOM; planet 14 (583 bins, 99,556 wavelengths) took 45 min, 7.6 ms per likelihood. A guard (Claude session) stops the queue if the GPU total exceeds 20 GB. No result file
   was broken by the crash (all load, `finished`). Results not analyzed yet. RUNBOOK: stopping queues with `timeout`, GPU memory and the platform allocator.
 
+- 2026-12-23 17:04: **D queue stopped** (Marco: GPU for training plots for the supervisor; resume 2026-12-24 or later). D_random_snapped 44 / 100 (planet 44 lost
+  after 40 min). One slot ran 09:43-17:04: 23 planets, ≈ 18 min per planet wall clock, GPU total ≈ 7 GB with the queue alone, no OOM.
+
 ## Outcome
 (open)
