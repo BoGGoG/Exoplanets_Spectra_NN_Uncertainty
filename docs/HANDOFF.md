@@ -24,6 +24,7 @@ Since 2026-12-04; the old 570-line HANDOFF is in git history (last version at `8
 | 016 project overview | `../Exoplanets_Marco_016` (can be removed) | `slice-016-overview` | [`handoff/016.md`](handoff/016.md) | **done** 2026-12-16 (Marco's OK); merged into `main` (fast-forward) and pushed; next: slice 017 (PLATON) |
 | 017 PLATON 7 | (none; closed) | `slice-017-platon` (pushed) | [`handoff/017.md`](handoff/017.md) | **done** 2026-12-21 (Marco's OK); rebased, merged into `main` (fast-forward) and pushed; outputs moved to the main checkout; worktree removed; next: slice 018 (nine-gas pilot) |
 | 018 nine-gas database | `../Exoplanets_Marco_018` | `slice-018-nine-gas-data` | [`handoff/018.md`](handoff/018.md) | **in progress** (since 2026-12-21): steps 1–3 done (generator, resolution, top pressure), no data yet; next: step 4 (gas ranges); Marco asks the supervisor about the top pressure |
+| 019 nine-gas training | `../Exoplanets_Marco_019` | `slice-019-nine-gas-training` (from 018 at `4aa3ad6`) | [`handoff/019.md`](handoff/019.md) | **in progress** (since 2026-12-23): plan reviewed and decided with Marco, design notebook done; no training code yet; next: step 1 (trainer, CPU tests) |
 | (no slice) repo cleanup, agentic setup | main checkout | `main` (use a branch for larger changes) | [`handoff/cleanup.md`](handoff/cleanup.md) | next: list `runs/` for archiving; project settings postponed |
 
 Since 2026-12-09 every slice up to 010 is in `main` (= `origin/main`); history is linear again (006 → 007 → 008). The main checkout is on `main`;

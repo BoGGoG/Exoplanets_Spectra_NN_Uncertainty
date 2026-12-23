@@ -234,6 +234,20 @@ Review of `source_jax/binning/model.py` and the 011-015 docs; no bugs found (att
 - **Fixed test sets vs training range:** `mixed_layout` caps R at 300, the stored R = 5,000 was chosen for gratings (R ≈ 3,700). Fixed test sets with exact grating
   edges would be far outside the training layouts: test at R ≤ 300, or decide whether high-resolution training is a goal.
 
+## Nine-gas training noise: measure the effect of curve and scatter (slice 019; Marco 2026-12-23)
+- [ ] **If there is time.** Half of the training spectra get σ × smooth curve × scatter per bin (recipe: slice 019). The 50 % split and the sizes are guesses, the effect is unknown.
+  Test: two one-member networks, equal except for the noise (plain rule only / half and half), on validation planets with (1) plain-rule noise = the cost,
+  (2) curve + scatter noise = the gain, (3) WASP-39b's published σ on simulated planets = does it help on real error bars. Compare NLL and calibration. Training runs: ask first.
+
+## Combined instruments in the training layouts: try later (slice 019; Marco 2026-12-23)
+- [ ] The training layouts (`mixed_layout`) hold one instrument or one random grid each, never several instruments together. But the test set SOSS + G395H + LRS and WASP-39b (PRISM + LRS)
+  are combinations. To try: half of the instrument layouts = random combinations of 2–3 instruments, as an option (set A was made with the default), **never exactly SOSS + G395H + LRS** (stays an unseen test).
+  Question: does it help on the combined set and on real data, and does it cost anything on single instruments? Look first at how the 019 network does on `soss_g395h_lrs`.
+
+## Later: autoregressive mixture head (slice 019; Marco 2026-12-23)
+- [ ] After the Gaussian results. Needed for upper limits, flat posteriors and the prior limits. Explained in `notebooks/slice_019_design.py` (1.2-1.9), prototype `runs/2026_12_23_nine_gas_head_check/ar_head.py`.
+  Test: one member, same encoder, data and noise as the Gaussian; kept if validation NLL is ≥ 0.5 nats better.
+
 ## To-do: MCMC floor (not a fixed slice; Marco 2026-12-15)
 - Reference posteriors by MCMC on the generator → the RMSE floor per parameter and the Set Transformer's gap to it (is the remaining
   error the floor or a shared bias?). Draft plan `docs/plans/mcmc_floor_draft.md` (written for slice 015, 2026-12-12). Best after the

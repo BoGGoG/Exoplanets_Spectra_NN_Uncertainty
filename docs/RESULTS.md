@@ -1705,3 +1705,11 @@ on the bins of C_ariel, C_nirspec_prism, C_soss_g395h_lrs and A_random_snapped, 
   Ariel median 0.0004, 99 % 0.15, max 0.55; PRISM 0.0005 / 0.24 / 2.7; SOSS+G395H+LRS 0.0006 / 0.31 / 3.0 (deep spectra, several % depth: ≈ ±1 σ scatter over the whole range, single bins up to 3 σ);
   A layouts (edges on stored edges) 0.000005 / 0.0007 / 0.005. Planets with a bin > 0.2 σ: 6 / 14 / 13 of 100 (Ariel / PRISM / combined).
 - So the error of the stored spectra comes from cells split by exact edges, not from uint16 (< 1 ppm).
+
+## 2026-12-23: slice 019, before training: posterior shapes and inputs (no network)
+`runs/2026_12_23_nine_gas_head_check/`, `runs/2026_12_23_nine_gas_input_stats/` (CPU). Retrievals: 018 set D (Ariel / PRISM / SOSS+G395H+LRS, 100 test planets each, 30 ppm); used for posterior shapes only.
+- Ten outputs (T, nine gases): autoregressive mixture head, fitted per planet to retrieval samples, minus the best single Gaussian, mean ln q on held-out samples: +0.85 / +0.83 / +0.66 nats; worse for 10 / 8 / 10 planets.
+- 13 parameters: one Gaussian loses 2.37 / 2.39 / 2.24 nats against the exact posterior density (R_p-M_p-R_s ridge).
+- Best possible Gaussian, undetected parameters (posterior sd > 0.8 prior sd): 68 % interval covers 57 / 56 / 55 % (retrieval 63 / 61 / 60 %; one entry about ± 5 %).
+- Head floor `min_diag` 0.01: 10 / 12 / 14 % of the planets affected, mean loss 0.26 / 0.24 / 0.33 nats; 0.001: ≈ 0.00.
+- Training-like spectra (10,000 validation planets, `mixed_layout`, 5-500 ppm, half with curve + scatter): feature S/N < 1 / 3 / 10 for 27 / 39 / 54 %; ln c -5.15 ± 1.64, ln s -4.38 ± 1.48.
