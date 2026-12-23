@@ -43,7 +43,7 @@ The KL to the retrieval needs 13 outputs; with ten, compare samples and ln q on 
    Known weakness: no upper limits, no flat posteriors, ignores the prior limits. Bad calibration of undetected gases is expected.
 2. **Later: the autoregressive mixture head** (160 numbers; T, then the gases one by one; each a mixture of 5 Gaussians cut at the prior + a uniform part). Same encoder, data and noise, compared on validation.
    Not in this slice. When: Marco decides, after the Gaussian results. Reasons to switch: undetected gases badly calibrated, or upper limits needed.
-   Explained in `notebooks/slice_019_design.py`, sections 1.2–1.9; prototype `runs/2026_12_23_nine_gas_head_check/ar_head.py`.
+   Explained in `notebooks/slice_019_design.py`, Appendix (longer version: sections 1.2–1.9 at commit `b0398a8`); prototype `runs/2026_12_23_nine_gas_head_check/ar_head.py`.
 
 **Training noise (decided by Marco, 2026-12-23, for now; not implemented yet):** σ_bin = L √(R_bin / 100) × curve(λ) × scatter_bin, noise drawn with this σ, the network gets the same σ.
 - L log-uniform 5–500 ppm per spectrum. **Half of the spectra: plain rule (no curve, no scatter); other half: both.** L, curve and scatter are drawn independently of the planet.
@@ -190,5 +190,7 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23: Marco: target against the retrievals = center within 0.3 sd, width 0.85–1.2 × (D2). Handoff written, everything committed. Next: step 1, code.
 - 2026-12-23: independent review of the plan (seven points) checked on the CPU: all confirmed, 7 only for ensembles. Requirements R1–R7, tests P1–P6, statements on the head check corrected. No trainer code, no training.
 - 2026-12-23: Marco: yes to Q1–Q3, `D_random_snapped` is enough. Notebook updated (3.4 new normalization, 4 decisions, 5 review).
+- 2026-12-23: design notebook reorganized (Marco): plan first (1), exact normalization with code and a worked example (3), head shortened and moved to the appendix. No change of the design.
+- 2026-12-23: notebook again (Marco: plan first, details only if wanted): sections 2 and 3 = plan with illustration, options, then details; "half and half" explained (half of the spectra regular √R rule, the other half × curve × scatter).
 
 ## Outcome

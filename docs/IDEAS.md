@@ -245,7 +245,7 @@ Review of `source_jax/binning/model.py` and the 011-015 docs; no bugs found (att
   Question: does it help on the combined set and on real data, and does it cost anything on single instruments? Look first at how the 019 network does on `soss_g395h_lrs`.
 
 ## Later: autoregressive mixture head (slice 019; Marco 2026-12-23)
-- [ ] After the Gaussian results. Needed for upper limits, flat posteriors and the prior limits. Explained in `notebooks/slice_019_design.py` (1.2-1.9), prototype `runs/2026_12_23_nine_gas_head_check/ar_head.py`.
+- [ ] After the Gaussian results. Needed for upper limits, flat posteriors and the prior limits. Explained in `notebooks/slice_019_design.py` (Appendix; longer version: 1.2-1.9 at commit `b0398a8`), prototype `runs/2026_12_23_nine_gas_head_check/ar_head.py`.
   Test: one member, same encoder, data and noise as the Gaussian; kept if validation NLL is ≥ 0.5 nats better.
 
 ## To-do: MCMC floor (not a fixed slice; Marco 2026-12-15)
