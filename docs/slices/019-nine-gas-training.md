@@ -1,5 +1,5 @@
 # 019: Train the binning-independent network on the nine-gas PLATON database
-Status: in progress (plan reviewed with Marco 2026-12-23, no training code yet) | Created: 2026-12-23 | Depends on: 018 | Branch: `slice-019-nine-gas-training` (worktree `../Exoplanets_Marco_019`, from 018 at `4aa3ad6`)
+Status: in progress (plan reviewed with Marco 2026-12-23; independent review worked in, Q1–Q3 decided; no training code yet) | Created: 2026-12-23 | Depends on: 018 | Branch: `slice-019-nine-gas-training` (worktree `../Exoplanets_Marco_019`, from 018 at `4aa3ad6`)
 
 ## Goal
 One network that takes any binning (0.2–29 µm, R ≤ 300) with error bars and returns the posterior of the nine-gas PLATON model, checked against the PLATON retrievals of 018 (set D).
@@ -9,17 +9,20 @@ One network that takes any binning (0.2–29 µm, R ≤ 300) with error bars and
 - Out: the autoregressive head (later), combined instruments in the training (later), WASP-39b, clouds, M_p / R_s as inputs, R > 300, instrument-realistic σ (IDEAS), more simulations (unless step 4 asks for them).
 
 ## Measured for this plan (2026-12-23, CPU, no training)
-**Posterior shapes** (`runs/2026_12_23_nine_gas_head_check/`): exact posterior density from the retrievals; loss = KL(retrieval ‖ best fit of that family), nats per spectrum, 13 parameters, mean of 100 planets.
+**Posterior shapes** (`runs/2026_12_23_nine_gas_head_check/`): loss = estimated KL(retrieval ‖ fitted member of that family), nats per spectrum, **13 parameters**, mean of 100 planets (error of the mean ≈ 0.1).
+Corrected 2026-12-23 (independent review): these are **estimates, not exact or irreducible floors**. ln Z is itself estimated (dynesty's error ≈ 0.27 per planet; two seeds differed by 0.5–1.0), the samples are finite, and each fit uses half of them and is scored on the other half, which makes the loss too large on average.
 
 | family | Ariel | PRISM | SOSS + G395H + LRS |
 |---|---|---|---|
 | one Gaussian in θ (head of 011–015) | 2.37 | 2.39 | 2.24 |
-| one Gaussian, bounds respected, R_p / R_s and M_p / R_s as coordinates | 1.73 | 1.68 | 1.70 |
+| the same, cut at the prior | 1.78 | 1.77 | 1.69 |
+| one Gaussian, R_p / R_s and M_p / R_s as coordinates (**R_p, M_p limits not respected**: 8–9 % outside) | 1.73 | 1.68 | 1.70 |
+| the same, cut at the prior | 1.64 | 1.58 | 1.61 |
 | 3 Gaussians, same coordinates (upper limit: few samples per fit) | 0.92 | 0.98 | 0.94 |
 
-- **The Gaussian head loses ≈ 2.3 nats per spectrum even with perfect training.** For scale: general model vs Ariel specialist in 011 was 0.68 nats.
-- R_p, M_p, R_s ridge: respecting the bounds without the ratios is *worse* (≈ 7 nats). The coordinates matter as much as the number of components.
-- Caveat: these are test planets. Used only for the shape of the exact posteriors, no network was involved. Networks are chosen on validation.
+- **Estimate: a Gaussian for all 13 parameters loses ≈ 2.3 nats per spectrum.** Not the number for our head: it has ten outputs. There, the prototype's gain below (0.66–0.85) is an estimated *lower* limit of the Gaussian's loss; the loss itself is not known.
+- Withdrawn: "the coordinates matter as much as the number of components". Most of the gain is the cut at the prior; the ratios add 0.1–0.2 nats. (The probit coordinates without ratios are worse, ≈ 7 nats.)
+- These are test planets, and they influenced the choice of the head: **development, not final evaluation** (R6).
 
 **Ten outputs only (Marco, 2026-12-23: T and the nine gases)** (`ar_head.py`, same run): gain of the proposed head's shapes over one Gaussian, mean nats per spectrum:
 Ariel 0.85, PRISM 0.83, SOSS + G395H + LRS 0.66 (three Gaussians: 0.04, 0.02, −0.10). **Much less than the table above suggests**, because the R_p–M_p–R_s ridge is not an output.
@@ -64,7 +67,7 @@ The KL to the retrieval needs 13 outputs; with ten, compare samples and ln q on 
 Checks: `runs/2026_12_23_nine_gas_input_stats/review_checks.py` → `out/review_checks.txt` (CPU, seconds). Fixes 1–6 are Claude's proposals, in the plan below; decisions D1–D3 below.
 
 **Gaps found, with fix**
-1. **Head floor too high.** `min_diag = 0.01` (in prior sd, from 011) is wider than the retrieval posterior in some direction for 10–14 % of the D planets (30 ppm): 0.24–0.33 nats lost on average, up to 10.
+1. **Head floor too high.** `min_diag = 0.01` (in prior sd, from 011) is wider than the retrieval posterior in some direction for 10–14 % of the D planets (30 ppm): 0.24–0.33 nats lost on average, up to 10 (estimate: Gaussian with the retrieval's covariance, other entries fixed).
    Fix: floor 0.001 (≈ 0.00 nats). Risk: 011 raised it because of loss spikes, so watch them; the capped loss (`nll_q_cap = 50`) stays.
 2. **One-member runs have no rescue.** `sick_members` compares with the median of the members, so a single member is never "sick" unless its loss is not finite. Fix: compare with its own best validation NLL.
 3. **Batches of one length.** Grouping by length with smaller batches for long layouts would over-weight long ones. Fix: average the gradient over spectra, not over micro-batches; test it. Few length classes (each one compiles).
@@ -73,32 +76,98 @@ Checks: `runs/2026_12_23_nine_gas_input_stats/review_checks.py` → `out/review_
 6. **GPU budget.** 13.2 GB in use now (8.5 GB this morning), limit 20 GB in total: at most ≈ 6 GB for the probe, not 8. Check right before.
 
 **To know when reading the results**
-- **A Gaussian cannot be calibrated for undetected gases:** the best possible Gaussian per planet covers 55–57 % instead of 68 % there (retrieval itself 60–63 %, 100 planets). So the ± 2 % target for all parameters is for the later head;
-  for the Gaussian it is judged on detected parameters and against the best possible Gaussian.
+- **A Gaussian trained on the NLL is not expected to be calibrated for undetected gases** (corrected 2026-12-23; before: "cannot be"). For a flat posterior the KL-optimal Gaussian contains 57.7 % within ± 1 sd and 95.0 % within ± 1.645 sd (analytic); the moment-matched Gaussians gave 55–57 %.
+  A wider one could reach 68 %, at a cost in NLL. So the ± 2 % target for all parameters is for the later head; the Gaussian is judged on detected parameters.
+- **The retrievals are a reference, not the truth:** T and gases, 100 planets, truth inside their 68 % interval in 62.4 ± 1.8 % (Ariel), 65.3 ± 1.5 % (PRISM), 67.4 ± 1.5 % (combined). Ariel is low by 3 errors: to look at in 018 step 10.
 - **54 % of the training spectra have a feature S/N < 10, 27 % < 1** with the decided noise. Correct for the prior, but report the visible ones apart. More weight on them only as a variant (step 5).
 - **The C sets test new planets, not new binnings:** the same instrument bins are among the training layouts. New binnings are tested by A, B and the combined set.
-- Mean depth ≤ 0: 0 of 10,000. Constants with the decided noise: ln c −5.15 ± 1.64, ln s −4.38 ± 1.48.
+- Mean depth ≤ 0: 0 of 10,000, which was too few to see it: 128 per million (independent review, 2). Constants with the decided noise: ln c −5.15 ± 1.64, ln s −4.38 ± 1.48.
 
 **Decisions**
 - **D1. Combined instruments in the training layouts: not now, try later (Marco, 2026-12-23)** → `docs/IDEAS.md`, "Combined instruments in the training layouts".
   `mixed_layout` draws one instrument or one random grid at a time; C / D `soss_g395h_lrs` (752 bins, R 42–302) and WASP-39b (PRISM + LRS) combine several. So **these are outside the training layouts: read their results with that in mind.**
 - **D2. Target against the retrieval, decided (Marco, 2026-12-23), fixed before any training.** For T and each gas, median over the 100 planets of a D set: |network mean − retrieval mean| **≤ 0.3 retrieval sd**, and network sd / retrieval sd
-  **between 0.85 and 1.2**. The limits are a judgment, not derived. The retrieval itself: two sampler seeds mostly agree to ≤ 0.4 sd (018 step 9, five planets).
+  **between 0.85 and 1.2**. The limits are a judgment, not derived. The retrieval itself: means of two sampler seeds differ by 0.08 sd (median), 0.24 (90 %), widths by ≈ 5 % (five planets, T and gases): small enough for these limits.
 - **D3. The autoregressive head is not part of this slice** (Marco, 2026-12-23: Gaussian now, the other head at some point later). Consequence: if it is used later, the final ensemble is trained again.
 
+## Independent review (2026-12-23): result and requirements
+Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → `out/checks.txt` (CPU, no training). **Requirements accepted by Marco (2026-12-23), see Q1–Q3 below.**
+
+| # | concern | verdict | kind | severity for 019 |
+|---|---|---|---|---|
+| 1 | zero-padded bins → NaN | **confirmed** | integration requirement (`read` and the model are each fine alone) | blocks evaluation on A–D; training too if its batches pad with 0 |
+| 2 | mean depth c ≤ 0 | **confirmed, ≈ 13 × more frequent than estimated** | requirement; the earlier fix (new draw) was wrong | high: 6 % of the batches |
+| 3 | "skipped" updates still move the weights | **confirmed** | bug (code does not do what its docstring says) | high together with 2, else low |
+| 4 | checkpoint without model config | **confirmed** | bug (resume) + requirement (constants) | high: this slice changes the constants |
+| 5 | head check claims | **confirmed** | wrong wording and one wrong conclusion | medium: criteria, not code |
+| 6 | D used for development | **confirmed** | method | medium: protocol |
+| 7 | score = moment-matched Gaussian | **confirmed for ensembles**; no effect with one member | requirement | medium |
+
+**Evidence**
+1. Set Transformer: loss and gradient NaN with one zero-padded bin. **Deep Sets and GRU: loss finite, gradient NaN** (so a test of the outputs alone misses it). With safe values the results equal the unpadded ones (loss exactly, gradient to 1e-7).
+   The existing padding tests use `layouts.pad` (dummy edges) and σ = 1.
+2. Rates on 60,000 (validation planet, layout) pairs, probability integrated over the noise: 5–200 ppm plain rule 6 ± 1 per million (the reviewer's ≈ 10); **decided recipe (5–500 ppm, half curve + scatter) 128 ± 13 per million**
+   → 6 % of the batches of 512, ≈ 6,600 spectra in 100k steps. One such spectrum makes the gradient of the whole batch NaN, for all members. 91 % of the risk is in the 1.6 % shallowest cases (c < 100 ppm): dropping or redrawing them would bias exactly the small planets.
+   The review's 5–200 ppm is not our recipe, and there is no √c radius coordinate in the plan.
+3. After a valid step, a member with a NaN gradient still moves by 67 % of a normal step (90 % after 200 steps); Adam moments and EMA change too. Seen in a real run: slice 015 broad, 0.03 % of the updates (worst window 0.10 %).
+4. `state.json` has no `SetConfig`. Resuming with another `lam_max`, `min_diag`, `offdiag_max`, `c_weighted`, `snr_sigma` or `n_heads` loads silently. `init_from` and `branch_from` do not check it either. `meta.json` is written only at the end of a run.
+   The constants (`LOGC_*`, `LOGS_*`, `SNR_SIGMA_REF`, ...) are saved nowhere: with the 019 values of `LOGC_*` a slice 012 checkpoint loads without a warning and its means move by up to 0.25 prior sd.
+5. The ratio Gaussians put 8–9 % of their mass (up to 23 %) outside the R_p / M_p limits, the plain Gaussian 40–44 %. Cut at the prior: 1.69–1.78 nats (plain) against 1.58–1.64 (ratios). **So most of the "gain of the ratio coordinates" was the prior limits, not the ridge.**
+7. Slice 012 final ensemble (5 members): the moment-matched NLL is 0.01–0.06 nats worse than the mixture's on average, but up to 38 nats for single spectra.
+
+**Requirements**
+- **R1 padding.** The model replaces padded lo, hi, y, σ by safe values (1, 2, 0, 1) *before* any log or division; one place, so every loader is safe. `read` stays as it is (its files and users do not change).
+- **R2 normalization without ln c.** Tokens (y − c) / A and ln(σ / A), A² = weighted var(y) + (1e-3 c)² + (0.1 ppm)²; per spectrum asinh(c / 2c₀) (c₀ = 10 ppm; = ln(c / c₀) for c ≫ c₀) and ln A. Finite for every c, keeps the sign, y = c + A v gives the depths back;
+  for normal spectra the bin tokens are the old ones (difference < 1e-3). **No example is dropped, redrawn or clipped.** New option of `SetConfig`, off by default. Its constants are measured on *training* planets with the final noise recipe.
+- **R3 a rejected update changes nothing** for that member: weights, both Adam moments and EMA stay bit for bit; the other members update normally; the global step (lr schedule) goes on. Rejected = gradient norm, loss or new weights not finite.
+  Every rejection is logged with its batch number. After R1 and R2 none is expected: **stop the run if > 0.1 % of the updates in a window are rejected.** For the new trainer only; old configs keep the old behavior (reproducibility), the docstring of `clip_members` gets corrected.
+- **R4 configuration.** The normalization constants become `SetConfig` fields whose defaults are today's values, so old `meta.json` files give the old model. `config.json` (model, training, outputs and prior limits, noise recipe, database seed and commit) is written at the **start** and stored in every checkpoint.
+  Resume, `init_from` and `branch_from` compare it and refuse any difference except the intervals. **This comes before any constant is changed.**
+- **R5 wording.** The KL values are estimates for fitted families (see "Measured for this plan"), not floors.
+- **R6 development against final evaluation:** section below.
+- **R7 scores from the actual density.** Every head has `log_prob` (normalized, with all constants, in one unit: per unit prior cube) and `sample`. Ensemble = ln of the mean of the member densities. Used for validation NLL, `keep_best` and the test sets.
+  Calibration from the quantiles of the mixture, not from ± sd of a matched Gaussian. D: also the mean ln q on the retrieval samples. The moment-matched NLL is reported next to it only to compare with older slices. (`gaussian_nll` leaves out 9.19 nats at ten outputs; prior-sd units → unit cube is another 12.42 nats.)
+
+**Preflight tests (all pass before the GPU probe)**
+- [ ] P1. `testsets.write` → `read` → model: same loss **and gradient** as without padding, for every encoder; also for the training batches; also with NaN in the padded entries.
+- [ ] P2. c < 0, c = 0, one bin, flat spectrum, 28 ppm planet at 500 ppm with curve: finite loss and gradient; depths can be rebuilt; the sign of c changes the output. 1M recipe draws on validation planets: 0 not finite, and c ≤ 0 occurs at the expected rate (≈ 130), so the case is really tested.
+- [ ] P3. Two valid steps, then a rejected one, then a valid one: rejected member bit for bit unchanged (weights, m, v, EMA), healthy member bit for bit as without the other's failure; with one member and with accumulation (one bad micro-batch rejects the step).
+- [ ] P4. Resume refuses each changed `SetConfig` field, constant, prior limit and noise setting; accepts the intervals. A file with predictions of three old checkpoints (Deep Sets, Set Transformer, flat), written **before** the change, is reproduced bit for bit on the CPU.
+- [ ] P5. `log_prob`: integrates to 1 in 1-d and 2-d cases; equal members = one member; two separated members: checked against a direct sum; `sample` and `log_prob` agree.
+- [ ] P6. Gradient of a step with unequal micro-batches = gradient of one big batch (fix 3 above). Resume = uninterrupted run, bit for bit.
+
+**Development against final evaluation (R6)**
+| data | used so far for | from now on |
+|---|---|---|
+| `D_ariel`, `D_nirspec_prism`, `D_soss_g395h_lrs` (planets 0–99) | head family, prototype head, `min_diag`, coverage expectations | **development**: reported, but called that |
+| `D_random_snapped` (planets 0–99) | nothing in 019 | **sealed for 019** until the network is frozen. Held-out layouts and posteriors, but the planets are those of the other D sets |
+| A–C, planets 0–99 | the same planets as D | left out of the final score |
+| A–C, planets 100–9,999 | 018 figures and checks of the binning; the reviewer's estimate of c ≤ 0; no design choice of ours | **final evaluation, scored once** |
+| validation | noise and layout statistics, model selection | stays development |
+
+*Frozen* = code commit, config, chosen weights and evaluation script written into the log before the first file of the final evaluation is read. After that, a changed network needs a new test set (another seed: minutes; retrievals: hours).
+
+**Decided (Marco, 2026-12-23)**
+- **Q1.** Yes: R2 instead of "new draw if c ≤ 0", and R1, R3, R4, R7 as above.
+- **Q2.** `D_random_snapped` is enough as the held-out comparison with retrievals; **no new retrievals**. State its limit with the result: new layouts, but the planets of the other D sets.
+- **Q3.** 018 step 10 may analyze `D_random_snapped` (coverage of the retrievals), as long as nothing in 019 is changed because of it.
+
 ## Plan (GPU runs each with Marco's OK)
-- [ ] 1. **Code + tests** (CPU): PLATON batches (reproducible after a resume), noise recipe, Gaussian head with ten outputs, constants, fixes 1–4. Old models must load unchanged.
-- [ ] 2. **Probe** (GPU, short): speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
+- [ ] 1. **Code + tests** (CPU), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants (R4); (c) padding, normalization, rejected updates (R1–R3); (d) densities (R7);
+  (e) PLATON batches (reproducible after a resume), noise recipe, Gaussian head with ten outputs, fixes 1–4; (f) constants measured on training planets. **Done when P1–P6 pass.**
+- [ ] 2. **Probe** (GPU, short, only after P1–P6): no rejected update allowed; speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
 - [ ] 3. **Gaussian baseline**, one member. First look: validation NLL, spikes, calibration of detected parameters.
 - [ ] 4. **Enough planets?** Train against validation NLL (same layouts and noise), and one run on 75k planets. If 75k → 300k still gains > 0.1 nats: generate more (300k: 9 min GPU, 16 GB disk; 32 GB free).
 - [ ] 5. **Only if 3–4 point to it:** one or two variants (more weight on visible planets; plain-rule noise only = the flagged noise test). Proposed then, not now.
 - [ ] 6. **Final run:** 5 members, Gaussian head, after the D queue has finished.
-- [ ] 7. **Evaluation** (once, at the end): A–C at 10 / 30 / 100 ppm: NLL, calibration curves, error per parameter, visible planets apart. **D: network against retrieval** (T and gases): D2, medians, widths, coverage.
+- [ ] 7. **Evaluation** (once, after the freeze, R6): A–C, planets 100–9,999, at 10 / 30 / 100 ppm: NLL of the mixture density (R7), calibration curves, error per parameter, visible planets apart. **Network against retrieval** (T and gases): D2, medians, widths, coverage,
+  mean ln q on the retrieval samples; the three D sets used for planning as development, `D_random_snapped` as held out.
 - [ ] 8. Notebook `notebooks/slice_019_nine_gas_training.py` (static), RESULTS, Outcome.
 
 ## What counts as good (fixed before the runs)
-- Selection: validation NLL only. Test sets and D only in step 7.
+- Selection: validation NLL only (mixture density, R7). Test sets and D only in step 7.
 - **Calibrated** (the Gaussian head is expected to miss this for undetected gases): central 68 / 90 % intervals contain the truth in 68 ± 2 / 90 ± 2 % of the cases per parameter, on A and every C set.
+  "Detected" there = the network's own sd < 0.3 prior sd: a function of the data, so a calibrated posterior stays calibrated in this selection (proposal; no retrieval exists for these planets).
 - **Close to the retrieval:** per parameter, median planet: center within **0.3 retrieval sd**, width **0.85–1.2 ×** the retrieval's (Marco, D2). `soss_g395h_lrs` with the caveat of D1.
 - B like A (edges off the stored grid do not matter).
 
@@ -119,5 +188,7 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23: plan review (section above): six gaps fixed in the plan, three decisions open (D1–D3).
 - 2026-12-23: Marco: no combined instruments in the training for now (IDEAS); the autoregressive head is not in this slice.
 - 2026-12-23: Marco: target against the retrievals = center within 0.3 sd, width 0.85–1.2 × (D2). Handoff written, everything committed. Next: step 1, code.
+- 2026-12-23: independent review of the plan (seven points) checked on the CPU: all confirmed, 7 only for ensembles. Requirements R1–R7, tests P1–P6, statements on the head check corrected. No trainer code, no training.
+- 2026-12-23: Marco: yes to Q1–Q3, `D_random_snapped` is enough. Notebook updated (3.4 new normalization, 4 decisions, 5 review).
 
 ## Outcome

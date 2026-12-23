@@ -17,10 +17,11 @@ def _():
     os.environ.setdefault("JAX_PLATFORMS", "cpu")     # no GPU needed
 
     ROOT = Path(__file__).resolve().parents[1]
-    sys.path[:0] = [str(ROOT), str(ROOT / "runs/2026_12_23_nine_gas_head_check")]
+    sys.path[:0] = [str(ROOT), str(ROOT / "runs/2026_12_23_nine_gas_head_check"), str(ROOT / "runs/2026_12_23_nine_gas_preflight")]
     import ar_head
     import jax
     import jax.numpy as jnp
+    from checks import signed_norm
     from source_jax.binning import instruments
     from source_jax.binning import model as set_model
     from source_jax.platon_sim import loader, testsets
@@ -54,6 +55,7 @@ def _():
         np,
         plt,
         set_model,
+        signed_norm,
         testsets,
     )
 
@@ -63,12 +65,13 @@ def _(mo):
     mo.md("""
     # Slice 019: head, noise and input normalization, before any training
 
-    **Outputs: T and the nine gases (Marco, 2026-12-23).** Nothing here is a trained network. Three things to decide or check:
+    **Outputs: T and the nine gases (Marco, 2026-12-23).** Nothing here is a trained network. Updated 2026-12-23 after the independent review (new: 3.4, 4, 5).
 
-    1. **The head**: how the network writes down a posterior. Proposal: one parameter after the other, each as a flexible 1-d density.
+    1. **The head**: how the network writes down a posterior. **This slice: one Gaussian.** Later: one parameter after the other, each as a flexible 1-d density.
     2. **The noise in the training data**: where σ comes from. Short answer: *we make σ up from a rule with a random level, then draw the noise from a Gaussian with exactly this σ.*
     3. **The input normalization**: what the network really sees.
-    4. What to decide.
+    4. The decisions.
+    5. What the independent review changed.
     """)
 
 
@@ -391,11 +394,11 @@ def _(mo, np, result):
     mo.md("| set (100 planets) | three Gaussians | no chain | proposed, mean | proposed, median | planets where it is worse than one Gaussian |\n|---|---|---|---|---|---|\n" + "\n".join(_rows) + """
 
     - Mean ln q on held-out retrieval samples minus the same for one Gaussian. +1 nat = posterior samples are typically e ≈ 2.7 times more probable (geometric mean). Bars: error of the mean.
-    - **The gain is smaller than I said for 13 outputs** (≈ 2.3 nats lost by the Gaussian there): the hard R_p–M_p–R_s ridge is not an output anymore. What remains is mostly the **bounds and flat shapes**.
+    - **The gain is smaller than I said for 13 outputs** (≈ 2.3 nats lost by the Gaussian there, an estimate): the hard R_p–M_p–R_s ridge is not an output anymore. What remains is mostly the **bounds and flat shapes**.
     - **The chain helps the planets with visible features.** For the others it is ≈ 0.4 nats *worse* than no chain: there is little correlation to learn, and ten small networks fitted to a few thousand samples of one planet learn chance patterns. A trained network sees millions of spectra, so this should shrink; not shown yet.
     - It is worse than one Gaussian for some planets with very narrow posteriors: this small prototype did not fit them well (few samples, short fit). To watch in the real network.
     - The numbers are for the shapes only. **Whether a trained network gets this gain is what the head test (one member each) would show.**
-    - These are test planets, used only for the shape of the exact posteriors; networks are chosen on validation.
+    - These are test planets and they influenced the choice of the head: development data, not the final evaluation. Networks are chosen on validation.
 
     | | one Gaussian | proposed head |
     |---|---|---|
@@ -707,6 +710,8 @@ def _(mo):
     mo.md("""
     ## 3. The input normalization
 
+    The recipe of slices 012–015. **Section 3.4 changes level and size** so that it also works for a mean depth ≤ 0.
+
     Depths range over orders of magnitude between planets; the information is in small wiggles on top. So every spectrum is split into **level, size of the wiggles, shape**:
 
     | step | formula | meaning |
@@ -827,7 +832,7 @@ def _(BLUE, ORANGE, mo, n_skipped, np, plt, set_model, stats):
     mo.vstack([mo.md("### 3.2 Over 3,000 validation planets with random binnings and L = 5–500 ppm (rule only)"), _fig, mo.md(f"""
     - Goal: every input near 0 with a spread near 1. v: mean {stats['v'].mean():.2f}, spread {stats['v'].std():.2f}.
     - ln c and ln s are shifted and scaled with fixed constants. The old ones were measured on the made-up generator; **new: ln c {stats['lnc'].mean():.2f} ± {stats['lnc'].std():.2f}, ln s {stats['lns'].mean():.2f} ± {stats['lns'].std():.2f}** (to be measured again with the final noise recipe).
-    - If the noise makes the mean depth c ≤ 0, ln c is not defined: {n_skipped} of 3,000 here. It can still happen in millions of training spectra; then the trainer draws a new L.
+    - If the noise makes the mean depth c ≤ 0, ln c is not defined: {n_skipped} of 3,000 here. In training ≈ 130 per million spectra (decided recipe) → **3.4**.
     """)])
 
 
@@ -853,22 +858,120 @@ def _(
 
     - Left of "position": before. From there on: one **token** per bin, {CFG.n_token} numbers = the 6 columns + 20 sine / cosine values of the position (so the network can tell close wavelengths apart).
     - Position: ln λ from −1 (0.2 µm) to 1 (29 µm). Width: ln(bin width / λ), scaled. Weight: (0.165 / e)², limited to 100 (precise bins count more).
-    - Once per spectrum, to the head: ln c = {np.log(_c):.2f}, ln s = {np.log(_s):.2f} (scaled as in 3.2).
+    - Once per spectrum, to the head: ln c = {np.log(_c):.2f}, ln s = {np.log(_s):.2f} (scaled as in 3.2). With 3.4 instead: asinh(c / 20 ppm) = {np.arcsinh(_c / 2e-5):.2f}, ln A = {np.log(_c * _s):.2f}; the columns above stay.
+    """)
+
+
+@app.cell
+def _(
+    BLUE,
+    GRID,
+    INK,
+    ORANGE,
+    ariel_clean,
+    ariel_hi,
+    ariel_lam,
+    ariel_lo,
+    jnp,
+    mo,
+    np,
+    plt,
+    signed_norm,
+    testsets,
+):
+    _p = int(np.argmin(ariel_clean.mean(1)))
+    _sg = testsets.sigma(ariel_lo, ariel_hi, 500.0)
+    _w = np.log(ariel_hi / ariel_lo)
+    _rng = np.random.default_rng(4)
+    for _ in range(1000):
+        _y = ariel_clean[_p] + _sg * _rng.standard_normal(52)
+        if _w @ _y < 0:
+            break
+    _v, _e, _level, _lna, _c, _a = (np.asarray(q, float) for q in signed_norm(*(jnp.asarray(q, jnp.float32) for q in (ariel_lo, ariel_hi, _y, _sg)), jnp.ones(52, bool)))
+    assert _c < 0 and np.isfinite(_v).all() and np.allclose(_c + _a * _v, _y, atol=1e-9)
+    _fig, _axes = plt.subplots(1, 3, figsize=(17, 3.8))
+    _axes[0].errorbar(ariel_lam, _y * 1e6, yerr=_sg * 1e6, fmt="o", ms=3.5, lw=1.2, color=ORANGE)
+    _axes[0].axhline(0, color=GRID, zorder=0); _axes[0].axhline(_c * 1e6, color=INK, lw=1, ls="--")
+    _axes[0].set_title(f"noisy spectrum: true mean {(_w @ ariel_clean[_p]) / _w.sum() * 1e6:.0f} ppm, measured c = {_c * 1e6:.0f} ppm", fontsize=11); _axes[0].set_ylabel("depth y ± σ (ppm)")
+    _axes[1].errorbar(ariel_lam, _v, yerr=np.exp(_e), fmt="o", ms=3.5, lw=1.2, color=BLUE)
+    _axes[1].axhline(0, color=GRID, zorder=0); _axes[1].set_title("new normalization: finite, same shape", fontsize=11); _axes[1].set_ylabel("shape v ± e")
+    for _ax in _axes[:2]:
+        _ax.set_xscale("log"); _ax.set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
+    _x = np.linspace(-150, 300, 2000)
+    _axes[2].plot(_x, np.arcsinh(_x / 20), color=BLUE, lw=2.5, label="new: asinh(c / 20 ppm)")
+    _axes[2].plot(_x[_x > 0.3], np.log(_x[_x > 0.3] / 10), color=ORANGE, lw=2, ls="--", label="old: ln(c / 10 ppm)")
+    _axes[2].axvline(0, color=GRID, zorder=0); _axes[2].set_xlabel("measured mean depth c (ppm)"); _axes[2].set_title("the level, as the head gets it (before scaling)", fontsize=11); _axes[2].legend(fontsize=9)
+    _fig.tight_layout()
+    mo.vstack([mo.md("### 3.4 Changed: a normalization that also works for c ≤ 0 (decided by Marco, 2026-12-23)"), _fig, mo.md("""
+    - **Problem:** for a very shallow planet with large noise the measured mean depth can be ≤ 0. Then ln c does not exist, and **one such spectrum makes the gradient of its whole batch NaN**.
+    - Rare per spectrum, common per batch: **128 ± 13 per million spectra** with the decided noise = **6 % of the batches** of 512.
+    - Drawing again or dropping them would bias the small planets: 91 % of the cases come from the 1.6 % of the spectra with c < 100 ppm.
+
+    | | old (012–015) | new |
+    |---|---|---|
+    | size of the wiggles | c · s | A = √( weighted var(y) + (0.001 c)² + (0.1 ppm)² ) |
+    | shape | (y / c − 1) / s | (y − c) / A |
+    | error bar | σ / (c s) | σ / A |
+    | level, to the head | ln c | asinh(c / 20 ppm) |
+    | size, to the head | ln s | ln A |
+
+    - For normal spectra c · s = A, so the shape and the error bars stay the same (difference < 0.001 at 100 ppm). Only the two numbers per spectrum change.
+    - Nothing is lost: y = c + A v, with the sign of c.
+    - Not in the model yet (prototype: `runs/2026_12_23_nine_gas_preflight/checks.py`). Old models keep the old formula.
+    """)])
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    ## 4. Decisions (Marco, 2026-12-23)
+
+    | | decided |
+    |---|---|
+    | **Outputs** | T and the nine gases |
+    | **Head** | **one Gaussian** in this slice. The autoregressive head comes later (could gain ≈ 0.7–0.9 nats, needed for upper limits) |
+    | **Noise** | level 5–500 ppm, half plain rule, half with curve and scatter (2.3, 2.4); effect to be measured if there is time |
+    | **Normalization** | as in section 3, with the changes of **3.4**; constants measured again on *training* planets |
+    | **Target against the retrievals** | per parameter, median planet: center within 0.3 retrieval sd, width 0.85–1.2 × |
+
+    - Comparison with the retrievals: samples against samples (medians, widths, intervals, ln q on the retrieval samples). The exact distance needs all 13 parameters and is not available anymore.
     """)
 
 
 @app.cell
 def _(mo):
     mo.md("""
-    ## 4. To decide
+    ## 5. What the independent review changed (2026-12-23)
 
-    | | options | my recommendation |
+    Seven concerns, all tested on the CPU, all confirmed (the last one only for ensembles). Details: `docs/slices/019-nine-gas-training.md`, "Independent review".
+
+    | concern | found | now required |
     |---|---|---|
-    | **Head** | **Gaussian first**, then the proposed head if needed · proposed head at once | Gaussian first (1.9): one new thing at a time. The other head could gain ≈ 0.7–0.9 nats and is needed for upper limits |
-    | **Normalization** | keep, new constants | keep: it does what it should on the new spectra |
+    | padded bins | zeros in padded bins → NaN; for Deep Sets and GRU **only in the gradient** | the model replaces padded values by safe ones first |
+    | mean depth ≤ 0 | 6 % of the batches | 3.4 |
+    | "skipped" updates | the weights still move by 67–90 % of a normal step | a rejected update changes nothing; stop if > 0.1 % are rejected |
+    | checkpoints | another model configuration loads without a warning; the normalization constants are not saved | everything saved at the start and compared at every resume |
+    | claims about the head | too strong, see below | corrected |
+    | set D used for planning | yes, for the choice of the head | development and final evaluation separated, see below |
+    | score of an ensemble | a matched Gaussian instead of the real mixture: ≤ 0.06 nats on average, **up to 38 for single spectra** | the real density everywhere |
 
-    - Decided (Marco, 2026-12-23): outputs = T and nine gases; noise = level 5–500 ppm, **half plain rule, half with curve and scatter** (2.3, 2.4), effect to be measured if there is time.
-    - Consequence for the comparison with the retrievals: samples against samples (medians, widths, intervals, ln q on the retrieval samples). The exact distance needs all 13 parameters and is not available anymore.
+    **Corrected statements on the head**
+
+    - The distances to the retrievals (nats) are **estimates for fitted shapes**, not lower limits: ln Z and the samples have errors themselves.
+    - R_p / R_s and M_p / R_s as coordinates gain only 0.1–0.2 nats. Most of the gain I had reported was the cut at the prior limits.
+    - A Gaussian trained this way is *not expected* to be calibrated for undetected gases: on a flat posterior it contains **57.7 %** within ± 1 sd, not 68 %.
+    - The retrievals are a reference, not the truth: their 68 % intervals contain it in 62.4 ± 1.8 % (Ariel), 65.3 ± 1.5 % (PRISM), 67.4 ± 1.5 % (combined).
+
+    **Which data for what**
+
+    | data | use |
+    |---|---|
+    | validation planets | development, choice of the model |
+    | retrievals D: Ariel, PRISM, SOSS + G395H + LRS | **development** (already used for the head) |
+    | retrievals D: random layouts | **sealed** until the network is frozen; then the held-out comparison. New layouts, but the same 100 planets as the other D sets |
+    | test sets A–C, planets 100–9,999 | **final evaluation, once** |
+
+    **Next:** code and tests on the CPU, then a short GPU probe. No network is trained yet.
     """)
 
 

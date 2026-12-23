@@ -1,14 +1,15 @@
 """Slice 019: which posterior shapes must the network's head represent? CPU only, no training.
 
-Uses the finished PLATON retrievals of slice 018, set D (dynesty, 13 parameters, 30 ppm). The posterior density at every sample is known exactly,
-p = L * prior / Z, so for any density q:  KL(p || q) = <ln p> - <ln q>  in nats per spectrum. This is what a perfectly trained network with a head
-of that family would still lose in NLL. <-ln p> (the posterior entropy) is the lowest NLL any network can reach on average.
+Uses the finished PLATON retrievals of slice 018, set D (dynesty, 13 parameters, 30 ppm). The posterior density at every sample is
+p = L * prior / Z, so for any density q:  KL(p || q) = <ln p> - <ln q>  in nats per spectrum. Estimates, not exact values or floors (corrected
+2026-12-23): Z is estimated by the sampler, the samples are finite, and q is fitted to a part of them.
 Families, fitted to one random half of the samples and scored on the other (two folds; so finite samples make the loss too large, not too small):
   gauss_theta   one Gaussian in theta (the head of slices 011-015)
   gauss_probit  one Gaussian in u = Phi^-1((theta - low) / (high - low)) (respects the prior bounds)
-  gauss_ratio   as gauss_probit, but R_p and M_p replaced by ln(R_p / R_s), ln(M_p / R_s) (the ridge)
+  gauss_ratio   as gauss_probit, but R_p and M_p replaced by ln(R_p / R_s), ln(M_p / R_s) (the ridge). Does NOT respect the limits of R_p and M_p:
+                8-9 % of its mass is outside (runs/2026_12_23_nine_gas_preflight)
   mixK_ratio    K Gaussians, full covariance, same coordinates
-Moment-matching is the KL-optimal Gaussian, so for one Gaussian the fit is what training would converge to.
+Moment-matching is the KL-optimal Gaussian, so for one Gaussian the fit estimates what ideal training would converge to.
     nice python runs/2026_12_23_nine_gas_head_check/head_check.py"""
 import json
 import sys
