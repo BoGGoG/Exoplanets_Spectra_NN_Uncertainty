@@ -105,6 +105,8 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - **JAX tests on CPU**: `JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax`. On the GPU `test_checkpoint_resume_equals_uninterrupted` and
   `test_eval_every_same_training_fewer_evaluations` compare weights bitwise and fail at random by 1 ulp (GPU reductions are not deterministic).
 - Float32 outputs differ between frameworks by up to ~3e-3 on nearly flat spectra (ill-conditioned normalization): compare in float64.
+- JAX tests in parallel (one process per file, 8 at a time: ≈ 90 s instead of several minutes; bitwise tests are not affected by the number of threads):
+  `ls tests_jax/test_*.py | JAX_PLATFORMS=cpu PYTHONPATH=. OMP_NUM_THREADS=3 NUMBA_NUM_THREADS=3 xargs -P 8 -I{} sh -c '$JPY -m pytest -q -p no:cacheprovider -o testpaths=tests_jax {} > /tmp/$(basename {}).txt 2>&1 && echo "ok {}" || echo "FAILED {}"'` (`export JPY=...` first)
 
 ## Analysis pitfalls
 - **Off the data, never compare a bin average of the error with a bin average of σ** (σ is very uneven there): use per-spectrum pulls,

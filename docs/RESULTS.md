@@ -1714,3 +1714,11 @@ on the bins of C_ariel, C_nirspec_prism, C_soss_g395h_lrs and A_random_snapped, 
 - Head floor `min_diag` 0.01: 10 / 12 / 14 % of the planets affected, mean loss 0.26 / 0.24 / 0.33 nats; 0.001: ≈ 0.00.
   Follow-up (same day, `head_floor.py`, full KL): these are the minimum under the floor, and the bounded head can reach it; with U kept fixed 0.30 / 0.26 / 0.36 nats (0.001: ≤ 0.005).
 - Training-like spectra (10,000 validation planets, `mixed_layout`, 5-500 ppm, half with curve + scatter): feature S/N < 1 / 3 / 10 for 27 / 39 / 54 %; ln c -5.15 ± 1.64, ln s -4.38 ± 1.48.
+
+## 2026-12-23: slice 019, step 1: trainer and tests (CPU, no training)
+Code `source_jax/platon_sim/{train,batches,density}.py`, commit `53f7dc0`; `runs/2026_12_23_nine_gas_training/` (`measure.py`, `config.toml`). Details: `docs/slices/019-nine-gas-training.md`, "Step 1".
+- Tests P1–P6 and the whole JAX suite pass on the CPU. Three slice 012 checkpoints (Deep Sets, Set Transformer, flat): outputs and gradients bit for bit as before the change of the model file.
+- 1,000,000 draws of the training recipe on 10,000 validation planets: 0 non-finite inputs, 131 spectra with mean depth ≤ 0 (expected 128 ± 13 per million).
+- Normalization constants, 100,000 spectra of 10,000 training planets (`mixed_layout`, 5–500 ppm, half with curve + scatter): asinh(c / 20 ppm) 6.392 ± 1.604, ln A −9.486 ± 1.646 (A as a fraction),
+  median σ / A 0.638 → `snr_sigma_ref` 0.2855; depth tokens mean 0.006, sd 1.017.
+- Preparing one step of 512 spectra: 9 ms (8 threads, 5,000 planets in RAM). GPU speed and memory: not measured yet.

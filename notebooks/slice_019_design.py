@@ -11,6 +11,7 @@ def _():
     import os
     import sys
     import textwrap
+    import tomllib
     from pathlib import Path
 
     import marimo as mo
@@ -27,6 +28,7 @@ def _():
     from source_jax.binning import instruments
     from source_jax.binning import model as set_model
     from source_jax.platon_sim import loader, testsets
+    from source_jax.platon_sim import train as trainer
 
     BLUE, ORANGE, AQUA, PALE = "#257de0", "#f47230", "#00b894", "#9dc8f7"
     INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
@@ -60,6 +62,8 @@ def _():
         signed_norm,
         testsets,
         textwrap,
+        tomllib,
+        trainer,
     )
 
 
@@ -141,9 +145,9 @@ def _(np):
         lam = (lo + hi) / 2
         u = np.log(lam / 0.2) / np.log(29.01 / 0.2)                        # position, 0 to 1
         angle = 2 * np.pi * u[:, None] * 2.0 ** np.arange(10)
-        w = (0.165 / e) ** 2
+        w = (0.2855 / e) ** 2
         w = w / (1 + w / 100)                                              # precision, at most 100
-        tokens = np.column_stack([2 * u - 1, (np.log((hi - lo) / lam) + 3) / 2, v, np.log(e / 0.165),
+        tokens = np.column_stack([2 * u - 1, (np.log((hi - lo) / lam) + 3) / 2, v, np.log(e / 0.2855),
                                   np.sin(angle), np.cos(angle), w, w * v])
         return dict(b=b, c=c, A=A, v=v, e=e, tokens=tokens, level=level, size=size)
 
@@ -152,6 +156,7 @@ def _(np):
 
 @app.cell
 def _(
+    ROOT,
     ariel_clean,
     ariel_hi,
     ariel_lo,
@@ -164,10 +169,12 @@ def _(
     set_model,
     signed_norm,
     testsets,
+    tomllib,
+    trainer,
 ):
-    # the function above must equal the prototype of the preflight checks and, for a normal spectrum, the tokens of the existing model code
-    _cfg = set_model.SetConfig(d_out=10, y_mode="relative", lam_min=0.2, lam_max=29.01, head="bounded", c_weighted=True, amp_norm=True, snr_sigma=True,
-                               precision_feats=True, encoder="settransformer")
+    # the function above must equal the prototype of the preflight checks and the inputs of the network that will be trained
+    constants = tomllib.loads((ROOT / "runs/2026_12_23_nine_gas_training/config.toml").read_text())["model"]
+    _cfg = trainer.set_config(set_model.SetConfig(**constants), 10, (0.2, 29.01))
     _net = set_model.DeepSetsGaussian(_cfg, key=jax.random.PRNGKey(0))     # untrained; only its input code is used
     _sg = testsets.sigma(ariel_lo, ariel_hi, 30.0)
     ex_y, ex_sigma = ariel_clean[example] + _sg * np.random.default_rng(3).standard_normal(52), _sg
@@ -176,7 +183,9 @@ def _(
     _v, _lne, _level, _size, _, _ = (np.asarray(q, float) for q in signed_norm(*_a))
     assert np.allclose(_v, ex["v"], atol=1e-3) and np.allclose(_lne, np.log(ex["e"]), atol=1e-3)
     assert np.allclose([_level, _size], [ex["level"], ex["size"]], atol=1e-3)
-    _tok = np.asarray(_net._tokens_v2(*_a)[0], float)
+    _tok, _two = _net._tokens_v2(*_a)
+    _tok, _two = np.asarray(_tok, float), np.concatenate(_two).astype(float)
+    assert np.allclose(_two, [(ex["level"] - constants["asinhc_centre"]) / constants["asinhc_scale"], (ex["size"] - constants["loga_centre"]) / constants["loga_scale"]], atol=1e-3)
     assert _tok.shape == ex["tokens"].shape == (52, 26)
     assert np.allclose(_tok, ex["tokens"], atol=5e-3, rtol=5e-3)
     assert np.allclose(ex["c"] + ex["A"] * ex["v"], ex_y, atol=1e-12)
@@ -186,7 +195,7 @@ def _(
     _ok = _q[_vis(_q)]
     shown = [int(_ok[int(f * (len(_ok) - 1))]) for f in (0.02, 0.35, 0.95)]                # small, medium, large depth, clear features
     shown.append(int(_q[(ariel_sn[_q] < 0.5)][(ariel_sn < 0.5).sum() // 2]))              # and a flat one
-    return ex, ex_sigma, ex_y, shown
+    return constants, ex, ex_sigma, ex_y, shown
 
 
 @app.cell
@@ -195,7 +204,7 @@ def _(mo):
     # Slice 019: one network for the nine-gas PLATON spectra. Design and plan
 
     - **Goal:** one network that takes a transmission spectrum with **any binning** (0.2–29 µm, $R \le 300$) and its error bars, and returns the **posterior of T and nine gases**, close to what a PLATON retrieval gives.
-    - **Status (2026-12-23): the design is decided, nothing is trained yet.** Next: step 1, code and tests on the CPU.
+    - **Status (2026-12-23): the design is decided, step 1 (code and tests) is done, nothing is trained yet.** Next: step 2, a short GPU probe.
     - **How to read this:** section 1 is the whole plan. Sections 2 and 3 start with the plan and the options for later; everything under **Details** can be skipped.
 
     | section | |
@@ -212,7 +221,7 @@ def _(mo):
 def _(BLUE, MUTED, mo, plt):
     from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-    HAVE, TODO = "#dcebfb", "#fde3d3"
+    HAVE, NEW = "#dcebfb", "#fde3d3"
 
     def draw_box(ax, x, y, w, h, text, color, size=10):
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.3,rounding_size=1.2", fc=color, ec=MUTED, lw=1))
@@ -226,7 +235,7 @@ def _(BLUE, MUTED, mo, plt):
     _ax.text(1, 52.5, "Training data: new bins and new noise at every step", fontsize=11.5, weight="bold")
     _ax.text(1, 26.5, "Network", fontsize=11.5, weight="bold")
     _top = [("1. planet", "300,000 stored PLATON\nspectra, no noise", HAVE), ("2. bins", "random binning or a\nreal instrument", HAVE),
-            ("3. noise", "half of the spectra: regular σ,\nother half: irregular σ", TODO), ("4. normalization", "level c and size A\ntaken out", TODO)]
+            ("3. noise", "half of the spectra: regular σ,\nother half: irregular σ", NEW), ("4. normalization", "level c and size A\ntaken out", NEW)]
     _low = [("5. tokens", "26 numbers per bin", HAVE), ("6. Set Transformer", "any number of bins →\nfixed-length summary", HAVE),
             ("7. head", "one Gaussian for\nT and nine gases", HAVE), ("8. loss", "−ln q(true parameters)", HAVE)]
     for _row, _y in ((_top, 35), (_low, 9)):
@@ -238,8 +247,8 @@ def _(BLUE, MUTED, mo, plt):
     _ax.text(78, 31.4, "bin edges, shape v, error bar e", ha="center", fontsize=9.5, color=MUTED)
     _ax.plot([146, 146, 98], [34.4, 27, 27], color=BLUE, lw=1.6); draw_arrow(_ax, (98, 27), (98, 22.8), color=BLUE, lw=1.6)
     _ax.text(122, 24.3, "level and size: 2 numbers, directly to the head", ha="center", fontsize=9.5, color=BLUE)
-    draw_box(_ax, 40, 1, 3, 2.6, "", HAVE); _ax.text(45, 2.3, "code exists", va="center", fontsize=10)
-    draw_box(_ax, 66, 1, 3, 2.6, "", TODO); _ax.text(71, 2.3, "to write in step 1 (with the training loop around it)", va="center", fontsize=10)
+    draw_box(_ax, 40, 1, 3, 2.6, "", HAVE); _ax.text(45, 2.3, "from earlier slices", va="center", fontsize=10)
+    draw_box(_ax, 72, 1, 3, 2.6, "", NEW); _ax.text(77, 2.3, "new, written in step 1 (with the training loop around it)", va="center", fontsize=10)
     mo.vstack([mo.md("## 1. The plan\n\n### 1.1 How one training spectrum goes through"), _fig])
     return draw_arrow, draw_box
 
@@ -270,8 +279,8 @@ def _(mo):
 
     | | step | what comes out | runs on | status |
     |---|---|---|---|---|
-    | **1** | **Code and tests** | trainer, noise, new normalization, saved configuration; all tests P1–P6 pass | CPU | **next**, waits for Marco's OK |
-    | **2** | **Probe** | speed and memory → how long the real runs take | GPU, short, ≤ 6 GB | after 1 |
+    | **1** | **Code and tests** | trainer, noise, new normalization, saved configuration; all tests P1–P6 pass | CPU | **done** (2026-12-23) |
+    | **2** | **Probe** | speed and memory → how long the real runs take | GPU, short, ≤ 6 GB | **next**, waits for Marco's OK |
     | **3** | **First network** (1 member) | does it learn, is it calibrated for detected gases? | GPU | after 2 |
     | **4** | **Enough planets?** | the same run with 75,000 planets. Still > 0.1 nats better with 300,000 → simulate more | GPU | after 3 |
     | **5** | Variants | one or two, **only if 3 or 4 point to a problem** | GPU | optional |
@@ -281,6 +290,20 @@ def _(mo):
 
     - Every training run needs Marco's OK first.
     - Not in this slice: another head, combined instruments in the training, WASP-39b, clouds, R > 300.
+
+    **Step 1: what we have now**
+
+    | checked (CPU) | result |
+    |---|---|
+    | extreme spectra: 1,000,000 draws of the training recipe | **no NaN or infinite input**; 131 with a mean depth ≤ 0 (expected 128 ± 13) |
+    | which binnings reach the loss | every drawn spectrum exactly once with the same weight; long binnings are neither over- nor under-represented |
+    | padded bins, filled-up micro-batches | loss and gradient unchanged |
+    | a bad update | changes nothing in that member, the others go on |
+    | stop and resume | bit for bit the uninterrupted run |
+    | three old networks | same outputs and gradients as before, bit for bit |
+
+    - A finished run can also be the start of a new one (`init_from`) or get another learning-rate decay (`branch_from`).
+    - **Not tested yet:** everything on the GPU (speed, memory). Details: `docs/slices/019-nine-gas-training.md`, "Step 1".
     """)
 
 
@@ -796,8 +819,8 @@ def _(
         (4, 48, "#fdebe0", [r"$b_i = \ln(\lambda_i^\mathrm{hi} / \lambda_i^\mathrm{lo})$, scaled so that $\sum_i b_i = 1$", r"$c = \sum_i b_i\, y_i$",
                             r"$A = \sqrt{\sum_i b_i (y_i - c)^2 + (0.001\,c)^2 + (0.1\,\mathrm{ppm})^2}$"]),
         (62, 43, "#e3effc", [r"$v_i = (y_i - c)\, /\, A$", r"$e_i = \sigma_i\, /\, A$", "same factor for wiggles and error bars"]),
-        (113, 54, "#e3effc", [r"position $2u - 1$,  $u = \ln(\lambda / 0.2) / \ln(29.01 / 0.2)$", r"width $(\ln(\Delta\lambda / \lambda) + 3) / 2$,   error bar $\ln(e / 0.165)$",
-                              r"$w = (0.165 / e)^2$, at most 100,   sin, cos of $2\pi\, 2^k u$, $k = 0 \ldots 9$"])):
+        (113, 54, "#e3effc", [r"position $2u - 1$,  $u = \ln(\lambda / 0.2) / \ln(29.01 / 0.2)$", r"width $(\ln(\Delta\lambda / \lambda) + 3) / 2$,   error bar $\ln(e / 0.2855)$",
+                              r"$w = (0.2855 / e)^2$, at most 100,   sin, cos of $2\pi\, 2^k u$, $k = 0 \ldots 9$"])):
         draw_box(_bg, _x, 42, _w, 15, "", _col)
         for _j, _l in enumerate(_lines):
             _bg.text(_x + _w / 2, 53.6 - 4.2 * _j, _l, ha="center", va="center", fontsize=11.5)
@@ -842,8 +865,8 @@ def _(ariel_clean, ariel_hi, ariel_lo, ex, ex_sigma, ex_y, mo, normalize, np):
 
 @app.cell
 def _(inspect, mo, normalize, textwrap):
-    mo.md("**The same as code.** Checked in this notebook: equal to the prototype of the preflight checks, and the 26 numbers per bin equal those of the existing model code for this normal spectrum. "
-          "**Not in the model yet** (step 1).\n\n```python\n" + textwrap.dedent(inspect.getsource(normalize)).strip() + "\n```")
+    mo.md("**The same as code.** Checked in this notebook: the 26 numbers per bin and the two per spectrum equal what the network of step 1 gets."
+          "\n\n```python\n" + textwrap.dedent(inspect.getsource(normalize)).strip() + "\n```")
 
 
 @app.cell
@@ -877,7 +900,7 @@ def _(
     _axes[2].errorbar(ariel_lam, ex["v"], yerr=ex["e"], fmt="o", ms=3.5, lw=1.2, color=BLUE)
     _axes[2].set_title("steps 4–5: shape v ± e", fontsize=11); _axes[2].set_ylabel("in units of A")
     _axes[3].plot(ariel_lam, ex["tokens"][:, 3], "o", ms=4, color=BLUE); _axes[3].axhline(0, color=GRID, zorder=0)
-    _axes[3].set_title("error bar as the network gets it", fontsize=11); _axes[3].set_ylabel("ln(e / 0.165)")
+    _axes[3].set_title("error bar as the network gets it", fontsize=11); _axes[3].set_ylabel("ln(e / 0.2855)")
     for _ax in _axes:
         _ax.set_xscale("log"); _ax.set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
     _axes[1].set_ylim(None, _axes[1].get_ylim()[1] + 0.35 * np.ptp(_axes[1].get_ylim())); _axes[1].legend(fontsize=9, loc="upper left")
@@ -901,7 +924,7 @@ def _(
     {_rows}
 
     - One **token** per bin = 26 numbers: these 6 + 20 sine / cosine values of the position (to tell close wavelengths apart).
-    - Position: $\ln \lambda$, scaled from $-1$ (0.2 µm) to $1$ (29 µm). Width: $(\ln(\Delta\lambda / \lambda) + 3) / 2$, with $\Delta\lambda$ = bin width. Error bar: $\ln(e / 0.165)$. Precision: $w = (0.165 / e)^2$, softly limited to 100. 0.165 is a fixed constant from slice 012.
+    - Position: $\ln \lambda$, scaled from $-1$ (0.2 µm) to $1$ (29 µm). Width: $(\ln(\Delta\lambda / \lambda) + 3) / 2$, with $\Delta\lambda$ = bin width. Error bar: $\ln(e / 0.2855)$. Precision: $w = (0.2855 / e)^2$, softly limited to 100. 0.2855 is a fixed constant (3.6).
     """)])
 
 
@@ -927,30 +950,33 @@ def _(bin_all, edges, loader, normalize, np, shape, testsets):
 
 
 @app.cell
-def _(BLUE, ORANGE, mo, np, plt, stats):
+def _(BLUE, ORANGE, constants, mo, np, plt, stats):
+    _scaled = {k: (stats[k] - constants[f"{c}_centre"]) / constants[f"{c}_scale"] for k, c in (("level", "asinhc"), ("size", "loga"))}
     _fig, _axes = plt.subplots(1, 5, figsize=(18, 3.1))
     _axes[0].hist(np.log10(stats["y"][stats["y"] > 0]), 60, color=ORANGE); _axes[0].set_xlabel("before: log10 depth (ppm)")
     _axes[1].hist(stats["v"], np.linspace(-4, 4, 60), color=BLUE); _axes[1].set_xlabel("per bin: shape v")
-    _axes[2].hist(stats["lne"], 60, color=BLUE); _axes[2].set_xlabel("per bin: ln(e / 0.165)")
+    _axes[2].hist(stats["lne"], 60, color=BLUE); _axes[2].set_xlabel("per bin: ln(e / 0.2855)")
     for _ax, _k, _lab in ((_axes[3], "level", "level, scaled"), (_axes[4], "size", "size, scaled")):
-        _ax.hist((stats[_k] - stats[_k].mean()) / stats[_k].std(), np.linspace(-4.5, 4.5, 60), color=BLUE); _ax.set_xlabel(f"per spectrum: {_lab}")
+        _ax.hist(_scaled[_k], np.linspace(-4.5, 4.5, 60), color=BLUE); _ax.set_xlabel(f"per spectrum: {_lab}")
     for _ax in _axes:
         _ax.set_yticks([])
     _fig.tight_layout()
     mo.vstack([mo.md("### 3.5 Does it work? 3,000 validation planets, random bins, the decided noise"), _fig, mo.md(rf"""
-    - Goal: inputs near 0 with a spread near 1. Shape $v$: mean {stats['v'].mean():.2f}, spread {stats['v'].std():.2f}. $\ln(e / 0.165)$: mean {stats['lne'].mean():.2f}, spread {stats['lne'].std():.2f}.
+    - Goal: inputs near 0 with a spread near 1. Shape $v$: mean {stats['v'].mean():.2f}, spread {stats['v'].std():.2f}. $\ln(e / 0.2855)$: mean {stats['lne'].mean():.2f}, spread {stats['lne'].std():.2f}.
+    - Level and size, scaled with the constants of 3.6: mean {_scaled['level'].mean():.2f} and {_scaled['size'].mean():.2f}, spread {_scaled['level'].std():.2f} and {_scaled['size'].std():.2f}.
     - All values are finite.
 
     ### 3.6 The fixed constants
 
     | | shift (mean) | scale (spread) |
     |---|---|---|
-    | level | {stats['level'].mean():.2f} | {stats['level'].std():.2f} |
-    | size | {stats['size'].mean():.2f} | {stats['size'].std():.2f} |
+    | level | {constants['asinhc_centre']} | {constants['asinhc_scale']} |
+    | size | {constants['loga_centre']} | {constants['loga_scale']} |
 
     - Level: $\operatorname{{asinh}}(c / 20\,\text{{ppm}})$. Size: $\ln A$.
     - Scaled value = (value − shift) / scale. The same constants for every spectrum, saved with the network.
-    - **Preliminary**, from these 3,000 validation spectra. Measured again on *training* planets in step 1.
+    - **Measured in step 1** on 100,000 noisy spectra of 10,000 *training* planets. The 3,000 spectra above are other planets (validation), so 3.5 is a real check.
+    - Error bars: 0.2855, from the same spectra, so that the median precision $w$ is 0.2. Slice 012 used 0.165, measured on its own spectra.
     - **Outputs** are scaled too: $z = (\theta - \theta_{{\text{{mid}}}}) / (\Delta\theta / \sqrt{{12}})$, with the middle $\theta_{{\text{{mid}}}}$ and the range $\Delta\theta$ of the prior, so the prior has mean 0 and spread 1. $T$: 300–3,000 K, $\log X$: $-9$ to $-3$.
     """)])
 
@@ -1024,7 +1050,7 @@ def _(mo):
     mo.md(r"""
     ## 4. What the independent review changed (2026-12-23)
 
-    Seven concerns, all tested on the CPU, all confirmed (the last one only for ensembles). Details: `docs/slices/019-nine-gas-training.md`, "Independent review".
+    Seven concerns, all tested on the CPU, all confirmed (the last one only for ensembles). **All fixed in the code of step 1.** Details: `docs/slices/019-nine-gas-training.md`, "Independent review".
 
     | concern | found | now required |
     |---|---|---|
