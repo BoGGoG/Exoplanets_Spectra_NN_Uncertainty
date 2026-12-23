@@ -90,6 +90,8 @@ to 2026-12-07 the default was `"constant_decay"` (warmup, constant lr, linear de
 - **Little text in notebooks (Marco, 2026-12-09).** Keep text short; every larger block must be really needed. Default: bullet points, not
   necessarily full sentences, so the information can be read quickly. Long paragraphs only for difficult things or many details, and then
   with the important parts in **bold** / *italic*.
+- **Plan first, details after (Marco, 2026-12-23).** Notebooks start with the overall plan; every section starts with what is planned or found, a simple
+  illustration and the options (used now, possible later, dropped). Details follow under their own heading and can be skipped. Side topics go into an appendix.
 - **No interactive elements in notebooks (Marco, 2026-12-21)**, no sliders or dropdowns: show static figures instead (e.g. ten examples next to each
   other), because the notebooks are exported as HTML, where interactive elements do not work. This overrides the global marimo instructions.
 - Papers go into `references/papers/` and get one line in `references/README.md`; write a summary in `references/summaries/` when a paper is read.
