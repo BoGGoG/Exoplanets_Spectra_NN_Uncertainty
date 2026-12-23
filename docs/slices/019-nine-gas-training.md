@@ -125,9 +125,9 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
   Every rejection is logged with its batch number. After R1 and R2 none is expected: **stop the run if > 0.1 % of the updates in a window are rejected.** For the new trainer only; old configs keep the old behavior (reproducibility), the docstring of `clip_members` gets corrected.
 - **R4 configuration.** The normalization constants become `SetConfig` fields whose defaults are today's values, so old `meta.json` files give the old model. `config.json` (model, training, outputs and prior limits, noise recipe, database seed and commit) is written at the **start** and stored in every checkpoint.
   **This comes before any constant is changed.** What is compared (corrected 2026-12-23, follow-up F3; before: everything refuses any difference except the intervals):
-  - **Resume = strict continuation, the only one 019 needs and builds.** Every field of `config.json` must be equal, and a field missing in the checkpoint is an error (no silent default). May differ: `checkpoint_every`, output path, `--stop-at`, logging.
+  - **Resume = strict continuation.** Every field of `config.json` must be equal, and a field missing in the checkpoint is an error (no silent default). May differ: `checkpoint_every`, output path, `--stop-at`, logging.
     `eval_every` may **not** differ: rescue and `keep_best` act at the evaluations, so it changes the weights. Another code commit: recorded and warned about, not refused.
-  - **`init_from` and `branch_from`: not in the 019 trainer** (one cosine run from scratch per network; an attempt to set them is an error). `atmo/train.py` keeps both as they are, for the older runs. If one is needed later, it is added with this contract and its own tests:
+  - **`init_from` and `branch_from`: also in the 019 trainer** (Marco, 2026-12-23: useful in the future; before: left out). No run planned in 019 uses them. They exclude each other. `atmo/train.py` keeps its own versions as they are, for the older runs. Contract, with its own tests (P4):
 
     | | must be equal | may differ, written to the config as parent → new |
     |---|---|---|
@@ -140,7 +140,10 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
 - **R7 scores from the actual density.** Every head has `log_prob` (normalized, with all constants, in one unit: per unit prior cube) and `sample`. Ensemble = ln of the mean of the member densities. Used for validation NLL, `keep_best` and the test sets.
   Calibration from the quantiles of the mixture, not from ± sd of a matched Gaussian. D: also the mean ln q on the retrieval samples. The moment-matched NLL is reported next to it only to compare with older slices. (`gaussian_nll` leaves out 9.19 nats at ten outputs; prior-sd units → unit cube is another 12.42 nats.)
 - **R8 sampling** (follow-up F1). Each step first draws its 512 examples independently: planet, layout (uniform from a pool drawn with `mixed_layout`), noise. **The length plays no role in the draw.** Then they are sorted into length classes and split into micro-batches that fit into memory.
-  Every example is used once with weight 1 / 512: sum the losses, never average per micro-batch. Partly filled micro-batches get dummy rows of weight 0 (safe values as in R1), so the shapes stay fixed. The layout pool of the run is saved by its seed.
+  Every example is used once with weight 1 / 512: sum the losses, never average per micro-batch. Partly filled micro-batches get dummy rows of weight 0, so the shapes stay fixed. The layout pool of the run is saved by its seed.
+  **Dummy rows must be valid spectra** (reviewer, 2026-12-23; before: safe values as in R1, which is wrong): a dummy row is a copy of a real example of the same micro-batch (bins, depths, σ, **bin mask and target**) with loss weight 0. Never a fully masked row:
+  R2 divides by the sum of the bin weights, 0 / 0 = NaN, and weight 0 does not remove it (0 × NaN = NaN). Checked with the prototype `signed_norm` (CPU): one fully masked row of weight 0 → loss and all gradients NaN; a copy of weight 0 → both identical to no dummy row.
+  Empty length classes are skipped (no micro-batch, no gradient call). R1 stays as it is for padded *bins* inside a real row.
 - **R9 scores** (follow-up F2). Three numbers, never mixed up:
 
   | name | what | used for |
@@ -156,11 +159,14 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
 - [ ] P1. `testsets.write` → `read` → model: same loss **and gradient** as without padding, for every encoder; also for the training batches; also with NaN in the padded entries.
 - [ ] P2. c < 0, c = 0, one bin, flat spectrum, 28 ppm planet at 500 ppm with curve: finite loss and gradient; depths can be rebuilt; the sign of c changes the output. 1M recipe draws on validation planets: 0 not finite, and c ≤ 0 occurs at the expected rate (≈ 130), so the case is really tested.
 - [ ] P3. Two valid steps, then a rejected one, then a valid one: rejected member bit for bit unchanged (weights, m, v, EMA), healthy member bit for bit as without the other's failure; with one member and with accumulation (one bad micro-batch rejects the step).
-- [ ] P4. Resume refuses each changed `SetConfig` field, constant, prior limit, noise, layout and optimizer setting, `eval_every`, and a missing field; accepts `checkpoint_every` and the output path. `init_from` / `branch_from` in a 019 config: error. A file with predictions of three old checkpoints (Deep Sets, Set Transformer, flat), written **before** the change, is reproduced bit for bit on the CPU.
+- [ ] P4. Resume refuses each changed `SetConfig` field, constant, prior limit, noise, layout and optimizer setting, `eval_every`, and a missing field; accepts `checkpoint_every` and the output path. `init_from` / `branch_from`: refuse each field of the "must be equal" column of R4, a parent without a saved configuration, and both set at once; accept the "may differ" column and record parent → new;
+  `init_from` starts with the parent's weights bit for bit and a fresh optimizer, `branch_from` with the parent's full state bit for bit and its lr at the branch point; a resumed branch = an uninterrupted one. A file with predictions of three old checkpoints (Deep Sets, Set Transformer, flat), written **before** the change, is reproduced bit for bit on the CPU.
 - [ ] P5. `log_prob`: integrates to 1 in 1-d and 2-d cases; equal members = one member; two separated members: checked against a direct sum; `sample` and `log_prob` agree. `nll_val` and `nll_train` come from the same function: given the same spectra they are equal bit for bit, do not change with `nll_q_cap`, and `loss_opt` does (one spectrum with q > 50).
 - [ ] P6. Gradient of a step with unequal micro-batches = gradient of one big batch (fix 3 above). Resume = uninterrupted run, bit for bit.
   **Layout frequencies, measured on what reaches the loss** (after grouping, splitting and dummy rows), at the real micro-batch sizes: (a) exact: in every step the 512 (planet, layout) pairs used are the 512 drawn, each with weight 1 / 512, dummies 0;
   (b) over ≥ 100,000 examples the shares per length class and per kind of layout (each instrument, random) agree with a separate set of ≥ 100,000 direct `mixed_layout` draws within 4 standard errors; (c) the test must fail for the two wrong rules of F1.
+  **Dummy rows** (R8), for every encoder, with one member and with several: (a) adding them leaves loss and parameter gradients unchanged (within float32 rounding, as the batch shape changes); (b) their total weight is exactly 0, and the rejection decision (R3) is the same with and without them,
+  for a healthy batch and for one with a bad real example; (c) all intermediate values of the forward and backward pass are finite (run with `jax_debug_nans`), not only the final loss and gradient; (d) the test must fail for a fully masked dummy row; (e) a step with empty length classes = the same step computed as one big batch.
 
 **Follow-up review (2026-12-23): four points, all worked in**
 Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/2026_12_23_nine_gas_input_stats/head_floor.py` (F4); F3 by reading the code. CPU, seconds.
@@ -170,7 +176,7 @@ Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/
 | F1 | layout sampling against gradient weights | **confirmed** → R8, P6. With illustrative micro-batches of 256 … 4, layouts above 256 bins get 4.3 % of the examples if the classes are picked equally often and 0.6 % if picked by their share (the rule of `AtmoPool`), instead of 11.4 %. Older runs are fine: their micro-batches all had the same size |
 | F2 | training and validation NLL not comparable | **confirmed** → R9, P5, step 4. In `atmo/train.py` the training NLL is capped, averaged over changing raw weights and without the ensemble; the validation NLL is uncapped and at fixed weights. The cap alone is small for a trained network (0.002–0.024 nats on slice 012), the rest was not measured |
 | F3 | resume, warm start and branch need different rules | **confirmed** → R4, P4. As written, R4 would have forbidden every warm start and decay branch. Today `init_from` checks nothing, `branch_from` only members, layout set and seed: weight decay, cap, EMA, noise or batch can change unnoticed |
-| F4 | KL of the head floor | **numbers of both sides confirmed, for two different changes.** U fixed, D raised (rows): 0.30 / 0.26 / 0.36 nats. Regressions fixed, conditional sd raised (columns): 0.26 / 0.24 / 0.33, equal to the old formula. The second is no approximation but the minimum under the floor, and the bounded head can make it (largest \|U\| 3.6 < 10). Our text ("other entries fixed") described neither. Floor 0.001 stays |
+| F4 | KL of the head floor | **numbers of both sides confirmed, for two different changes.** U fixed, D raised (rows): 0.30 / 0.26 / 0.36 nats. Regressions fixed, conditional sd raised (columns): 0.26 / 0.24 / 0.33, equal to the old formula. The second is no approximation but the minimum under the floor, and the bounded head can make it (largest \|U\| 3.6 < 10). Our text ("other entries fixed") described neither. Floor 0.001 stays. **Accepted by the reviewer** (2026-12-23): the original formula is exact with the conditional regressions fixed, the larger values belong to U fixed |
 
 **Development against final evaluation (R6)**
 | data | used so far for | from now on |
@@ -189,7 +195,7 @@ Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/
 - **Q3.** 018 step 10 may analyze `D_random_snapped` (coverage of the retrievals), as long as nothing in 019 is changed because of it.
 
 ## Plan (GPU runs each with Marco's OK)
-- [ ] 1. **Code + tests** (CPU), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants (R4); (c) padding, normalization, rejected updates (R1–R3); (d) densities and scores (R7, R9);
+- [ ] 1. **Code + tests** (CPU), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants, resume, `init_from`, `branch_from` (R4; the three ways to continue are tested once the training loop of (e) exists); (c) padding, normalization, rejected updates (R1–R3); (d) densities and scores (R7, R9);
   (e) PLATON batches (R8; reproducible after a resume), noise recipe, Gaussian head with ten outputs, fixes 1–4; (f) constants measured on training planets. **Done when P1–P6 pass.**
 - [ ] 2. **Probe** (GPU, short, only after P1–P6): no rejected update allowed; speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
 - [ ] 3. **Gaussian baseline**, one member. First look: validation NLL, spikes, calibration of detected parameters.
@@ -229,5 +235,7 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23: design notebook reorganized (Marco): plan first (1), exact normalization with code and a worked example (3), head shortened and moved to the appendix. No change of the design.
 - 2026-12-23: notebook again (Marco: plan first, details only if wanted): sections 2 and 3 = plan with illustration, options, then details; "half and half" explained (half of the spectra regular √R rule, the other half × curve × scatter).
 - 2026-12-23: follow-up review, four points (F1–F4) checked on the CPU and worked in: R4 changed, R8 and R9 new, P4–P6 and step 4 extended, head-floor check redone with the full KL. No trainer code.
+- 2026-12-23: Marco: `init_from` and `branch_from` are built in the 019 trainer too (R4, P4, step 1 changed). No code yet.
+- 2026-12-23: the reviewer is satisfied with F1–F4 and accepts the head-floor clarification; one addition: zero-weight dummy rows are copies of valid examples, empty length classes are skipped (R8, P6). Confirmed on the CPU with the prototype. No trainer code.
 
 ## Outcome
