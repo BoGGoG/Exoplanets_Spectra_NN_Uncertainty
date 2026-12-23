@@ -191,10 +191,10 @@ def _(
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     # Slice 019: one network for the nine-gas PLATON spectra. Design and plan
 
-    - **Goal:** one network that takes a transmission spectrum with **any binning** (0.2–29 µm, R ≤ 300) and its error bars, and returns the **posterior of T and nine gases**, close to what a PLATON retrieval gives.
+    - **Goal:** one network that takes a transmission spectrum with **any binning** (0.2–29 µm, $R \le 300$) and its error bars, and returns the **posterior of T and nine gases**, close to what a PLATON retrieval gives.
     - **Status (2026-12-23): the design is decided, nothing is trained yet.** Next: step 1, code and tests on the CPU.
     - **How to read this:** section 1 is the whole plan. Sections 2 and 3 start with the plan and the options for later; everything under **Details** can be skipped.
 
@@ -246,7 +246,7 @@ def _(BLUE, MUTED, mo, plt):
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ### 1.2 The design (plan accepted by Marco, 2026-12-23)
 
     | part | choice | more |
@@ -258,7 +258,7 @@ def _(mo):
     | **Normalization** | per spectrum: subtract the level, divide by the size of the wiggles; works for a mean depth ≤ 0 too | 3 |
     | **Encoder** | Set Transformer of slice 012 (128 wide, 2 layers, 4 heads) | |
     | **Head** | **one Gaussian** with full covariance (10 means + 55 covariance numbers) | Appendix |
-    | **Training** | AdamW, learning rate 2e-3 → 1e-5 (cosine), 512 spectra per step, averaged weights (EMA) | |
+    | **Training** | AdamW, learning rate $2 \times 10^{-3} \to 10^{-5}$ (cosine), 512 spectra per step, averaged weights (EMA) | |
     | **Members** | 1 for tests, 5 for the final run | |
     """)
 
@@ -326,19 +326,19 @@ def _(mo):
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ## 2. The noise in the training data
 
     ### 2.1 The plan
 
-    The stored spectra have no noise and no error bars. So at every training step we **make up error bars σ, draw the noise from a Gaussian with this σ, and give the network the noisy spectrum and σ**.
+    The stored spectra have no noise and no error bars. So at every training step we **make up error bars $\sigma$, draw the noise from a Gaussian with this $\sigma$, and give the network the noisy spectrum and $\sigma$**.
 
     For each spectrum a coin is tossed:
 
     | | **half of the spectra: regular** | **other half: irregular** |
     |---|---|---|
     | overall level | random, 5–500 ppm | random, 5–500 ppm |
-    | from bin to bin | σ depends only on the bin width (√R rule) | the same rule **× a smooth random curve over wavelength × a random factor per bin** (scatter) |
+    | from bin to bin | $\sigma$ depends only on $R$ = bin center / bin width ($\sqrt{R}$ rule) | the same rule **× a smooth random curve over wavelength × a random factor per bin** (scatter) |
     | why | the test sets and the PLATON retrievals use this rule | real error bars look like this |
 
     - **The curve is used only in the irregular half**, always together with the scatter.
@@ -380,30 +380,54 @@ def _(
                 _axes[_row, 1].errorbar(_lam, _clean + _sg * _rng.standard_normal(len(_lam)), yerr=_sg, fmt="o", ms=3.5, lw=1.2, color=_col)
                 _axes[_row, 1].plot(_lam, _clean, color=INK, lw=1, zorder=5, label="without noise (hidden from the network)")
         _axes[_row, 0].set_yscale("log"); _axes[_row, 0].set_ylabel("σ (ppm)"); _axes[_row, 1].set_ylabel("depth (ppm)")
-        _axes[_row, 0].set_title(f"{_name}\nerror bars of three spectra", fontsize=11); _axes[_row, 1].set_title("spectrum 2: what the network gets", fontsize=11)
+        _axes[_row, 0].set_title(f"{_name}\nerror bars of three spectra, all bins R ≈ 30", fontsize=11); _axes[_row, 1].set_title("spectrum 2: what the network gets", fontsize=11)
     for _ax in _axes[1]:
         _ax.set_xscale("log"); _ax.set_xticks([0.7, 1, 2, 4, 10], ["0.7", "1", "2", "4", "10"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
     _axes[0, 0].set_ylim(1.5, 2500); _axes[0, 0].legend(fontsize=9, ncol=3, loc="upper left"); _axes[0, 1].legend(fontsize=9, loc="upper left")
     _fig.tight_layout()
-    mo.vstack([_fig, mo.md("""
-    - Same planet everywhere; all bins have the same R here, so the regular σ is a flat line. The random level sets the height of the line.
+    mo.vstack([_fig, mo.md(r"""
+    - Same planet everywhere. **All bins have $R \approx 30$ here** (wider in µm at long wavelengths), so the regular $\sigma$ is a flat line. The random level sets its height.
     - The irregular examples were picked for a clearly visible curve; many are flatter.
-    - **The error bars are always correct:** the noise is drawn with exactly the σ the network gets. Irregular does not mean wrong.
+    - **The error bars are always correct:** the noise is drawn with exactly the $\sigma$ the network gets. Irregular does not mean wrong.
+    """)])
+
+
+@app.cell
+def _(BLUE, ariel_hi, ariel_lo, edges, loader, mo, np, plt, testsets):
+    _L = 60.0
+    _layouts = []
+    for _name, _e in (("same R in every bin (as above)", np.geomspace(0.6, 12, 91)), ("same width in µm in every bin", np.linspace(0.6, 12, 91))):
+        _ia, _ib = loader.snap(edges, _e[:-1], _e[1:])
+        _layouts.append((_name, edges[_ia], edges[_ib]))
+    _layouts.append(("Ariel bins", ariel_lo, ariel_hi))
+    _fig, _axes = plt.subplots(1, 3, figsize=(14, 3.2), sharex=True, sharey=True)
+    for _ax, (_name, _lo, _hi) in zip(_axes, _layouts):
+        _lam = (_lo + _hi) / 2
+        _R = _lam / (_hi - _lo)
+        _range = f"R ≈ {np.median(_R):.0f}" if np.ptp(_R) < 0.1 * np.median(_R) else f"R = {_R.min():.0f}–{_R.max():.0f}"
+        _ax.errorbar(_lam, testsets.sigma(_lo, _hi, _L) * 1e6, xerr=(_hi - _lo) / 2, fmt="o", ms=3.5, lw=1, color=BLUE)
+        _ax.set_title(f"{_name}\n{_range}", fontsize=11); _ax.set_xlabel("wavelength (µm)")
+        _ax.set_xscale("log"); _ax.set_xticks([0.7, 1, 2, 4, 10], ["0.7", "1", "2", "4", "10"]); _ax.minorticks_off()
+    _axes[0].set_ylabel("σ (ppm)"); _axes[0].set_ylim(0, None)
+    _fig.tight_layout()
+    mo.vstack([mo.md(rf"**Regular does not mean flat.** The regular $\sigma$ at the same level ($L = {_L:.0f}$ ppm) for three binnings:"), _fig, mo.md(r"""
+    - $\sigma$ follows from the bin edges and $L$ alone; it is flat only if all bins have the same $R$.
+    - In training the binnings are random or from real instruments, so the regular $\sigma$ often changes from bin to bin.
     """)])
 
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ### 2.2 Options
 
     | option | status |
     |---|---|
-    | regular σ (√R rule) | **used**, half of the spectra |
+    | regular $\sigma$ ($\sqrt{R}$ rule) | **used**, half of the spectra |
     | smooth curve + scatter per bin | **used**, other half |
     | another split than half / half, other sizes | possible later: the present values are guesses |
-    | σ curves of real instruments and stars (e.g. PandExo) | possible later: more realistic, more work |
-    | jumps of σ between instruments | tried on WASP-39b, hardly better, dropped |
+    | $\sigma$ curves of real instruments and stars (e.g. PandExo) | possible later: more realistic, more work |
+    | jumps of $\sigma$ between instruments | tried on WASP-39b, hardly better, dropped |
     | noise correlated between bins, offsets between instruments, wrong error bars | not included; real data can have them |
 
     - **Decided (Marco, 2026-12-23): half and half, for now.** Its effect is not measured. If there is time: test in 2.7.
@@ -412,19 +436,19 @@ def _(mo):
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ### Details of the noise
 
     For every spectrum, new at every training step:
 
-    1. Take a planet from the database (noise-free) and a random binning → **y_clean** per bin.
-    2. Draw one level **L** for the whole spectrum, log-uniform 5–500 ppm.
-    3. Regular σ of each bin: **σ_i = L · √(R_i / 100)**, R_i = bin center / bin width. Twice the width → twice the photons → σ smaller by √2.
-    4. In half of the spectra: **σ_i × curve(λ_i) × scatter_i** (2.5).
-    5. Draw the noise: **y_i = y_clean,i + ε_i**, ε_i from a Gaussian of mean 0 and width σ_i, independent per bin.
-    6. The network gets **bin edges, y_i, σ_i**. Not L, not ε_i, not y_clean.
+    1. Take a planet from the database (noise-free) and a random binning → $y_{\text{clean}}$ per bin.
+    2. Draw one level $L$ for the whole spectrum, log-uniform 5–500 ppm.
+    3. Regular $\sigma$ of each bin: $\sigma_i = L \sqrt{R_i / 100}$, with $R_i$ = bin center / bin width. Twice the width → twice the photons → $\sigma$ smaller by $\sqrt{2}$.
+    4. In half of the spectra: $\sigma_i \times \text{curve}(\lambda_i) \times \text{scatter}_i$ (2.5).
+    5. Draw the noise: $y_i = y_{\text{clean},i} + \varepsilon_i$, with $\varepsilon_i \sim \mathcal{N}(0, \sigma_i^2)$, independent per bin.
+    6. The network gets **bin edges, $y_i$, $\sigma_i$**. Not $L$, not $\varepsilon_i$, not $y_{\text{clean}}$.
 
-    For a real spectrum σ is **the published error bar**.
+    For a real spectrum $\sigma$ is **the published error bar**.
     """)
 
 
@@ -465,11 +489,11 @@ def _(
     assert sum(m.sum() for _, m in _part) == len(_R)
     _span = lambda v, d: f"{v.min():.{d}f}" if np.ptp(v) < 0.05 * v.mean() else f"{v.min():.{d}f}–{v.max():.{d}f}"
     _rows = "\n".join(f"| {n} | {m.sum()} | {_span(_R[m], 0)} | {_span(_sig[m], 0)} |" for n, m in _part)
-    mo.vstack([mo.md("### 2.3 One regular spectrum, step by step (Ariel bins)"), _fig, mo.md("""
-    **Why does σ jump in the second plot?** L is the same everywhere (60 ppm). But σ depends on **R = bin center / bin width**, and Ariel's bins do not have the same R everywhere: its instruments have different resolution.
-    """), mo.md("| Ariel range | bins | R of the bins | σ at L = 60 ppm |\n|---|---|---|---|\n" + _rows), mo.md("""
-    - Narrow bins (high R) collect fewer photons → larger σ. Within one range R is constant, so σ is flat, although the bin center changes.
-    - So the center alone does not matter, only center / width. With equal R everywhere σ would be one flat line.
+    mo.vstack([mo.md("### 2.3 One regular spectrum, step by step (Ariel bins)"), _fig, mo.md(r"""
+    **Why does $\sigma$ jump in the second plot?** $L$ is the same everywhere (60 ppm). But $\sigma$ depends on **$R$ = bin center / bin width**, and Ariel's bins do not have the same $R$ everywhere: its instruments have different resolution.
+    """), mo.md("| Ariel range | bins | $R$ of the bins | $\\sigma$ (ppm) |\n|---|---|---|---|\n" + _rows), mo.md(r"""
+    - Narrow bins (high $R$) collect fewer photons → larger $\sigma$. Within one range $R$ is constant, so $\sigma$ is flat, although the bin center changes.
+    - So the center alone does not matter, only center / width. With equal $R$ everywhere $\sigma$ would be one flat line.
     """)])
 
 
@@ -494,11 +518,11 @@ def _(
         _ax.set_title(f"L = {_L} ppm", fontsize=11); _ax.set_xscale("log"); _ax.set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
     _axes[0].set_ylabel("depth (ppm)")
     _fig.tight_layout()
-    mo.vstack([mo.md("### 2.4 The same planet, seen four times during training"), _fig, mo.md("""
-    - Same planet, same true parameters, but another L and another noise draw each time (in training also another binning).
-    - **Why the network must get σ:** the same wiggle is a detection at σ = 10 ppm and nothing at σ = 300 ppm. With σ as input it learns to widen the posterior when σ is large.
-    - **σ says nothing about the planet:** L is drawn without looking at it. In slices 011–014 σ depended on the planet and the network read T from the error bars (fixed in 015).
-    - The network trusts σ. If published error bars are too small, its posterior is too narrow, **as in any retrieval with a Gaussian likelihood**.
+    mo.vstack([mo.md("### 2.4 The same planet, seen four times during training"), _fig, mo.md(r"""
+    - Same planet, same true parameters, but another $L$ and another noise draw each time (in training also another binning).
+    - **Why the network must get $\sigma$:** the same wiggle is a detection at $\sigma = 10$ ppm and nothing at $\sigma = 300$ ppm. With $\sigma$ as input it learns to widen the posterior when $\sigma$ is large.
+    - **$\sigma$ says nothing about the planet:** $L$ is drawn without looking at it. In slices 011–014 $\sigma$ depended on the planet and the network read $T$ from the error bars (fixed in 015).
+    - The network trusts $\sigma$. If published error bars are too small, its posterior is too narrow, **as in any retrieval with a Gaussian likelihood**.
     """)])
 
 
@@ -506,12 +530,15 @@ def _(
 def _(
     AQUA,
     BLUE,
+    INK,
     MUTED,
     ORANGE,
     PALE,
+    ariel_clean,
     ariel_hi,
     ariel_lam,
     ariel_lo,
+    example,
     mo,
     np,
     plt,
@@ -526,7 +553,9 @@ def _(
     _curves = sorted(_curves, key=np.ptp)[-9::4]                                    # three clearly curved examples of the 40
     _dex = 10 ** _rng.uniform(np.log10(0.02), np.log10(0.15), 3)                     # size of the scatter, one per spectrum
     _scat = [10 ** (d * _rng.standard_normal(len(_lam))) for d in _dex]
-    _fig, _axes = plt.subplots(3, 4, figsize=(17, 8), sharex=True, sharey="col")
+    _clean = ariel_clean[example] * 1e6
+    _z = np.random.default_rng(5).standard_normal(len(_lam))                         # the same draw in all rows: only σ differs
+    _fig, _axes = plt.subplots(3, 5, figsize=(20, 8), sharex=True, sharey="col")
     for _i in range(3):
         _final = _rule * _curves[_i] * _scat[_i]
         _axes[_i, 0].plot(_lam, _rule, "o", ms=4, color=MUTED)
@@ -535,23 +564,28 @@ def _(
         _axes[_i, 2].text(0.03, 0.9, f"size {100 * (10 ** _dex[_i] - 1):.0f} %", transform=_axes[_i, 2].transAxes, fontsize=9)
         _axes[_i, 3].plot(_lam, _rule, "o", ms=3, color=PALE, label="plain rule")
         _axes[_i, 3].plot(_lam, _final, "o", ms=4, color=BLUE, label="final σ")
+        _axes[_i, 4].errorbar(_lam, _clean + _final * _z, yerr=_final, fmt="o", ms=3.5, lw=1.2, color=BLUE, label="y ± σ (network input)")
+        _axes[_i, 4].plot(_lam, _clean, color=INK, lw=1, zorder=5, label="without noise (hidden)")
+        _axes[_i, 4].set_ylabel("depth (ppm)")
         for _j in (1, 2):
             _axes[_i, _j].axhline(1, color=MUTED, lw=0.8, ls=":")
             _axes[_i, _j].set_yscale("log"); _axes[_i, _j].set_yticks([0.5, 1, 2], ["×0.5", "×1", "×2"]); _axes[_i, _j].minorticks_off()
         _axes[_i, 3].set_yscale("log"); _axes[_i, 0].set_ylim(0, None); _axes[_i, 0].set_ylabel(f"spectrum {_i + 1}\nσ (ppm)"); _axes[_i, 3].set_ylabel("σ (ppm)")
-    for _ax, _t in zip(_axes[0], (f"plain rule, L = {_L:.0f} ppm", "× curve (one per spectrum)", "× scatter (one factor per bin)", "= final σ")):
+    for _ax, _t in zip(_axes[0], (f"plain rule, L = {_L:.0f} ppm", "× curve (one per spectrum)", "× scatter (one factor per bin)", "= final σ", "the same planet with this σ")):
         _ax.set_title(_t, fontsize=11)
     for _ax in _axes[2]:
         _ax.set_xscale("log"); _ax.set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
-    _axes[0, 3].legend(fontsize=9)
+    _axes[0, 3].legend(fontsize=9); _axes[0, 4].legend(fontsize=9)
     _fig.tight_layout()
-    mo.vstack([mo.md("### 2.5 Curve and scatter: what they do to σ"), mo.md("**σ_bin = L · √(R_bin / 100) × curve(λ) × scatter_bin**, in the irregular half. Three examples:"), _fig])
+    mo.vstack([mo.md("### 2.5 Curve and scatter: what they do to σ"), mo.md(r"$$\sigma_i = L \sqrt{\frac{R_i}{100}} \times \text{curve}(\lambda_i) \times \text{scatter}_i$$"), mo.md("In the irregular half. Three examples:"), _fig, mo.md(r"""
+    - Last column: **same planet and same random draw in all rows**, only $\sigma$ differs. Each point is off by the same number of $\sigma$ in every row.
+    """)])
 
 
 @app.cell
 def _(mo):
-    mo.md("""
-    - **Curve:** one smooth random function of wavelength per spectrum. Its average over the spectrum is 1 (in ln σ), so L stays the overall level; at most ×10 up or down.
+    mo.md(r"""
+    - **Curve:** one smooth random function of wavelength per spectrum. Its average over the spectrum is 1 (in $\ln \sigma$), so $L$ stays the overall level; at most ×10 up or down.
       *Why:* stars are fainter and detectors less sensitive at some wavelengths.
     - **Scatter:** one random factor per bin. Its typical size is drawn once per spectrum, 5–40 %. *Why:* published error bars differ between neighboring bins.
     - Slice 015 had a similar option (`noise = "broad"`), for the old made-up generator. WASP-39b was still out of range there: variation helps only if it covers the real shapes.
@@ -584,8 +618,8 @@ def _(BLUE, ORANGE, PALE, close, mo, np, plt, w39):
 @app.cell
 def _(mo, np, w39):
     _a, _b = (w39["level"][w39["inst"] == k] for k in (0, 1))
-    mo.md(f"""
-    - Shown is σ with the bin width taken out. If the rule held, it would be **one flat line**.
+    mo.md(rf"""
+    - Shown is $\sigma$ with the bin width taken out. If the rule held, it would be **one flat line**.
     - Real: {_a.min():.0f}–{_a.max():.0f} ppm in PRISM, {_b.min():.0f}–{_b.max():.0f} ppm in LRS, with a U-shape in PRISM, a steep rise in LRS and scatter from bin to bin (star brightness, throughput, detector, number of transits). Between the instruments there is hardly a jump.
     - A network trained on the rule only (a) never sees this, and is out of its range on real data: what happened with WASP-39b in slice 015.
     - **A smooth curve (b) follows the trend. Steps (c) hardly improve it** (typical distance in the panel titles), so they are left out. What is left is mostly the scatter from bin to bin.
@@ -594,32 +628,32 @@ def _(mo, np, w39):
 
     | | recipe | why |
     |---|---|---|
-    | level L | log-uniform **5–500 ppm** | test sets 10 / 30 / 100, WASP-39b ≈ {np.exp(w39['mean']):.0f} on average, margin on both sides |
+    | level $L$ | log-uniform **5–500 ppm** | test sets 10 / 30 / 100, WASP-39b ≈ {np.exp(w39['mean']):.0f} on average, margin on both sides |
     | half of the spectra: regular | rule only | the test sets and the retrievals use it |
     | other half: irregular | rule × smooth curve (at most ×10 up or down) × small scatter per bin (5–40 %, as in slice 015) | real error bars |
 
     - The numbers (500, one half, ×10, 5–40 %) are **choices, not tuned**. WASP-39b is one example, and the only one checked.
-    - Cost: part of the training goes to noise the test sets do not have. A wide range does **not** bias the posterior, because σ is always given.
+    - Cost: part of the training goes to noise the test sets do not have. A wide range does **not** bias the posterior, because $\sigma$ is always given.
     - Not included: noise correlated between bins, offsets between instruments, wrong error bars.
     """)
 
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ### 2.7 If there is time: measure the effect
 
     Two networks, equal except for the noise (only regular / half and half), compared on validation planets with
 
     1. regular noise → what do the irregular spectra **cost**?
     2. irregular noise → what do they **gain**?
-    3. WASP-39b's real σ on simulated planets → do they help on **real error bars**?
+    3. WASP-39b's real $\sigma$ on simulated planets → do they help on **real error bars**?
     """)
 
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ## 3. The input normalization
 
     ### 3.1 The plan
@@ -628,11 +662,11 @@ def _(mo):
 
     | part | how | where it goes |
     |---|---|---|
-    | **level** c | mean depth | one number, to the head |
-    | **size** A | how strong the wiggles are | one number, to the head |
-    | **shape** v ± e | **v = (y − c) / A**, error bar **e = σ / A** | per bin, to the Set Transformer |
+    | **level** $c$ | mean depth | one number, to the head |
+    | **size** $A$ | how strong the wiggles are | one number, to the head |
+    | **shape** $v \pm e$ | $v = (y - c) / A$, error bar $e = \sigma / A$ | per bin, to the Set Transformer |
 
-    - Nothing is lost: y = c + A v gives the spectrum back.
+    - Nothing is lost: $y = c + A v$ gives the spectrum back.
     - Every spectrum is treated alone, from its noisy data. Nothing is averaged over planets.
     """)
 
@@ -666,21 +700,21 @@ def _(
         _axes[1, _j].set_xscale("log"); _axes[1, _j].set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _axes[1, _j].minorticks_off(); _axes[1, _j].set_xlabel("wavelength (µm)")
     _axes[0, 0].set_ylabel("before: depth y ± σ (ppm)"); _axes[1, 0].set_ylabel("after: shape v ± e")
     _fig.tight_layout()
-    mo.vstack([mo.md("**Before and after**, four validation planets (Ariel bins, 30 ppm):"), _fig, mo.md("""
+    mo.vstack([mo.md("**Before and after**, four validation planets (Ariel bins, 30 ppm):"), _fig, mo.md(r"""
     - Top: every panel needs its own axis. Bottom: all on the same axis, the bands can be compared directly.
-    - **Right: a flat planet.** Its noise is blown up to size 1 and looks like structure. The error bars grow with it (e ≈ 1), and that tells the network "this is only noise". Without σ as input this normalization would be dangerous.
+    - **Right: a flat planet.** Its noise is blown up to size 1 and looks like structure. The error bars grow with it ($e \approx 1$), and that tells the network "this is only noise". Without $\sigma$ as input this normalization would be dangerous.
     """)])
 
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ### 3.2 Options
 
     | option | status |
     |---|---|
     | level and size taken out per spectrum, **works for any mean depth** | **used** (new in this slice) |
-    | the version of slices 012–015, with ln c | replaced: fails when noise makes the mean depth ≤ 0 (3.7) |
+    | the version of slices 012–015, with $\ln c$ | replaced: fails when noise makes the mean depth $\le 0$ (3.7) |
     | dropping or redrawing such spectra | rejected: would bias the small planets |
 
     No other normalization is planned for later.
@@ -689,26 +723,120 @@ def _(mo):
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ### Details of the normalization
 
     ### 3.3 The recipe
 
-    Input: bin edges lo_i, hi_i, noisy depth y_i, error bar σ_i.
+    Input: bin edges $\lambda_i^{\text{lo}}, \lambda_i^{\text{hi}}$, noisy depth $y_i$, error bar $\sigma_i$.
 
     | | step | formula |
     |---|---|---|
-    | 1 | weight of a bin = its width in ln λ | b_i = ln(hi_i / lo_i), then divided by the sum, so Σ b_i = 1 |
-    | 2 | **level** = weighted mean depth | c = Σ b_i y_i |
-    | 3 | **size** = weighted spread around it | A = √( Σ b_i (y_i − c)² + (0.001 c)² + (0.1 ppm)² ) |
-    | 4 | **shape**, per bin | **v_i = (y_i − c) / A** |
-    | 5 | **error bar**, per bin, same units | **e_i = σ_i / A** |
-    | 6 | level and size, once per spectrum | asinh(c / 20 ppm) and ln A, each shifted and scaled by fixed constants (3.6) |
+    | 1 | weight of a bin = its width in $\ln \lambda$ | $b_i = \ln(\lambda_i^{\text{hi}} / \lambda_i^{\text{lo}})$, then divided by the sum, so $\sum_i b_i = 1$ |
+    | 2 | **level** = weighted mean depth | $c = \sum_i b_i y_i$ |
+    | 3 | **size** = weighted spread around it | $A = \sqrt{\sum_i b_i (y_i - c)^2 + (0.001\, c)^2 + (0.1\,\text{ppm})^2}$ |
+    | 4 | **shape**, per bin | $v_i = (y_i - c) / A$ |
+    | 5 | **error bar**, per bin, same units | $e_i = \sigma_i / A$ |
+    | 6 | level and size, once per spectrum | $\operatorname{asinh}(c / 20\,\text{ppm})$ and $\ln A$, each shifted and scaled by fixed constants (3.6) |
 
-    - A contains wiggles *and* noise, because it comes from the noisy spectrum.
-    - Because of the weights, **c** hardly depends on how finely a range is binned. A does: finer bins are noisier.
-    - The two small terms in A only avoid dividing by zero (one bin, perfectly flat).
-    - asinh(c / 20 ppm) = ln(c / 10 ppm) for deep spectra, but also exists for c ≤ 0 (3.7).
+    - $A$ contains wiggles *and* noise, because it comes from the noisy spectrum.
+    - Because of the weights, $c$ hardly depends on how finely a range is binned. $A$ does: finer bins are noisier.
+    - The two small terms in $A$ only avoid dividing by zero (one bin, perfectly flat).
+    - $\operatorname{asinh}(c / 20\,\text{ppm}) \approx \ln(c / 10\,\text{ppm})$ for deep spectra, but also exists for $c \le 0$ (3.7).
+    """)
+
+
+@app.cell
+def _(
+    BLUE,
+    INK,
+    MUTED,
+    ORANGE,
+    ariel_lam,
+    draw_arrow,
+    draw_box,
+    ex,
+    ex_sigma,
+    ex_y,
+    mo,
+    np,
+    plt,
+):
+    _fig = plt.figure(figsize=(17, 10.4))
+    _bg = _fig.add_axes([0, 0, 1, 1]); _bg.set_xlim(0, 170); _bg.set_ylim(0, 104); _bg.axis("off")
+    _k = int(np.argmax(ex["v"]))                                                         # the bin followed through the figure
+
+    # top: the same spectrum before and after, then as tokens
+    _a1, _a2 = _fig.add_axes([0.05, 0.64, 0.25, 0.27]), _fig.add_axes([0.365, 0.64, 0.25, 0.27])
+    _c, _A = ex["c"] * 1e6, ex["A"] * 1e6
+    for _ax, _y, _s, _m, _h, _col in ((_a1, ex_y * 1e6, ex_sigma * 1e6, _c, _A, ORANGE), (_a2, ex["v"], ex["e"], 0, 1, BLUE)):
+        _ax.axhspan(_m - _h, _m + _h, color="#f1f1f1"); _ax.axhline(_m, color=INK, lw=1.2, ls="--")
+        _ax.errorbar(ariel_lam, _y, yerr=_s, fmt="o", ms=3.5, lw=1.2, color=_col)
+        _ax.plot(ariel_lam[_k], _y[_k], "o", ms=13, mfc="none", mec=INK, mew=1.5)
+        _ax.set_xscale("log"); _ax.set_xticks([0.5, 1, 2, 4, 7], ["0.5", "1", "2", "4", "7"]); _ax.minorticks_off(); _ax.set_xlabel("wavelength (µm)")
+        _ax.set_ylim(_m - 1.9 * _h, _m + 2.9 * _h)
+    _a1.set_ylabel("depth y ± σ (ppm)"); _a2.set_ylabel("shape v ± e")
+    _a1.text(0.52, _c + 0.08 * _A, f"level c = {_c:,.0f} ppm", fontsize=10); _a1.text(0.52, _c + 1.08 * _A, f"c ± A, size A = {_A:.0f} ppm", fontsize=10, color=MUTED)
+    _a2.text(0.52, 0.08, "0", fontsize=10); _a2.text(0.52, 1.08, "± 1", fontsize=10, color=MUTED)
+    _order = [0, 1, 2, 3, 24, 25] + list(range(4, 24))
+    _tok = ex["tokens"][:, _order].T
+    _map = plt.matplotlib.colors.LinearSegmentedColormap.from_list("bo", [BLUE, "#ffffff", ORANGE])
+    _a3, _a4 = _fig.add_axes([0.735, 0.755, 0.24, 0.155]), _fig.add_axes([0.735, 0.64, 0.24, 0.105])
+    for _ax, _rows, _lab in ((_a3, _tok[:6], ["position", "width", "shape v", "error bar", "precision w", "w · v"]), (_a4, _tok[6:], None)):
+        _ax.imshow(_rows, aspect="auto", cmap=_map, vmin=-2, vmax=2, interpolation="nearest")
+        _ax.add_patch(plt.Rectangle((_k - 0.5, -0.5), 1, len(_rows), fc="none", ec=INK, lw=1.8, clip_on=False))
+        _ax.spines[:].set_visible(False); _ax.set_xticks([]); _ax.tick_params(length=0)
+        _ax.set_yticks(range(6) if _lab else [9.5], _lab or ["sine, cosine\nof the position"])
+    _a4.set_xlabel("the 52 bins (blue −2, white 0, orange +2)")
+    for _x, _t in ((8.5, "1. Measure level and size"), (62, "2. Take them out"), (117, "3. One token (column) = 26 numbers per bin")):
+        _bg.text(_x, 98, _t, fontsize=13, weight="bold")
+
+    # middle: the equations
+    for _x, _w, _col, _lines in (
+        (4, 48, "#fdebe0", [r"$b_i = \ln(\lambda_i^\mathrm{hi} / \lambda_i^\mathrm{lo})$, scaled so that $\sum_i b_i = 1$", r"$c = \sum_i b_i\, y_i$",
+                            r"$A = \sqrt{\sum_i b_i (y_i - c)^2 + (0.001\,c)^2 + (0.1\,\mathrm{ppm})^2}$"]),
+        (62, 43, "#e3effc", [r"$v_i = (y_i - c)\, /\, A$", r"$e_i = \sigma_i\, /\, A$", "same factor for wiggles and error bars"]),
+        (113, 54, "#e3effc", [r"position $2u - 1$,  $u = \ln(\lambda / 0.2) / \ln(29.01 / 0.2)$", r"width $(\ln(\Delta\lambda / \lambda) + 3) / 2$,   error bar $\ln(e / 0.165)$",
+                              r"$w = (0.165 / e)^2$, at most 100,   sin, cos of $2\pi\, 2^k u$, $k = 0 \ldots 9$"])):
+        draw_box(_bg, _x, 42, _w, 15, "", _col)
+        for _j, _l in enumerate(_lines):
+            _bg.text(_x + _w / 2, 53.6 - 4.2 * _j, _l, ha="center", va="center", fontsize=11.5)
+    draw_arrow(_bg, (53, 49.5), (61, 49.5), lw=2); draw_arrow(_bg, (106, 49.5), (112, 49.5), lw=2)
+
+    # bottom: the network
+    draw_box(_bg, 4, 9, 48, 17, "", "#fdebe0")
+    _bg.text(28, 22.8, "2 numbers per spectrum, scaled (3.6)", ha="center", va="center", fontsize=11.5, weight="bold")
+    _bg.text(28, 17.8, r"level $\mathrm{asinh}(c\, /\, 20\,\mathrm{ppm})$", ha="center", va="center", fontsize=11.5)
+    _bg.text(28, 13.2, r"size $\ln A$", ha="center", va="center", fontsize=11.5)
+    draw_box(_bg, 66, 18, 35, 14, "Set Transformer\ncompares the bins with each other,\nany number of bins → fixed-length summary", "#dcebfb", 10.5)
+    draw_box(_bg, 113, 9, 24, 17, "Head\nputs summary, level\nand size together", "#dcebfb", 10.5)
+    draw_box(_bg, 147, 9, 20, 17, "Posterior\nT and nine gases", "#f3f3f3", 10.5)
+    _bg.plot([140, 140, 83.5], [41.4, 37, 37], color=BLUE, lw=2); draw_arrow(_bg, (83.5, 37.2), (83.5, 32.6), color=BLUE, lw=2)
+    _bg.text(112, 38, "52 tokens: the shape", ha="center", fontsize=11, color=BLUE)
+    draw_arrow(_bg, (28, 41.4), (28, 26.6), color=ORANGE, lw=2); _bg.text(29.5, 33, "c and A", fontsize=11, color=ORANGE)
+    draw_arrow(_bg, (53, 12.5), (112.4, 12.5), color=ORANGE, lw=2); _bg.text(83.5, 9, "directly to the head", ha="center", fontsize=11, color=ORANGE)
+    draw_arrow(_bg, (101.6, 22), (112.4, 22), color=BLUE, lw=2); draw_arrow(_bg, (137.6, 17.5), (146.4, 17.5), lw=2)
+    mo.vstack([mo.md("**The recipe in one picture** (the planet of 2.3, Ariel bins, 30 ppm; the circled bin is the outlined column on the right)"), _fig])
+
+
+@app.cell
+def _(ariel_clean, ariel_hi, ariel_lo, ex, ex_sigma, ex_y, mo, normalize, np):
+    _b = np.log(ariel_hi / ariel_lo); _b = _b / _b.sum()
+    _level = ariel_clean @ _b
+    _size = np.sqrt((ariel_clean - _level[:, None]) ** 2 @ _b)
+    _q = lambda v: "{:,.0f}–{:,.0f} ppm".format(*np.percentile(v * 1e6, [1, 99]))
+    _other = normalize(ariel_lo, ariel_hi, 2 * ex_y + 0.005, 2 * ex_sigma)               # twice the wiggles, shifted by 5,000 ppm
+    assert np.allclose(_other["v"], ex["v"], atol=0.05) and np.allclose(_other["e"], ex["e"], atol=0.05)
+    mo.md(rf"""
+    **Why this is a good normalization**
+
+    - **Intuition:** like automatic brightness and contrast for a photo. Level = brightness, size = contrast, shape = the picture. The network sees every picture well exposed, and the two settings are handed to the head.
+    - **Small signals become visible.** Mean depths span {_q(_level)} (98 % of the validation planets), but the median size of the wiggles is only {np.median(_size) * 1e6:,.0f} ppm (without noise). Without normalization the network would mostly see how deep the transit is.
+    - **A pattern is learned only once.** Stretch and shift a spectrum, $y \to k y + d$ and $\sigma \to k \sigma$: $v$ and $e$ stay (almost) the same. A CO₂ band looks alike for a small and a large planet.
+    - **Nothing is thrown away.** The size of the wiggles grows with the scale height, so with $T$: the head needs it, and gets it as $\ln A$.
+    - **The noise stays honest.** $\sigma$ is divided by the same $A$, so $v_i / e_i = (y_i - c) / \sigma_i$: how significant a wiggle is does not change.
+    - **Same for real data.** Each spectrum is normalized from itself alone. Only the constants in 3.6 come from the simulated spectra.
+    - **The price:** for a noisy or flat spectrum $A$ measures mostly noise, and $v$ looks like structure. Only $e \approx 1$ tells the network (3.1), so $\sigma$ must always be an input.
     """)
 
 
@@ -756,23 +884,24 @@ def _(
     _fig.tight_layout()
     _i = int(np.argmax(ex["v"]))
     _y, _s, _v, _e = ex_y[_i] * _ppm, ex_sigma[_i] * _ppm, ex["v"][_i], ex["e"][_i]
+    _tex = lambda q: f"{q:,.0f}".replace(",", "{,}")                                     # no space after the comma in LaTeX
     _tok = ex["tokens"]
     _rows = "\n".join(f"| {ariel_lo[i]:.3f}–{ariel_hi[i]:.3f} | {ex_y[i] * _ppm:,.0f} | {ex_sigma[i] * _ppm:.1f} | {_tok[i, 0]:.2f} | {_tok[i, 1]:.2f} | **{_tok[i, 2]:.2f}** | **{_tok[i, 3]:.2f}** | {_tok[i, -2]:.2f} | {_tok[i, -1]:.2f} |" for i in (0, 1, 10, 20, 35, 51))
-    mo.vstack([mo.md("### 3.4 One spectrum, step by step (the planet of 2.3, Ariel bins, 30 ppm)"), _fig, mo.md(f"""
-    - **With numbers**, for the highest bin ({ariel_lam[_i]:.2f} µm): y = {_y:,.0f} ppm, σ = {_s:.1f} ppm
-        - v = (y − c) / A = ({_y:,.0f} − {_c:,.0f}) / {_A:.0f} = **{_v:.2f}**
-        - e = σ / A = {_s:.1f} / {_A:.0f} = **{_e:.2f}**
+    mo.vstack([mo.md("### 3.4 One spectrum, step by step (the planet of 2.3, Ariel bins, 30 ppm)"), _fig, mo.md(rf"""
+    - **With numbers**, for the highest bin ({ariel_lam[_i]:.2f} µm): $y = {_tex(_y)}$ ppm, $\sigma = {_s:.1f}$ ppm
+        - $v = (y - c) / A = ({_tex(_y)} - {_tex(_c)}) / {_A:.0f} = {_v:.2f}$
+        - $e = \sigma / A = {_s:.1f} / {_A:.0f} = {_e:.2f}$
     - Second and third panel: the same picture, **only the axis changed**.
-    - Once per spectrum: asinh(c / 20 ppm) = {ex['level']:.2f}, ln A = {ex['size']:.2f} (A as a fraction, not in ppm).
+    - Once per spectrum: $\operatorname{{asinh}}(c / 20\,\text{{ppm}}) = {ex['level']:.2f}$, $\ln A = {ex['size']:.2f}$ ($A$ as a fraction, not in ppm).
 
     **What the network gets per bin** (six of the 52 bins; from "position" on):
 
-    | bin (µm) | y (ppm) | σ (ppm) | position | width | shape v | ln(e / 0.165) | precision w | w × v |
+    | bin (µm) | $y$ (ppm) | $\sigma$ (ppm) | position | width | shape $v$ | error bar | precision $w$ | $w v$ |
     |---|---|---|---|---|---|---|---|---|
     {_rows}
 
     - One **token** per bin = 26 numbers: these 6 + 20 sine / cosine values of the position (to tell close wavelengths apart).
-    - Position: ln λ, from −1 (0.2 µm) to 1 (29 µm). Width: (ln(bin width / λ) + 3) / 2. Precision: w = (0.165 / e)², softly limited to 100. 0.165 is a fixed constant from slice 012.
+    - Position: $\ln \lambda$, scaled from $-1$ (0.2 µm) to $1$ (29 µm). Width: $(\ln(\Delta\lambda / \lambda) + 3) / 2$, with $\Delta\lambda$ = bin width. Error bar: $\ln(e / 0.165)$. Precision: $w = (0.165 / e)^2$, softly limited to 100. 0.165 is a fixed constant from slice 012.
     """)])
 
 
@@ -808,20 +937,21 @@ def _(BLUE, ORANGE, mo, np, plt, stats):
     for _ax in _axes:
         _ax.set_yticks([])
     _fig.tight_layout()
-    mo.vstack([mo.md("### 3.5 Does it work? 3,000 validation planets, random bins, the decided noise"), _fig, mo.md(f"""
-    - Goal: inputs near 0 with a spread near 1. Shape v: mean {stats['v'].mean():.2f}, spread {stats['v'].std():.2f}. ln(e / 0.165): mean {stats['lne'].mean():.2f}, spread {stats['lne'].std():.2f}.
+    mo.vstack([mo.md("### 3.5 Does it work? 3,000 validation planets, random bins, the decided noise"), _fig, mo.md(rf"""
+    - Goal: inputs near 0 with a spread near 1. Shape $v$: mean {stats['v'].mean():.2f}, spread {stats['v'].std():.2f}. $\ln(e / 0.165)$: mean {stats['lne'].mean():.2f}, spread {stats['lne'].std():.2f}.
     - All values are finite.
 
     ### 3.6 The fixed constants
 
     | | shift (mean) | scale (spread) |
     |---|---|---|
-    | level, asinh(c / 20 ppm) | {stats['level'].mean():.2f} | {stats['level'].std():.2f} |
-    | size, ln A | {stats['size'].mean():.2f} | {stats['size'].std():.2f} |
+    | level | {stats['level'].mean():.2f} | {stats['level'].std():.2f} |
+    | size | {stats['size'].mean():.2f} | {stats['size'].std():.2f} |
 
+    - Level: $\operatorname{{asinh}}(c / 20\,\text{{ppm}})$. Size: $\ln A$.
     - Scaled value = (value − shift) / scale. The same constants for every spectrum, saved with the network.
     - **Preliminary**, from these 3,000 validation spectra. Measured again on *training* planets in step 1.
-    - **Outputs** are scaled too: z = (θ − middle of the prior) / (prior range / √12), so the prior has mean 0 and spread 1. T: 300–3,000 K, log X: −9 to −3.
+    - **Outputs** are scaled too: $z = (\theta - \theta_{{\text{{mid}}}}) / (\Delta\theta / \sqrt{{12}})$, with the middle $\theta_{{\text{{mid}}}}$ and the range $\Delta\theta$ of the prior, so the prior has mean 0 and spread 1. $T$: 300–3,000 K, $\log X$: $-9$ to $-3$.
     """)])
 
 
@@ -865,28 +995,33 @@ def _(
     _axes[2].plot(_x[_x > 0.3], np.log(_x[_x > 0.3] / 10), color=ORANGE, lw=2, ls="--", label="old: ln(c / 10 ppm)")
     _axes[2].axvline(0, color=GRID, zorder=0); _axes[2].set_xlabel("measured mean depth c (ppm)"); _axes[2].set_title("the level, as the head gets it (before scaling)", fontsize=11); _axes[2].legend(fontsize=9)
     _fig.tight_layout()
-    mo.vstack([mo.md("### 3.7 What changed against slices 012–015, and why (decided by Marco, 2026-12-23)"), _fig, mo.md("""
-    - **Problem:** for a very shallow planet with large noise the measured mean depth can be ≤ 0. Then ln c does not exist, and **one such spectrum makes the gradient of its whole batch NaN**.
-    - Rare per spectrum, common per batch: **128 ± 13 per million spectra** with the decided noise = **6 % of the batches** of 512.
-    - Drawing again or dropping them would bias the small planets: 91 % of the cases come from the 1.6 % of the spectra with c < 100 ppm.
-
-    | | old (012–015) | new |
-    |---|---|---|
-    | size of the wiggles | c · s, with s = spread of y / c − 1 | A (3.3, step 3) |
-    | shape | (y / c − 1) / s | (y − c) / A |
-    | error bar | σ / (c s) | σ / A |
-    | level, to the head | ln c | asinh(c / 20 ppm) |
-    | size, to the head | ln s | ln A |
-
-    - For normal spectra c · s = A, so the shape and the error bars stay the same (difference < 0.001 at 100 ppm). Only the two numbers per spectrum change.
-    - Nothing is lost: y = c + A v, with the sign of c.
-    - Old models keep the old formula.
-    """)])
+    mo.vstack([mo.md("### 3.7 What changed against slices 012–015, and why (decided by Marco, 2026-12-23)"), _fig])
 
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
+    - **Problem:** for a very shallow planet with large noise the measured mean depth can be $\le 0$. Then $\ln c$ does not exist, and **one such spectrum makes the gradient of its whole batch NaN**.
+    - Rare per spectrum, common per batch: **128 ± 13 per million spectra** with the decided noise = **6 % of the batches** of 512.
+    - Drawing again or dropping them would bias the small planets: 91 % of the cases come from the 1.6 % of the spectra with $c < 100$ ppm.
+
+    | | old (012–015) | new |
+    |---|---|---|
+    | size of the wiggles | $c\, s$, with $s$ = spread of $y / c - 1$ | $A$ (3.3, step 3) |
+    | shape | $(y / c - 1) / s$ | $(y - c) / A$ |
+    | error bar | $\sigma / (c\, s)$ | $\sigma / A$ |
+    | level, to the head | $\ln c$ | $\operatorname{asinh}(c / 20\,\text{ppm})$, exists for every mean depth |
+    | size, to the head | $\ln s$ | $\ln A$ |
+
+    - For normal spectra $c\, s = A$, so the shape and the error bars stay the same (difference < 0.001 at 100 ppm). Only the two numbers per spectrum change.
+    - Nothing is lost: $y = c + A v$, with the sign of $c$.
+    - Old models keep the old formula.
+    """)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
     ## 4. What the independent review changed (2026-12-23)
 
     Seven concerns, all tested on the CPU, all confirmed (the last one only for ensembles). Details: `docs/slices/019-nine-gas-training.md`, "Independent review".
@@ -894,7 +1029,7 @@ def _(mo):
     | concern | found | now required |
     |---|---|---|
     | padded bins | zeros in padded bins → NaN; for Deep Sets and GRU **only in the gradient** | the model replaces padded values by safe ones first |
-    | mean depth ≤ 0 | 6 % of the batches | the normalization of section 3 |
+    | mean depth $\le 0$ | 6 % of the batches | the normalization of section 3 |
     | "skipped" updates | the weights still move by 67–90 % of a normal step | a rejected update changes nothing; stop if > 0.1 % are rejected |
     | checkpoints | another model configuration loads without a warning; the normalization constants are not saved | everything saved at the start and compared at every resume |
     | claims about the head | too strong | corrected (Appendix) |
@@ -905,12 +1040,12 @@ def _(mo):
 
 @app.cell
 def _(mo):
-    mo.md("""
+    mo.md(r"""
     ## Appendix: the head
 
     **This slice uses one Gaussian.** The head described in A.2–A.3 is *not* used now; Marco decides after the Gaussian results.
 
-    - The head turns the summary of the spectrum into a probability density q(T, log X₁ … log X₉).
+    - The head turns the summary of the spectrum into a probability density $q(T, \log X_1, \dots, \log X_9)$.
     - **Why the Gaussian first:** known code, while spectra, noise, wavelength range and number of bins are all new. If something fails, it is not the head. It is also the baseline a later head has to beat.
     - **Reasons to switch later:** undetected gases badly calibrated, or upper limits needed for the paper.
 
@@ -1012,10 +1147,10 @@ def _(BLUE, MUTED, ORANGE, draw_arrow, draw_box, mo, np, plt):
     _ax.text(113, 37.5, "…", fontsize=22, ha="center", va="center"); _ax.text(113, 18, "…", fontsize=22, ha="center", va="center")
     draw_arrow(_ax, (87.5, 13.5), (109, 35), color=ORANGE, rad=0.12, lw=2)
     _ax.text(75, 1.5, "Blue: every small network gets the summary.   Orange: the value drawn (in training: the true value) is passed on to all later networks.", ha="center", fontsize=10.5)
-    mo.vstack([mo.md("""
+    mo.vstack([mo.md(r"""
     ### A.2 The possible later head: one parameter after the other
 
-    q(T, H2O, CO2, …) = q₁(T) · q₂(H2O | T) · q₃(CO2 | T, H2O) · … · q₁₀(CS2 | all before)
+    $$q(T, \mathrm{H_2O}, \mathrm{CO_2}, \dots) = q_1(T) \; q_2(\mathrm{H_2O} \mid T) \; q_3(\mathrm{CO_2} \mid T, \mathrm{H_2O}) \cdots q_{10}(\mathrm{CS_2} \mid \text{all before})$$
     """), _fig, mo.md("""
     - **Each 1-d density** = a uniform part + 5 Gaussians cut at the prior limits (16 numbers). This makes peaks, upper limits and flat posteriors, and never leaves the prior.
     - **Correlations** come from the chain: another T gives another density for H2O.
@@ -1051,8 +1186,8 @@ def _(AQUA, BLUE, HEAD, MUTED, ORANGE, json, mo, np, plt):
 @app.cell
 def _(mo, np, result):
     _mean = [np.mean(_v["autoregressive"]) for _v in result.values()]
-    mo.md(f"""
-    - Mean gain **{min(_mean):.2f}–{max(_mean):.2f} nats** per spectrum over one Gaussian (three instruments, 100 planets each). +1 nat = the posterior samples are typically e ≈ 2.7 times more probable.
+    mo.md(rf"""
+    - Mean gain **{min(_mean):.2f}–{max(_mean):.2f} nats** per spectrum over one Gaussian (three instruments, 100 planets each). +1 nat = the posterior samples are typically $e \approx 2.7$ times more probable.
     - Most of it comes from the prior limits and flat shapes. The chain helps only for planets with visible features.
     - **Estimates for shapes fitted to retrieval samples, no trained network**, on test planets (development data). Whether a network gets this gain, only training shows.
     """)
