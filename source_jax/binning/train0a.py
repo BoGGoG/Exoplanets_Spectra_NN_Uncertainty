@@ -115,7 +115,8 @@ def member_grad_norm(grads):
 
 def clip_members(grads, gnorm, grad_clip: float):
     """Clip each member's gradient to the global norm grad_clip (gnorm [M] from ``member_grad_norm``). A member whose gradient is not finite
-    gets a zero gradient instead (its update is skipped). Bug fix 2026-12-09 (slice 011): before, a non-finite norm gave scale 0 and
+    gets a zero gradient instead. Its update is NOT skipped: Adam's momentum and the weight decay still move the weights, and the moments and the EMA change
+    (found in slice 019; kept as it is so that older configs train as before; ``platon_sim.train`` leaves such a member unchanged). Bug fix 2026-12-09 (slice 011): before, a non-finite norm gave scale 0 and
     inf * 0 = NaN reached the weights. For finite gradients the result is unchanged (bit for bit)."""
     ok = jnp.isfinite(gnorm)
     scale = jnp.minimum(1.0, grad_clip / (gnorm + 1e-12))

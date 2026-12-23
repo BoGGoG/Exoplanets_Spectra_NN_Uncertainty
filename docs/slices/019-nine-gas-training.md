@@ -1,5 +1,5 @@
 # 019: Train the binning-independent network on the nine-gas PLATON database
-Status: in progress (plan reviewed with Marco 2026-12-23; independent review worked in, Q1–Q3 decided; no training code yet) | Created: 2026-12-23 | Depends on: 018 | Branch: `slice-019-nine-gas-training` (worktree `../Exoplanets_Marco_019`, from 018 at `4aa3ad6`)
+Status: in progress (plan reviewed with Marco 2026-12-23; independent review worked in, Q1–Q3 decided; step 1 = code and tests done, no training yet) | Created: 2026-12-23 | Depends on: 018 | Branch: `slice-019-nine-gas-training` (worktree `../Exoplanets_Marco_019`, from 018 at `4aa3ad6`)
 
 ## Goal
 One network that takes any binning (0.2–29 µm, R ≤ 300) with error bars and returns the posterior of the nine-gas PLATON model, checked against the PLATON retrievals of 018 (set D).
@@ -156,13 +156,13 @@ Seven concerns, each tested: `runs/2026_12_23_nine_gas_preflight/checks.py` → 
   - Give the error of the gap: with an NLL spread of ≈ 4 nats between spectra (slice 012) it is ≈ 0.06 nats, so a gap below ≈ 0.1 says nothing. Also medians and the share of spectra with q > 50, because without the cap single spectra can weigh a lot.
 
 **Preflight tests (all pass before the GPU probe)**
-- [ ] P1. `testsets.write` → `read` → model: same loss **and gradient** as without padding, for every encoder; also for the training batches; also with NaN in the padded entries.
-- [ ] P2. c < 0, c = 0, one bin, flat spectrum, 28 ppm planet at 500 ppm with curve: finite loss and gradient; depths can be rebuilt; the sign of c changes the output. 1M recipe draws on validation planets: 0 not finite, and c ≤ 0 occurs at the expected rate (≈ 130), so the case is really tested.
-- [ ] P3. Two valid steps, then a rejected one, then a valid one: rejected member bit for bit unchanged (weights, m, v, EMA), healthy member bit for bit as without the other's failure; with one member and with accumulation (one bad micro-batch rejects the step).
-- [ ] P4. Resume refuses each changed `SetConfig` field, constant, prior limit, noise, layout and optimizer setting, `eval_every`, and a missing field; accepts `checkpoint_every` and the output path. `init_from` / `branch_from`: refuse each field of the "must be equal" column of R4, a parent without a saved configuration, and both set at once; accept the "may differ" column and record parent → new;
+- [x] P1. `testsets.write` → `read` → model: same loss **and gradient** as without padding, for every encoder; also for the training batches; also with NaN in the padded entries.
+- [x] P2. c < 0, c = 0, one bin, flat spectrum, 28 ppm planet at 500 ppm with curve: finite loss and gradient; depths can be rebuilt; the sign of c changes the output. 1M recipe draws on validation planets: 0 not finite, and c ≤ 0 occurs at the expected rate (≈ 130), so the case is really tested.
+- [x] P3. Two valid steps, then a rejected one, then a valid one: rejected member bit for bit unchanged (weights, m, v, EMA), healthy member bit for bit as without the other's failure; with one member and with accumulation (one bad micro-batch rejects the step).
+- [x] P4. Resume refuses each changed `SetConfig` field, constant, prior limit, noise, layout and optimizer setting, `eval_every`, and a missing field; accepts `checkpoint_every` and the output path. `init_from` / `branch_from`: refuse each field of the "must be equal" column of R4, a parent without a saved configuration, and both set at once; accept the "may differ" column and record parent → new;
   `init_from` starts with the parent's weights bit for bit and a fresh optimizer, `branch_from` with the parent's full state bit for bit and its lr at the branch point; a resumed branch = an uninterrupted one. A file with predictions of three old checkpoints (Deep Sets, Set Transformer, flat), written **before** the change, is reproduced bit for bit on the CPU.
-- [ ] P5. `log_prob`: integrates to 1 in 1-d and 2-d cases; equal members = one member; two separated members: checked against a direct sum; `sample` and `log_prob` agree. `nll_val` and `nll_train` come from the same function: given the same spectra they are equal bit for bit, do not change with `nll_q_cap`, and `loss_opt` does (one spectrum with q > 50).
-- [ ] P6. Gradient of a step with unequal micro-batches = gradient of one big batch (fix 3 above). Resume = uninterrupted run, bit for bit.
+- [x] P5. `log_prob`: integrates to 1 in 1-d and 2-d cases; equal members = one member; two separated members: checked against a direct sum; `sample` and `log_prob` agree. `nll_val` and `nll_train` come from the same function: given the same spectra they are equal bit for bit, do not change with `nll_q_cap`, and `loss_opt` does (one spectrum with q > 50).
+- [x] P6. Gradient of a step with unequal micro-batches = gradient of one big batch (fix 3 above). Resume = uninterrupted run, bit for bit.
   **Layout frequencies, measured on what reaches the loss** (after grouping, splitting and dummy rows), at the real micro-batch sizes: (a) exact: in every step the 512 (planet, layout) pairs used are the 512 drawn, each with weight 1 / 512, dummies 0;
   (b) over ≥ 100,000 examples the shares per length class and per kind of layout (each instrument, random) agree with a separate set of ≥ 100,000 direct `mixed_layout` draws within 4 standard errors; (c) the test must fail for the two wrong rules of F1.
   **Dummy rows** (R8), for every encoder, with one member and with several: (a) adding them leaves loss and parameter gradients unchanged (within float32 rounding, as the batch shape changes); (b) their total weight is exactly 0, and the rejection decision (R3) is the same with and without them,
@@ -195,7 +195,7 @@ Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/
 - **Q3.** 018 step 10 may analyze `D_random_snapped` (coverage of the retrievals), as long as nothing in 019 is changed because of it.
 
 ## Plan (GPU runs each with Marco's OK)
-- [ ] 1. **Code + tests** (CPU), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants, resume, `init_from`, `branch_from` (R4; the three ways to continue are tested once the training loop of (e) exists); (c) padding, normalization, rejected updates (R1–R3); (d) densities and scores (R7, R9);
+- [x] 1. **Code + tests** (CPU; done 2026-12-23, see "Step 1" below), in this order: (a) predictions of old checkpoints saved (P4); (b) configuration and constants, resume, `init_from`, `branch_from` (R4; the three ways to continue are tested once the training loop of (e) exists); (c) padding, normalization, rejected updates (R1–R3); (d) densities and scores (R7, R9);
   (e) PLATON batches (R8; reproducible after a resume), noise recipe, Gaussian head with ten outputs, fixes 1–4; (f) constants measured on training planets. **Done when P1–P6 pass.**
 - [ ] 2. **Probe** (GPU, short, only after P1–P6): no rejected update allowed; speed and memory per length class, ≤ 6 GB while the D queue runs. Gives the run times and the number of steps for the next ones.
 - [ ] 3. **Gaussian baseline**, one member. First look: validation NLL, spikes, calibration of detected parameters.
@@ -205,6 +205,19 @@ Checks: `runs/2026_12_23_nine_gas_preflight/followup_checks.py` (F1, F2), `runs/
 - [ ] 7. **Evaluation** (once, after the freeze, R6): A–C, planets 100–9,999, at 10 / 30 / 100 ppm: NLL of the mixture density (R7), calibration curves, error per parameter, visible planets apart. **Network against retrieval** (T and gases): D2, medians, widths, coverage,
   mean ln q on the retrieval samples; the three D sets used for planning as development, `D_random_snapped` as held out.
 - [ ] 8. Notebook `notebooks/slice_019_nine_gas_training.py` (static), RESULTS, Outcome.
+
+### Step 1: what was built (2026-12-23, CPU only)
+- `source_jax/platon_sim/train.py` (trainer, configuration, resume / `init_from` / `branch_from`, rejected updates, rescue, scores), `batches.py` (layout pool, noise, R8), `density.py` (R7);
+  `binning/model.py`: constants as `SetConfig` fields, `safe_padding`, `signed_norm`. Config: `runs/2026_12_23_nine_gas_training/config.toml`. `atmo/train.py` is unchanged.
+- **Tests:** `tests_jax/test_nine_{model,batches,train}.py`, `test_old_checkpoints.py` (reference written before the model was changed). The whole JAX suite passes on the CPU.
+- **Constants** (`measure.py constants`, 100,000 spectra of 10,000 training planets): asinh 6.392 ± 1.604, ln A −9.486 ± 1.646, `snr_sigma_ref` 0.2855; depth tokens have sd 1.02.
+- **1M draws** (`measure.py draws`): 0 non-finite inputs, 131 with mean depth ≤ 0 (expected 128 ± 13).
+- Data path: 9 ms per step of 512 spectra (8 threads), 40,000 layouts in 1.2 s.
+- **Differences from the plan:**
+  - R1: the safe values are an option (`safe_padding`, always on in the 019 trainer), not on for every model: always on, they change the rounding of the old checkpoints by up to ≈ 1e-5, and P4 wants them bit for bit. So *old networks still need the old padding*.
+  - P6 (c): checked by running every operation of the forward and backward pass on its own, not with `jax_debug_nans`: that stops at a NaN constant inside `jnp.var` (LayerNorm) which is never used.
+  - `branch_from`: a branch of a branch is refused; `steps`, `lr` and `warmup` must be those of the parent, because they define its lr up to the branch point.
+- Not tested: the GPU (speed, memory, bitwise resume there) → step 2. Micro-batch sizes and the number of steps in the config are provisional.
 
 ## What counts as good (fixed before the runs)
 - Selection: `nll_val` only (mixture density, uncapped, R7 and R9). Test sets and D only in step 7.
@@ -237,5 +250,6 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23: follow-up review, four points (F1–F4) checked on the CPU and worked in: R4 changed, R8 and R9 new, P4–P6 and step 4 extended, head-floor check redone with the full KL. No trainer code.
 - 2026-12-23: Marco: `init_from` and `branch_from` are built in the 019 trainer too (R4, P4, step 1 changed). No code yet.
 - 2026-12-23: the reviewer is satisfied with F1–F4 and accepts the head-floor clarification; one addition: zero-weight dummy rows are copies of valid examples, empty length classes are skipped (R8, P6). Confirmed on the CPU with the prototype. No trainer code.
+- 2026-12-23: Marco: start step 1. Code, tests P1–P6 and constants done on the CPU (section "Step 1"); no training, no GPU.
 
 ## Outcome

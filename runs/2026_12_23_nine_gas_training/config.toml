@@ -1,0 +1,29 @@
+# Slice 019: Gaussian baseline on the nine-gas database (T and nine gases). Not run yet: the GPU probe (step 2) sets the micro-batches and the number of steps.
+# Output size, wavelength range, signed normalization, safe padding and bounded head are set by source_jax/platon_sim/train.py.
+[model]                          # Set Transformer of slice 012
+encoder = "settransformer"
+d_model = 128
+n_layers = 2
+n_heads = 4
+n_seeds = 4
+precision_feats = true
+min_diag = 0.001                 # plan review, point 1
+# measured by measure.py: 100,000 spectra of 10,000 training planets, final noise recipe
+asinhc_centre = 6.392
+asinhc_scale = 1.604
+loga_centre = -9.486
+loga_scale = 1.646
+snr_sigma_ref = 0.2855
+
+[train]
+n_train = 300000
+n_members = 1
+steps = 100000                   # provisional
+batch_size = 512
+classes = [[64, 256], [128, 128], [256, 64], [512, 16], [2048, 4]]   # [bins up to, micro-batch]: provisional
+lr = 2e-3
+lr_final = 1e-5
+
+[noise]
+level_ppm = [5.0, 500.0]
+p_shaped = 0.5

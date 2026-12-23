@@ -38,6 +38,14 @@ Slice 012 options (all off by default; the default model and its parameter pytre
   tokens instead, (y_i / c - 1) / s with c the mean weighted by bin width in log lambda and s the spread (as ``c_weighted`` + ``amp_norm``), plus
   (ln c - LOGC_CENTRE) / LOGC_SCALE and (ln s - LOGS_CENTRE) / LOGS_SCALE as two extra inputs (n_flat + 2); excludes ``flat_sigma``. Plain MLP (width rho_width, depth phi_depth, output d_model) -> rho -> the same
   Gaussian head. Purpose: whether the set embedding of the binning-independent models costs accuracy on a fixed binning.
+Slice 019 (all defaults = as before, old checkpoints give the same outputs bit for bit: tests_jax/test_old_checkpoints.py):
+- The normalization constants are fields of ``SetConfig`` (defaults = the module constants below), so they are saved with every network. Give new
+  values in the config; never change the module constants. (The toy's Y_CENTRE, Y_SCALE and SIGMA_REF stay constants.)
+- ``safe_padding``: padded bins get safe values in one place (``safe_bins``, called by ``summary``), so any padding works, also zeros or NaN.
+  An option only because it changes the rounding of older networks (~1e-6, other fusion by the compiler); always on in ``platon_sim.train``.
+- ``signed_norm`` (needs c_weighted, amp_norm, snr_sigma; not for "flat"): finite for every mean depth c, also c <= 0. Tokens (y - c) / A and
+  ln(sigma / A) with A^2 = weighted var(y) + (s_floor c)^2 + a_abs^2; per spectrum asinh(c / (2 c_ref)) (= ln(c / c_ref) for c >> c_ref) and ln A.
+  For ordinary spectra the bin tokens are those of the slice 012 normalization. A spectrum without any valid bin gives NaN (0 / 0) on purpose.
 Output: mean mu (d) and a lower-triangular Cholesky factor L of the covariance (positive diagonal via softplus) in prior-standardized units
 z = (theta - m0) / s0. Loss: Gaussian NLL  0.5 |L^-1 (z - mu)|^2 + sum log diag L  (+ const).
 """
@@ -123,6 +131,29 @@ class SetConfig:
     flat_sigma: bool = False   # flat: sigma values as a second input block
     flat_sigma_scale: str = "depth"  # flat_sigma: "own" (LOGSIG_*, the fix) or "depth" (LOGC_*, the 2026-12-13 bug; default for old runs)
     flat_norm: bool = False    # flat: depths as (y / c - 1) / s plus ln c, ln s (the Set Transformer's normalization)
+    # slice 019: normalization constants, saved with the network
+    rel_y_scale: float = REL_Y_SCALE
+    rel_sigma_ref: float = REL_SIGMA_REF
+    rel_w_cap: float = REL_W_CAP
+    logc_centre: float = LOGC_CENTRE
+    logc_scale: float = LOGC_SCALE
+    logsig_centre: float = LOGSIG_CENTRE
+    logsig_scale: float = LOGSIG_SCALE
+    s_floor: float = S_FLOOR
+    logs_centre: float = LOGS_CENTRE
+    logs_scale: float = LOGS_SCALE
+    snr_sigma_ref: float = SNR_SIGMA_REF
+    logn_centre: float = LOGN_CENTRE
+    logn_scale: float = LOGN_SCALE
+    # slice 019: normalization for any sign of the mean depth c (module docstring)
+    safe_padding: bool = False
+    signed_norm: bool = False
+    c_ref: float = 1e-5        # 10 ppm
+    a_abs: float = 1e-7        # 0.1 ppm
+    asinhc_centre: float = 0.0 # of asinh(c / (2 c_ref)) and ln A: measure them on training spectra
+    asinhc_scale: float = 1.0
+    loga_centre: float = 0.0
+    loga_scale: float = 1.0
 
     @property
     def n_tril(self) -> int:
@@ -152,15 +183,16 @@ class SetConfig:
 
 
 def tokens(lo, hi, y, sigma, n_freq: int, oracle_fbar: bool = False, precision_feats: bool = False, *, relative: bool = False,
-           lam_min: float = LAM_MIN, lam_max: float = LAM_MAX):
+           lam_min: float = LAM_MIN, lam_max: float = LAM_MAX, rel=(REL_Y_SCALE, REL_SIGMA_REF, REL_W_CAP)):
     """Token features [..., n, 4 + 2 n_freq (+ 1 with oracle_fbar) (+ 2 with precision_feats)] (jnp). With relative=True, y and sigma
-    are already divided by the spectrum's mean depth c (``DeepSetsGaussian.summary``)."""
+    are already divided by the spectrum's mean depth c (``DeepSetsGaussian.summary``);
+    rel = (rel_y_scale, rel_sigma_ref, rel_w_cap) of the config."""
     lam = 0.5 * (lo + hi)
     width = hi - lo
     u = (jnp.log(lam) - np.log(lam_min)) / float(np.log(lam_max / lam_min))
     k = 2.0 ** jnp.arange(n_freq)
     ang = 2 * jnp.pi * u[..., None] * k
-    y_c, y_s, s_ref = (1.0, REL_Y_SCALE, REL_SIGMA_REF) if relative else (Y_CENTRE, Y_SCALE, SIGMA_REF)
+    y_c, y_s, s_ref = (1.0, rel[0], rel[1]) if relative else (Y_CENTRE, Y_SCALE, SIGMA_REF)
     feats = [
         (u - 0.5)[..., None] * 2.0,
         ((jnp.log(width / lam) + 3.0) / 2.0)[..., None],
@@ -176,9 +208,15 @@ def tokens(lo, hi, y, sigma, n_freq: int, oracle_fbar: bool = False, precision_f
     if precision_feats:  # w: median 0.2, 99 % below 11 over the bins of random layouts with R in [0.5, 100]
         w = (s_ref / sigma) ** 2
         if relative:
-            w = w / (1.0 + w / REL_W_CAP)
+            w = w / (1.0 + w / rel[2])
         feats += [w[..., None], (w * (y - y_c) / y_s)[..., None]]
     return jnp.concatenate(feats, -1)
+
+
+def safe_bins(lo, hi, y, sigma, mask):
+    """Padded bins replaced by (1, 2, 0, 1): finite in every log and division. Their tokens are masked out later, but NaN or inf in the forward
+    pass would still give NaN gradients (0 * inf)."""
+    return jnp.where(mask, lo, 1.0), jnp.where(mask, hi, 2.0), jnp.where(mask, y, 0.0), jnp.where(mask, sigma, 1.0)
 
 
 def _mlp(in_dim, width, depth, out_dim, key):
@@ -317,6 +355,8 @@ class DeepSetsGaussian(eqx.Module):
             raise ValueError("snr_sigma needs amp_norm")
         if (cfg.c_weighted or cfg.amp_norm) and cfg.y_mode != "relative":
             raise ValueError("c_weighted / amp_norm need y_mode = 'relative'")
+        if cfg.signed_norm and (cfg.encoder == "flat" or not (cfg.c_weighted and cfg.amp_norm and cfg.snr_sigma)):
+            raise ValueError("signed_norm needs c_weighted, amp_norm and snr_sigma, and is not defined for the flat encoder")
         if cfg.encoder == "deepsets":
             self.phi = _net(cfg, cfg.n_token, cfg.phi_width, cfg.phi_depth, cfg.code_dim, k1)
             self.enc = None
@@ -343,26 +383,41 @@ class DeepSetsGaussian(eqx.Module):
         wsum = jnp.maximum(jnp.sum(wgt), 1e-30)
         c = jnp.sum(wgt * jnp.where(mask, y, 0.0)) / wsum
         r = jnp.where(mask, y / c - 1.0, 0.0)
-        s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + S_FLOOR**2) if cfg.amp_norm else jnp.ones_like(c)
+        s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + cfg.s_floor**2) if cfg.amp_norm else jnp.ones_like(c)
         return c, s
+
+    def signed_moments(self, lo, hi, y, mask):
+        """(c, A) of ``signed_norm``: width-weighted mean depth and amplitude."""
+        wgt = jnp.where(mask, jnp.log(hi / lo), 0.0)
+        wsum = jnp.sum(wgt)
+        c = jnp.sum(wgt * jnp.where(mask, y, 0.0)) / wsum
+        var = jnp.sum(wgt * jnp.where(mask, y - c, 0.0) ** 2) / wsum
+        return c, jnp.sqrt(var + (self.cfg.s_floor * c) ** 2 + self.cfg.a_abs**2)
 
     def _tokens_v2(self, lo, hi, y, sigma, mask, norm=None):
         """Slice 012 normalization (relative mode with c_weighted / amp_norm / snr_sigma): (tokens, extra rho features).
-        norm = (c, s): use these instead of the values computed from y (slice 014, integrated gradients with the normalization held fixed);
+        norm = (c, s) ((c, A) with signed_norm): use these instead of the values computed from y (slice 014, integrated gradients with the normalization held fixed);
         None (default) = as before."""
         cfg = self.cfg
-        c, s = self.spectrum_norm(lo, hi, y, mask) if norm is None else norm
-        r = jnp.where(mask, y / c - 1.0, 0.0)
-        extra = [((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None]]
-        if cfg.amp_norm:
-            y_t = r / s
-            extra.append(((jnp.log(s) - LOGS_CENTRE) / LOGS_SCALE)[None])
+        if cfg.signed_norm:
+            c, A = self.signed_moments(lo, hi, y, mask) if norm is None else norm
+            y_t = jnp.where(mask, y - c, 0.0) / A
+            extra = [((jnp.arcsinh(c / (2.0 * cfg.c_ref)) - cfg.asinhc_centre) / cfg.asinhc_scale)[None],
+                     ((jnp.log(A) - cfg.loga_centre) / cfg.loga_scale)[None]]
+            sig, ref = sigma / A, cfg.snr_sigma_ref
         else:
-            s, y_t = 1.0, r / REL_Y_SCALE
-        if cfg.snr_sigma:
-            sig, ref = sigma / (c * s), SNR_SIGMA_REF
-        else:
-            sig, ref = sigma / c, REL_SIGMA_REF
+            c, s = self.spectrum_norm(lo, hi, y, mask) if norm is None else norm
+            r = jnp.where(mask, y / c - 1.0, 0.0)
+            extra = [((jnp.log(c) - cfg.logc_centre) / cfg.logc_scale)[None]]
+            if cfg.amp_norm:
+                y_t = r / s
+                extra.append(((jnp.log(s) - cfg.logs_centre) / cfg.logs_scale)[None])
+            else:
+                s, y_t = 1.0, r / cfg.rel_y_scale
+            if cfg.snr_sigma:
+                sig, ref = sigma / (c * s), cfg.snr_sigma_ref
+            else:
+                sig, ref = sigma / c, cfg.rel_sigma_ref
         lam = 0.5 * (lo + hi)
         width = hi - lo
         u = (jnp.log(lam) - np.log(cfg.lam_min)) / float(np.log(cfg.lam_max / cfg.lam_min))
@@ -371,7 +426,7 @@ class DeepSetsGaussian(eqx.Module):
                  jnp.log(sig / ref)[..., None], jnp.sin(ang), jnp.cos(ang)]
         if cfg.precision_feats:
             w = (ref / sig) ** 2
-            w = w / (1.0 + w / REL_W_CAP)
+            w = w / (1.0 + w / cfg.rel_w_cap)
             feats += [w[..., None], (w * y_t)[..., None]]
         return jnp.concatenate(feats, -1), extra
 
@@ -380,6 +435,8 @@ class DeepSetsGaussian(eqx.Module):
         cfg = self.cfg
         if norm is not None and not (cfg.c_weighted or cfg.amp_norm):
             raise ValueError("norm needs the slice 012 normalization (c_weighted / amp_norm)")
+        if cfg.safe_padding:
+            lo, hi, y, sigma = safe_bins(lo, hi, y, sigma, mask)
         if cfg.encoder == "flat":
             n = cfg.n_flat
             if y.shape[0] < n:
@@ -389,13 +446,13 @@ class DeepSetsGaussian(eqx.Module):
                 wsum = jnp.sum(wgt)
                 c = jnp.sum(wgt * yb) / wsum
                 r = yb / c - 1.0
-                s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + S_FLOOR**2)
-                x = jnp.concatenate([r / s, ((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None],
-                                     ((jnp.log(s) - LOGS_CENTRE) / LOGS_SCALE)[None]])
+                s = jnp.sqrt(jnp.sum(wgt * r * r) / wsum + cfg.s_floor**2)
+                x = jnp.concatenate([r / s, ((jnp.log(c) - cfg.logc_centre) / cfg.logc_scale)[None],
+                                     ((jnp.log(s) - cfg.logs_centre) / cfg.logs_scale)[None]])
                 return self.enc(x)
-            x = (jnp.log(jnp.maximum(y[:n], 1e-12)) - LOGC_CENTRE) / LOGC_SCALE
+            x = (jnp.log(jnp.maximum(y[:n], 1e-12)) - cfg.logc_centre) / cfg.logc_scale
             if cfg.flat_sigma:
-                sc, ss = (LOGSIG_CENTRE, LOGSIG_SCALE) if cfg.flat_sigma_scale == "own" else (LOGC_CENTRE, LOGC_SCALE)
+                sc, ss = (cfg.logsig_centre, cfg.logsig_scale) if cfg.flat_sigma_scale == "own" else (cfg.logc_centre, cfg.logc_scale)
                 x = jnp.concatenate([x, (jnp.log(jnp.maximum(sigma[:n], 1e-12)) - sc) / ss])
             return self.enc(x)
         relative = cfg.y_mode == "relative"
@@ -405,13 +462,13 @@ class DeepSetsGaussian(eqx.Module):
             if relative:
                 c = jnp.sum(jnp.where(mask, y, 0.0)) / jnp.maximum(jnp.sum(mask), 1)
                 y, sigma = y / c, sigma / c
-                extra = [((jnp.log(c) - LOGC_CENTRE) / LOGC_SCALE)[None]]
+                extra = [((jnp.log(c) - cfg.logc_centre) / cfg.logc_scale)[None]]
             elif cfg.y_mode != "toy":
                 raise ValueError(f"unknown y_mode {cfg.y_mode!r}")
             else:
                 extra = []
             t = tokens(lo, hi, y, sigma, cfg.n_freq, cfg.oracle_fbar, cfg.precision_feats, relative=relative,
-                       lam_min=cfg.lam_min, lam_max=cfg.lam_max)
+                       lam_min=cfg.lam_min, lam_max=cfg.lam_max, rel=(cfg.rel_y_scale, cfg.rel_sigma_ref, cfg.rel_w_cap))
         if cfg.encoder == "settransformer":
             h = self.enc(t, mask)
         elif cfg.encoder in ("gru", "lstm"):
@@ -424,7 +481,7 @@ class DeepSetsGaussian(eqx.Module):
                 n = jnp.maximum(jnp.sum(mask), 1)
                 mx = jnp.max(jnp.where(mask[:, None], codes, -jnp.inf), axis=0)
                 mx = jnp.where(jnp.isfinite(mx), mx, 0.0)
-                h = jnp.concatenate([h, s / n, mx, ((jnp.log(n) - LOGN_CENTRE) / LOGN_SCALE)[None]])
+                h = jnp.concatenate([h, s / n, mx, ((jnp.log(n) - cfg.logn_centre) / cfg.logn_scale)[None]])
             elif cfg.pooling != "slogsum":
                 raise ValueError(f"unknown pooling {cfg.pooling!r}")
         return jnp.concatenate([h] + extra) if extra else h
