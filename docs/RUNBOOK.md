@@ -20,6 +20,10 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   for a long time. Fix on running jobs: SIGTERM (the trainer checkpoints the current step), relaunch with `--resume`.
 - **Never edit a queue script while bash runs it**: bash reads it while running and executes garbled lines. Run queues from a copy.
 - A WSL restart clears `/tmp` (the queue copies are gone).
+- **Stopping a queue whose jobs run under `timeout`** (2026-12-22, slice 018): `timeout` puts its child in a process group of its own, so killing the
+  queue's group (`kill -TERM -- -<queue pid>`, queue started with `setsid`) stops only the bash loop; the jobs keep running. Kill the bash first
+  (else it starts the retry round), then each job's group: `for g in $(pgrep -f "^timeout .*run.py --set"); do kill -TERM -- -$g; done`. Check with
+  `pgrep -af` and `nvidia-smi`. The jobs that were running lose their unfinished work (per-planet retrievals: up to one planet per slot).
 - **Stoppable parallel batches** (slice 011, `runs/2026_12_09_atmo_deepsets/run_batch.sh` + `stop_batch.sh`): a stop *flag file* instead of
   killing PIDs (a supervisor per run sends SIGTERM; the trainer finishes the step, checkpoints, exits 3); the resume reuses the first
   code snapshot instead of re-copying `source_jax`; per-run stall watchdog and crash retries. Copy it for other parallel batches.
@@ -90,6 +94,12 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   A process can also die later with `CUDA_ERROR_UNKNOWN` inside a jitted call (2026-12-22, one of three `platon_sim.generate` runs, 30 s in): rerun it alone;
   `generate` resumes from its finished shards.
 - The GPU is shared with processes outside WSL (2026-12-03: 8.7 GB / ≈ 15 %); check `nvidia-smi` before estimating run times.
+- **GPU memory near the limit freezes the PC** (2026-12-23, slice 018): five retrieval processes on 0.2-29 µm models (up to 100k wavelengths) asked for 4-8 GB
+  each, logged `CUDA_ERROR_OUT_OF_MEMORY` for 40 min and then the screen went black (forced off). With two processes, 11.8 → 19.6 GB in 30 min and the
+  desktop almost unusable. Windows draws the screen on the same GPU: keep the total well below 24.5 GB (≤ 20 GB). **JAX keeps freed memory** (BFC
+  allocator) even with `XLA_PYTHON_CLIENT_PREALLOCATE=false`; `XLA_PYTHON_CLIENT_ALLOCATOR=platform` returns it after each op (one retrieval process:
+  ≈ 3.5 GB; a 100k-wavelength model was ready in 15 s, with five processes it took up to 8 min). For long unattended jobs add a guard that stops the queue above a total (a loop over
+  `nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits`, every 30 s, with an end condition).
 
 ## Tests
 - **JAX tests on CPU**: `JAX_PLATFORMS=cpu $JPY -m pytest tests_jax -o testpaths=tests_jax`. On the GPU `test_checkpoint_resume_equals_uninterrupted` and
@@ -176,7 +186,7 @@ Neither refers to the stale paper draft.
 - Many spectra: `platon_sim/forward.py` with `mode="map"`; `vmap` runs out of memory at 16 spectra. It uses private PLATON functions: after an
   update of PLATON run `tests_jax/test_platon_sim.py`.
 - **Retrievals:** not with PLATON's `run_dynesty` (default pressure grid, R_p at 1 bar, no He / H2 = 0.17), but dynesty on `platon_sim/forward.py`:
-  `runs/2026_12_21_nine_gas_retrieval_timing/run.py` (slice 018). Several processes side by side cost no speed (2.5 GB of GPU memory each).
+  `runs/2026_12_21_nine_gas_retrieval_timing/run.py` (slice 018). Several processes side by side cost no speed (2.5 GB of GPU memory each) **for one fixed layout** (C sets, 0.5-14 µm). Random 0.2-29 µm layouts (set A_random_snapped) build a new full-resolution model per planet: run **one** process with `XLA_PYTHON_CLIENT_ALLOCATOR=platform` (see GPU, WSL, power).
 - ABC conventions: R_p at 10 bar (`ref_pressure=1e6`; PLATON's default is 1 bar), He / H2 = 0.17, H2 and He passed as gases. T ≤ 4000 K.
 - `data/abc`: the columns `planet_mass_kg` and `planet_radius_m` are in Jupiter units; `depth` is noise-free.
 

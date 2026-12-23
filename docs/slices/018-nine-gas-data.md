@@ -374,5 +374,15 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
   (≈ 1 % of the bin width) matters at S/N of thousands. Not an error (both are exact averages over their own edges): the network must use the edges it is given.
   Notebook `notebooks/slice_018_test_sets.py` (+ `.html`): sets, every choice, the noise reasoning (test sets and training), σ per instrument, examples, checks.
 
+- 2026-12-22/23: **set D retrievals started** (Marco's OK), from the detached worktree `../Exoplanets_Marco_run018d` (`c8e6628`), its three `out/` symlinked to this
+  worktree's. **D_ariel, D_nirspec_prism, D_soss_g395h_lrs done** (100 / 100 each; five slots; median 6.1 / 6.0 / 9.8 min per planet, longest 24 / 25 / 41 min;
+  visible (S/N > 10) 64 / 59 / 66; ≈ 12 / 12 / 19 GPU-process hours). Stopped once by Marco (21:15, GPU needed; 5 PRISM planets lost) and resumed (01:49); slot logs
+  of the earlier attempts in `out/logs_before_stop/`, `logs_before_crash/`, `logs_2slots/`. Dashboard `out/progress.py` (`watch -n 30 $JPY .../progress.py`, untracked).
+  **D_random_snapped crashed the PC** (2026-12-23 ≈ 08:50, black screen, forced off): each planet needs its own full-resolution model (up to 99,556 wavelengths), the
+  five processes asked for 4-8 GB each and logged `CUDA_ERROR_OUT_OF_MEMORY` from 08:06. With two slots GPU memory grew 11.8 → 19.6 GB in 30 min (desktop almost
+  unusable), stopped. Now **one slot with `XLA_PYTHON_CLIENT_ALLOCATOR=platform`** (`out/queue_random_1slot.sh`, timeout 24 h): ≈ 7 GB total (≈ 3.5 GB for the
+  process), no OOM; planet 14 (583 bins, 99,556 wavelengths) took 45 min, 7.6 ms per likelihood. A guard (Claude session) stops the queue if the GPU total exceeds 20 GB. No result file
+  was broken by the crash (all load, `finished`). Results not analyzed yet. RUNBOOK: stopping queues with `timeout`, GPU memory and the platform allocator.
+
 ## Outcome
 (open)
