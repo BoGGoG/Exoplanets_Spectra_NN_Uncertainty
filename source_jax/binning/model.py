@@ -377,8 +377,12 @@ class DeepSetsGaussian(eqx.Module):
 
     def spectrum_norm(self, lo, hi, y, mask):
         """(c, s) of the slice 012 normalization: c = mean depth (weighted by bin width in log lambda with c_weighted), s = weighted sd of
-        y / c - 1 with floor S_FLOOR (amp_norm; else 1)."""
+        y / c - 1 with floor S_FLOOR (amp_norm; else 1). With signed_norm: (c, A) of ``signed_moments``, what ``_tokens_v2`` expects as norm."""
         cfg = self.cfg
+        if cfg.signed_norm:
+            if cfg.safe_padding:                  # as in summary: padded bins may hold anything
+                lo, hi, y, _ = safe_bins(lo, hi, y, y, mask)
+            return self.signed_moments(lo, hi, y, mask)
         wgt = jnp.where(mask, jnp.log(hi / lo), 0.0) if cfg.c_weighted else mask.astype(y.dtype)
         wsum = jnp.maximum(jnp.sum(wgt), 1e-30)
         c = jnp.sum(wgt * jnp.where(mask, y, 0.0)) / wsum

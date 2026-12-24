@@ -187,3 +187,28 @@ def test_noise_and_reproducibility():
     np.testing.assert_allclose(np.quantile(np.log(per["level"]), 0.5), np.log(50), atol=0.05)
     with pytest.raises(ValueError, match="longest class"):
         B.split(np.array([10, 90]), [(64, 4)])
+
+
+def test_load_first_shard_by_shard(tmp_path):
+    """Slice 020: the first n spectra across shards, equal to the whole set; no array larger than the result plus one shard."""
+    import json
+    import tracemalloc
+
+    db = nine.database(90, 3, cells=40_000)               # large enough that the arrays outweigh the edges in meta.json
+    for i in range(3):
+        q = slice(30 * i, 30 * (i + 1))
+        np.savez(tmp_path / f"shard_{i:05d}.npz", depth=db.packed[q], offset=db.offset[q], step=db.step[q], theta=db.theta[q], rp=np.zeros(30))
+    lim = dict(planet_ranges=dict(T=[300.0, 3000.0]), log_x={n[4:]: [-9.0, -3.0] for n in db.names[1:]})
+    (tmp_path / "meta.json").write_text(json.dumps(dict(config=lim, param_names=db.names, edges_um=db.edges.tolist(), platon_commit="test")))
+    for n in (1, 30, 31, 75, 90):
+        got = B.Database.load(tmp_path, n)
+        for k in ("packed", "offset", "step", "theta"):
+            a, b = getattr(got, k), getattr(db, k)[:n]
+            assert a.dtype == b.dtype and np.array_equal(a, b), (n, k)
+    tracemalloc.start()
+    B.Database.load(tmp_path, 90)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 1.8 * db.packed.nbytes                       # measured 1.59 (result + one of three shards + overhead); the old loader needed 2.0
+    with pytest.raises(ValueError, match="only 90"):
+        B.Database.load(tmp_path, 91)

@@ -257,6 +257,42 @@ def test_rescue_with_one_member(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "a/result.json").read_text())["rescues"] == [1]
 
 
+def test_one_run_per_directory(parent, tmp_path):
+    """Slice 020: a second training on the same directory is refused, a leftover checkpoint too; a refused start leaves nothing behind."""
+    out = tmp_path / "out"
+    with T._locked(out):
+        with pytest.raises(RuntimeError, match="another training"):
+            run(out)
+        assert [p.name for p in out.iterdir()] == [".lock"]
+    assert not out.exists()
+    shutil.copytree(parent / "ckpt", out / "ckpt")             # config.json lost: refused, and with --resume still compared with the checkpoint
+    with pytest.raises(FileExistsError):
+        run(out)
+    with pytest.raises(ValueError, match="resume: these settings differ"):
+        run(out, replace(TINY, lr=1e-3), resume=True)
+    assert state(out) == state(parent)
+    with pytest.raises(ValueError):
+        run(tmp_path / "new", replace(TINY, n_train=61))
+    assert not (tmp_path / "new").exists()
+
+
+class LateBadStep(B.Steps):
+    def step(self, s):
+        out = super().step(s)
+        if s == 10:
+            out[0]["y"] = np.full_like(out[0]["y"], np.nan)
+        return out
+
+
+def test_rejected_limit_in_a_short_last_window(tmp_path):
+    """Slice 020: 12 steps, evaluation every 9: one bad step (2 members) in the last window of 3 is below the limit of 0.12 x 9 x 2 = 2.16 updates (before: 2 of 6 = 33 % stopped it)."""
+    t = replace(TINY, eval_every=9, max_rejected=0.12)
+    assert run(tmp_path / "a", t, make_steps=LateBadStep) is not None
+    assert history(tmp_path / "a")[-1]["rejected"] == [[10, 0], [10, 1]]
+    with pytest.raises(RuntimeError, match="rejected since step 10"):
+        run(tmp_path / "b", replace(t, max_rejected=0.1), make_steps=LateBadStep)
+
+
 def test_loss_falls(tmp_path):
     """It learns: from the untrained network to below the prior's score would take longer; here the validation score must drop clearly."""
     run(tmp_path / "a", replace(TINY, n_members=1, steps=150, eval_every=50, checkpoint_every=0, batch_size=40, warmup=10))

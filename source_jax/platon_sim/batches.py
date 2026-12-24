@@ -72,18 +72,26 @@ class Database:
 
 
 def _load_first(path, n):
+    """The first n spectra. The arrays are allocated once and filled shard by shard: peak memory = the result plus one shard."""
     import json
     meta = json.loads((path / "meta.json").read_text())
-    parts, have = [], 0
-    for f in sorted(path.glob("shard_*.npz")):
-        if have >= n:
+    files, sizes = sorted(path.glob("shard_*.npz")), []
+    for f in files:                               # sizes from the headers, before anything is allocated
+        if sum(sizes) >= n:
             break
+        head = generate._headers(f)
+        sizes.append(head["theta"][0][0])
+    if sum(sizes) < n:
+        raise ValueError(f"{path} has only {sum(sizes)} spectra, {n} wanted")
+    d = {k: np.empty((n, *head[k][0][1:]), head[k][1]) for k in ("depth", "offset", "step", "theta")}
+    start = 0
+    for f, size in zip(files, sizes):             # without strict: files after the last one needed are not opened
+        take = min(size, n - start)
         with np.load(f) as s:
-            parts.append({k: s[k][:n - have] for k in ("depth", "offset", "step", "theta")})
-        have += len(parts[-1]["theta"])
-    if have < n:
-        raise ValueError(f"{path} has only {have} spectra, {n} wanted")
-    return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}, meta
+            for k in d:
+                d[k][start:start + take] = s[k][:take]
+        start += take
+    return d, meta
 
 
 @dataclass

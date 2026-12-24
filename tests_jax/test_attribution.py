@@ -87,3 +87,20 @@ def test_sigma_attribution_completeness_and_baselines():
     a = attribute(models, LO, HI, Y, S, M, n_steps=8, chunk=2)
     b = attribute(models, LO, HI, Y, S, M, n_steps=8, chunk=2, wrt="y", sigma_base="flat")
     np.testing.assert_array_equal(a["ig"], b["ig"])
+
+
+def test_signed_normalization():
+    """Slice 020: spectrum_norm of a signed_norm network is (c, A); passing it back changes nothing, and the attributions are complete."""
+    from . import nine
+    from source_jax.platon_sim import train as T
+
+    cfg = nine.model_config("settransformer")
+    models = T.init_ensemble(cfg, 2, jax.random.PRNGKey(0))
+    LO, HI, Y, S, M = _batch()
+    LO, HI, Y, S = (jnp.asarray(a, jnp.float32) for a in (LO, HI, Y, S))
+    model = DeepSetsGaussian(cfg, key=jax.random.PRNGKey(0))
+    norm = model.spectrum_norm(LO[0], HI[0], Y[0], M[0])
+    for a, b in zip(model(LO[0], HI[0], Y[0], S[0], M[0]), model(LO[0], HI[0], Y[0], S[0], M[0], norm=norm)):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    r = attribute(models, LO, HI, Y, S, M, n_steps=64, mode="frozen", chunk=2)
+    assert np.all(np.abs(r["err"]) <= 0.02 * np.maximum(np.abs(r["f"] - r["f0"]), 0.1))

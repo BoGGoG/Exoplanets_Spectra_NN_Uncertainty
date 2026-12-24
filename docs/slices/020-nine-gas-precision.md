@@ -28,6 +28,19 @@ Error of the first row ≈ 0.05 in both numbers (redrawing the planets); runs ar
 - **An ensemble helps the center, not the width.** It is no substitute.
 - **S/N > 1000 is a separate regime** (3 % of the validation spectra, only 6 planets here): retrieval sd often < 0.01 of the prior sd. The stored R = 5,000 spectra are also inexact there (018: up to 3 σ per bin with exact edges). Reported, **not a target**.
 
+## Four tests on the existing networks (2026-12-24, CPU, no training)
+`runs/2026_12_24_nine_gas_precision/` (`predict.py`, `why.py` → `out/why.txt`). They rank the levers; they do not prove one.
+
+1. **Error that moves with the noise, error that stays:** both present. S/N 10–300: no clear split. **S/N > 300: the part that stays grows** (1.7 retrieval sd at 300–1000, 6 above), the part that moves does not (1.1).
+2. **Two networks make mostly the same error:** ≈ **70 %** of the squared distance to the retrieval is shared at S/N 10–1000, also between the 300k and the 75k network.
+   → **More networks do not reach the center target:** expected 0.45 for one, 0.40 for five, 0.38 for infinitely many (target 0.3).
+3. **Where:** the error grows with S/N. The number of bins alone shows no clear weak spot. Shared error: Ariel 0.41, PRISM 0.53, SOSS + G395H + LRS 0.69 (few planets per class; the last is outside the training layouts).
+   **Unseen planets cost little:** 0.033 ± 0.024 nats at 300k. No sign of memorized planets.
+   **But this does not rule out more planets:** at 75k the cost was as small (0.020 ± 0.026), and 300k planets still gave 0.12, even on planets both networks had seen.
+4. **Informative spectra are not rare:** S/N 30–1000 is 28 % of a step. **Variant A only makes it 34 %**; all spectra from 5–50 ppm would make it 41 %.
+
+**Reading (inference):** a shared error that is as large on seen planets points to training length, network size or design rather than to luck or memorization. So B and D move up, A moves last.
+
 ## Plan: which lever helps?
 One network per variant, seed 0, everything else as in 019. **Reference: the five single networks of plan B** (their scatter = what is luck). Each GPU run only with Marco's OK.
 
@@ -38,7 +51,8 @@ One network per variant, seed 0, everything else as in 019. **Reference: the fiv
 | C | **600k planets** (300k new, seed 3) | does the gain 75k → 300k go on? | ≈ 3.9 h + 9 min | **disk: 16 GB of 30 GB free; RAM: ≈ 30 GB of 54 GB**, not next to other large jobs |
 | D | **Larger network** (d 256, 4 layers) | can it represent the answer? | probe first (short) | gained ≤ 1 % in 012, on simpler spectra and five molecules |
 
-- Order A, C, B, D: cheap first. After each: result to Marco, then the next.
+- **Order (proposal after the four tests): B, D, C, A.** Before: A, C, B, D (cheap first). After each: result to Marco, then the next.
+  A is cheap but changes the training data little; C is supported by 75k → 300k only and needs half of the free disk.
 - **Then combine** what helped in one run (a gain may not add up), and train the final ensemble with that recipe.
 - Not enough after A–D: a network for Ariel bins only shows whether the price is "any binning" (proposal then, not now).
 
@@ -57,9 +71,9 @@ One network per variant, seed 0, everything else as in 019. **Reference: the fiv
 ## Steps
 - [ ] 0. Marco reviews this plan; plan B and the final evaluation of 019 are done.
 - [ ] 1. CPU: worktree; option for the noise levels (A) and for two data directories (C), with tests; `gap.py` into the standard report; reference table from seeds 0–4.
-  **Trainer fixes from the review of 2026-12-24:** `batches._load_first` needs twice the RAM while loading (600k planets: ≈ 60 GB, so C cannot run without the fix: fill one array shard by shard);
+  **Trainer fixes from the review of 2026-12-24 (written and tested 2026-12-24, not committed; the options for A and C are not started):** `batches._load_first` needs twice the RAM while loading (600k planets: ≈ 60 GB, so C cannot run without the fix: fill one array shard by shard);
   a lock per output directory; refuse a leftover `ckpt/` without `--resume`; the limit for rejected updates also in a short last window; `spectrum_norm` for `signed_norm` networks (integrated gradients are wrong there).
-- [ ] 2. Variants A, C, B, D, one at a time.
+- [ ] 2. Variants B, D, C, A (proposal), one at a time.
 - [ ] 3. Combined recipe, one network. Target reached?
 - [ ] 4. Final ensemble (how many networks: decide from plan B). Widths too large in 019's ensemble of two: correct them on validation data or not?
 - [ ] 5. New test planets and retrievals; freeze; final evaluation, once.
@@ -68,11 +82,15 @@ One network per variant, seed 0, everything else as in 019. **Reference: the fiv
 **GPU total:** A–C ≈ 19.4 h, plus D, the combined run and the ensemble (at 019's 3.9 h per network ≈ 20 h for five; about 3 × that if 300k steps are needed) and ≈ 5 h of retrievals.
 
 ## Questions for Marco
+0. New order B, D, C, A? It starts with the most expensive run (≈ 11.6 h).
 1. Are the target (1.15 / 0.3) and the S/N range 10–1000 what you mean by precision?
 2. Variant C needs half of the free disk: free space first, or replace planets during training instead of storing more (more code)?
 3. New retrievals at the end: yes, and is 100 planets on two sets enough?
 
 ## Log
 - 2026-12-24: Marco: precision first, then WASP-39b. Gap measured, plan drafted. No code, no runs.
+- 2026-12-24 (night): Marco's OK for the four tests, the revision of this plan and the trainer fixes. Worktree created from 019 at `4ddaee6` (before 019 is finished: rebase later). Fixes: loader fills one array shard by shard;
+  `OUT/.lock`; leftover `ckpt/` refused without `--resume`, and with it compared even if config.json is lost; rejected updates limited by their number per full window (Claude's reading of the review point: one rejected update stopped a run in a short last window);
+  `spectrum_norm` gives (c, A) for `signed_norm` networks. Four new tests; all 28 test files of `tests_jax` pass on the CPU.
 
 ## Outcome

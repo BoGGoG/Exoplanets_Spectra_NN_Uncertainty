@@ -1753,3 +1753,10 @@ deterministic GPU ops. **Development data only.** Loss = `nll_val`, nats per spe
 - 68 % interval on the same parameters (twins of A-C, mean of 10 / 30 / 100 ppm): MIRI MRS 61.9 / 61.1 → 64.0, MIRI LRS 64.2 / 65.6 → 67.1, G140H 64.9 / 63.8 → 65.9, G395H 65.4 / 64.9 → 67.5, G235H 65.1 / 67.7 → 69.2.
   **Now too wide:** random bins 69.2 / 67.9 → 72.7, Ariel 71.0 / 70.4 → 74.2, PRISM 69.2 / 70.0 → 73.8, SOSS 69.4 / 69.2 → 75.1, SOSS+G395H+LRS 68.6 / 66.7 → 73.7.
 - T against the retrieval, SOSS+G395H+LRS, all planets: center 0.37 / 0.33 → 0.26 (target 0.3 met), width 1.20 / 1.20 → 1.22 (limit 1.2, just missed). Visible planets: center 0.53 / 0.61 → 0.48, width 1.35 / 1.37 → 1.38.
+
+## 2026-12-24: slice 020, before any run: why is the network less precise than the retrieval?
+`runs/2026_12_24_nine_gas_precision/` (`predict.py`, `why.py`, `out/why.txt`; CPU, development data, no training). Networks: 019's 300k seeds 0 and 1, 75k seed 0. Unit: retrieval sd; parameters with retrieval sd < 0.3 prior sd, visible planets, robust sd.
+- 24 new noise draws per retrieval planet, S/N 10-1000 (300k seed 0): sd of the network mean over the draws 1.06 ± 0.02, error left after averaging them 1.09 ± 0.08. S/N 300-1000: 1.11 / 1.71 ± 0.41; > 1000: 1.10 / 6.1 ± 1.4. The retrieval's own error on its one draw: 0.97 ± 0.05.
+- Distance to the retrieval shared by the two 300k seeds: 71 ± 5 % of the squared error (300k / 75k: 71 ± 4 %). Expected median center for 1 / 2 / 5 / infinitely many networks: 0.45 / 0.42 / 0.40 / 0.38 (measured 0.48 / 0.42).
+- Unseen against seen planets (10,000 each, same layouts and noise; difficulty removed with the other training size): +0.020 ± 0.026 nats at 75k, +0.033 ± 0.024 at 300k. 75k minus 300k on planets seen by both: +0.118.
+- S/N 30-1000 in a training step: 28 %; half of the spectra from 5-50 ppm: 34 %; all from 5-50 ppm: 41 %.

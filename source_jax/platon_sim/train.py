@@ -13,7 +13,9 @@ Scores (R9; densities of ``density.py``, nats per unit prior cube, so the prior 
 - ``nll_train``: the same function on ``n_val`` fixed training planets. nll_train against nll_val shows memorized planets, nothing else.
 
 Rejected updates (R3): if the gradient norm, the loss or a new weight of a member is not finite, its weights, Adam moments and EMA stay bit for bit;
-the other members and the step count go on. Logged with the step; more than ``max_rejected`` of the updates between two evaluations stops the run.
+the other members and the step count go on. Logged with the step; more than ``max_rejected`` x ``eval_every`` x members of them between two evaluations stop the run
+(the same number in a shorter last window).
+One training per OUT: ``OUT/.lock``. OUT with a config.json or a ckpt/ is refused without ``--resume``.
 Rescue: a member whose nll_val is not finite or more than ``rescue_margin`` above its own best goes back to its last healthy evaluation.
 
 Ways to continue (R4). config.json is written at the start and stored in every checkpoint:
@@ -29,6 +31,7 @@ Writes OUT/config.json, history.jsonl, ckpt/, best_{raw,ema}.eqx, ensemble_last.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -37,6 +40,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from functools import lru_cache, partial
 from pathlib import Path
@@ -298,13 +302,35 @@ def _copy_origin(out, parent):
 
 # ------------------------------------------------------------------------------------------------------------------------ train
 
-def train(scfg: SetConfig, tcfg: TrainConfig, noise: batches.NoiseConfig, out: Path, *, dbs=None, log=print, resume=False, stop_at=None, should_stop=None,
-          stop_after=None, make_steps=batches.Steps):
+@contextmanager
+def _locked(out):
+    """Only one training per output directory: OUT/.lock is locked until the end of the process (also after a crash). A start that is refused leaves no directory behind."""
+    out.mkdir(parents=True, exist_ok=True)
+    f = (out / ".lock").open("w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        raise RuntimeError(f"another training is writing to {out}") from None
+    try:
+        yield
+    finally:
+        if [p.name for p in out.iterdir()] == [".lock"]:
+            (out / ".lock").unlink()
+            out.rmdir()
+        f.close()
+
+
+def train(scfg: SetConfig, tcfg: TrainConfig, noise: batches.NoiseConfig, out: Path, **kw):
     """Returns the selected ensemble, or None if stopped (``stop_at`` step or ``should_stop()``: with a checkpoint; ``stop_after``: without, a crash in tests).
-    dbs = (training, validation) ``Database`` instead of the paths of tcfg."""
-    out = Path(out)
-    if (out / "config.json").exists() and not resume:
-        raise FileExistsError(f"{out} already holds a run: use --resume or another directory")
+    dbs = (training, validation) ``Database`` instead of the paths of tcfg. Options: see ``_train``."""
+    with _locked(Path(out)):
+        return _train(scfg, tcfg, noise, Path(out), **kw)
+
+
+def _train(scfg, tcfg, noise, out, *, dbs=None, log=print, resume=False, stop_at=None, should_stop=None, stop_after=None, make_steps=batches.Steps):
+    if not resume and ((out / "config.json").exists() or (out / "ckpt").exists()):
+        raise FileExistsError(f"{out} already holds a run (config.json or ckpt/): use --resume or another directory")
     t_load = time.time()
     tdb, vdb = dbs if dbs else (batches.Database.load(tcfg.train_data, tcfg.n_train), batches.Database.load(tcfg.val_data, tcfg.n_val))
     if len(tdb.theta) < tcfg.n_train or min(tcfg.n_train, len(vdb.theta)) < tcfg.n_val:
@@ -316,7 +342,7 @@ def train(scfg: SetConfig, tcfg: TrainConfig, noise: batches.NoiseConfig, out: P
 
     # what the run starts from: nothing, a parent, or its own checkpoint
     own = json.loads((out / "ckpt/state.json").read_text()) if (out / "ckpt/state.json").exists() else None
-    if resume and (out / "config.json").exists():
+    if resume and (own or (out / "config.json").exists()):
         saved = own["config"] if own else _parent_config(out / "config.json")
         _refuse(differences(saved, config, RESUME_FREE)[0], "resume")
         config["parent"] = saved["parent"]
@@ -413,9 +439,9 @@ def train(scfg: SetConfig, tcfg: TrainConfig, noise: batches.NoiseConfig, out: P
                            grad_norm_max=w[:, 1].max(0).tolist(), clipped=float((w[:, 1] > tcfg.grad_clip).mean()),
                            rejected=[[int(first + i), int(k)] for i, k in np.argwhere(bad)])
                 window = []
-                if bad.mean() > tcfg.max_rejected:
+                if bad.sum() > tcfg.max_rejected * tcfg.eval_every * tcfg.n_members:       # a count, so one rejected update cannot stop a run in a short last window
                     _append(out, rec)
-                    raise RuntimeError(f"step {s}: {bad.sum()} of {bad.size} updates rejected since step {first} (limit {tcfg.max_rejected:.1%}); [step, member]: {rec['rejected'][:20]}")
+                    raise RuntimeError(f"step {s}: {bad.sum()} of {bad.size} updates rejected since step {first} (limit {tcfg.max_rejected:.1%} of {tcfg.eval_every} steps); [step, member]: {rec['rejected'][:20]}")
                 rec["val"] = score(models, val)
                 if tcfg.rescue_margin > 0:
                     sick = sick_members(rec["val"]["nll_members"], member_best, tcfg.rescue_margin)
