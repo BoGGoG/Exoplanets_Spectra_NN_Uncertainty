@@ -387,7 +387,13 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 - 2026-12-23 17:04: **D queue stopped** (Marco: GPU for training plots for the supervisor; resume 2026-12-24 or later). D_random_snapped 44 / 100 (planet 44 lost
   after 40 min). One slot ran 09:43-17:04: 23 planets, ≈ 18 min per planet wall clock, GPU total ≈ 7 GB with the queue alone, no OOM.
 - 2026-12-24: D queue resumed 21:31 (one slot). Step 10 started: coverage of the three finished D sets (`check_d.py`, RESULTS). The low Ariel coverage (62.8 %) is mostly the draw of the 100 planets.
-  Open in step 10: D_random_snapped (then `check_d.py D_random_snapped`), notebook section, Outcome.
+  Notebook section 7 (coverage, measured parameters, time, error of ln Z) added for the three finished sets.
+  Open in step 10: D_random_snapped (then `check_d.py D_random_snapped`), Outcome.
 
 ## Outcome
-(open)
+(open; draft by Claude, 2026-12-24)
+- **Database:** 300k / 10k / 10k noise-free spectra with nine gases, 0.2-29 um, stored at R = 5,000, 16 GB; any binning is made during training.
+- **Test sets:** A-C (14 sets, 10,000 planets, 10 / 30 / 100 ppm) and D (100 planets on four binnings, full resolution) with PLATON retrievals.
+- **Retrievals:** three of four sets finished; no evidence of a problem in their coverage (corrected 65.3 / 67.6 / 69.6 % in the 68 % interval).
+- **Limits:** exact edges are not resolved by the stored cells in very deep spectra (up to 3 sigma per bin at 30 ppm); no clouds, no realistic instrument noise.
+- **Missing:** D_random_snapped.

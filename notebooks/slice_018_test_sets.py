@@ -25,7 +25,7 @@ def _():
     plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": MUTED, "grid.color": GRID, "legend.frameon": False})
     RUN = ROOT / "runs/2026_12_22_nine_gas_test_sets"
-    return BLUE, MUTED, ORANGE, PALE, RUN, json, mo, np, plt, testsets
+    return BLUE, MUTED, ORANGE, PALE, ROOT, RUN, json, mo, np, plt, testsets
 
 
 @app.cell
@@ -58,7 +58,7 @@ def _(info, mo):
     - **{_nd} sets D** for the PLATON retrievals: planets 0–99 of these, on the bins, σ and noise of four A–C sets, but computed at **full resolution** (section 5).
     - Every set at **three noise levels, 10 / 30 / 100 ppm**; noise drawn once and stored, the noise-free values too. {_gb:.1f} GB in `runs/2026_12_22_nine_gas_test_sets/out/`.
     - Made by `runs/2026_12_22_nine_gas_test_sets/make.py` (CPU, minutes); recipe in `source_jax/platon_sim/testsets.py`; read with `testsets.read(path, level=30)`.
-    - Sections: 1. the sets · 2. every choice · 3. the noise (test sets and training) · 4. examples · 5. set D: full resolution · 6. checks.
+    - Sections: 1. the sets · 2. every choice · 3. the noise (test sets and training) · 4. examples · 5. set D: full resolution · 6. checks · 7. the retrievals on set D.
     """)
 
 
@@ -321,6 +321,67 @@ def _(info, load, mo, np, testsets):
         *_rows,
     ]
     mo.md("\n".join(_lines))
+
+
+@app.cell
+def _(ROOT, np):
+    # Only the three finished instrument sets: D_random_snapped stays sealed for slice 019 until its network is frozen
+    RETRIEVED = {"D_ariel": "Ariel", "D_nirspec_prism": "NIRSpec PRISM", "D_soss_g395h_lrs": "SOSS + G395H + LRS"}
+    _dir = ROOT / "runs/2026_12_22_nine_gas_retrievals/out"
+    _low, _high = np.array([300.0, *[-9.0] * 9]), np.array([3000.0, *[-3.0] * 9])
+    retrieved = {}
+    for _s in RETRIEVED:
+        _rows = []
+        for _i in range(100):
+            with np.load(_dir / _s / f"planet{_i}_live250_seed0.npz") as _z:
+                _w, _x = _z["weights"], (_z["samples"][:, :10] - _low) / (_high - _low)
+                _m = _w @ _x / _w.sum()
+                _sd = np.sqrt(_w @ (_x - _m) ** 2 / _w.sum()) * np.sqrt(12)
+                _rows.append(dict(sd=_sd, q=_z["quantile_of_truth"][:10], sn=float(_z["sn"]), visible=bool(_z["visible"]), minutes=float(_z["seconds"]) / 60, calls=int(_z["calls"]),
+                                  n_eff=float(_z["n_eff"]), logz=float(_z["logz"]), logzerr=float(_z["logzerr"]), finished=bool(_z["finished"])))
+                param_names = [str(_n) for _n in _z["names"][:10]]
+        retrieved[_s] = {_k: np.array([_r[_k] for _r in _rows]) for _k in _rows[0]}
+    return RETRIEVED, param_names, retrieved
+
+
+@app.cell
+def _(RETRIEVED, mo, np, retrieved):
+    _pct = lambda v: f"{100 * v.mean():.1f} ± {100 * v.std() / np.sqrt(len(v)):.1f}"
+    _rows = []
+    for _k, _name in RETRIEVED.items():
+        _d = retrieved[_k]
+        _hit68, _hit90 = (np.abs(_d["q"] - 0.5) < 0.6827 / 2).mean(1), (np.abs(_d["q"] - 0.5) < 0.45).mean(1)
+        _rows.append(f"| {_name} | {_d['finished'].sum()} | {_d['visible'].sum()} | {(_d['sd'] < 0.3).sum()} | {_pct(_hit68)} | {_pct(_hit90)} | "
+                     f"{np.median(_d['minutes']):.1f} ({_d['minutes'].max():.0f}) | {np.median(_d['calls']) / 1e3:.0f}k | {np.median(_d['n_eff']):,.0f} | {np.median(_d['logzerr']):.2f} |")
+    mo.md("## 7. The retrievals on set D\n\n"
+          "- **What:** nested sampling with PLATON on 100 test planets per set, 30 ppm, all 13 parameters free. They are the reference for the networks.\n"
+          "- **Found: no evidence of a problem.** The truth lies in the 68 % interval a little too rarely, but the three sets share the same 100 planets, and most of it is the draw of these planets"
+          " (corrected: 65.3 / 67.6 / 69.6 %, `check_d.py`).\n"
+          "- **Not shown:** D_random_snapped (still running; sealed until the slice 019 network is frozen).\n\n"
+          "| set | finished | visible (S/N > 10) | measured parameters (of 1,000) | truth in 68 % interval | in 90 % | minutes per planet, median (max) | likelihoods | effective samples | error of ln Z |\n"
+          "|---|---|---|---|---|---|---|---|---|---|\n" + "\n".join(_rows)
+          + "\n\n- *Measured* = posterior sd < 0.3 × prior sd. T and the nine gases only. ± = planets as units. Minutes with five retrievals side by side.")
+
+
+@app.cell
+def _(BLUE, MUTED, ORANGE, PALE, RETRIEVED, np, param_names, plt, retrieved):
+    _fig, _axes = plt.subplots(1, 2, figsize=(14, 3.8), width_ratios=(3, 2))
+    _x = np.arange(len(param_names))
+    for _j, ((_k, _name), _c) in enumerate(zip(RETRIEVED.items(), (PALE, BLUE, ORANGE))):
+        _d = retrieved[_k]
+        _axes[0].bar(_x + 0.27 * (_j - 1), (_d["sd"][_d["visible"]] < 0.3).mean(0) * 100, 0.25, color=_c, label=_name)
+        _q = np.sort(np.abs(_d["q"] - 0.5).ravel() * 2)
+        _axes[1].plot(_q * 100, 100 * (np.arange(1, len(_q) + 1) / len(_q) - _q), color=_c, lw=1.8, label=_name)
+    _axes[0].set_xticks(_x, [_n.replace("log_", "") for _n in param_names])
+    _axes[0].set_ylabel("visible planets (%)")
+    _axes[0].set_title("How often is a parameter measured? (posterior sd < 0.3 prior sd)", loc="left", fontsize=10)
+    _axes[0].legend(fontsize=8)
+    _axes[1].axhline(0, color=MUTED, lw=1, ls="--")
+    _axes[1].set_xlabel("content of the central interval (%)")
+    _axes[1].set_ylabel("truth inside − expected (points)")
+    _axes[1].set_title("Coverage of every interval (below 0: too narrow, or an unlucky draw)", loc="left", fontsize=10)
+    _fig.tight_layout()
+    _fig
 
 
 if __name__ == "__main__":
