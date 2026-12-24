@@ -234,6 +234,11 @@ Review of `source_jax/binning/model.py` and the 011-015 docs; no bugs found (att
 - **Fixed test sets vs training range:** `mixed_layout` caps R at 300, the stored R = 5,000 was chosen for gratings (R ≈ 3,700). Fixed test sets with exact grating
   edges would be far outside the training layouts: test at R ≤ 300, or decide whether high-resolution training is a goal.
 
+## Repulsive ensemble for the nine-gas network (Marco 2026-12-24; own slice, after 019)
+- The nine-gas trainer has no repulsion. Repulsion needs joint training: five networks at once ≈ 13–14 h per 100k steps, plus the cost of the repulsion.
+- Known: on the training batch no benefit (005, 006); at unlabeled spectra off the training data it helps (008; β was tuned on the judged region). So: repel at unlabeled spectra, e.g. like WASP-39b's.
+- Reference: the plain five-network ensemble of slice 019 (single runs, seeds 0–4). Open: strength β, which unlabeled spectra, an off-data test for this network.
+
 ## Nine-gas training noise: measure the effect of curve and scatter (slice 019; Marco 2026-12-23)
 - [ ] **If there is time.** Half of the training spectra get σ × smooth curve × scatter per bin (recipe: slice 019). The 50 % split and the sizes are guesses, the effect is unknown.
   Test: two one-member networks, equal except for the noise (plain rule only / half and half), on validation planets with (1) plain-rule noise = the cost,

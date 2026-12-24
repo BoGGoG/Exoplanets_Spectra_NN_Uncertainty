@@ -256,5 +256,7 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-23/24: Marco: commit and train overnight. Queue from the detached worktree `../Exoplanets_Marco_run019` (`0e6de23`): 300k s0, 75k s0, 300k s1 done, no crash, rescue or rejected update; 75k s1 skipped (would have ended after 09:00). The 018 D queue was stopped for it at 44 / 100 (Marco).
 - 2026-12-24: evaluation on development data: network against retrieval, the horizontal line (no information), confident misses with new noise, twins of A–C from validation planets. **The sealed sets were not read.** Marco likes the plots: keep them for all future runs (`report.sh`, RUNBOOK).
 - 2026-12-24: withdrawn: "the gap of 0.16 between validation and training loss is probably memorization". It is the same with 75k planets, each seen four times as often.
+- 2026-12-24: probe for five members at once (`out_probe5/`, 13.5 min): 437 ms per step, evaluation 10 s, peak 2.3 GB, 0 rejected updates, repeat and resume bit for bit equal; 100k steps ≈ 12.2 h.
+- 2026-12-24: Marco agreed to plan B for step 6: seeds 2, 3, 4 as single runs (≈ 11.6 h), together with seeds 0 and 1 the plain ensemble. Start in the next session. Marco asked about repulsion: the trainer has none; later as its own slice (IDEAS).
 
 ## Outcome
