@@ -32,8 +32,9 @@ def test_combined_equals_single_networks(tmp_path):
     for bad in (["a", "a"], ["a"], ["a", "same_seed"], ["a", "other_lr"]):
         with pytest.raises(ValueError):
             ensemble.combine(tmp_path / "bad", [tmp_path / n for n in bad])
-    with pytest.raises(FileExistsError):                       # never over a trained network
-        ensemble.combine(tmp_path / "a", [tmp_path / "a", tmp_path / "b"])
+    for old in ("a", "ab"):                                    # never over a trained network or an evaluated ensemble
+        with pytest.raises(FileExistsError):
+            ensemble.combine(tmp_path / old, [tmp_path / "a", tmp_path / "b"])
 
 
 def test_moments_and_pit_against_samples():

@@ -58,6 +58,9 @@ def outliers(run, models, config, n, limit=4.0, draws=200):
     mean, sd = density.moments(dev["val_mu"], dev["val_L"])
     pull = (dev["val_z"] - mean) / sd
     spec, par = np.nonzero((sd < 0.3) & (np.abs(pull) > limit))
+    if not len(spec):                                                                        # nothing to look at: empty columns
+        np.savez(run / "outliers.npz", spectrum=spec, parameter=par, **{k: np.empty(0) for k in ("z", "mu", "sd", "pull", "again", "mu_clean", "sd_clean", "pull_new_median")})
+        return print(f"no detected parameter is off by more than {limit:g} sd")
     where = {}
     for b in B.fixed_set(db, t["n_val"], T.VAL_SEED, B.NoiseConfig(**config["noise"]), t["classes"]):
         where |= {int(b["rows"][i]): (b, i) for i in np.flatnonzero(b["real"]) if b["rows"][i] in spec}

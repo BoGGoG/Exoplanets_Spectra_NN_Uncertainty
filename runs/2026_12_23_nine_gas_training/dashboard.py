@@ -20,7 +20,8 @@ def history(name):
     f, out = OUT / name / "history.jsonl", []
     for line in f.read_text().splitlines() if f.exists() else []:
         try:
-            out.append(json.loads(line))
+            r = json.loads(line)
+            out += [r] if "val" in r else []        # the last record of an aborted try has no scores
         except json.JSONDecodeError:               # being written
             pass
     return out, (f.stat().st_mtime if f.exists() else 0)

@@ -51,6 +51,7 @@ def _(OUT, RUN, density, json, np):
             ("gauss_n300k_s2", "300k planets, seed 2", "300k", ":"), ("gauss_n300k_s3", "300k planets, seed 3", "300k", "-."), ("gauss_n300k_s4", "300k planets, seed 4", "300k", (0, (1, 3)))]
     members = json.loads((OUT / RUN / "members.json").read_text()) if (OUT / RUN / "members.json").exists() else [RUN]      # more than one: a combined ensemble
     hist = {_n: [json.loads(_x) for _x in (OUT / _n / "history.jsonl").read_text().splitlines()] for _n, *_ in RUNS if (OUT / _n / "history.jsonl").exists()}
+    hist = {_n: [_r for _r in _h if "val" in _r] for _n, _h in hist.items()}      # the last record of an aborted try has no scores
     finished = [_n for _n in hist if (OUT / _n / "result.json").exists()]
     with np.load(OUT / RUN / "dev.npz") as _f:
         dev = {_k: _f[_k] for _k in _f.files}

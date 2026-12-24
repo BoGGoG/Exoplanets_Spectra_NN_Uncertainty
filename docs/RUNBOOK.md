@@ -64,7 +64,9 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
   First figure = "does it give usable answers?" (same answer as the retrieval; right when it claims to know). Finished runs only.
 - **Ensemble of single networks:** `JAX_PLATFORMS=cpu PYTHONPATH=. $JPY -m source_jax.platon_sim.ensemble $O/<ensemble> $O/<run> $O/<run> ...` (`O=runs/2026_12_23_nine_gas_training/out`; refuses runs that differ in more than the seed),
   then the same `report.sh <ensemble>` (≈ 4 min for two networks). Every single network needs its own report first: `compare.py` puts them next to the ensemble (notebook section 9).
-- It reads development data only: validation planets (also as twins of the sets A–C) and D_ariel, D_nirspec_prism, D_soss_g395h_lrs. **Never point it at the sealed sets** (A–C of the test planets, D_random_snapped).
+- **Final evaluation (once, only with Marco's OK):** `PYTHONPATH=. $JPY runs/2026_12_23_nine_gas_training/final_eval.py rehearse|freeze|run $O/<ensemble>` (`run` needs `--unseal`). CPU. Commit first, rehearse the final ensemble
+  (needs its report), freeze, copy the printed line into the slice log, then run. After the freeze any change in `source_jax/` or the script blocks it.
+- `report.sh` reads development data only: validation planets (also as twins of the sets A–C) and D_ariel, D_nirspec_prism, D_soss_g395h_lrs. **Never point it at the sealed sets** (A–C of the test planets, D_random_snapped).
 - **Training needs `XLA_FLAGS=--xla_gpu_deterministic_ops=true`**: with it, a repeated and a resumed run are bit for bit equal on the GPU (`probe.py`). `config.json` does not record the flag.
 - Queue used on 2026-12-23: `runs/2026_12_23_nine_gas_training/out/queue.sh` (untracked; resume, 20 GB guard, latest start time), run from the detached worktree. Live page: `python3 runs/2026_12_23_nine_gas_training/dashboard.py`
   → http://localhost:8019 (the four runs of that night are listed in `JOBS`).

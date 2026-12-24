@@ -57,6 +57,8 @@ One network per variant, seed 0, everything else as in 019. **Reference: the fiv
 ## Steps
 - [ ] 0. Marco reviews this plan; plan B and the final evaluation of 019 are done.
 - [ ] 1. CPU: worktree; option for the noise levels (A) and for two data directories (C), with tests; `gap.py` into the standard report; reference table from seeds 0–4.
+  **Trainer fixes from the review of 2026-12-24:** `batches._load_first` needs twice the RAM while loading (600k planets: ≈ 60 GB, so C cannot run without the fix: fill one array shard by shard);
+  a lock per output directory; refuse a leftover `ckpt/` without `--resume`; the limit for rejected updates also in a short last window; `spectrum_norm` for `signed_norm` networks (integrated gradients are wrong there).
 - [ ] 2. Variants A, C, B, D, one at a time.
 - [ ] 3. Combined recipe, one network. Target reached?
 - [ ] 4. Final ensemble (how many networks: decide from plan B). Widths too large in 019's ensemble of two: correct them on validation data or not?

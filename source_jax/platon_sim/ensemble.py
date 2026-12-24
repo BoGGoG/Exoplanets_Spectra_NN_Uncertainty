@@ -18,8 +18,8 @@ def combine(out, runs):
     out, runs = Path(out), [Path(r) for r in runs]
     if len({r.resolve() for r in runs}) != len(runs) or len(runs) < 2:
         raise ValueError("two or more different runs needed")
-    if out.exists() and not (out / "members.json").exists():
-        raise FileExistsError(f"{out} exists and is not a combined ensemble")
+    if out.exists():                                           # its evaluation files would belong to other weights
+        raise FileExistsError(f"{out} exists: use another name")
     missing = [r.name for r in runs if not (r / "result.json").exists()]
     if missing:
         raise ValueError(f"not finished: {missing}")
@@ -35,7 +35,7 @@ def combine(out, runs):
     config = json.loads(json.dumps(configs[0]))
     config["train"] |= dict(n_members=sum(c["train"]["n_members"] for c in configs), seed=None)
     names = [r.name for r in runs]
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True)
     T._save_weights(out / "ensemble.eqx", stacked)
     for name, d in (("config.json", config), ("members.json", names), ("result.json", dict(combined_from=names))):
         T._write(out / name, json.dumps(d, indent=1))

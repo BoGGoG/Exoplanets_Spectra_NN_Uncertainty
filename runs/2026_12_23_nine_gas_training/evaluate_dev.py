@@ -66,6 +66,7 @@ def main(run):
     print(f"{run.name} {which}: nll_val {out['val_nll'].mean():.4f}")
     for source, score in zip(sources, scores, strict=True):
         logged = [json.loads(x) for x in (source / "history.jsonl").read_text().splitlines()]
+        logged = [r for r in logged if "val" in r]                 # the last record of an aborted try has no scores
         best = min(r["val_ema"]["nll"] for r in logged) if which == "best_ema.eqx" else min(min(r[k]["nll"] for r in logged) for k in ("val", "val_ema"))
         print(f"  {source.name}: {score:.4f}, in the training log {best:.4f}")
         if abs(score - best) > 0.01:

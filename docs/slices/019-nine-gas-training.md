@@ -260,5 +260,8 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-24: Marco agreed to plan B for step 6: seeds 2, 3, 4 as single runs (≈ 11.6 h), together with seeds 0 and 1 the plain ensemble. Start in the next session. Marco asked about repulsion: the trainer has none; later as its own slice (IDEAS).
 - 2026-12-24 (session 6): single networks can be combined and evaluated as an ensemble (`source_jax/platon_sim/ensemble.py`, `compare.py`; `diagnose.py`, `evaluate_dev.py`, `report.sh` and the notebook extended; old single-network files reproduced).
   Seeds 0 and 1 together: RESULTS 2026-12-24. Development data only. No training.
+- 2026-12-24 (session 6): code review of 019 (nine findings, none changes a training result; plan B stays at `0e6de23`). Fixed: report without confident misses, aborted runs in the plots, combining into an existing directory;
+  in `out/queue_b.sh` (untracked) a lock and `JAX_PLATFORMS=cuda` (no silent run on the CPU). The trainer's findings → slice 020, step 1.
+- 2026-12-24 (session 6): step 7 prepared: `final_eval.py` (rehearse / freeze / run --unseal), rehearsed on validation planets, equal to the development scripts within 4e-4. **The sealed sets were not read.**
 
 ## Outcome
