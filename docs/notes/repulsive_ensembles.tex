@@ -1,6 +1,6 @@
-% Introduction to uncertainty estimation (part I) and what we did and found with the exoplanet networks (part II; slices 002, 005, 006, 008).
-% Numbers: docs/RESULTS.md (2026-11-11 ... 25), figures/numbers.json, docs/slides/repulsive_ensembles/assets/{numbers,intro_numbers}.json.
-% Figures: figures/ (make_note_figures.py; s008_*.png from make_slice008_figures.py) and the toy figures intro_*.png (docs/slides/repulsive_ensembles/make_intro_figures.py).
+% Introduction to uncertainty estimation (part I) and what we did and found with the exoplanet networks (part II; slices 002, 005, 006, 008; part III; slices 009-015, 017-020).
+% Numbers: docs/RESULTS.md (2026-11-11 ... 25; part III: 2026-12-08 ... 24), figures/numbers.json, docs/slides/repulsive_ensembles/assets/{numbers,intro_numbers}.json.
+% Figures: figures/ (make_note_figures.py; s008_*.png from make_slice008_figures.py; any_*.png from make_binning_figures.py) and the toy figures intro_*.png (docs/slides/repulsive_ensembles/make_intro_figures.py).
 % Build (from docs/notes): latexmk -pdf -auxdir=/tmp/repulsive_ensembles_aux repulsive_ensembles.tex
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
@@ -47,7 +47,7 @@
 
 \title{How sure is a neural network?\\[0.3em]\large An introduction to uncertainty estimation, and what we found for exoplanet atmospheres}
 \author{Marco Knipfer}
-\date{Notes, status of 7 December 2026}
+\date{Notes, status of 25 December 2026}
 
 \begin{document}
 \maketitle
@@ -56,7 +56,7 @@
 
 A neural network that predicts a number should also say how far off it may be. Part~I is a general introduction: which kinds of uncertainty there are, how a
 network can learn its own error bar, what ensembles and repulsive ensembles do, and how to check whether an error bar is right. It uses a toy problem with one
-input and one output, so that everything can be seen in a plot. Part~II applies this to networks that infer the temperature and composition of exoplanet atmospheres.
+input and one output, so that everything can be seen in a plot. Part~II applies this to networks that infer the temperature and composition of exoplanet atmospheres from one fixed set of wavelength bins. Part~III is about one network for any instrument, with noise, compared with a classical retrieval.
 
 The main results of Part~II:
 \begin{itemize}\itemsep0pt
@@ -67,6 +67,13 @@ The main results of Part~II:
   \item Away from the training data a typical error bar of the ensemble is about two times too small (hot planets, every target) and about four times for the temperature in a gap of the training data. Repulsion on the training batch does not change that; repulsion at the (unlabeled) spectra we want to predict, with one kernel per target, makes them nearly honest on held-out hot planets at no cost on normal spectra (Section~\ref{sec:unlabeled}).
   \item With fewer than about $10^4$ training spectra the single networks become over-confident. The ensemble's disagreement grows, but only in proportion to the networks' own error bars.
   \item Dropout makes the error bars two to three times too wide. Section~\ref{sec:dropout} explains why.
+\end{itemize}
+
+The main results of Part~III:
+\begin{itemize}\itemsep0pt
+  \item One network can read any binning, and on the Ariel bins it is within 0.6\,\% of a network trained for them alone.
+  \item When the simulated noise depends on the planet, the network reads the temperature from the error bars. Noise drawn independently of the planet cures this.
+  \item On nine-gas PLATON spectra the network's error bars are honest for detected parameters, but where a spectrum is very informative it is less precise than a classical retrieval (error bars about 1.3 times wider). Most of this error is shared by separately trained networks, so an ensemble does not remove it. These numbers are preliminary.
 \end{itemize}
 
 \setcounter{tocdepth}{1}
@@ -706,7 +713,7 @@ Where there were no training spectra, a typical error bar of our ensemble is abo
 \section{Repulsion where we predict}
 \label{sec:unlabeled}
 
-The repulsion of Section~\ref{sec:holdout} compared the networks on the training batch, where the labels pull them back to the same answer. The toy already showed the alternative (Fig.~\ref{fig:reptoy}, panel 3): compare them also where there are no data, and they spread out there and only there. For a real planet this is possible, because we know its spectrum; we only lack its labels. So we add a second set of inputs, without labels, at which the networks are pushed apart: in the hold-out test the held-out spectra of some planets (the validation part of the held-out region). Every judgement is then made on the held-out spectra of \emph{other} planets, so a network cannot just remember the inputs it was pushed at.
+The repulsion of Section~\ref{sec:holdout} compared the networks on the training batch, where the labels pull them back to the same answer. The toy already showed the alternative (Fig.~\ref{fig:reptoy}, panel 3): compare them also where there are no data, and they spread out there and only there. For a real planet this is possible, because we know its spectrum; we only lack its labels. The principle is not new: Steger et al.~\cite{steger} found, mostly for image classification, that repulsion on the training data is useless or harmful and that it works at unlabeled inputs away from them. New here, as far as we know, is the use for regression with learned error bars, judged by their size. So we add a second set of inputs, without labels, at which the networks are pushed apart: in the hold-out test the held-out spectra of some planets (the validation part of the held-out region). Every judgement is then made on the held-out spectra of \emph{other} planets, so a network cannot just remember the inputs it was pushed at.
 
 Three changes to the repulsion of Eq.~\eqref{eq:rep}, all in $\mu$ space (log-likelihood space needs labels):
 \begin{itemize}
@@ -888,11 +895,109 @@ So the $\beta$ values of that scan do not carry over to networks without dropout
 The networks did nothing wrong. They learned error bars that are right for the noisy version of themselves that exists only in training. Anything that makes training noisier than use spoils the learned $\sigma$.
 \end{takeaway}
 
+% =============================================================================================
+\part{One network for any instrument}
+\label{part:any}
+
+\section{Why one network per instrument is not enough}
+\label{sec:any}
+
+The networks of Part~II read 51 fixed wavelength bins without noise. Real spectra come from different instruments, each with its own bins, wavelength range and error bars, and a new network for each of them would be needed. Part~III follows the other way: \emph{one network that takes the bins and their error bars as input} and returns the answer for whatever it is given. It was built in three steps: a toy with a known exact answer, a simple made-up simulator, and spectra from the radiative-transfer code PLATON.
+
+\textbf{How it works.} Each bin becomes one \emph{token}: its position and width in wavelength, its depth, and its error bar. A \emph{Set Transformer} reads the tokens as a set, of any length and in any order, lets them exchange information (\emph{attention}), and pools them into one vector from which the answer is computed. In training, every spectrum gets a new random binning and new noise in every step. The answer is one Gaussian over all parameters together, including their correlations.
+
+\textbf{The toy.} With a simulator simple enough for the exact posterior to be calculated, the network can be compared with the right answer. Inside its training range the best model is as good as the exact posterior: the error and the size of the 68\,\% region agree within 1--3\,\%, and it is calibrated at every level. Two things made this possible: seeing many spectra (large batches, long training) and showing the precision of each bin as an extra input.
+
+\textbf{Realistic spectra.} On a made-up simulator with six parameters (temperature and five gases), an ensemble of five Set Transformers comes within 0.6\,\% of a network trained for the Ariel bins only, \emph{on the Ariel bins}. On any other binning the Ariel-only network fails completely, the general one does not (Fig.~\ref{fig:anybinning}). Most of the improvement over our first general network (Deep Sets, which treats the bins separately and averages them) came from normalizing each spectrum by its own mean and feature size, and from attention. A 4.6 times larger network, longer training and other learning rates gained 1\,\% or less.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{any_binning}
+  \caption{One network for any binning (made-up simulator, random binnings with a given number of bins). \how \textbf{A:} error of the mean prediction, divided by the width of the prior and averaged over the six parameters; at 1 (dashed) the network knows no more than the prior. \textbf{B:} share of spectra for which the five Set Transformers disagree more than a threshold that 5\,\% of normal spectra exceed. \see the Ariel-only network fails on every random binning. The Set Transformer improves with the number of bins and stays sane beyond its training range, where Deep Sets breaks at 1200 bins. The disagreement flags 29\,\% of the spectra at 800 bins and 83\,\% at 1200.}
+  \label{fig:anybinning}
+\end{figure}
+
+\textbf{Outside the training range} the coverage can look fine while the answer is wrong: in the toy, spectra with far too narrow bins still had about 70\,\% of the truths in the 68\,\% region, and only the full calibration curve showed the failure. The disagreement between the networks does show it, without knowing the truth. It is weak for single bad spectra \emph{inside} the range.
+
+\FloatBarrier
+\begin{takeaway}
+One network can read any binning at almost no cost in accuracy, as long as the binning is like those in the training. Outside, look at the disagreement of the networks, not at the coverage of one interval.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
+\section{A second pitfall: the error bars gave the planet away}
+\label{sec:noiseleak}
+
+Our made-up simulator set the noise in proportion to the size of the planet's features. That seemed harmless, but it means that the error bars alone carry information about the scale height, and so about the temperature. The network found it. If we multiply only the \emph{stated} error bars by two and leave the depths alone, the predicted temperature rises by about 100\,K; with half the error bars it drops by about 70\,K (Fig.~\ref{fig:anynoise}). A larger error bar should make the answer less certain, not hotter.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{any_noise}
+  \caption{Do the stated error bars change the predicted temperature? \how 1000 spectra on the Ariel bins, the depths unchanged; each network on the kind of noise it was trained with. One prior width is about 670\,K. \textbf{A:} median shift, which shows a common trend; \textbf{B:} median size of the shift, which also counts shifts in opposite directions. \see trained with noise tied to the planet, the network reads the temperature from the error bars. With independent noise the common shift is gone, and single spectra move three to four times less.}
+  \label{fig:anynoise}
+\end{figure}
+
+The cure is to draw the noise level and its shape over wavelength \emph{independently of the planet}. The retrained networks are as accurate as before, and the common shift disappears.
+
+\textbf{WASP-39b is still out of range.} With the published error bars of its JWST spectrum, every network reports too much disagreement. The cause is not the spectrum but the large-scale shape of the PRISM error bars over wavelength, which was not in the training. Water is stable ($\log_{10}X$ between $-5.15$ and $-5.45$ over all noise shapes tried); temperature, \CHfour\ and CO depend on the assumed noise, so we do not report them.
+
+\begin{takeaway}
+Everything the network gets as input can become a clue. Ask of each input, also of the error bars, whether it carries information in the simulation that it does not carry in reality.
+\end{takeaway}
+
+% ---------------------------------------------------------------------------------------------
+\section{Nine gases, and a comparison with a classical retrieval}
+\label{sec:ninegas}
+
+\emph{Status of 24 December 2026: development data; the final test sets have not been looked at. The numbers can still change.}
+
+\textbf{The data.} PLATON~7 replaces the made-up simulator. We computed 300,000 spectra for training and 10,000 each for validation and testing, for clear atmospheres of one temperature with nine gases (\HtwoO, \COtwo, \CHfour, CO, \NHthree, HCN, SO$_2$, C$_2$H$_2$, CS$_2$), from 0.2 to 29\,$\mu$m, without noise. Binning and noise are added in training. In many of these planets there is little to see: 39\,\% of the validation spectra have features below three times the noise. There the right answer is ``I do not know'', and the network gives the width of the prior.
+
+\textbf{The comparison.} For real progress we need more than ``the truth is inside the error bar''. A classical retrieval (nested sampling with PLATON itself) gives nearly the best possible answer for one spectrum, at the price of 9--14 minutes per planet. We ran it for the same 100 planets on the bins of three instruments (Ariel; JWST PRISM; JWST SOSS, G395H and MIRI LRS combined) and gave the network exactly the same data. We compare two numbers, both in units of the retrieval's error bar: the \emph{width} (the network's error bar; ideal: 1) and the \emph{center} (distance between the two means; ideal: 0).
+
+\textbf{What we see so far} (Gaussian answer for the temperature and the nine gases):
+\begin{itemize}
+  \item \textbf{Over all planets the network is close.} On Ariel and PRISM the median center is within 0.3 and the median width within 0.85--1.2 for all ten parameters, the limits fixed before the training. On the combined instruments, which are not among the training binnings, the temperature just misses them.
+  \item \textbf{Its error bars are honest where a parameter is detected:} the 68\,\% interval holds the truth in 67--72\,\% of the cases (seed 0). With MIRI alone it holds only 62--64\,\%.
+  \item \textbf{Two networks are better than one.} The average of two densities improves the loss from $-2.14$ and $-2.16$ to $-2.25$ and halves the number of confident misses (more than four error bars off: 18 and 14 for the single networks, 7 together). As in Section~\ref{sec:ensres}, the error bars become too wide: the 68\,\% interval now holds 74--75\,\% on the Ariel, PRISM and SOSS bins.
+  \item \textbf{Four times more planets help a little:} 300,000 instead of 75,000 improve the loss by 0.10 to 0.12.
+\end{itemize}
+
+\textbf{The weak point is precision.} Where the spectrum measures a parameter well, the network is less precise than the retrieval (Fig.~\ref{fig:anyprecision}). For features 10 to 1000 times the noise its error bars are about 1.3 times wider, and its mean is about half an error bar away. The error bars are right about this: they include the network's own error. Making them smaller afterwards would make them wrong; the network itself must become more accurate.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{any_precision}
+  \caption{How far the network is from the retrieval. \how medians over parameters that the retrieval measures (its error bar below 0.3 of the prior width), visible planets, three instrument sets. Dashed in A and B: the ideal. Above S/N 1000 (six planets, off scale) the width is about 6 and the center about 4. \textbf{C:} center for S/N 10--1000 when more networks are averaged, expected from how much two networks have in common. \see both numbers get worse as the spectrum gets better. More networks help the center only a little and the width not at all.}
+  \label{fig:anyprecision}
+\end{figure}
+
+\textbf{Why? Four tests without new training.}
+\begin{enumerate}
+  \item \emph{Does the error change with the noise?} Partly. Up to S/N 300, the part that changes with a new noise draw and the part that stays are about equally large. Above, the part that stays grows to 1.7 and then 6 error bars of the retrieval; the other part does not grow.
+  \item \emph{Do two networks make the same error?} Mostly: $71\pm5$\,\% of the squared distance to the retrieval is shared. By Section~\ref{sec:ens}, averaging removes only the part that is not shared. We expect a center of 0.40 for five networks and 0.38 for infinitely many.
+  \item \emph{Is the network worse on planets it has not seen?} Hardly ($0.033\pm0.024$ in the loss for 300,000 planets), so it has not memorized its planets. This does not mean that more planets are useless: the larger training set was better by 0.12 even on planets that both networks had seen.
+  \item \emph{Are informative spectra too rare in training?} No: 28\,\% of the spectra in a training step have S/N 30--1000.
+\end{enumerate}
+Our reading, not yet tested: an error that networks share, also on planets they have seen, points to the length of the training or to the size or design of the network, not to bad luck. Longer training and a larger network are the first things to try.
+
+\FloatBarrier
+\begin{takeaway}
+Calibrated is not the same as precise. A network can state its error honestly and still get less out of the data than is there; only a comparison with a classical retrieval shows this. An ensemble cannot remove an error that all its networks share.
+\end{takeaway}
+
 % ---------------------------------------------------------------------------------------------
 \section{What we do not know yet}
 
 \begin{itemize}
-  \item \textbf{Noise.} All spectra are simulated and noise-free. Dropout may well help when the spectra are noisy, as real data (WASP-39b) are. So ``no dropout'' is, for now, advice for this data set.
+  \item \textbf{How to make the network as precise as the retrieval} (Section~\ref{sec:ninegas}): longer training, a larger network, more planets, or more spectra with low noise. Planned, not run.
+  \item \textbf{Real spectra.} WASP-39b stays out of range until the training covers JWST-like error bars. Clouds, and atmospheres with more than one temperature, are not in the simulations.
+  \item \textbf{Upper limits.} For a gas that is not detected the posterior is flat with an edge. A Gaussian cannot have this shape; a more flexible output is prepared but not trained.
+  \item \textbf{Dropout with noise.} The networks of Part~II saw spectra without noise. Whether dropout helps with noisy ones was not tested, so ``no dropout'' is advice for that data set.
+
+\end{itemize}
+Open points of Part~II:
+\begin{itemize}
   \item \textbf{Learning rate schedule (tested).} The best epochs are the last ones, so the training is not converged. One more cycle (198 epochs, three seeds) improves the validation loss from $-27.19$, $-27.22$, $-27.20$ to $-27.92$, $-27.84$, $-27.82$, but the networks start to over-fit and become slightly over-confident (pulls $1.04$ to $1.11$ instead of $0.96$ to $1.04$). Our rule, fixed beforehand, was that the schedule changes the picture if, in all three seeds, the statistical pull width or the ratio $\sigma_\stat/\sigma_\syst$ leaves the range of the reference seeds in the same direction for at least four of six targets. It is three (\HtwoO, CO, \NHthree), with shifts of 2 to 6\,\%, so it does not, and the repulsion runs are not repeated. One long cosine (one seed) gives $-27.59$. A lower peak learning rate or a longer warm-up (one seed each) shows no loss spikes and a slightly better loss ($-27.25$, $-27.28$), but a worse RMSE ($T$: 83 and 69\,K instead of 59\,K on the test set). Spikes are not reproducible from run to run, so this is weak evidence. What remains open is whether a better-converged training without the over-fitting exists. Later we tried simpler schedules, for comparability between runs: a constant learning rate never gets below a loss of about $-23$ (the optimizer noise keeps the networks from settling), and a constant rate followed by one linear decay reaches the loss of the cosine schedule only with a low peak, and then with a 15 to 60\,\% worse mean prediction (a high peak gives a good mean but unstable networks). The cosine schedule with restarts gets both, so we kept it.
   \item \textbf{Over-confidence with fewer spectra} (Section~\ref{sec:ntrain}). Untested remedies: a lower limit on $\sigma$, early stopping per network on its own pull width, or a factor per target fitted on validation as for the ensemble.
   \item \textbf{Repulsion away from the data (tested, Sections~\ref{sec:holdout} and~\ref{sec:unlabeled}).} On the training batch it does not help. At the unlabeled held-out spectra, with one kernel per target, it does, but its strength was tuned on the region it was judged on. Open: does the same $\beta$ work in a region nobody tuned on, and at the WASP-39b spectrum itself (with noise draws of it)?
@@ -911,6 +1016,8 @@ The networks did nothing wrong. They learned error bars that are right for the n
   \item Before you tune a method, ask what it actually sees. Our repulsion saw noise.
   \item Calibrated on spectra like the training spectra does not mean calibrated elsewhere. Test it by holding data out.
   \item A push only helps where nothing pushes back. Repulsion on labeled spectra is undone by the labels; at the unlabeled spectra you want to predict it acts.
+  \item The network uses every clue in its input, also those that exist only in the simulation.
+  \item Honest error bars can still be wider than necessary. Compare with the best possible answer.
 \end{enumerate}
 
 \section*{Small glossary}
@@ -923,6 +1030,8 @@ The networks did nothing wrong. They learned error bars that are right for the n
   \item[NLL] negative log-likelihood, the loss of Eq.~\eqref{eq:nll}; lower is better, can be negative.
   \item[posterior] probability distribution over networks, given the data.
   \item[RMSE] root-mean-square error; dominated by the largest errors.
+  \item[retrieval] the classical way from a spectrum to the atmosphere: compute many model spectra and keep the parameters that fit (here with nested sampling).
+  \item[S/N] size of the spectral features divided by the noise.
   \item[seed] the start value of the random numbers; different seeds show how much a result depends on luck.
   \item[$\sigma_\syst$, $\sigma_\stat$, $\sigma_\tot$] what each network claims, how much the networks disagree, and both together, Eq.~\eqref{eq:combine}.
   \item[training mode / in use] dropout on / off.
@@ -933,6 +1042,7 @@ The networks did nothing wrong. They learned error bars that are right for the n
 \bibitem{dangelo} F.~D'Angelo and V.~Fortuin, \emph{Repulsive Deep Ensembles are Bayesian}, NeurIPS 2021, \href{https://arxiv.org/abs/2106.11642}{arXiv:2106.11642}.
 \bibitem{bahl25} H.~Bahl et al., \emph{Accurate Surrogate Amplitudes with Calibrated Uncertainties}, SciPost Phys.\ Core 8 (2025) 073, \href{https://arxiv.org/abs/2412.12069}{arXiv:2412.12069}.
 \bibitem{bahl26} H.~Bahl et al., \emph{Amplitude Uncertainties Everywhere All at Once}, SciPost Phys.\ 20 (2026) 083, \href{https://arxiv.org/abs/2509.00155}{arXiv:2509.00155}.
+\bibitem{steger} S.~Steger et al., \emph{Function Space Diversity for Uncertainty Prediction via Repulsive Last-Layer Ensembles}, 2024, \href{https://arxiv.org/abs/2412.15758}{arXiv:2412.15758}.
 \end{thebibliography}
 
 \end{document}
