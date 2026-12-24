@@ -158,3 +158,7 @@ _Last updated: 2026-12-09 (slice 010 closed: the Stage 0a model L is as good as 
 - `slice-006-hold-out`: slice 006 (A schedule, B N_train control arm, C hold-out test). Created 2026-11-26 from `main`; committed 2026-12-02 (`db1deae`, incl. the SBI-ideas files); not merged, not pushed; slice open.
 - `slice-007-binning-plan`: slice 007 (plan for a binning-independent model). Created 2026-12-02 from `db1deae`; `bc221ce` + plan rewrite (2026-12-02); network figure `4d07ecc`, `fc85690` (2026-12-03, in the worktree `../Exoplanets_Marco_007`); plan revision after Marco's four points (2026-12-03); not pushed. Summary `9c8c88b`, worktree rules `914283a` (2026-12-02 evening).
 - `slice-008-repulsion-unlabeled`: slice 008, main checkout. Created 2026-12-02 from `6105e2b`; `37f067e` (code, runs), `8c5a681`, `01c2d23` (slides); rebased onto the tip of 007 (`1db9efb`) on 2026-12-03 (its copy of the worktree rules, `dfa8f09`, dropped as already in 007 as `914283a`); not pushed.
+
+## 2026-12-24: nine-gas network (slice 019)
+- First binning-independent networks for T and nine gases on the PLATON database (one Gaussian, one member). On Ariel and PRISM the median planet meets the targets against the PLATON retrievals for all parameters; T on SOSS + G395H + LRS does not.
+- Weak: T on planets with a visible atmosphere, error bars ≈ 1.4 × too wide where the retrieval detects, too many confident misses, overconfident on MIRI and single NIRSpec gratings. Development data only; the final test sets are still sealed. Numbers: RESULTS.

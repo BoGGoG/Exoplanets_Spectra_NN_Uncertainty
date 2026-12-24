@@ -1722,3 +1722,26 @@ Code `source_jax/platon_sim/{train,batches,density}.py`, commit `53f7dc0`; `runs
 - Normalization constants, 100,000 spectra of 10,000 training planets (`mixed_layout`, 5–500 ppm, half with curve + scatter): asinh(c / 20 ppm) 6.392 ± 1.604, ln A −9.486 ± 1.646 (A as a fraction),
   median σ / A 0.638 → `snr_sigma_ref` 0.2855; depth tokens mean 0.006, sd 1.017.
 - Preparing one step of 512 spectra: 9 ms (8 threads, 5,000 planets in RAM). GPU speed and memory: not measured yet.
+
+## 2026-12-24: slice 019, steps 2-4: GPU probe and first trainings on the nine-gas database
+`runs/2026_12_23_nine_gas_training/` (`config.toml`, code `0e6de23`; evaluation `61d9f78`; outputs `out/gauss_*`, ignored). Set Transformer, one Gaussian, one member, 100,000 steps of 512 spectra, cosine lr,
+deterministic GPU ops. **Development data only.** Loss = `nll_val`, nats per spectrum per unit prior cube, 10,000 fixed validation spectra (a Gaussian that knows nothing: +1.76).
+- Probe: 123 ms per step, peak 1.75 GB, no rejected update; repeated and resumed run bit for bit equal after 80 steps. Real runs: ≈ 138 ms per step, 3.8-3.9 h each.
+
+| run | n_train | seed | nll_val | nll_train | differs from the retrieval (all / visible planets) | detected (retrievals: 826) | detected gases within factor 2 | detected, off by > 4 sd |
+|---|---|---|---|---|---|---|---|---|
+| gauss_n300k_s0 | 300k | 0 | -2.136 | -2.295 | 11.1 / 17.6 % | 681 | 79.0 % | 0.24 % |
+| gauss_n300k_s1 | 300k | 1 | -2.158 | -2.294 | 10.2 / 16.2 % | 685 | 79.7 % | 0.19 % |
+| gauss_n75k_s0 | 75k | 0 | -2.041 | -2.186 | 12.1 / 19.2 % | 665 | 78.8 % | 0.07 % |
+
+  Differs = means > 1 retrieval sd apart, 300 spectra (100 planets x Ariel / PRISM / SOSS+G395H+LRS, 30 ppm) x 10 parameters. Detected = posterior sd < 0.3 prior sd. Visible = S/N > 10.
+- **Planets:** 75k minus 300k = +0.095 ± 0.012 (seed 0) and +0.116 ± 0.012 (seed 1), paired over the spectra; seeds of 300k differ by 0.022 ± 0.013. At the limit of step 4 (0.1). By S/N (seed 0): < 3 +0.005, 3-30 +0.04, 30-300 +0.21, > 300 +0.39.
+  75k seed 1 not run. The gap nll_val - nll_train is the same for 75k and 300k (0.14-0.16), so it is not a sign of memorization.
+- **Two 300k seeds as an ensemble (mean density): -2.254**, 0.11 better than one alone.
+- **Targets D2 (median of 100 planets), both 300k seeds:** Ariel and PRISM: all ten parameters inside, center and width. SOSS+G395H+LRS: nine of ten; T center 0.37 / 0.33 (limit 0.3), width 1.20 (just above 1.2).
+  Visible planets only (seed 0): T center 0.48 / 0.49 / 0.53, width 1.21 / 1.26 / 1.35.
+- **Calibration, detected parameters (seed 0):** 68 % interval 66.7-71.5 %, 90 % interval 88.0-93.5 % per parameter.
+- **Horizontal line in predicted against true:** spectra without information (39 % have S/N < 3); there the network's sd = prior sd. RMSE over all 300 spectra, network / retrieval: T 442 / 434 K, H2O 1.25 / 1.25, CO2 1.14 / 1.14, CH4 1.20 / 1.17, CO 1.73 / 1.65 dex.
+- **Confident misses (seed 0):** 23 of 9,673 detected parameters off by > 4 sd (Gaussian: ≈ 1); 15 are wrong again in most new noise draws. Cause open (network, or a posterior that is not Gaussian).
+- **Twins of the sets A-C from 2,000 validation planets, 10 / 30 / 100 ppm (seed 0):** B = A. Overconfident (68 % interval, detected, mean of the levels): MIRI MRS 62 %, MIRI LRS 64 %, G235H 64 %, G395H 65 %, G140H 65 %, WFC3 G141 66 %.
+- Notebook `notebooks/slice_019_preliminary.py`; plots per run with `report.sh <run>` (RUNBOOK).

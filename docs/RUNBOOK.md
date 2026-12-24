@@ -58,6 +58,17 @@ When the queue is done: unlink the two symlinks by hand, then `git worktree remo
 - **Attention encoders and GPU memory:** memory grows with the longest layout (≈ 288 bins) × 5 members × micro-batch; Set Transformer d 256 /
   4 layers needs micro-batch 64 (64 × 8), d 192 / 4 layers fails at 128 even alone (slice 012). Probe alone, 600 steps, before a night run.
 
+## Nine-gas network: training runs and their standard plots (slice 019)
+- **After every finished run, make the standard plots** (Marco, 2026-12-24: keep them and do them for future runs), from the repo root of the slice worktree:
+  `bash runs/2026_12_23_nine_gas_training/report.sh <run>` → `notebooks/slice_019_preliminary_<run>.html` (not committed). CPU, ≈ 2 min, low priority, can run next to a training.
+  First figure = "does it give usable answers?" (same answer as the retrieval; right when it claims to know). Finished one-member runs only: for an ensemble `diagnose.py` and the notebook need an extension.
+- It reads development data only: validation planets (also as twins of the sets A–C) and D_ariel, D_nirspec_prism, D_soss_g395h_lrs. **Never point it at the sealed sets** (A–C of the test planets, D_random_snapped).
+- **Training needs `XLA_FLAGS=--xla_gpu_deterministic_ops=true`**: with it, a repeated and a resumed run are bit for bit equal on the GPU (`probe.py`). `config.json` does not record the flag.
+- Queue used on 2026-12-23: `runs/2026_12_23_nine_gas_training/out/queue.sh` (untracked; resume, 20 GB guard, latest start time), run from the detached worktree. Live page: `python3 runs/2026_12_23_nine_gas_training/dashboard.py`
+  → http://localhost:8019 (the four runs of that night are listed in `JOBS`).
+- Reading the loss: nats per unit prior cube, the flat prior scores 0, but **a Gaussian that knows nothing scores +1.76**, because it cannot be flat.
+- The horizontal line in predicted against true = spectra without information (mean = middle of the prior). The retrievals show it too.
+
 ## GPU, WSL, power
 - **The PC loses power under GPU load** (Windows Kernel-Power 41, BugcheckCode 0): 3× on 2026-11-11 after 30–65 min at full load; 2026-11-25 after ~8 min
   at the 409 W limit; then 9.7 h without a crash. Suspected PSU / 12VHPWR / thermals. No lower cap tried (`nvidia-smi -pl 300`; Marco declined on 2026-11-26).
