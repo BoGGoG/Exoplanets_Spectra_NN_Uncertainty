@@ -44,6 +44,7 @@ Statuses: `planned` · `in progress` · `blocked` · `done` · `dropped`
 | 017 | [PLATON 7: test, benchmark, generate data sets](017-platon.md) | done (2026-12-21) |
 | 018 | [Nine-gas PLATON database for any binning](018-nine-gas-data.md) | in progress |
 | 019 | [Train the binning-independent network on the nine-gas database](019-nine-gas-training.md) | in progress |
+| 020 | [More precise answers where the spectrum is informative](020-nine-gas-precision.md) | planned |
 
 ## Template
 ```markdown
