@@ -7,7 +7,7 @@ the loss against the prior. The ensemble is the mean of the member densities, no
 from __future__ import annotations
 
 import numpy as np
-from scipy.special import logsumexp
+from scipy.special import logsumexp, ndtr
 
 LN_SD_CUBE = 0.5 * np.log(12.0)   # z = (u - 1/2) sqrt(12), so ln q(u) = ln q(z) + d ln sqrt(12)
 
@@ -48,3 +48,15 @@ def sample(rng, mu, L, n):
     M, B, d = np.shape(mu)
     k, b = rng.integers(M, size=(n, B)), np.arange(B)
     return np.asarray(mu)[k, b] + np.einsum("nbij,nbj->nbi", np.asarray(L)[k, b], rng.standard_normal((n, B, d)))
+
+
+def moments(mu, L):
+    """Mean and sd of every parameter of the mixture [B, d]; with one member its own."""
+    mu, L = np.asarray(mu, np.float64), np.asarray(L, np.float64)
+    m = mu.mean(0)
+    return m, np.sqrt(((L**2).sum(-1) + (mu - m) ** 2).mean(0))
+
+
+def pit(mu, L, z):
+    """Quantile of the truth in the mixture's one-parameter posteriors [B, d]. The truth is inside the central interval of content p if |pit - 1/2| < p / 2."""
+    return ndtr((np.asarray(z, np.float64) - mu) / np.sqrt((np.asarray(L, np.float64) ** 2).sum(-1))).mean(0)

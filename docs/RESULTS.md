@@ -1745,3 +1745,11 @@ deterministic GPU ops. **Development data only.** Loss = `nll_val`, nats per spe
 - **Confident misses (seed 0):** 23 of 9,673 detected parameters off by > 4 sd (Gaussian: ≈ 1); 15 are wrong again in most new noise draws. Cause open (network, or a posterior that is not Gaussian).
 - **Twins of the sets A-C from 2,000 validation planets, 10 / 30 / 100 ppm (seed 0):** B = A. Overconfident (68 % interval, detected, mean of the levels): MIRI MRS 62 %, MIRI LRS 64 %, G235H 64 %, G395H 65 %, G140H 65 %, WFC3 G141 66 %.
 - Notebook `notebooks/slice_019_preliminary.py`; plots per run with `report.sh <run>` (RUNBOOK).
+
+## 2026-12-24: slice 019, seeds 0 and 1 as an ensemble (development data, no training)
+`runs/2026_12_23_nine_gas_training/out/ens_n300k_s01` (`compare.json`; script `compare.py`): mean of the two posterior densities. 300k planets, 100k steps each. Order below: seed 0 / seed 1 → ensemble.
+- nll_val -2.136 / -2.157 → **-2.254**; gain over the mean single network 0.108 ± 0.005 (S/N < 3: 0.007, 3-30: 0.07, 30-300: 0.23, > 300: 0.37).
+- Confident misses (> 4 sd) on the 9,159 parameters detected by both: 18 / 14 → **7**; > 3 sd: 83 / 59 → 33. Detected 9,673 / 9,752 → 9,483.
+- 68 % interval on the same parameters (twins of A-C, mean of 10 / 30 / 100 ppm): MIRI MRS 61.9 / 61.1 → 64.0, MIRI LRS 64.2 / 65.6 → 67.1, G140H 64.9 / 63.8 → 65.9, G395H 65.4 / 64.9 → 67.5, G235H 65.1 / 67.7 → 69.2.
+  **Now too wide:** random bins 69.2 / 67.9 → 72.7, Ariel 71.0 / 70.4 → 74.2, PRISM 69.2 / 70.0 → 73.8, SOSS 69.4 / 69.2 → 75.1, SOSS+G395H+LRS 68.6 / 66.7 → 73.7.
+- T against the retrieval, SOSS+G395H+LRS, all planets: center 0.37 / 0.33 → 0.26 (target 0.3 met), width 1.20 / 1.20 → 1.22 (limit 1.2, just missed). Visible planets: center 0.53 / 0.61 → 0.48, width 1.35 / 1.37 → 1.38.

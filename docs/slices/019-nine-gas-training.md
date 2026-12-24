@@ -258,5 +258,7 @@ Steps 1–8, Outcome, notebook, Marco's OK.
 - 2026-12-24: withdrawn: "the gap of 0.16 between validation and training loss is probably memorization". It is the same with 75k planets, each seen four times as often.
 - 2026-12-24: probe for five members at once (`out_probe5/`, 13.5 min): 437 ms per step, evaluation 10 s, peak 2.3 GB, 0 rejected updates, repeat and resume bit for bit equal; 100k steps ≈ 12.2 h.
 - 2026-12-24: Marco agreed to plan B for step 6: seeds 2, 3, 4 as single runs (≈ 11.6 h), together with seeds 0 and 1 the plain ensemble. Start in the next session. Marco asked about repulsion: the trainer has none; later as its own slice (IDEAS).
+- 2026-12-24 (session 6): single networks can be combined and evaluated as an ensemble (`source_jax/platon_sim/ensemble.py`, `compare.py`; `diagnose.py`, `evaluate_dev.py`, `report.sh` and the notebook extended; old single-network files reproduced).
+  Seeds 0 and 1 together: RESULTS 2026-12-24. Development data only. No training.
 
 ## Outcome

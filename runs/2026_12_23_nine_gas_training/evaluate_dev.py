@@ -60,11 +60,16 @@ def main(run):
     which = "ensemble.eqx" if (run / "ensemble.eqx").exists() else "best_ema.eqx"
     models, config = T.load(run, which)
     out = validation(models, config)
-    logged = [json.loads(x) for x in (run / "history.jsonl").read_text().splitlines()]
-    best = min(r["val_ema"]["nll"] for r in logged) if which == "best_ema.eqx" else min(min(r[k]["nll"] for r in logged) for k in ("val", "val_ema"))
-    print(f"{run.name} {which}: nll_val {out['val_nll'].mean():.4f}, in the training log {best:.4f}")
-    if abs(out["val_nll"].mean() - best) > 0.01:
-        raise RuntimeError("not the score of the training log")
+    combined = (run / "members.json").exists()                  # separately trained networks: compare each with its own training log
+    sources = [run.parent / m for m in json.loads((run / "members.json").read_text())] if combined else [run]
+    scores = -density.log_prob_members(out["val_mu"], out["val_L"], out["val_z"]).mean(1) if combined else [out["val_nll"].mean()]
+    print(f"{run.name} {which}: nll_val {out['val_nll'].mean():.4f}")
+    for source, score in zip(sources, scores, strict=True):
+        logged = [json.loads(x) for x in (source / "history.jsonl").read_text().splitlines()]
+        best = min(r["val_ema"]["nll"] for r in logged) if which == "best_ema.eqx" else min(min(r[k]["nll"] for r in logged) for k in ("val", "val_ema"))
+        print(f"  {source.name}: {score:.4f}, in the training log {best:.4f}")
+        if abs(score - best) > 0.01:
+            raise RuntimeError("not the score of the training log")
     for name in D_SETS:
         out |= against_retrievals(models, config, name)
     np.savez(run / "dev.npz", names=config["outputs"]["names"], low=config["outputs"]["low"], high=config["outputs"]["high"], weights=which, step=logged[-1]["step"], **out)

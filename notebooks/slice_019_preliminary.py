@@ -13,6 +13,9 @@ def _():
     import marimo as mo
     import matplotlib.pyplot as plt
     import numpy as np
+    from scipy.special import ndtr
+
+    from source_jax.platon_sim import density
 
     ROOT = Path(__file__).resolve().parents[1]
     OUT = ROOT / "runs/2026_12_23_nine_gas_training/out"
@@ -21,14 +24,32 @@ def _():
     INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
     plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": MUTED, "text.color": INK,
                          "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": MUTED, "grid.color": GRID, "legend.frameon": False})
-    return AQUA, BLUE, GRID, INK, MUTED, ORANGE, OUT, PALE, RUN, json, mo, np, plt
+    return (
+        AQUA,
+        BLUE,
+        GRID,
+        INK,
+        MUTED,
+        ORANGE,
+        OUT,
+        PALE,
+        RUN,
+        density,
+        json,
+        mo,
+        ndtr,
+        np,
+        plt,
+    )
 
 
 @app.cell
-def _(OUT, json, np):
+def _(OUT, RUN, density, json, np):
     # (directory, label, color key, line style); only runs that have an evaluation are shown
     RUNS = [("gauss_n300k_s0", "300k planets, seed 0", "300k", "-"), ("gauss_n75k_s0", "75k planets, seed 0", "75k", "-"),
-            ("gauss_n300k_s1", "300k planets, seed 1", "300k", "--"), ("gauss_n75k_s1", "75k planets, seed 1", "75k", "--")]
+            ("gauss_n300k_s1", "300k planets, seed 1", "300k", "--"), ("gauss_n75k_s1", "75k planets, seed 1", "75k", "--"),
+            ("gauss_n300k_s2", "300k planets, seed 2", "300k", ":"), ("gauss_n300k_s3", "300k planets, seed 3", "300k", "-."), ("gauss_n300k_s4", "300k planets, seed 4", "300k", (0, (1, 3)))]
+    members = json.loads((OUT / RUN / "members.json").read_text()) if (OUT / RUN / "members.json").exists() else [RUN]      # more than one: a combined ensemble
     hist = {_n: [json.loads(_x) for _x in (OUT / _n / "history.jsonl").read_text().splitlines()] for _n, *_ in RUNS if (OUT / _n / "history.jsonl").exists()}
     finished = [_n for _n in hist if (OUT / _n / "result.json").exists()]
     with np.load(OUT / RUN / "dev.npz") as _f:
@@ -42,15 +63,16 @@ def _(OUT, json, np):
         return dev["low"][k] + (z / np.sqrt(12) + 0.5) * (dev["high"][k] - dev["low"][k])
 
     def net(prefix):
-        """Mean and sd of the network's posterior (one member), prior-sd units."""
-        return dev[prefix + "mu"][0], np.sqrt((dev[prefix + "L"][0] ** 2).sum(-1))
+        """Mean and sd of the network's posterior (of the mixture for an ensemble), prior-sd units."""
+        return density.moments(dev[prefix + "mu"], dev[prefix + "L"])
 
-    return RUNS, SETS, dev, finished, hist, net, nice, physical
+    return RUNS, SETS, dev, finished, hist, members, net, nice, physical
 
 
 @app.cell
-def _(dev, finished, hist, mo):
-    _last = hist[RUN][-1]["step"]
+def _(RUN, dev, finished, hist, members, mo):
+    _last = hist[members[0]][-1]["step"]
+    _what = "one network (no ensemble)" if len(members) == 1 else f"**ensemble of {len(members)} separately trained networks** ({', '.join(members)})"
     mo.md(f"""
     # Slice 019: first look at the nine-gas network (preliminary)
 
@@ -59,16 +81,30 @@ def _(dev, finished, hist, mo):
     - Set Transformer, one Gaussian with full covariance; trained on simulated PLATON spectra, noise and binning new at every step.
 
     **Read this first**
-    - **Preliminary:** run `{RUN}`, one network (no ensemble), weights `{dev['weights']}` after {_last:,} steps; finished runs: {', '.join(finished) or 'none yet'}.
+    - **Preliminary:** run `{RUN}`, {_what}, weights `{dev['weights']}` after {_last:,} steps; finished runs: {', '.join(finished) or 'none yet'}.
     - Shown: **validation planets** and the three retrieval sets already used for planning (**development data**). The final test sets are untouched.
     - A Gaussian cannot follow a flat posterior or an upper limit: judge it on **detected** parameters (network sd < 0.3 prior sd).
 
-    **In short** (next) · 1. training · 2. predicted against true · 3. the horizontal line · 4. confident misses · 5. all instruments and noise levels · 6. calibration · 7. network against retrieval · 8. single planets
+    **In short** (next) · 1. training · 2. predicted against true · 3. the horizontal line · 4. confident misses · 5. all instruments and noise levels · 6. calibration · 7. network against retrieval · 8. single planets{' · 9. ensemble or single network' if len(members) > 1 else ''}
     """)
 
 
 @app.cell
-def _(AQUA, BLUE, INK, MUTED, ORANGE, SETS, dev, mo, net, nice, np, physical, plt):
+def _(
+    AQUA,
+    BLUE,
+    INK,
+    MUTED,
+    ORANGE,
+    SETS,
+    dev,
+    mo,
+    net,
+    nice,
+    np,
+    physical,
+    plt,
+):
     _cat = lambda _k: np.concatenate([dev[_s + _k] for _s, _ in SETS])  # noqa: E731
     _r, _rs = _cat("_r_mean"), _cat("_r_sd")
     _m, _s2 = (np.concatenate([net(_s + "_")[_i] for _s, _ in SETS]) for _i in (0, 1))
@@ -171,7 +207,7 @@ def _(BLUE, INK, PALE, dev, mo, net, nice, np, physical, plt):
 
 
 @app.cell
-def _(OUT, np):
+def _(OUT, RUN, np):
     # written by runs/2026_12_23_nine_gas_training/diagnose.py
     def _load(name):
         with np.load(OUT / RUN / name) as _f:
@@ -263,7 +299,7 @@ def _(dev, miss, mo, net, nice, np, physical):
 
 
 @app.cell
-def _(AQUA, BLUE, GRID, MUTED, ORANGE, mo, np, plt, twins):
+def _(AQUA, BLUE, GRID, MUTED, ORANGE, mo, ndtr, np, plt, twins):
     _title = lambda _n: {"A_random_snapped": "random bins (A)", "B_random_exact": "random, exact edges (B)", "C_soss_g395h_lrs": "SOSS + G395H + LRS"}.get(
         _n, _n[2:].replace("nirspec", "NIRSpec").replace("niriss", "NIRISS").replace("miri", "MIRI").replace("wfc3", "WFC3").replace("ariel", "Ariel").replace("_", " "))
     _fig, _axes = plt.subplots(1, 3, figsize=(17, 6), sharey=True)
@@ -273,7 +309,8 @@ def _(AQUA, BLUE, GRID, MUTED, ORANGE, mo, np, plt, twins):
         _v = []
         for _n, _d in twins.items():
             _det = _d["sd_" + _l] < 0.3
-            _in = np.abs(_d["z"] - _d["mu_" + _l]) < _d["sd_" + _l]
+            _pit = _d["pit_" + _l] if "pit_" + _l in _d else ndtr((_d["z"] - _d["mu_" + _l]) / _d["sd_" + _l])
+            _in = np.abs(_pit - 0.5) < 0.6827 / 2
             _p = _in[_det].mean()
             _cov[_n].append(100 * _p)
             _v.append((100 * _det[:, 0].mean(), 100 * _det[:, 1:].any(1).mean(), 100 * _p))
@@ -289,25 +326,27 @@ def _(AQUA, BLUE, GRID, MUTED, ORANGE, mo, np, plt, twins):
     _axes[0].legend(fontsize=9, loc="lower right")
     _fig.tight_layout()
     _weak = ", ".join(f"{_title(_n)} ({np.mean(_c):.0f} %)" for _n, _c in _cov.items() if np.mean(_c) < 66.3)
+    _wide = ", ".join(f"{_title(_n)} ({np.mean(_c):.0f} %)" for _n, _c in _cov.items() if np.mean(_c) > 70.3)
     mo.vstack([mo.md(f"""
     ## 5. All test-set types: instruments and noise levels
     - **Same recipe as the test sets A–C, but 2,000 validation planets:** the real test planets are scored once, when the network is final.
     - The same planets everywhere, so differences come from the instrument and the noise alone.
     - Wide wavelength range and low noise → more detections. **B = A:** exact bin edges are no problem.
     - **Overconfident** (68 % interval contains the truth in < 66.3 %, mean of the three noise levels): {_weak or 'none'}.
+    - **Error bars too wide** (> 70.3 %): {_wide or 'none'}.
     """), _fig, mo.md("| set | bins | loss at 10 ppm | 30 ppm | 100 ppm |\n|---|---|---|---|---|\n" + "\n".join(_rows)
                       + "\n\nLoss in nats per spectrum, lower is better. A Gaussian that knows nothing scores +1.76, not 0, because it cannot be flat.")])
 
 
 @app.cell
-def _(BLUE, GRID, MUTED, dev, mo, net, nice, np, plt):
+def _(BLUE, GRID, MUTED, density, dev, mo, net, nice, np, plt):
     _mu, _sd = net("val_")
-    _pull = np.abs(dev["val_z"] - _mu) / _sd
+    _off = np.abs(density.pit(dev["val_mu"], dev["val_L"], dev["val_z"]) - 0.5)
     _det = _sd < 0.3
     _fig, _axes = plt.subplots(1, 2, figsize=(13, 3.8), sharex=True)
-    for _ax, (_level, _w) in zip(_axes, ((68.3, 1.0), (90.0, 1.6449))):
+    for _ax, _level in zip(_axes, (68.27, 90.0)):
         _x = np.arange(10)
-        _in = _pull < _w
+        _in = _off < _level / 200
         _n = _det.sum(0)
         _c = np.array([100 * _in[_det[:, _k], _k].mean() if _n[_k] else np.nan for _k in _x])
         _ax.axhspan(_level - 2, _level + 2, color=MUTED, alpha=0.15, lw=0)
@@ -388,6 +427,65 @@ def _(BLUE, GRID, ORANGE, SETS, dev, mo, net, nice, np, physical, plt):
     mo.vstack([mo.md("""
     ## 8. Single planets
     - The first eight planets with a visible atmosphere (S/N > 10) of each set, not picked by result. Gases: log₁₀ X over the whole prior.
+    """), _fig])
+
+
+@app.cell
+def _(
+    AQUA,
+    BLUE,
+    GRID,
+    INK,
+    MUTED,
+    ORANGE,
+    OUT,
+    RUN,
+    json,
+    members,
+    mo,
+    np,
+    plt,
+):
+    # written by runs/2026_12_23_nine_gas_training/compare.py
+    mo.stop(len(members) == 1)
+    _c = json.loads((OUT / RUN / "compare.json").read_text())
+    _n = len(members)
+    _fig, _axes = plt.subplots(1, 3, figsize=(18, 5.5), width_ratios=[1, 1.5, 1.2])
+    for _m, _v in _c["size"].items():
+        _axes[0].plot([int(_m)] * len(_v), _v, "o", ms=6, color=BLUE, alpha=0.5)
+    _axes[0].plot([int(_m) for _m in _c["size"]], [np.mean(_v) for _v in _c["size"].values()], color=INK, lw=1.5)
+    _axes[0].set_xticks(range(1, _n + 1)); _axes[0].set_xlabel("networks in the ensemble"); _axes[0].set_ylabel("nll_val (nats per spectrum)")
+    _axes[0].set_title("Validation loss (lower is better)", loc="left", fontsize=10)
+    _y = np.arange(len(_c["twins"]))[::-1]
+    _t = np.array([_v["cover_same"] for _v in _c["twins"].values()])
+    _axes[1].axvspan(66.3, 70.3, color=MUTED, alpha=0.15, lw=0)
+    _axes[1].plot(_t[:, :-1], _y, "o", ms=6, color=ORANGE, alpha=0.7); _axes[1].plot(_t[:, -1], _y, "D", ms=7, color=BLUE)
+    _axes[1].set_yticks(_y, [_k.removeprefix("C_").replace("_", " ") for _k in _c["twins"]])
+    _axes[1].set_title("Truth inside the 68 % interval, same cases (gray: ± 2 %)", loc="left", fontsize=10)
+    _x, _lab = [], []
+    for _j, (_s, _name) in enumerate((("D_ariel", "Ariel"), ("D_nirspec_prism", "PRISM"), ("D_soss_g395h_lrs", "SOSS + G395H + LRS"))):
+        for _i, _who in enumerate(("all", "visible")):
+            _q, _r = 2 * _j + _i, _c["retrieval"][_s][_who]
+            _axes[2].plot([_q] * _n, [_w[0] for _w in _r["center"][:-1]], "o", ms=6, color=ORANGE, alpha=0.7)
+            _axes[2].plot(_q, _r["center"][-1][0], "D", ms=7, color=BLUE)
+            _axes[2].plot([_q] * _n, [_w[0] for _w in _r["width"][:-1]], "o", ms=6, mfc="white", color=ORANGE)
+            _axes[2].plot(_q, _r["width"][-1][0], "D", ms=7, mfc="white", color=BLUE)
+            _x.append(_q); _lab.append(f"{_name}\n{_who}")
+    _axes[2].axhspan(0, 0.3, color=MUTED, alpha=0.15, lw=0); _axes[2].axhspan(0.85, 1.2, color=AQUA, alpha=0.15, lw=0)
+    _axes[2].set_xticks(_x, _lab, fontsize=8, rotation=30); _axes[2].set_ylim(0, None)
+    _axes[2].set_title("T against retrieval: center (filled, gray ≤ 0.3), width (open, green 0.85–1.2)", loc="left", fontsize=10)
+    for _ax in _axes:
+        _ax.grid(axis="y", color=GRID)
+    _h = [plt.Line2D([], [], color=ORANGE, marker="o", ls=""), plt.Line2D([], [], color=BLUE, marker="D", ls="")]
+    _fig.legend(_h, ["single networks", "ensemble"], ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.04))
+    _fig.tight_layout()
+    _per = lambda _v: " / ".join(f"{_w:,}" for _w in _v[:-1]) + f" → **{_v[-1]:,}**"  # noqa: E731
+    mo.vstack([mo.md(f"""
+    ## 9. Ensemble or single network?
+    - Ensemble = mean of the posterior densities of {_n} networks trained with different seeds.
+    - **Validation loss {_c['nll_val'][-1]:.3f}**, {_c['gain'][0]:.3f} ± {_c['gain'][1]:.3f} better than its single networks on average.
+    - Single networks → ensemble: detected parameters {_per(_c['detected'])}; off by > 4 sd {_per(_c['miss4_own'])}.
+    - On the same {_c['same']:,} parameters, detected by every single network: off by > 4 sd {_per(_c['miss4_same'])}.
     """), _fig])
 
 
