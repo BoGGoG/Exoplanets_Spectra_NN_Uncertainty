@@ -1705,3 +1705,11 @@ on the bins of C_ariel, C_nirspec_prism, C_soss_g395h_lrs and A_random_snapped, 
   Ariel median 0.0004, 99 % 0.15, max 0.55; PRISM 0.0005 / 0.24 / 2.7; SOSS+G395H+LRS 0.0006 / 0.31 / 3.0 (deep spectra, several % depth: ≈ ±1 σ scatter over the whole range, single bins up to 3 σ);
   A layouts (edges on stored edges) 0.000005 / 0.0007 / 0.005. Planets with a bin > 0.2 σ: 6 / 14 / 13 of 100 (Ariel / PRISM / combined).
 - So the error of the stored spectra comes from cells split by exact edges, not from uint16 (< 1 ppm).
+
+## 2026-12-24: slice 018, step 10: coverage of the retrievals, three of the four D sets
+`runs/2026_12_22_nine_gas_retrievals/check_d.py` (planets 0-99, 30 ppm, T and nine gases, errors with planets as units). D_random_snapped still running, not looked at.
+- Truth inside the 68 % interval: Ariel **62.8 ± 1.8**, PRISM 65.7 ± 1.5, SOSS+G395H+LRS 67.7 ± 1.5 %; 90 % interval: 87.3 / 89.5 / 89.4 (± 1.1) %.
+- **Mostly the draw of the 100 planets, the same in all sets:** only 64.6 % of their true values lie in the central 68 % of the prior. Taken out: **65.3 ± 1.7 / 67.6 ± 1.2 / 69.6 ± 1.3 %**.
+  Ariel stays 1.7 errors low: no evidence of a problem, not proof of none. The correction was chosen after seeing the raw numbers.
+- The likelihood of the truth has a uniform rank in every set (p = 0.36 / 0.27 / 0.22). Two sampler seeds (five Ariel planets, step 9): widths differ by 3 % (median), no trend.
+- So coverage on these 100 planets reads a few points low for **any** method, networks included: compare with the retrieval on the same planets, not with 68 %.

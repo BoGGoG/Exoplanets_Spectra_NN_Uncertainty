@@ -386,6 +386,8 @@ the edges halfway between them; ours takes the edges, so gaps, unequal and overl
 
 - 2026-12-23 17:04: **D queue stopped** (Marco: GPU for training plots for the supervisor; resume 2026-12-24 or later). D_random_snapped 44 / 100 (planet 44 lost
   after 40 min). One slot ran 09:43-17:04: 23 planets, ≈ 18 min per planet wall clock, GPU total ≈ 7 GB with the queue alone, no OOM.
+- 2026-12-24: D queue resumed 21:31 (one slot). Step 10 started: coverage of the three finished D sets (`check_d.py`, RESULTS). The low Ariel coverage (62.8 %) is mostly the draw of the 100 planets.
+  Open in step 10: D_random_snapped (then `check_d.py D_random_snapped`), notebook section, Outcome.
 
 ## Outcome
 (open)
